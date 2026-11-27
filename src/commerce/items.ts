@@ -33,20 +33,33 @@ export interface Money {
 /** A row, totals or payment amount: minor units of the component's currency, or `money()`. */
 export type Amount = number | Money;
 
-/** A line of the bill. Put quantity and unit price in `detail`, not in `name`. */
+/**
+ * A line of the bill. A quantity and the price of one go in `quantity` and `price`: the page shows
+ * them under the name ("3 boxes × $4.99"), and `items()` works out the amount from them.
+ */
 export interface ItemRowInput {
   /** What the line is, shown verbatim; at most 30. Example: `Design retainer, October` */
   readonly name: string;
-  /** Optional second line: quantity or unit price; at most 160 with `reference`. Example: `3 × $150.00` */
+  /** Optional line under the name: a reference or a note; at most 160 with `reference`. Example: `Ships in 3 weeks` */
   readonly detail?: string;
   /** Optional reference (SKU, booking or PO number): shown in the detail line, after it. */
   readonly reference?: string;
-  /** Minor units (or `money()`), or null for a line with no amount, such as `Included`. */
-  readonly amount: Amount | null;
   /**
-   * A quantity the person may change (an integer within `min`, default 0, and `max`, default
-   * 1,000,000). The amount stays as stated: a changed quantity comes back as a change request
-   * and your agent sends a new revision with new amounts.
+   * Minor units (or `money()`), or null for a line with no amount, such as `Included`. With
+   * `quantity` and `price` it may be left out: `items()` states the quantity times the price, and
+   * an amount you give must equal it.
+   */
+  readonly amount?: Amount | null;
+  /**
+   * The price of one, in minor units (or `money()`); needs `quantity`. A credit is negative. Sess
+   * checks that the quantity times the price is the amount.
+   */
+  readonly price?: Amount;
+  /**
+   * A quantity (an integer from 0 to 1,000,000). The person may change it unless the component's
+   * `editable` is false (then it is stated, and `min` and `max` are not allowed). The amount stays
+   * as stated: a changed quantity comes back as a change request and your agent sends a new
+   * revision with new amounts.
    */
   readonly quantity?: {
     readonly value: number;
@@ -92,8 +105,13 @@ export interface ItemsInput {
   readonly totals?: boolean;
   /** The person may choose rows: `one` or `many`. Needs `name`. */
   readonly select?: 'one' | 'many';
-  /** The answer's name (`^[a-z][a-z0-9_]{0,55}$`), with `select` or a row `quantity`. */
+  /** The answer's name (`^[a-z][a-z0-9_]{0,55}$`), with `select` or an editable row `quantity`. */
   readonly name?: string;
+  /**
+   * Whether the person may change the rows' quantities. Default: true when a row has a
+   * `quantity`. `false` states them: shown with the price, never changed, and no answer needed.
+   */
+  readonly editable?: boolean;
 }
 
 /** Default totals labels (proposed copy; see CHANGELOG). */
@@ -202,6 +220,7 @@ function amountOf(value: unknown, currency: string, field: string): number {
 function quantityOf(
   raw: ItemRowInput['quantity'],
   field: string,
+  editable: boolean,
 ): NonNullable<ItemsComponent['rows'][number]['quantity']> {
   if (raw === null || typeof raw !== 'object') return refuse(field, 'must be object');
   const whole = (v: unknown, at: string): number => {
@@ -211,6 +230,10 @@ function quantityOf(
     return v;
   };
   const value = whole(raw.value, `${field}/value`);
+  if (!editable && raw.min !== undefined)
+    refuse(`${field}/min`, 'applies only with editable ["quantity"]; remove it');
+  if (!editable && raw.max !== undefined)
+    refuse(`${field}/max`, 'applies only with editable ["quantity"]; remove it');
   const min = raw.min === undefined ? undefined : whole(raw.min, `${field}/min`);
   const max = raw.max === undefined ? undefined : whole(raw.max, `${field}/max`);
   if ((min ?? 0) > (max ?? ITEMS_LIMITS.quantity)) refuse(`${field}/min`, 'is more than max');
@@ -244,6 +267,9 @@ export function buildItems(input: ItemsInput, at: string): ItemsComponent {
   if (!Array.isArray(sourceRows) || sourceRows.length < 1)
     return refuse(`${at}/rows`, 'needs at least one row');
   if (sourceRows.length > ITEMS_LIMITS.rows) tooLong(`${at}/rows`, ITEMS_LIMITS.rows, sourceRows.length);
+  if (input.editable !== undefined && typeof input.editable !== 'boolean')
+    refuse(`${at}/editable`, 'must be boolean');
+  const quantities = input.editable !== false;
   const rows: ItemsComponent['rows'] = sourceRows.map((r: ItemRowInput, i: number) => {
     const p = `${at}/rows/${i}`;
     if (r === null || typeof r !== 'object') return refuse(p, 'must be object');
@@ -260,17 +286,41 @@ export function buildItems(input: ItemsInput, at: string): ItemsComponent {
             `${p}/detail`,
             ITEMS_LIMITS.detail,
           );
-    const quantity = r.quantity === undefined ? undefined : quantityOf(r.quantity, `${p}/quantity`);
-    const amount = r.amount === null ? null : amountOf(r.amount, currency, `${p}/amount`);
+    const quantity =
+      r.quantity === undefined ? undefined : quantityOf(r.quantity, `${p}/quantity`, quantities);
+    // A price (the price of one): with a quantity, the line's amount is their product, worked out
+    // exactly here as Sess checks it; a stated amount must equal it.
+    const price = r.price === undefined ? undefined : amountOf(r.price, currency, `${p}/price`);
+    if (price !== undefined && quantity === undefined)
+      refuse(`${p}/price`, 'needs a quantity on the same row');
+    let amount: number | null;
+    if (price !== undefined && quantity !== undefined) {
+      const exact = BigInt(quantity.value) * BigInt(price);
+      if (exact > AMOUNT_MAX) refuse(`${p}/amount`, `must be <= ${ITEMS_LIMITS.amount}`);
+      if (exact < -AMOUNT_MAX) refuse(`${p}/amount`, `must be >= ${-ITEMS_LIMITS.amount}`);
+      const worked = Number(exact) === 0 ? 0 : Number(exact);
+      if (r.amount === null)
+        refuse(
+          `${p}/amount`,
+          'is null on a row with a quantity and a price; state the amount or leave it out',
+        );
+      if (r.amount !== undefined && amountOf(r.amount, currency, `${p}/amount`) !== worked)
+        refuse(`${p}/amount`, 'is not the quantity times the price; leave it out and items() works it out');
+      amount = worked;
+    } else {
+      if (r.amount === undefined) refuse(p, "must have required property 'amount'");
+      amount = r.amount === null ? null : amountOf(r.amount, currency, `${p}/amount`);
+    }
     return {
       name,
       ...(joined === undefined ? {} : { detail: joined }),
       ...(quantity === undefined ? {} : { quantity }),
+      ...(price === undefined ? {} : { price }),
       amount,
     };
   });
 
-  const editable = rows.some((r) => r.quantity !== undefined);
+  const editable = quantities && rows.some((r) => r.quantity !== undefined);
   const select = input.select;
   if (select !== undefined && select !== 'one' && select !== 'many')
     refuse(`${at}/select`, 'must be one or many');
@@ -365,7 +415,9 @@ export function buildItems(input: ItemsInput, at: string): ItemsComponent {
  * payments and `Amount due` after the total. Amounts are whole minor units (`money()` checks
  * one). Over a limit it throws a `SessError` (`code` `INVALID_SCHEMA`, `outcome` `not_sent`) whose
  * `field` is the value's JSON pointer within the component, such as `/rows/3/name`; nothing is
- * ever truncated. With a row `quantity`, put it in a Surface with a `request_change` action.
+ * ever truncated. A row with `quantity` and `price` gets its amount worked out (quantity times
+ * price), as Sess checks it. With an editable row `quantity` (the default), put it in a Surface
+ * with a `request_change` action; `editable: false` states the quantities instead.
  */
 export function items(input: ItemsInput): ItemsComponent {
   return buildItems(input, '');
