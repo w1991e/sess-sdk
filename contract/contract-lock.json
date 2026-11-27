@@ -1,8 +1,8 @@
 {
   "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess branch commerce/line-items, NOT YET ON MASTER: an items row's price and a stated quantity, L-360; re-pin to the master commit that carries the same blob once the Sess car merges)",
-  "source_runtime_commit": "2f46b863d26f9338c8b985cccba48dfa94fd1c8d",
-  "source_git_blob_sha1": "63db501f1684ca3da26c25d961bc65a3782dcdf8",
-  "snapshot_sha256": "0a5c24e8275dd9b3924b09bfc4142d2f7367bb75fb03b27cd198fef84bf5d881",
+  "source_runtime_commit": "5e94cf41ac0c2a79687c4594b883e52db0de276d",
+  "source_git_blob_sha1": "7a62296cfca82df28edfab3f699dd24de8bcf2a2",
+  "snapshot_sha256": "c83405c7886701804df9745126e0b810409bfc4928271009462052cd1485042c",
   "generator": "openapi-typescript",
   "generator_version": "7.13.0",
   "recorded_at": "2026-11-27",

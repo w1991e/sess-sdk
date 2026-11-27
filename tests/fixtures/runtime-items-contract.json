@@ -1,7 +1,7 @@
 {
   "source": "Sess runtime w1991e/sess at source_runtime_commit: the items and record components of SurfaceComponent and the interactive interaction of PatchSessionRequest from packages/spec/openapi.json, and the ISO 4217 minor-unit table of packages/core/src/currency.ts. Extracted verbatim for the Commerce builders contract test; refresh from the runtime, never by hand.",
-  "source_runtime_commit": "2f46b863d26f9338c8b985cccba48dfa94fd1c8d",
-  "openapi_git_blob_sha1": "63db501f1684ca3da26c25d961bc65a3782dcdf8",
+  "source_runtime_commit": "5e94cf41ac0c2a79687c4594b883e52db0de276d",
+  "openapi_git_blob_sha1": "7a62296cfca82df28edfab3f699dd24de8bcf2a2",
   "currency_git_blob_sha1": "467fa88007ecebbfa6438d30f3121660ea4fc372",
   "items_component": {
     "additionalProperties": false,

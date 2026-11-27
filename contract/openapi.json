@@ -43,20 +43,14 @@
       "CreateSessionRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "interaction"
-        ],
+        "required": ["interaction"],
         "properties": {
           "interaction": {
             "anyOf": [
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "mode",
-                  "title",
-                  "source"
-                ],
+                "required": ["mode", "title", "source"],
                 "properties": {
                   "mode": {
                     "const": "display",
@@ -67,10 +61,7 @@
                     "maxLength": 60,
                     "pattern": "\\S",
                     "description": "The page's heading: a question or a task, about 40 characters; at most 60. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                    "examples": [
-                      "Approve the refund?",
-                      "Pick a delivery date"
-                    ],
+                    "examples": ["Approve the refund?", "Pick a delivery date"],
                     "type": "string"
                   },
                   "description": {
@@ -80,10 +71,7 @@
                   "source": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "kind",
-                      "data"
-                    ],
+                    "required": ["kind", "data"],
                     "properties": {
                       "kind": {
                         "const": "data",
@@ -168,12 +156,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "mode",
-                  "title",
-                  "source",
-                  "actions"
-                ],
+                "required": ["mode", "title", "source", "actions"],
                 "properties": {
                   "mode": {
                     "const": "interactive",
@@ -184,37 +167,27 @@
                     "maxLength": 60,
                     "pattern": "\\S",
                     "description": "The page's heading: a question or a task, about 40 characters; at most 60. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                    "examples": [
-                      "Approve the refund?",
-                      "Pick a delivery date"
-                    ],
+                    "examples": ["Approve the refund?", "Pick a delivery date"],
                     "type": "string"
                   },
                   "description": {
                     "maxLength": 200,
                     "description": "Optional context under the title: what the person decides and why, in one or two plain sentences; at most 200. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                    "examples": [
-                      "The customer was charged twice for order 1042."
-                    ],
+                    "examples": ["The customer was charged twice for order 1042."],
                     "type": "string"
                   },
                   "locale": {
                     "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                     "maxLength": 35,
                     "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                    "examples": [
-                      "en-CA"
-                    ],
+                    "examples": ["en-CA"],
                     "type": "string"
                   },
                   "progress": {
                     "additionalProperties": false,
                     "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                     "type": "object",
-                    "required": [
-                      "step",
-                      "total"
-                    ],
+                    "required": ["step", "total"],
                     "properties": {
                       "step": {
                         "minimum": 1,
@@ -231,10 +204,7 @@
                   "source": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "kind",
-                      "components"
-                    ],
+                    "required": ["kind", "components"],
                     "properties": {
                       "kind": {
                         "const": "sess_surface",
@@ -249,9 +219,7 @@
                           "additionalProperties": true,
                           "description": "One SurfaceComponent (heading, text, record, field or items). An unrecognized type fails with 400 UNKNOWN_COMPONENT.",
                           "type": "object",
-                          "required": [
-                            "type"
-                          ],
+                          "required": ["type"],
                           "properties": {
                             "type": {
                               "minLength": 1,
@@ -270,10 +238,7 @@
                     "items": {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "id",
-                        "label"
-                      ],
+                      "required": ["id", "label"],
                       "properties": {
                         "id": {
                           "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -284,10 +249,7 @@
                           "maxLength": 16,
                           "pattern": "\\S",
                           "description": "A button: a verb, 1–3 words; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                          "examples": [
-                            "Approve",
-                            "Send refund"
-                          ],
+                          "examples": ["Approve", "Send refund"],
                           "type": "string"
                         },
                         "intent": {
@@ -340,12 +302,7 @@
       "CreateSessionResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "revision",
-          "human_url",
-          "action_expires_at"
-        ],
+        "required": ["id", "revision", "human_url", "action_expires_at"],
         "properties": {
           "id": {
             "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -467,11 +424,7 @@
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source"
-            ],
+            "required": ["mode", "title", "source"],
             "properties": {
               "mode": {
                 "const": "display",
@@ -490,10 +443,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "data"
-                ],
+                "required": ["kind", "data"],
                 "properties": {
                   "kind": {
                     "const": "data",
@@ -700,13 +650,7 @@
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source",
-              "actions",
-              "response_policy"
-            ],
+            "required": ["mode", "title", "source", "actions", "response_policy"],
             "properties": {
               "mode": {
                 "const": "interactive",
@@ -726,19 +670,14 @@
                 "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                 "maxLength": 35,
                 "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                "examples": [
-                  "en-CA"
-                ],
+                "examples": ["en-CA"],
                 "type": "string"
               },
               "progress": {
                 "additionalProperties": false,
                 "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                 "type": "object",
-                "required": [
-                  "step",
-                  "total"
-                ],
+                "required": ["step", "total"],
                 "properties": {
                   "step": {
                     "minimum": 1,
@@ -755,10 +694,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "components"
-                ],
+                "required": ["kind", "components"],
                 "properties": {
                   "kind": {
                     "const": "sess_surface",
@@ -772,10 +708,7 @@
                           "additionalProperties": false,
                           "description": "A section heading (plain text).",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "text"
-                          ],
+                          "required": ["type", "text"],
                           "properties": {
                             "type": {
                               "const": "heading",
@@ -793,10 +726,7 @@
                           "additionalProperties": false,
                           "description": "A paragraph of plain text (never markup).",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "text"
-                          ],
+                          "required": ["type", "text"],
                           "properties": {
                             "type": {
                               "const": "text",
@@ -813,10 +743,7 @@
                           "additionalProperties": false,
                           "description": "A read-only key/value record; keys and values are shown verbatim as text.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "fields"
-                          ],
+                          "required": ["type", "fields"],
                           "properties": {
                             "type": {
                               "const": "record",
@@ -856,12 +783,7 @@
                           "additionalProperties": false,
                           "description": "A labeled input. string → text input (textarea when multiline); string with enum → select; number/integer → numeric input; boolean → checkbox; array of enum IDs → inline selection checkboxes; with rating, an integer from 1 to its maximum, shown as stars or numbered choices.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "name",
-                            "label",
-                            "schema"
-                          ],
+                          "required": ["type", "name", "label", "schema"],
                           "properties": {
                             "type": {
                               "const": "field",
@@ -934,11 +856,7 @@
                           "additionalProperties": false,
                           "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "currency",
-                            "rows"
-                          ],
+                          "required": ["type", "currency", "rows"],
                           "properties": {
                             "type": {
                               "const": "items",
@@ -953,9 +871,7 @@
                             "currency": {
                               "pattern": "^[A-Z]{3}$",
                               "description": "ISO 4217 alphabetic code with known minor units (CAD, JPY, BHD …); one per component.",
-                              "examples": [
-                                "CAD"
-                              ],
+                              "examples": ["CAD"],
                               "type": "string"
                             },
                             "select": {
@@ -993,10 +909,7 @@
                               "items": {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "name",
-                                  "amount"
-                                ],
+                                "required": ["name", "amount"],
                                 "properties": {
                                   "name": {
                                     "minLength": 1,
@@ -1014,9 +927,7 @@
                                     "additionalProperties": false,
                                     "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
                                     "type": "object",
-                                    "required": [
-                                      "value"
-                                    ],
+                                    "required": ["value"],
                                     "properties": {
                                       "value": {
                                         "minimum": 0,
@@ -1071,11 +982,7 @@
                               "items": {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "label",
-                                  "amount",
-                                  "role"
-                                ],
+                                "required": ["label", "amount", "role"],
                                 "properties": {
                                   "label": {
                                     "minLength": 1,
@@ -1157,10 +1064,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "id",
-                    "label"
-                  ],
+                  "required": ["id", "label"],
                   "properties": {
                     "id": {
                       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -1255,9 +1159,7 @@
                 "actor": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "assurance"
-                  ],
+                  "required": ["assurance"],
                   "properties": {
                     "assurance": {
                       "const": "link_holder",
@@ -1360,11 +1262,7 @@
                         {
                           "additionalProperties": false,
                           "type": "object",
-                          "required": [
-                            "id",
-                            "version",
-                            "name"
-                          ],
+                          "required": ["id", "version", "name"],
                           "properties": {
                             "id": {
                               "minLength": 5,
@@ -1405,12 +1303,7 @@
                       "additionalProperties": false,
                       "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                       "type": "object",
-                      "required": [
-                        "nonce",
-                        "grant_title",
-                        "target_title",
-                        "owner_name"
-                      ],
+                      "required": ["nonce", "grant_title", "target_title", "owner_name"],
                       "properties": {
                         "nonce": {
                           "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -1465,12 +1358,7 @@
       "InteractiveSurfaceResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "revision",
-          "interaction",
-          "response_schema"
-        ],
+        "required": ["id", "revision", "interaction", "response_schema"],
         "properties": {
           "id": {
             "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -1483,13 +1371,7 @@
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source",
-              "actions",
-              "response_policy"
-            ],
+            "required": ["mode", "title", "source", "actions", "response_policy"],
             "properties": {
               "mode": {
                 "const": "interactive",
@@ -1509,19 +1391,14 @@
                 "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                 "maxLength": 35,
                 "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                "examples": [
-                  "en-CA"
-                ],
+                "examples": ["en-CA"],
                 "type": "string"
               },
               "progress": {
                 "additionalProperties": false,
                 "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                 "type": "object",
-                "required": [
-                  "step",
-                  "total"
-                ],
+                "required": ["step", "total"],
                 "properties": {
                   "step": {
                     "minimum": 1,
@@ -1538,10 +1415,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "components"
-                ],
+                "required": ["kind", "components"],
                 "properties": {
                   "kind": {
                     "const": "sess_surface",
@@ -1555,10 +1429,7 @@
                           "additionalProperties": false,
                           "description": "A section heading (plain text).",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "text"
-                          ],
+                          "required": ["type", "text"],
                           "properties": {
                             "type": {
                               "const": "heading",
@@ -1576,10 +1447,7 @@
                           "additionalProperties": false,
                           "description": "A paragraph of plain text (never markup).",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "text"
-                          ],
+                          "required": ["type", "text"],
                           "properties": {
                             "type": {
                               "const": "text",
@@ -1596,10 +1464,7 @@
                           "additionalProperties": false,
                           "description": "A read-only key/value record; keys and values are shown verbatim as text.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "fields"
-                          ],
+                          "required": ["type", "fields"],
                           "properties": {
                             "type": {
                               "const": "record",
@@ -1639,12 +1504,7 @@
                           "additionalProperties": false,
                           "description": "A labeled input. string → text input (textarea when multiline); string with enum → select; number/integer → numeric input; boolean → checkbox; array of enum IDs → inline selection checkboxes; with rating, an integer from 1 to its maximum, shown as stars or numbered choices.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "name",
-                            "label",
-                            "schema"
-                          ],
+                          "required": ["type", "name", "label", "schema"],
                           "properties": {
                             "type": {
                               "const": "field",
@@ -1717,11 +1577,7 @@
                           "additionalProperties": false,
                           "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "currency",
-                            "rows"
-                          ],
+                          "required": ["type", "currency", "rows"],
                           "properties": {
                             "type": {
                               "const": "items",
@@ -1736,9 +1592,7 @@
                             "currency": {
                               "pattern": "^[A-Z]{3}$",
                               "description": "ISO 4217 alphabetic code with known minor units (CAD, JPY, BHD …); one per component.",
-                              "examples": [
-                                "CAD"
-                              ],
+                              "examples": ["CAD"],
                               "type": "string"
                             },
                             "select": {
@@ -1776,10 +1630,7 @@
                               "items": {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "name",
-                                  "amount"
-                                ],
+                                "required": ["name", "amount"],
                                 "properties": {
                                   "name": {
                                     "minLength": 1,
@@ -1797,9 +1648,7 @@
                                     "additionalProperties": false,
                                     "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
                                     "type": "object",
-                                    "required": [
-                                      "value"
-                                    ],
+                                    "required": ["value"],
                                     "properties": {
                                       "value": {
                                         "minimum": 0,
@@ -1854,11 +1703,7 @@
                               "items": {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "label",
-                                  "amount",
-                                  "role"
-                                ],
+                                "required": ["label", "amount", "role"],
                                 "properties": {
                                   "label": {
                                     "minLength": 1,
@@ -1940,10 +1785,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "id",
-                    "label"
-                  ],
+                  "required": ["id", "label"],
                   "properties": {
                     "id": {
                       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -1998,11 +1840,7 @@
       "DisplaySurfaceResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "revision",
-          "interaction"
-        ],
+        "required": ["id", "revision", "interaction"],
         "properties": {
           "id": {
             "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -2015,11 +1853,7 @@
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source"
-            ],
+            "required": ["mode", "title", "source"],
             "properties": {
               "mode": {
                 "const": "display",
@@ -2038,10 +1872,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "data"
-                ],
+                "required": ["kind", "data"],
                 "properties": {
                   "kind": {
                     "const": "data",
@@ -2128,10 +1959,7 @@
       "HumanStatusResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "state",
-          "revision"
-        ],
+        "required": ["state", "revision"],
         "properties": {
           "state": {
             "anyOf": [
@@ -2159,10 +1987,7 @@
       "SessionEventsResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "events"
-        ],
+        "required": ["id", "events"],
         "properties": {
           "id": {
             "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -2174,14 +1999,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "event_id",
-                "sequence",
-                "type",
-                "revision",
-                "actor",
-                "created_at"
-              ],
+              "required": ["event_id", "sequence", "type", "revision", "actor", "created_at"],
               "properties": {
                 "event_id": {
                   "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -2216,9 +2034,7 @@
                 "actor": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "assurance"
-                  ],
+                  "required": ["assurance"],
                   "properties": {
                     "assurance": {
                       "anyOf": [
@@ -2339,11 +2155,7 @@
                         {
                           "additionalProperties": false,
                           "type": "object",
-                          "required": [
-                            "id",
-                            "version",
-                            "name"
-                          ],
+                          "required": ["id", "version", "name"],
                           "properties": {
                             "id": {
                               "minLength": 5,
@@ -2384,12 +2196,7 @@
                       "additionalProperties": false,
                       "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                       "type": "object",
-                      "required": [
-                        "nonce",
-                        "grant_title",
-                        "target_title",
-                        "owner_name"
-                      ],
+                      "required": ["nonce", "grant_title", "target_title", "owner_name"],
                       "properties": {
                         "nonce": {
                           "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -2627,9 +2434,7 @@
       "ReceiptKeysResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "keys"
-        ],
+        "required": ["keys"],
         "properties": {
           "keys": {
             "description": "The active signing key and every retained verification key (rotation overlap). A receipt verifies with the key whose kid its protected header names; there is no fallback key.",
@@ -2637,14 +2442,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "kty",
-                "crv",
-                "x",
-                "kid",
-                "alg",
-                "use"
-              ],
+              "required": ["kty", "crv", "x", "kid", "alg", "use"],
               "properties": {
                 "kty": {
                   "const": "OKP",
@@ -2677,12 +2475,7 @@
       "WitnessKeysResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "type",
-          "version",
-          "issuer",
-          "keys"
-        ],
+        "required": ["type", "version", "issuer", "keys"],
         "properties": {
           "type": {
             "const": "sess.witness-key-set",
@@ -2705,13 +2498,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "key_id",
-                "key_details",
-                "spki",
-                "valid_from",
-                "valid_to"
-              ],
+              "required": ["key_id", "key_details", "spki", "valid_from", "valid_to"],
               "properties": {
                 "key_id": {
                   "pattern": "^sha256:[0-9a-f]{64}$",
@@ -2755,13 +2542,7 @@
         "additionalProperties": false,
         "description": "A deliberate disclosure of one accepted decision: the receipt, the accepted record and the issuer’s public keys. Never a private key, owner credential or Sess link. At most 1 MiB canonical, depth 32, 1000 items per array and members per object, 100000 values.",
         "type": "object",
-        "required": [
-          "type",
-          "version",
-          "receipt",
-          "content",
-          "keys"
-        ],
+        "required": ["type", "version", "receipt", "content", "keys"],
         "properties": {
           "type": {
             "const": "sess.decision-bundle",
@@ -2865,11 +2646,7 @@
                   {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "id",
-                      "version",
-                      "name"
-                    ],
+                    "required": ["id", "version", "name"],
                     "properties": {
                       "id": {
                         "minLength": 5,
@@ -2910,12 +2687,7 @@
                 "additionalProperties": false,
                 "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                 "type": "object",
-                "required": [
-                  "nonce",
-                  "grant_title",
-                  "target_title",
-                  "owner_name"
-                ],
+                "required": ["nonce", "grant_title", "target_title", "owner_name"],
                 "properties": {
                   "nonce": {
                     "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -2965,10 +2737,7 @@
           "content": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "surface",
-              "input"
-            ],
+            "required": ["surface", "input"],
             "properties": {
               "surface": {
                 "additionalProperties": true,
@@ -2987,9 +2756,7 @@
           "keys": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "keys"
-            ],
+            "required": ["keys"],
             "properties": {
               "keys": {
                 "maxItems": 16,
@@ -2998,12 +2765,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "kty",
-                    "crv",
-                    "x",
-                    "kid"
-                  ],
+                  "required": ["kty", "crv", "x", "kid"],
                   "properties": {
                     "kty": {
                       "const": "OKP",
@@ -3160,11 +2922,7 @@
           "context": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "checked",
-              "mismatches"
-            ],
+            "required": ["status", "checked", "mismatches"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -3273,9 +3031,7 @@
                 "additionalProperties": false,
                 "description": "Someone holding the Sess link acted. Never a named or verified person.",
                 "type": "object",
-                "required": [
-                  "assurance"
-                ],
+                "required": ["assurance"],
                 "properties": {
                   "assurance": {
                     "const": "link_holder",
@@ -3332,11 +3088,7 @@
                   "surface": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "revision",
-                      "hash",
-                      "renderer_version"
-                    ],
+                    "required": ["revision", "hash", "renderer_version"],
                     "properties": {
                       "revision": {
                         "type": "integer"
@@ -3356,11 +3108,7 @@
                   "action": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "id",
-                      "label",
-                      "summary"
-                    ],
+                    "required": ["id", "label", "summary"],
                     "properties": {
                       "id": {
                         "type": "string"
@@ -3461,11 +3209,7 @@
                           {
                             "additionalProperties": false,
                             "type": "object",
-                            "required": [
-                              "id",
-                              "version",
-                              "name"
-                            ],
+                            "required": ["id", "version", "name"],
                             "properties": {
                               "id": {
                                 "minLength": 5,
@@ -3506,12 +3250,7 @@
                         "additionalProperties": false,
                         "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                         "type": "object",
-                        "required": [
-                          "nonce",
-                          "grant_title",
-                          "target_title",
-                          "owner_name"
-                        ],
+                        "required": ["nonce", "grant_title", "target_title", "owner_name"],
                         "properties": {
                           "nonce": {
                             "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -3695,11 +3434,7 @@
           "context": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "checked",
-              "mismatches"
-            ],
+            "required": ["status", "checked", "mismatches"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -3808,9 +3543,7 @@
                 "additionalProperties": false,
                 "description": "Someone holding the Sess link acted. Never a named or verified person.",
                 "type": "object",
-                "required": [
-                  "assurance"
-                ],
+                "required": ["assurance"],
                 "properties": {
                   "assurance": {
                     "const": "link_holder",
@@ -3867,11 +3600,7 @@
                   "surface": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "revision",
-                      "hash",
-                      "renderer_version"
-                    ],
+                    "required": ["revision", "hash", "renderer_version"],
                     "properties": {
                       "revision": {
                         "type": "integer"
@@ -3891,11 +3620,7 @@
                   "action": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "id",
-                      "label",
-                      "summary"
-                    ],
+                    "required": ["id", "label", "summary"],
                     "properties": {
                       "id": {
                         "type": "string"
@@ -3996,11 +3721,7 @@
                           {
                             "additionalProperties": false,
                             "type": "object",
-                            "required": [
-                              "id",
-                              "version",
-                              "name"
-                            ],
+                            "required": ["id", "version", "name"],
                             "properties": {
                               "id": {
                                 "minLength": 5,
@@ -4041,12 +3762,7 @@
                         "additionalProperties": false,
                         "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                         "type": "object",
-                        "required": [
-                          "nonce",
-                          "grant_title",
-                          "target_title",
-                          "owner_name"
-                        ],
+                        "required": ["nonce", "grant_title", "target_title", "owner_name"],
                         "properties": {
                           "nonce": {
                             "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -4122,10 +3838,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "expires_at",
-                  "expired"
-                ],
+                "required": ["expires_at", "expired"],
                 "properties": {
                   "expires_at": {
                     "description": "The receipt's `exp` (UTC).",
@@ -4148,10 +3861,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "answered_at",
-                  "public_timestamp_verified"
-                ],
+                "required": ["answered_at", "public_timestamp_verified"],
                 "properties": {
                   "answered_at": {
                     "description": "When Sess says the answer was accepted: Sess's own record (UTC).",
@@ -4175,13 +3885,7 @@
         "additionalProperties": false,
         "description": "An archival envelope: the original receipt, the signed archival core that binds it and its preservation evidence. Public structure only; never a private key, holder secret or recovery section.",
         "type": "object",
-        "required": [
-          "type",
-          "version",
-          "receipt",
-          "signed_core",
-          "evidence"
-        ],
+        "required": ["type", "version", "receipt", "signed_core", "evidence"],
         "properties": {
           "type": {
             "const": "sess.archival-envelope",
@@ -4214,12 +3918,7 @@
           "signed_core": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "type",
-              "version",
-              "core",
-              "signature"
-            ],
+            "required": ["type", "version", "core", "signature"],
             "properties": {
               "type": {
                 "const": "sess.signed-archival-core",
@@ -4238,11 +3937,7 @@
               "signature": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "alg",
-                  "kid",
-                  "value"
-                ],
+                "required": ["alg", "kid", "value"],
                 "properties": {
                   "alg": {
                     "const": "Ed25519",
@@ -4275,13 +3970,7 @@
         "additionalProperties": false,
         "description": "A person's archival envelope: the original receipt, the signed projection that binds it without the capability, and its preservation evidence.",
         "type": "object",
-        "required": [
-          "type",
-          "version",
-          "receipt",
-          "signed_projection",
-          "evidence"
-        ],
+        "required": ["type", "version", "receipt", "signed_projection", "evidence"],
         "properties": {
           "type": {
             "const": "sess.archival-person-envelope",
@@ -4314,12 +4003,7 @@
           "signed_projection": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "type",
-              "version",
-              "projection",
-              "signature"
-            ],
+            "required": ["type", "version", "projection", "signature"],
             "properties": {
               "type": {
                 "const": "sess.signed-archival-person-projection",
@@ -4338,11 +4022,7 @@
               "signature": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "alg",
-                  "kid",
-                  "value"
-                ],
+                "required": ["alg", "kid", "value"],
                 "properties": {
                   "alg": {
                     "const": "Ed25519",
@@ -4394,10 +4074,7 @@
           "signature": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason"
-            ],
+            "required": ["status", "reason"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -4488,10 +4165,7 @@
           "contents": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason"
-            ],
+            "required": ["status", "reason"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -4546,12 +4220,7 @@
           "context": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason",
-              "checked",
-              "mismatched"
-            ],
+            "required": ["status", "reason", "checked", "mismatched"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -4616,10 +4285,7 @@
           "witness": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason"
-            ],
+            "required": ["status", "reason"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -4710,12 +4376,7 @@
           "key_trust": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason",
-              "key_set",
-              "key_set_observed_at"
-            ],
+            "required": ["status", "reason", "key_set", "key_set_observed_at"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -4773,11 +4434,7 @@
           "live_expiry": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason",
-              "expires_at"
-            ],
+            "required": ["status", "reason", "expires_at"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -4870,13 +4527,7 @@
             "additionalProperties": false,
             "description": "presentArchivalVerification of the dimensions: the user-facing messages, or the refusal. Witness status and live expiry are beside the messages, never folded in.",
             "type": "object",
-            "required": [
-              "verified",
-              "messages",
-              "refusal",
-              "witness",
-              "expired_for_live_use"
-            ],
+            "required": ["verified", "messages", "refusal", "witness", "expired_for_live_use"],
             "properties": {
               "verified": {
                 "type": "boolean"
@@ -4909,10 +4560,7 @@
                   {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "dimension",
-                      "reason"
-                    ],
+                    "required": ["dimension", "reason"],
                     "properties": {
                       "dimension": {
                         "anyOf": [
@@ -4985,10 +4633,7 @@
       "ClosingVerifyRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "closing_receipt",
-          "rounds"
-        ],
+        "required": ["closing_receipt", "rounds"],
         "properties": {
           "closing_receipt": {
             "minLength": 1,
@@ -5005,9 +4650,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "receipt"
-              ],
+              "required": ["receipt"],
               "properties": {
                 "receipt": {
                   "minLength": 1,
@@ -5036,13 +4679,7 @@
       "ClosingVerifyResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "completeness",
-          "closing",
-          "set_match",
-          "independent_time",
-          "presentation"
-        ],
+        "required": ["completeness", "closing", "set_match", "independent_time", "presentation"],
         "properties": {
           "completeness": {
             "description": "Derived from authenticity and set match alone.",
@@ -5069,10 +4706,7 @@
             "additionalProperties": false,
             "description": "The closing receipt’s own authenticity.",
             "type": "object",
-            "required": [
-              "status",
-              "reason"
-            ],
+            "required": ["status", "reason"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -5107,12 +4741,7 @@
           "set_match": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason",
-              "present",
-              "signed_count"
-            ],
+            "required": ["status", "reason", "present", "signed_count"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -5163,10 +4792,7 @@
           "independent_time": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "reason"
-            ],
+            "required": ["status", "reason"],
             "properties": {
               "status": {
                 "const": "missing",
@@ -5182,11 +4808,7 @@
             "additionalProperties": false,
             "description": "What a person’s page shows: complete (the set-match row, with the signed count), failed (the shared failed-evidence result) or none (no row and no line).",
             "type": "object",
-            "required": [
-              "state",
-              "count",
-              "anchored_at"
-            ],
+            "required": ["state", "count", "anchored_at"],
             "properties": {
               "state": {
                 "anyOf": [
@@ -5233,9 +4855,7 @@
       "KeepChallengeRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "grants"
-        ],
+        "required": ["grants"],
         "properties": {
           "grants": {
             "minItems": 1,
@@ -5253,11 +4873,7 @@
       "KeepChallengeResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "rounds",
-          "cutoff_sequence",
-          "challenge"
-        ],
+        "required": ["rounds", "cutoff_sequence", "challenge"],
         "properties": {
           "rounds": {
             "minimum": 1,
@@ -5319,10 +4935,7 @@
                           "additionalProperties": false,
                           "description": "Holder proofs version 1.",
                           "type": "object",
-                          "required": [
-                            "event_id",
-                            "core_digest"
-                          ],
+                          "required": ["event_id", "core_digest"],
                           "properties": {
                             "event_id": {
                               "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -5338,10 +4951,7 @@
                           "additionalProperties": false,
                           "description": "Holder proofs version 2, once keep-v3 is written: the round's person-carried projection digest; a core digest never reaches the browser.",
                           "type": "object",
-                          "required": [
-                            "event_id",
-                            "projection_digest"
-                          ],
+                          "required": ["event_id", "projection_digest"],
                           "properties": {
                             "event_id": {
                               "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -5365,9 +4975,7 @@
       "KeepRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "grants"
-        ],
+        "required": ["grants"],
         "properties": {
           "grants": {
             "minItems": 1,
@@ -5396,10 +5004,7 @@
           "enrollment": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "challenge_id",
-              "items"
-            ],
+            "required": ["challenge_id", "items"],
             "properties": {
               "challenge_id": {
                 "pattern": "^kch_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -5413,11 +5018,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "event_id",
-                    "holder_key",
-                    "proof"
-                  ],
+                  "required": ["event_id", "holder_key", "proof"],
                   "properties": {
                     "event_id": {
                       "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -5427,12 +5028,7 @@
                       "additionalProperties": false,
                       "description": "A fresh public P-256 key (never a private one).",
                       "type": "object",
-                      "required": [
-                        "crv",
-                        "kty",
-                        "x",
-                        "y"
-                      ],
+                      "required": ["crv", "kty", "x", "y"],
                       "properties": {
                         "crv": {
                           "const": "P-256",
@@ -5517,10 +5113,7 @@
           "snapshot": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "cutoff_sequence",
-              "taken_at"
-            ],
+            "required": ["cutoff_sequence", "taken_at"],
             "properties": {
               "cutoff_sequence": {
                 "minimum": 1,
@@ -5746,11 +5339,7 @@
                             {
                               "additionalProperties": false,
                               "type": "object",
-                              "required": [
-                                "id",
-                                "version",
-                                "name"
-                              ],
+                              "required": ["id", "version", "name"],
                               "properties": {
                                 "id": {
                                   "minLength": 5,
@@ -5791,12 +5380,7 @@
                           "additionalProperties": false,
                           "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                           "type": "object",
-                          "required": [
-                            "nonce",
-                            "grant_title",
-                            "target_title",
-                            "owner_name"
-                          ],
+                          "required": ["nonce", "grant_title", "target_title", "owner_name"],
                           "properties": {
                             "nonce": {
                               "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -5853,10 +5437,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "bundle"
-                      ],
+                      "required": ["status", "bundle"],
                       "properties": {
                         "status": {
                           "const": "included",
@@ -5866,13 +5447,7 @@
                           "additionalProperties": false,
                           "description": "A deliberate disclosure of one accepted decision: the receipt, the accepted record and the issuer’s public keys. Never a private key, owner credential or Sess link. At most 1 MiB canonical, depth 32, 1000 items per array and members per object, 100000 values.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "version",
-                            "receipt",
-                            "content",
-                            "keys"
-                          ],
+                          "required": ["type", "version", "receipt", "content", "keys"],
                           "properties": {
                             "type": {
                               "const": "sess.decision-bundle",
@@ -5976,11 +5551,7 @@
                                     {
                                       "additionalProperties": false,
                                       "type": "object",
-                                      "required": [
-                                        "id",
-                                        "version",
-                                        "name"
-                                      ],
+                                      "required": ["id", "version", "name"],
                                       "properties": {
                                         "id": {
                                           "minLength": 5,
@@ -6076,10 +5647,7 @@
                             "content": {
                               "additionalProperties": false,
                               "type": "object",
-                              "required": [
-                                "surface",
-                                "input"
-                              ],
+                              "required": ["surface", "input"],
                               "properties": {
                                 "surface": {
                                   "additionalProperties": true,
@@ -6098,9 +5666,7 @@
                             "keys": {
                               "additionalProperties": false,
                               "type": "object",
-                              "required": [
-                                "keys"
-                              ],
+                              "required": ["keys"],
                               "properties": {
                                 "keys": {
                                   "maxItems": 16,
@@ -6109,12 +5675,7 @@
                                   "items": {
                                     "additionalProperties": false,
                                     "type": "object",
-                                    "required": [
-                                      "kty",
-                                      "crv",
-                                      "x",
-                                      "kid"
-                                    ],
+                                    "required": ["kty", "crv", "x", "kid"],
                                     "properties": {
                                       "kty": {
                                         "const": "OKP",
@@ -6152,9 +5713,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status"
-                      ],
+                      "required": ["status"],
                       "properties": {
                         "status": {
                           "const": "unavailable",
@@ -6169,11 +5728,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "witness",
-                        "archival_envelope"
-                      ],
+                      "required": ["status", "witness", "archival_envelope"],
                       "properties": {
                         "status": {
                           "const": "preserved",
@@ -6194,11 +5749,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "witness",
-                        "person_envelope"
-                      ],
+                      "required": ["status", "witness", "person_envelope"],
                       "properties": {
                         "status": {
                           "const": "preserved",
@@ -6219,9 +5770,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status"
-                      ],
+                      "required": ["status"],
                       "properties": {
                         "status": {
                           "const": "not_preserved",
@@ -6261,12 +5810,7 @@
                           "additionalProperties": false,
                           "description": "A fresh public P-256 key (never a private one).",
                           "type": "object",
-                          "required": [
-                            "crv",
-                            "kty",
-                            "x",
-                            "y"
-                          ],
+                          "required": ["crv", "kty", "x", "y"],
                           "properties": {
                             "crv": {
                               "const": "P-256",
@@ -6308,10 +5852,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "reason"
-                      ],
+                      "required": ["status", "reason"],
                       "properties": {
                         "status": {
                           "const": "unenrolled",
@@ -6365,9 +5906,7 @@
       "WebhookRegisterRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "url"
-        ],
+        "required": ["url"],
         "properties": {
           "url": {
             "minLength": 1,
@@ -6380,10 +5919,7 @@
       "WebhookRegisterResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "endpoint",
-          "signing_secret"
-        ],
+        "required": ["endpoint", "signing_secret"],
         "properties": {
           "endpoint": {
             "additionalProperties": false,
@@ -6448,10 +5984,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kid",
-                  "secret"
-                ],
+                "required": ["kid", "secret"],
                 "properties": {
                   "kid": {
                     "pattern": "^wk_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -6474,9 +6007,7 @@
       "WebhookVerifyResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "endpoint"
-        ],
+        "required": ["endpoint"],
         "properties": {
           "endpoint": {
             "additionalProperties": false,
@@ -6540,11 +6071,7 @@
       "WebhookResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "endpoint",
-          "signing_secrets",
-          "deliveries"
-        ],
+        "required": ["endpoint", "signing_secrets", "deliveries"],
         "properties": {
           "endpoint": {
             "anyOf": [
@@ -6616,11 +6143,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "kid",
-                "active",
-                "retire_at"
-              ],
+              "required": ["kid", "active", "retire_at"],
               "properties": {
                 "kid": {
                   "type": "string"
@@ -6644,12 +6167,7 @@
           "deliveries": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "pending",
-              "failed",
-              "delivered",
-              "oldest_pending_age_seconds"
-            ],
+            "required": ["pending", "failed", "delivered", "oldest_pending_age_seconds"],
             "properties": {
               "pending": {
                 "minimum": 0,
@@ -6681,18 +6199,12 @@
       "WebhookRotateResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "signing_secret",
-          "previous"
-        ],
+        "required": ["signing_secret", "previous"],
         "properties": {
           "signing_secret": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "kid",
-              "secret"
-            ],
+            "required": ["kid", "secret"],
             "properties": {
               "kid": {
                 "pattern": "^wk_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -6710,10 +6222,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kid",
-                  "retire_at"
-                ],
+                "required": ["kid", "retire_at"],
                 "properties": {
                   "kid": {
                     "type": "string"
@@ -6733,10 +6242,7 @@
       "DeliveriesResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "deliveries"
-        ],
+        "required": ["id", "deliveries"],
         "properties": {
           "id": {
             "type": "string"
@@ -6902,13 +6408,7 @@
                   "items": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "attempt",
-                      "started_at",
-                      "finished_at",
-                      "outcome",
-                      "http_status"
-                    ],
+                    "required": ["attempt", "started_at", "finished_at", "outcome", "http_status"],
                     "properties": {
                       "attempt": {
                         "minimum": 1,
@@ -7012,9 +6512,7 @@
       "RedeliverResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "delivery"
-        ],
+        "required": ["delivery"],
         "properties": {
           "delivery": {
             "additionalProperties": false,
@@ -7175,13 +6673,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "attempt",
-                    "started_at",
-                    "finished_at",
-                    "outcome",
-                    "http_status"
-                  ],
+                  "required": ["attempt", "started_at", "finished_at", "outcome", "http_status"],
                   "properties": {
                     "attempt": {
                       "minimum": 1,
@@ -7421,11 +6913,7 @@
                       {
                         "additionalProperties": false,
                         "type": "object",
-                        "required": [
-                          "id",
-                          "version",
-                          "name"
-                        ],
+                        "required": ["id", "version", "name"],
                         "properties": {
                           "id": {
                             "minLength": 5,
@@ -7466,12 +6954,7 @@
                     "additionalProperties": false,
                     "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                     "type": "object",
-                    "required": [
-                      "nonce",
-                      "grant_title",
-                      "target_title",
-                      "owner_name"
-                    ],
+                    "required": ["nonce", "grant_title", "target_title", "owner_name"],
                     "properties": {
                       "nonce": {
                         "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -7528,10 +7011,7 @@
       "WebhookVerification": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "type",
-          "challenge"
-        ],
+        "required": ["type", "challenge"],
         "properties": {
           "type": {
             "const": "sess.webhook.verification",
@@ -7545,19 +7025,12 @@
       "PatchSessionRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "interaction"
-        ],
+        "required": ["interaction"],
         "properties": {
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source",
-              "actions"
-            ],
+            "required": ["mode", "title", "source", "actions"],
             "properties": {
               "mode": {
                 "const": "interactive",
@@ -7568,37 +7041,27 @@
                 "maxLength": 60,
                 "pattern": "\\S",
                 "description": "The page's heading: a question or a task, about 40 characters; at most 60. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Approve the refund?",
-                  "Pick a delivery date"
-                ],
+                "examples": ["Approve the refund?", "Pick a delivery date"],
                 "type": "string"
               },
               "description": {
                 "maxLength": 200,
                 "description": "Optional context under the title: what the person decides and why, in one or two plain sentences; at most 200. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "The customer was charged twice for order 1042."
-                ],
+                "examples": ["The customer was charged twice for order 1042."],
                 "type": "string"
               },
               "locale": {
                 "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                 "maxLength": 35,
                 "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                "examples": [
-                  "en-CA"
-                ],
+                "examples": ["en-CA"],
                 "type": "string"
               },
               "progress": {
                 "additionalProperties": false,
                 "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                 "type": "object",
-                "required": [
-                  "step",
-                  "total"
-                ],
+                "required": ["step", "total"],
                 "properties": {
                   "step": {
                     "minimum": 1,
@@ -7615,10 +7078,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "components"
-                ],
+                "required": ["kind", "components"],
                 "properties": {
                   "kind": {
                     "const": "sess_surface",
@@ -7633,9 +7093,7 @@
                       "additionalProperties": true,
                       "description": "One SurfaceComponent (heading, text, record, field or items). An unrecognized type fails with 400 UNKNOWN_COMPONENT.",
                       "type": "object",
-                      "required": [
-                        "type"
-                      ],
+                      "required": ["type"],
                       "properties": {
                         "type": {
                           "minLength": 1,
@@ -7654,10 +7112,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "id",
-                    "label"
-                  ],
+                  "required": ["id", "label"],
                   "properties": {
                     "id": {
                       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -7668,10 +7123,7 @@
                       "maxLength": 16,
                       "pattern": "\\S",
                       "description": "A button: a verb, 1–3 words; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "Approve",
-                        "Send refund"
-                      ],
+                      "examples": ["Approve", "Send refund"],
                       "type": "string"
                     },
                     "intent": {
@@ -7716,10 +7168,7 @@
             "additionalProperties": false,
             "description": "A section heading (plain text).",
             "type": "object",
-            "required": [
-              "type",
-              "text"
-            ],
+            "required": ["type", "text"],
             "properties": {
               "type": {
                 "const": "heading",
@@ -7730,9 +7179,7 @@
                 "maxLength": 40,
                 "pattern": "\\S",
                 "description": "A section heading: a few words; at most 40. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Order details"
-                ],
+                "examples": ["Order details"],
                 "type": "string"
               }
             }
@@ -7741,10 +7188,7 @@
             "additionalProperties": false,
             "description": "A paragraph of plain text (never markup).",
             "type": "object",
-            "required": [
-              "type",
-              "text"
-            ],
+            "required": ["type", "text"],
             "properties": {
               "type": {
                 "const": "text",
@@ -7754,9 +7198,7 @@
                 "minLength": 1,
                 "maxLength": 4000,
                 "description": "A paragraph of plain text (never markup): what the person needs to know; at most 4000. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "The refund goes back to the card used for the order."
-                ],
+                "examples": ["The refund goes back to the card used for the order."],
                 "type": "string"
               }
             }
@@ -7765,10 +7207,7 @@
             "additionalProperties": false,
             "description": "A read-only key/value record; keys and values are shown verbatim as text.",
             "type": "object",
-            "required": [
-              "type",
-              "fields"
-            ],
+            "required": ["type", "fields"],
             "properties": {
               "type": {
                 "const": "record",
@@ -7779,9 +7218,7 @@
                 "maxLength": 200,
                 "pattern": "\\S",
                 "description": "Optional caption above the record: a few words; at most 200. When a later page depends on an earlier answer, restate it in a record. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Order 1042"
-                ],
+                "examples": ["Order 1042"],
                 "type": "string"
               },
               "fields": {
@@ -7790,9 +7227,7 @@
                     {
                       "maxLength": 200,
                       "description": "A row's value, shown verbatim: a string of at most 200, or a number, boolean or null. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "$120.00"
-                      ],
+                      "examples": ["$120.00"],
                       "type": "string"
                     },
                     {
@@ -7809,9 +7244,7 @@
                 "propertyNames": {
                   "maxLength": 24,
                   "description": "A row's name, shown verbatim: a word or two; at most 24. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                  "examples": [
-                    "Amount"
-                  ],
+                  "examples": ["Amount"],
                   "type": "string"
                 },
                 "minProperties": 1,
@@ -7825,12 +7258,7 @@
             "additionalProperties": false,
             "description": "A labeled input. string → text input (textarea when multiline); string with enum → select; number/integer → numeric input; boolean → checkbox; array of enum IDs → inline selection checkboxes; with rating, an integer from 1 to its maximum, shown as stars or numbered choices.",
             "type": "object",
-            "required": [
-              "type",
-              "name",
-              "label",
-              "schema"
-            ],
+            "required": ["type", "name", "label", "schema"],
             "properties": {
               "type": {
                 "const": "field",
@@ -7845,17 +7273,13 @@
                 "maxLength": 40,
                 "pattern": "\\S",
                 "description": "What the field asks for: a word or two, about 20 characters; at most 40. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Refund amount"
-                ],
+                "examples": ["Refund amount"],
                 "type": "string"
               },
               "description": {
                 "maxLength": 120,
                 "description": "Optional help, shown under its own field: one hint, only when needed; at most 120. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Leave it as is to refund the full amount."
-                ],
+                "examples": ["Leave it as is to refund the full amount."],
                 "type": "string"
               },
               "required": {
@@ -7871,9 +7295,7 @@
                   "maxLength": 30,
                   "pattern": "\\S",
                   "description": "The words shown for one choice: short; at most 30. Put any detail the decision needs in a text or record on the page: a phone's picker may cut a long choice short. A choice without one shows its enum value, which is then held to the same 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                  "examples": [
-                    "Next Monday"
-                  ],
+                  "examples": ["Next Monday"],
                   "type": "string"
                 },
                 "maxProperties": 100,
@@ -7891,10 +7313,7 @@
                     "maxLength": 24,
                     "pattern": "\\S",
                     "description": "Optional words at one end of a rating, shown by its lowest (low) or highest (high) choice: a word or two; at most 24 characters. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                    "examples": [
-                      "Not likely",
-                      "Very likely"
-                    ],
+                    "examples": ["Not likely", "Very likely"],
                     "type": "string"
                   },
                   "high": {
@@ -7902,10 +7321,7 @@
                     "maxLength": 24,
                     "pattern": "\\S",
                     "description": "Optional words at one end of a rating, shown by its lowest (low) or highest (high) choice: a word or two; at most 24 characters. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                    "examples": [
-                      "Not likely",
-                      "Very likely"
-                    ],
+                    "examples": ["Not likely", "Very likely"],
                     "type": "string"
                   }
                 }
@@ -7925,11 +7341,7 @@
             "additionalProperties": false,
             "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
             "type": "object",
-            "required": [
-              "type",
-              "currency",
-              "rows"
-            ],
+            "required": ["type", "currency", "rows"],
             "properties": {
               "type": {
                 "const": "items",
@@ -7940,17 +7352,13 @@
                 "maxLength": 200,
                 "pattern": "\\S",
                 "description": "Optional caption of an items card: what the list is, a few words; at most 200. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Invoice 2041"
-                ],
+                "examples": ["Invoice 2041"],
                 "type": "string"
               },
               "currency": {
                 "pattern": "^[A-Z]{3}$",
                 "description": "ISO 4217 alphabetic code with known minor units (CAD, JPY, BHD …); one per component.",
-                "examples": [
-                  "CAD"
-                ],
+                "examples": ["CAD"],
                 "type": "string"
               },
               "select": {
@@ -7988,19 +7396,14 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "name",
-                    "amount"
-                  ],
+                  "required": ["name", "amount"],
                   "properties": {
                     "name": {
                       "minLength": 1,
                       "maxLength": 30,
                       "pattern": "\\S",
                       "description": "What one line is, shown verbatim; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "Design retainer, October"
-                      ],
+                      "examples": ["Design retainer, October"],
                       "type": "string"
                     },
                     "detail": {
@@ -8008,18 +7411,14 @@
                       "maxLength": 160,
                       "pattern": "\\S",
                       "description": "Optional line under the name: a reference or a note; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "Ships in 3 weeks"
-                      ],
+                      "examples": ["Ships in 3 weeks"],
                       "type": "string"
                     },
                     "quantity": {
                       "additionalProperties": false,
                       "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
                       "type": "object",
-                      "required": [
-                        "value"
-                      ],
+                      "required": ["value"],
                       "properties": {
                         "value": {
                           "minimum": 0,
@@ -8031,9 +7430,7 @@
                           "maxLength": 16,
                           "pattern": "\\S",
                           "description": "Optional unit shown after a quantity: a word; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                          "examples": [
-                            "boxes"
-                          ],
+                          "examples": ["boxes"],
                           "type": "string"
                         },
                         "min": {
@@ -8078,21 +7475,14 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "label",
-                    "amount",
-                    "role"
-                  ],
+                  "required": ["label", "amount", "role"],
                   "properties": {
                     "label": {
                       "minLength": 1,
                       "maxLength": 40,
                       "pattern": "\\S",
                       "description": "A totals line's label: a word or two; at most 40. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "Subtotal",
-                        "GST 5%"
-                      ],
+                      "examples": ["Subtotal", "GST 5%"],
                       "type": "string"
                     },
                     "amount": {
@@ -8169,11 +7559,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "client_event_id",
-          "surface_revision",
-          "action_id"
-        ],
+        "required": ["client_event_id", "surface_revision", "action_id"],
         "properties": {
           "client_event_id": {
             "pattern": "^[A-Za-z0-9_-]{16,64}$",
@@ -8197,10 +7583,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "client_event_id",
-          "surface_revision"
-        ],
+        "required": ["client_event_id", "surface_revision"],
         "properties": {
           "client_event_id": {
             "pattern": "^[A-Za-z0-9_-]{16,64}$",
@@ -8215,18 +7598,12 @@
       "Error": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "properties": {
           "error": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "code",
-              "message",
-              "request_id"
-            ],
+            "required": ["code", "message", "request_id"],
             "properties": {
               "code": {
                 "anyOf": [
@@ -8429,9 +7806,7 @@
       "HealthOk": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "const": "ok",
@@ -8442,9 +7817,7 @@
       "HealthUnavailable": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "const": "unavailable",
@@ -8455,12 +7828,7 @@
       "VersionResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "git_sha",
-          "build_id",
-          "build_time",
-          "node_version"
-        ],
+        "required": ["git_sha", "build_id", "build_time", "node_version"],
         "properties": {
           "git_sha": {
             "description": "The deployed commit, from SESS_GIT_SHA. null when SESS_GIT_SHA is missing, empty or not exactly 40 lower-case hex characters; readiness then answers 503. Never derived from a checkout or normalized.",
@@ -8507,13 +7875,7 @@
       "ApiRootResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name",
-          "openapi",
-          "docs",
-          "llms",
-          "trial"
-        ],
+        "required": ["name", "openapi", "docs", "llms", "trial"],
         "properties": {
           "name": {
             "const": "Sess API",
@@ -8535,10 +7897,7 @@
             "additionalProperties": false,
             "description": "The no-signup trial: create a Session with no Authorization header.",
             "type": "object",
-            "required": [
-              "method",
-              "path"
-            ],
+            "required": ["method", "path"],
             "properties": {
               "method": {
                 "const": "POST",
@@ -8555,19 +7914,12 @@
       "TrialCreateSessionRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "interaction"
-        ],
+        "required": ["interaction"],
         "properties": {
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source",
-              "actions"
-            ],
+            "required": ["mode", "title", "source", "actions"],
             "properties": {
               "mode": {
                 "const": "interactive",
@@ -8578,37 +7930,27 @@
                 "maxLength": 60,
                 "pattern": "\\S",
                 "description": "The page's heading: a question or a task, about 40 characters; at most 60. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Approve the refund?",
-                  "Pick a delivery date"
-                ],
+                "examples": ["Approve the refund?", "Pick a delivery date"],
                 "type": "string"
               },
               "description": {
                 "maxLength": 200,
                 "description": "Optional context under the title: what the person decides and why, in one or two plain sentences; at most 200. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "The customer was charged twice for order 1042."
-                ],
+                "examples": ["The customer was charged twice for order 1042."],
                 "type": "string"
               },
               "locale": {
                 "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                 "maxLength": 35,
                 "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                "examples": [
-                  "en-CA"
-                ],
+                "examples": ["en-CA"],
                 "type": "string"
               },
               "progress": {
                 "additionalProperties": false,
                 "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                 "type": "object",
-                "required": [
-                  "step",
-                  "total"
-                ],
+                "required": ["step", "total"],
                 "properties": {
                   "step": {
                     "minimum": 1,
@@ -8625,10 +7967,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "components"
-                ],
+                "required": ["kind", "components"],
                 "properties": {
                   "kind": {
                     "const": "sess_surface",
@@ -8643,9 +7982,7 @@
                       "additionalProperties": true,
                       "description": "One SurfaceComponent (heading, text, record, field or items). An unrecognized type fails with 400 UNKNOWN_COMPONENT.",
                       "type": "object",
-                      "required": [
-                        "type"
-                      ],
+                      "required": ["type"],
                       "properties": {
                         "type": {
                           "minLength": 1,
@@ -8664,10 +8001,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "id",
-                    "label"
-                  ],
+                  "required": ["id", "label"],
                   "properties": {
                     "id": {
                       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -8678,10 +8012,7 @@
                       "maxLength": 16,
                       "pattern": "\\S",
                       "description": "A button: a verb, 1–3 words; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "Approve",
-                        "Send refund"
-                      ],
+                      "examples": ["Approve", "Send refund"],
                       "type": "string"
                     },
                     "intent": {
@@ -8887,13 +8218,7 @@
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source",
-              "actions",
-              "response_policy"
-            ],
+            "required": ["mode", "title", "source", "actions", "response_policy"],
             "properties": {
               "mode": {
                 "const": "interactive",
@@ -8913,19 +8238,14 @@
                 "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                 "maxLength": 35,
                 "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                "examples": [
-                  "en-CA"
-                ],
+                "examples": ["en-CA"],
                 "type": "string"
               },
               "progress": {
                 "additionalProperties": false,
                 "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                 "type": "object",
-                "required": [
-                  "step",
-                  "total"
-                ],
+                "required": ["step", "total"],
                 "properties": {
                   "step": {
                     "minimum": 1,
@@ -8942,10 +8262,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "components"
-                ],
+                "required": ["kind", "components"],
                 "properties": {
                   "kind": {
                     "const": "sess_surface",
@@ -8959,10 +8276,7 @@
                           "additionalProperties": false,
                           "description": "A section heading (plain text).",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "text"
-                          ],
+                          "required": ["type", "text"],
                           "properties": {
                             "type": {
                               "const": "heading",
@@ -8980,10 +8294,7 @@
                           "additionalProperties": false,
                           "description": "A paragraph of plain text (never markup).",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "text"
-                          ],
+                          "required": ["type", "text"],
                           "properties": {
                             "type": {
                               "const": "text",
@@ -9000,10 +8311,7 @@
                           "additionalProperties": false,
                           "description": "A read-only key/value record; keys and values are shown verbatim as text.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "fields"
-                          ],
+                          "required": ["type", "fields"],
                           "properties": {
                             "type": {
                               "const": "record",
@@ -9043,12 +8351,7 @@
                           "additionalProperties": false,
                           "description": "A labeled input. string → text input (textarea when multiline); string with enum → select; number/integer → numeric input; boolean → checkbox; array of enum IDs → inline selection checkboxes; with rating, an integer from 1 to its maximum, shown as stars or numbered choices.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "name",
-                            "label",
-                            "schema"
-                          ],
+                          "required": ["type", "name", "label", "schema"],
                           "properties": {
                             "type": {
                               "const": "field",
@@ -9121,11 +8424,7 @@
                           "additionalProperties": false,
                           "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
                           "type": "object",
-                          "required": [
-                            "type",
-                            "currency",
-                            "rows"
-                          ],
+                          "required": ["type", "currency", "rows"],
                           "properties": {
                             "type": {
                               "const": "items",
@@ -9140,9 +8439,7 @@
                             "currency": {
                               "pattern": "^[A-Z]{3}$",
                               "description": "ISO 4217 alphabetic code with known minor units (CAD, JPY, BHD …); one per component.",
-                              "examples": [
-                                "CAD"
-                              ],
+                              "examples": ["CAD"],
                               "type": "string"
                             },
                             "select": {
@@ -9180,10 +8477,7 @@
                               "items": {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "name",
-                                  "amount"
-                                ],
+                                "required": ["name", "amount"],
                                 "properties": {
                                   "name": {
                                     "minLength": 1,
@@ -9201,9 +8495,7 @@
                                     "additionalProperties": false,
                                     "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
                                     "type": "object",
-                                    "required": [
-                                      "value"
-                                    ],
+                                    "required": ["value"],
                                     "properties": {
                                       "value": {
                                         "minimum": 0,
@@ -9258,11 +8550,7 @@
                               "items": {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "label",
-                                  "amount",
-                                  "role"
-                                ],
+                                "required": ["label", "amount", "role"],
                                 "properties": {
                                   "label": {
                                     "minLength": 1,
@@ -9344,10 +8632,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "id",
-                    "label"
-                  ],
+                  "required": ["id", "label"],
                   "properties": {
                     "id": {
                       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -9442,9 +8727,7 @@
                 "actor": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "assurance"
-                  ],
+                  "required": ["assurance"],
                   "properties": {
                     "assurance": {
                       "const": "link_holder",
@@ -9547,11 +8830,7 @@
                         {
                           "additionalProperties": false,
                           "type": "object",
-                          "required": [
-                            "id",
-                            "version",
-                            "name"
-                          ],
+                          "required": ["id", "version", "name"],
                           "properties": {
                             "id": {
                               "minLength": 5,
@@ -9592,12 +8871,7 @@
                       "additionalProperties": false,
                       "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                       "type": "object",
-                      "required": [
-                        "nonce",
-                        "grant_title",
-                        "target_title",
-                        "owner_name"
-                      ],
+                      "required": ["nonce", "grant_title", "target_title", "owner_name"],
                       "properties": {
                         "nonce": {
                           "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -9650,11 +8924,7 @@
           "trial": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "workspace_id",
-              "action_expires_at",
-              "result_available_until"
-            ],
+            "required": ["workspace_id", "action_expires_at", "result_available_until"],
             "properties": {
               "workspace_id": {
                 "type": "string"
@@ -9674,9 +8944,7 @@
       "EmailLinkRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "email"
-        ],
+        "required": ["email"],
         "properties": {
           "email": {
             "minLength": 3,
@@ -9689,9 +8957,7 @@
       "EmailLinkAccepted": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "description": "The link was handed to the email provider. The same answer for every address: it never says whether an account exists.",
@@ -9703,9 +8969,7 @@
       "PersonalSignInRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "email"
-        ],
+        "required": ["email"],
         "properties": {
           "email": {
             "minLength": 3,
@@ -9718,9 +8982,7 @@
       "PersonalSignInAccepted": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "description": "The email was handed to the email provider. The same answer for every address: it never says whether an identity, a personal account or a developer account exists.",
@@ -9732,9 +8994,7 @@
       "PersonalCodeRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "code"
-        ],
+        "required": ["code"],
         "properties": {
           "code": {
             "minLength": 1,
@@ -9747,9 +9007,7 @@
       "PersonalLinkRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "token"
-        ],
+        "required": ["token"],
         "properties": {
           "token": {
             "minLength": 1,
@@ -9767,11 +9025,7 @@
       "PersonalSignedInResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status",
-          "expires_at",
-          "csrf"
-        ],
+        "required": ["status", "expires_at", "csrf"],
         "properties": {
           "status": {
             "const": "signed_in",
@@ -9839,9 +9093,7 @@
       "PersonalDone": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "anyOf": [
@@ -9860,10 +9112,7 @@
       "SaveClaimRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "grants",
-          "source"
-        ],
+        "required": ["grants", "source"],
         "properties": {
           "grants": {
             "minItems": 1,
@@ -9891,10 +9140,7 @@
       "SaveClaimResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "secret",
-          "expires_at"
-        ],
+        "required": ["secret", "expires_at"],
         "properties": {
           "secret": {
             "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -9911,9 +9157,7 @@
       "SaveDestinationRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "nonce"
-        ],
+        "required": ["nonce"],
         "properties": {
           "nonce": {
             "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -9935,9 +9179,7 @@
       "SaveDestinationResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "destination"
-        ],
+        "required": ["destination"],
         "properties": {
           "destination": {
             "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -9949,11 +9191,7 @@
       "SaveRedeemRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "secret",
-          "verifier",
-          "nonce"
-        ],
+        "required": ["secret", "verifier", "nonce"],
         "properties": {
           "secret": {
             "pattern": "^[A-Za-z0-9_-]{43}$",
@@ -9975,10 +9213,7 @@
       "SaveDirectRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "link",
-          "grants"
-        ],
+        "required": ["link", "grants"],
         "properties": {
           "link": {
             "pattern": "^(?:[A-Za-z0-9_-]{22}|[A-Za-z0-9_-]{43})$",
@@ -10001,10 +9236,7 @@
       "SavedResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status",
-          "saved_at"
-        ],
+        "required": ["status", "saved_at"],
         "properties": {
           "status": {
             "const": "saved",
@@ -10025,9 +9257,7 @@
       "PersonalCopyRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "properties": {
           "item": {
             "pattern": "^psn_[0-9a-f]{32}$",
@@ -10039,9 +9269,7 @@
       "PersonalCopyDownloadRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item"
-        ],
+        "required": ["item"],
         "properties": {
           "item": {
             "pattern": "^psn_[0-9a-f]{32}$",
@@ -10066,9 +9294,7 @@
       "PersonalCopiesResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "copies"
-        ],
+        "required": ["copies"],
         "properties": {
           "copies": {
             "maxItems": 100,
@@ -10077,13 +9303,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "item",
-                "saved_at",
-                "status",
-                "title",
-                "rounds"
-              ],
+              "required": ["item", "saved_at", "status", "title", "rounds"],
               "properties": {
                 "item": {
                   "pattern": "^psn_[0-9a-f]{32}$",
@@ -10128,12 +9348,7 @@
                   "items": {
                     "additionalProperties": false,
                     "type": "object",
-                    "required": [
-                      "accepted_at",
-                      "signature",
-                      "contents",
-                      "holder"
-                    ],
+                    "required": ["accepted_at", "signature", "contents", "holder"],
                     "properties": {
                       "accepted_at": {
                         "format": "date-time",
@@ -10209,9 +9424,7 @@
       "PersonalCopyRemoved": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "const": "removed",
@@ -10292,15 +9505,7 @@
       "PersonalCopiesPage": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "copies",
-          "total",
-          "all",
-          "offset",
-          "limit",
-          "next",
-          "previous"
-        ],
+        "required": ["copies", "total", "all", "offset", "limit", "next", "previous"],
         "properties": {
           "copies": {
             "maxItems": 25,
@@ -10597,10 +9802,7 @@
                       {
                         "additionalProperties": false,
                         "type": "object",
-                        "required": [
-                          "kind",
-                          "text"
-                        ],
+                        "required": ["kind", "text"],
                         "properties": {
                           "kind": {
                             "const": "heading",
@@ -10615,10 +9817,7 @@
                       {
                         "additionalProperties": false,
                         "type": "object",
-                        "required": [
-                          "kind",
-                          "text"
-                        ],
+                        "required": ["kind", "text"],
                         "properties": {
                           "kind": {
                             "const": "text",
@@ -10633,11 +9832,7 @@
                       {
                         "additionalProperties": false,
                         "type": "object",
-                        "required": [
-                          "kind",
-                          "label",
-                          "pairs"
-                        ],
+                        "required": ["kind", "label", "pairs"],
                         "properties": {
                           "kind": {
                             "const": "record",
@@ -10680,14 +9875,7 @@
                         "additionalProperties": false,
                         "description": "A Commerce items component: its rows and totals, every amount formatted.",
                         "type": "object",
-                        "required": [
-                          "kind",
-                          "label",
-                          "currency",
-                          "amount_code",
-                          "rows",
-                          "totals"
-                        ],
+                        "required": ["kind", "label", "currency", "amount_code", "rows", "totals"],
                         "properties": {
                           "kind": {
                             "const": "items",
@@ -10738,13 +9926,7 @@
                             "items": {
                               "additionalProperties": false,
                               "type": "object",
-                              "required": [
-                                "name",
-                                "detail",
-                                "quantity",
-                                "amount",
-                                "amount_groups"
-                              ],
+                              "required": ["name", "detail", "quantity", "amount", "amount_groups"],
                               "properties": {
                                 "name": {
                                   "maxLength": 200,
@@ -10816,13 +9998,7 @@
                             "items": {
                               "additionalProperties": false,
                               "type": "object",
-                              "required": [
-                                "label",
-                                "amount",
-                                "amount_groups",
-                                "main",
-                                "included"
-                              ],
+                              "required": ["label", "amount", "amount_groups", "main", "included"],
                               "properties": {
                                 "label": {
                                   "maxLength": 200,
@@ -10858,11 +10034,7 @@
                       {
                         "additionalProperties": false,
                         "type": "object",
-                        "required": [
-                          "kind",
-                          "label",
-                          "answer"
-                        ],
+                        "required": ["kind", "label", "answer"],
                         "properties": {
                           "kind": {
                             "const": "answer",
@@ -10891,10 +10063,7 @@
                             "additionalProperties": false,
                             "description": "For a rating field, its chosen value and its scale’s maximum (the answer reads \"{value} of {max}\"); absent for every other field.",
                             "type": "object",
-                            "required": [
-                              "value",
-                              "max"
-                            ],
+                            "required": ["value", "max"],
                             "properties": {
                               "value": {
                                 "minimum": 1,
@@ -10976,13 +10145,7 @@
                   "additionalProperties": false,
                   "description": "RV2-06: who asked and when, only from a receipt v2 whose revision envelope verified with it; absent for a receipt v1 or an unverified round, as revision_envelope is absent beside a receipt v1 on the /v1 faces. Never a live name and never a key label.",
                   "type": "object",
-                  "required": [
-                    "asked_by",
-                    "published_at",
-                    "address",
-                    "inbox",
-                    "sent_to"
-                  ],
+                  "required": ["asked_by", "published_at", "address", "inbox", "sent_to"],
                   "properties": {
                     "asked_by": {
                       "description": "The most specific owner-chosen title committed in the verified revision envelope (its grant title, else its Target title, else its owner name); null when it has none.",
@@ -11040,10 +10203,7 @@
             "additionalProperties": false,
             "description": "The Session’s closing receipt, checked on the server against the copy as served now. Absent when the copy carries none, or when it can’t be decided here.",
             "type": "object",
-            "required": [
-              "verified",
-              "count"
-            ],
+            "required": ["verified", "count"],
             "properties": {
               "verified": {
                 "description": "true: the copy’s rounds are exactly the set the closing receipt signs; false: the closing receipt it carries does not verify or does not match (the copy is then unverified).",
@@ -11069,10 +10229,7 @@
       "PersonalCopyLabelRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "item",
-          "label"
-        ],
+        "required": ["item", "label"],
         "properties": {
           "item": {
             "pattern": "^psn_[0-9a-f]{32}$",
@@ -11098,9 +10255,7 @@
       "PersonalCopyLabelled": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "status"
-        ],
+        "required": ["status"],
         "properties": {
           "status": {
             "anyOf": [
@@ -11119,9 +10274,7 @@
       "PersonalCopiesRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "items"
-        ],
+        "required": ["items"],
         "properties": {
           "items": {
             "minItems": 1,
@@ -11139,9 +10292,7 @@
       "PersonalCopiesRemoved": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "results"
-        ],
+        "required": ["results"],
         "properties": {
           "results": {
             "maxItems": 25,
@@ -11149,10 +10300,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "item",
-                "outcome"
-              ],
+              "required": ["item", "outcome"],
               "properties": {
                 "item": {
                   "pattern": "^psn_[0-9a-f]{32}$",
@@ -11339,13 +10487,7 @@
       "OAuthTokenResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "access_token",
-          "token_type",
-          "expires_in",
-          "refresh_token",
-          "scope"
-        ],
+        "required": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],
         "properties": {
           "access_token": {
             "pattern": "^sess_ha_[A-Za-z0-9_-]{43}$",
@@ -11374,9 +10516,7 @@
       "OAuthErrorResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "properties": {
           "error": {
             "anyOf": [
@@ -11430,9 +10570,7 @@
       "ClientRegistrationRequest": {
         "description": "A public client (no secret). The redirect addresses and the name together may be at most 4 KiB. Other RFC 7591 metadata is ignored; a client secret, `jwks` or another authentication method is refused.",
         "type": "object",
-        "required": [
-          "redirect_uris"
-        ],
+        "required": ["redirect_uris"],
         "properties": {
           "redirect_uris": {
             "minItems": 1,
@@ -11535,13 +10673,7 @@
       "TargetRegisterRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "type",
-          "endpoint",
-          "capability",
-          "grant",
-          "budget"
-        ],
+        "required": ["type", "endpoint", "capability", "grant", "budget"],
         "properties": {
           "type": {
             "description": "The only supported target protocol type.",
@@ -11557,11 +10689,7 @@
           "capability": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "name",
-              "version",
-              "input_schema"
-            ],
+            "required": ["name", "version", "input_schema"],
             "properties": {
               "name": {
                 "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
@@ -11582,10 +10710,7 @@
           "grant": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "audiences",
-              "lifetime_seconds"
-            ],
+            "required": ["audiences", "lifetime_seconds"],
             "properties": {
               "audiences": {
                 "minItems": 1,
@@ -11610,10 +10735,7 @@
           "budget": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "max_concurrent",
-              "max_starts_per_day"
-            ],
+            "required": ["max_concurrent", "max_starts_per_day"],
             "properties": {
               "max_concurrent": {
                 "minimum": 1,
@@ -11648,11 +10770,7 @@
           "capability": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "name",
-              "version",
-              "input_schema"
-            ],
+            "required": ["name", "version", "input_schema"],
             "properties": {
               "name": {
                 "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
@@ -11673,10 +10791,7 @@
           "grant": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "audiences",
-              "lifetime_seconds"
-            ],
+            "required": ["audiences", "lifetime_seconds"],
             "properties": {
               "audiences": {
                 "minItems": 1,
@@ -11701,10 +10816,7 @@
           "budget": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "max_concurrent",
-              "max_starts_per_day"
-            ],
+            "required": ["max_concurrent", "max_starts_per_day"],
             "properties": {
               "max_concurrent": {
                 "minimum": 1,
@@ -11834,11 +10946,7 @@
           "capability": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "name",
-              "version",
-              "input_schema"
-            ],
+            "required": ["name", "version", "input_schema"],
             "properties": {
               "name": {
                 "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
@@ -11859,10 +10967,7 @@
           "grant": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "audiences",
-              "lifetime_seconds"
-            ],
+            "required": ["audiences", "lifetime_seconds"],
             "properties": {
               "audiences": {
                 "minItems": 1,
@@ -11887,10 +10992,7 @@
           "budget": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "max_concurrent",
-              "max_starts_per_day"
-            ],
+            "required": ["max_concurrent", "max_starts_per_day"],
             "properties": {
               "max_concurrent": {
                 "minimum": 1,
@@ -11910,13 +11012,7 @@
           "verification": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "status",
-              "token",
-              "well_known_url",
-              "verified_at",
-              "expires_at"
-            ],
+            "required": ["status", "token", "well_known_url", "verified_at", "expires_at"],
             "properties": {
               "status": {
                 "anyOf": [
@@ -11963,10 +11059,7 @@
             "additionalProperties": false,
             "description": "Owner-only counts; never public.",
             "type": "object",
-            "required": [
-              "started",
-              "completed"
-            ],
+            "required": ["started", "completed"],
             "properties": {
               "started": {
                 "minimum": 0,
@@ -11981,14 +11074,7 @@
           "sharing": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "name",
-              "shared",
-              "title",
-              "description",
-              "attribution",
-              "ask_again"
-            ],
+            "required": ["name", "shared", "title", "description", "attribution", "ask_again"],
             "properties": {
               "name": {
                 "anyOf": [
@@ -12069,9 +11155,7 @@
       "TargetListResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "targets"
-        ],
+        "required": ["targets"],
         "properties": {
           "targets": {
             "type": "array",
@@ -12113,11 +11197,7 @@
                 "capability": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "name",
-                    "version",
-                    "input_schema"
-                  ],
+                  "required": ["name", "version", "input_schema"],
                   "properties": {
                     "name": {
                       "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
@@ -12138,10 +11218,7 @@
                 "grant": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "audiences",
-                    "lifetime_seconds"
-                  ],
+                  "required": ["audiences", "lifetime_seconds"],
                   "properties": {
                     "audiences": {
                       "minItems": 1,
@@ -12166,10 +11243,7 @@
                 "budget": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "max_concurrent",
-                    "max_starts_per_day"
-                  ],
+                  "required": ["max_concurrent", "max_starts_per_day"],
                   "properties": {
                     "max_concurrent": {
                       "minimum": 1,
@@ -12189,13 +11263,7 @@
                 "verification": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "status",
-                    "token",
-                    "well_known_url",
-                    "verified_at",
-                    "expires_at"
-                  ],
+                  "required": ["status", "token", "well_known_url", "verified_at", "expires_at"],
                   "properties": {
                     "status": {
                       "anyOf": [
@@ -12242,10 +11310,7 @@
                   "additionalProperties": false,
                   "description": "Owner-only counts; never public.",
                   "type": "object",
-                  "required": [
-                    "started",
-                    "completed"
-                  ],
+                  "required": ["started", "completed"],
                   "properties": {
                     "started": {
                       "minimum": 0,
@@ -12351,10 +11416,7 @@
       "TargetVerificationDocument": {
         "additionalProperties": true,
         "type": "object",
-        "required": [
-          "target_id",
-          "token"
-        ],
+        "required": ["target_id", "token"],
         "properties": {
           "target_id": {
             "pattern": "^tgt_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -12368,9 +11430,7 @@
       "GrantIssueRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "audience"
-        ],
+        "required": ["audience"],
         "properties": {
           "audience": {
             "pattern": "^https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[0-9]{1,5})?$",
@@ -12382,10 +11442,7 @@
       "GrantIssueResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "grant",
-          "secret"
-        ],
+        "required": ["grant", "secret"],
         "properties": {
           "grant": {
             "additionalProperties": false,
@@ -12415,10 +11472,7 @@
               "capability": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "name",
-                  "version"
-                ],
+                "required": ["name", "version"],
                 "properties": {
                   "name": {
                     "type": "string"
@@ -12456,9 +11510,7 @@
       "GrantRevokeResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "grant"
-        ],
+        "required": ["grant"],
         "properties": {
           "grant": {
             "additionalProperties": false,
@@ -12488,10 +11540,7 @@
               "capability": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "name",
-                  "version"
-                ],
+                "required": ["name", "version"],
                 "properties": {
                   "name": {
                     "type": "string"
@@ -12524,10 +11573,7 @@
       "InvocationStartRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "request_id",
-          "input"
-        ],
+        "required": ["request_id", "input"],
         "properties": {
           "request_id": {
             "pattern": "^[A-Za-z0-9_-]{16,64}$",
@@ -12544,10 +11590,7 @@
       "InvocationStartResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "invocation",
-          "participant_credential"
-        ],
+        "required": ["invocation", "participant_credential"],
         "properties": {
           "invocation": {
             "additionalProperties": false,
@@ -12627,10 +11670,7 @@
               "capability": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "name",
-                  "version"
-                ],
+                "required": ["name", "version"],
                 "properties": {
                   "name": {
                     "type": "string"
@@ -12755,10 +11795,7 @@
           "capability": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "name",
-              "version"
-            ],
+            "required": ["name", "version"],
             "properties": {
               "name": {
                 "type": "string"
@@ -12801,11 +11838,7 @@
       "InvocationResultRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "invocation_id",
-          "target_version",
-          "status"
-        ],
+        "required": ["invocation_id", "target_version", "status"],
         "properties": {
           "invocation_id": {
             "pattern": "^inv_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -12871,10 +11904,7 @@
           "capability": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "name",
-              "version"
-            ],
+            "required": ["name", "version"],
             "properties": {
               "name": {
                 "type": "string"
@@ -12892,9 +11922,7 @@
           "limits": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "accepted_rounds"
-            ],
+            "required": ["accepted_rounds"],
             "properties": {
               "accepted_rounds": {
                 "minimum": 1,
@@ -12913,10 +11941,7 @@
           "callback": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "url",
-              "credential"
-            ],
+            "required": ["url", "credential"],
             "properties": {
               "url": {
                 "type": "string"
@@ -12932,11 +11957,7 @@
       "TargetDispatchAnswer": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "invocation_id",
-          "target_version",
-          "status"
-        ],
+        "required": ["invocation_id", "target_version", "status"],
         "properties": {
           "invocation_id": {
             "pattern": "^inv_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -12971,13 +11992,7 @@
       "AccountUsageResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "plan",
-          "period",
-          "usage",
-          "warnings",
-          "paused"
-        ],
+        "required": ["plan", "period", "usage", "warnings", "paused"],
         "properties": {
           "plan": {
             "additionalProperties": false,
@@ -13041,10 +12056,7 @@
           "period": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "usage_from",
-              "resets_at"
-            ],
+            "required": ["usage_from", "resets_at"],
             "properties": {
               "usage_from": {
                 "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$",
@@ -13136,9 +12148,7 @@
       "BillingCheckoutRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "plan"
-        ],
+        "required": ["plan"],
         "properties": {
           "plan": {
             "description": "The paid plan to upgrade to.",
@@ -13158,11 +12168,7 @@
       "BillingCheckoutResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "plan",
-          "checkout_url",
-          "expires_at"
-        ],
+        "required": ["plan", "checkout_url", "expires_at"],
         "properties": {
           "plan": {
             "anyOf": [
@@ -13192,9 +12198,7 @@
       "BillingEventAck": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "received"
-        ],
+        "required": ["received"],
         "properties": {
           "received": {
             "const": true,
@@ -13322,10 +12326,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "status",
-                  "reason"
-                ],
+                "required": ["status", "reason"],
                 "properties": {
                   "status": {
                     "const": "unverified",
@@ -13364,21 +12365,12 @@
       "EvidenceListResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "scope",
-          "records",
-          "next_cursor"
-        ],
+        "required": ["scope", "records", "next_cursor"],
         "properties": {
           "scope": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "label",
-              "complete_history",
-              "custody",
-              "filters"
-            ],
+            "required": ["label", "complete_history", "custody", "filters"],
             "properties": {
               "label": {
                 "const": "issued records in this defined scope/range",
@@ -13547,10 +12539,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "reason"
-                      ],
+                      "required": ["status", "reason"],
                       "properties": {
                         "status": {
                           "const": "unverified",
@@ -13691,12 +12680,7 @@
           "scope": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "label",
-              "complete_history",
-              "custody",
-              "filters"
-            ],
+            "required": ["label", "complete_history", "custody", "filters"],
             "properties": {
               "label": {
                 "const": "issued records in this defined scope/range",
@@ -13746,13 +12730,7 @@
           "range": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "count",
-              "first_sequence",
-              "last_sequence",
-              "truncated",
-              "next_cursor"
-            ],
+            "required": ["count", "first_sequence", "last_sequence", "truncated", "next_cursor"],
             "properties": {
               "count": {
                 "minimum": 0,
@@ -13919,10 +12897,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "reason"
-                      ],
+                      "required": ["status", "reason"],
                       "properties": {
                         "status": {
                           "const": "unverified",
@@ -13979,12 +12954,7 @@
                     {
                       "additionalProperties": false,
                       "type": "object",
-                      "required": [
-                        "status",
-                        "surface_revision",
-                        "surface",
-                        "input"
-                      ],
+                      "required": ["status", "surface_revision", "surface", "input"],
                       "properties": {
                         "status": {
                           "const": "retained",
@@ -14009,10 +12979,7 @@
                       "additionalProperties": false,
                       "description": "The original content is no longer kept (the Session’s retention ended). It is never reconstructed; the receipt and its preservation evidence remain.",
                       "type": "object",
-                      "required": [
-                        "status",
-                        "reason"
-                      ],
+                      "required": ["status", "reason"],
                       "properties": {
                         "status": {
                           "const": "unavailable",
@@ -14035,13 +13002,7 @@
         "additionalProperties": false,
         "description": "The status of one custody record of the owner workspace, never its content. A deletion does not recall copies already exported or kept by people, and public witness commitments (aggregate batch roots) remain.",
         "type": "object",
-        "required": [
-          "event_id",
-          "status",
-          "custody",
-          "restriction",
-          "deletion"
-        ],
+        "required": ["event_id", "status", "custody", "restriction", "deletion"],
         "properties": {
           "event_id": {
             "type": "string"
@@ -14084,10 +13045,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "reason",
-                  "since"
-                ],
+                "required": ["reason", "since"],
                 "properties": {
                   "reason": {
                     "anyOf": [
@@ -14129,10 +13087,7 @@
               {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "reason",
-                  "deleted_at"
-                ],
+                "required": ["reason", "deleted_at"],
                 "properties": {
                   "reason": {
                     "anyOf": [
@@ -14167,20 +13122,12 @@
       "CreateAskRequest": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "interaction",
-          "respondents"
-        ],
+        "required": ["interaction", "respondents"],
         "properties": {
           "interaction": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "mode",
-              "title",
-              "source",
-              "actions"
-            ],
+            "required": ["mode", "title", "source", "actions"],
             "properties": {
               "mode": {
                 "const": "interactive",
@@ -14191,37 +13138,27 @@
                 "maxLength": 60,
                 "pattern": "\\S",
                 "description": "The page's heading: a question or a task, about 40 characters; at most 60. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "Approve the refund?",
-                  "Pick a delivery date"
-                ],
+                "examples": ["Approve the refund?", "Pick a delivery date"],
                 "type": "string"
               },
               "description": {
                 "maxLength": 200,
                 "description": "Optional context under the title: what the person decides and why, in one or two plain sentences; at most 200. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                "examples": [
-                  "The customer was charged twice for order 1042."
-                ],
+                "examples": ["The customer was charged twice for order 1042."],
                 "type": "string"
               },
               "locale": {
                 "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$",
                 "maxLength": 35,
                 "description": "Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page.",
-                "examples": [
-                  "en-CA"
-                ],
+                "examples": ["en-CA"],
                 "type": "string"
               },
               "progress": {
                 "additionalProperties": false,
                 "description": "Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter (\"1/2\"). Anything else fails with 400 INVALID_SCHEMA.",
                 "type": "object",
-                "required": [
-                  "step",
-                  "total"
-                ],
+                "required": ["step", "total"],
                 "properties": {
                   "step": {
                     "minimum": 1,
@@ -14238,10 +13175,7 @@
               "source": {
                 "additionalProperties": false,
                 "type": "object",
-                "required": [
-                  "kind",
-                  "components"
-                ],
+                "required": ["kind", "components"],
                 "properties": {
                   "kind": {
                     "const": "sess_surface",
@@ -14256,9 +13190,7 @@
                       "additionalProperties": true,
                       "description": "One SurfaceComponent (heading, text, record, field or items). An unrecognized type fails with 400 UNKNOWN_COMPONENT.",
                       "type": "object",
-                      "required": [
-                        "type"
-                      ],
+                      "required": ["type"],
                       "properties": {
                         "type": {
                           "minLength": 1,
@@ -14277,10 +13209,7 @@
                 "items": {
                   "additionalProperties": false,
                   "type": "object",
-                  "required": [
-                    "id",
-                    "label"
-                  ],
+                  "required": ["id", "label"],
                   "properties": {
                     "id": {
                       "pattern": "^[a-z][a-z0-9_]{0,31}$",
@@ -14291,10 +13220,7 @@
                       "maxLength": 16,
                       "pattern": "\\S",
                       "description": "A button: a verb, 1–3 words; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": [
-                        "Approve",
-                        "Send refund"
-                      ],
+                      "examples": ["Approve", "Send refund"],
                       "type": "string"
                     },
                     "intent": {
@@ -14334,9 +13260,7 @@
           "respondents": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "max"
-            ],
+            "required": ["max"],
             "properties": {
               "max": {
                 "description": "How many people may start. At least 2 and at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100); a trial Ask at most 2. Out of range → 400 INVALID_SCHEMA, whose message names both bounds. The cap is exact: it is checked when a person starts, so it cannot be overshot.",
@@ -14365,13 +13289,7 @@
       "CreateAskResponse": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "id",
-          "revision",
-          "human_url",
-          "action_expires_at",
-          "max"
-        ],
+        "required": ["id", "revision", "human_url", "action_expires_at", "max"],
         "properties": {
           "id": {
             "pattern": "^ask_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -14472,12 +13390,7 @@
           "counts": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "started",
-              "answered",
-              "completed",
-              "refused"
-            ],
+            "required": ["started", "answered", "completed", "refused"],
             "properties": {
               "started": {
                 "minimum": 0,
@@ -14552,14 +13465,7 @@
             "items": {
               "additionalProperties": false,
               "type": "object",
-              "required": [
-                "id",
-                "status",
-                "revision",
-                "started_at",
-                "completed_at",
-                "responses"
-              ],
+              "required": ["id", "status", "revision", "started_at", "completed_at", "responses"],
               "properties": {
                 "id": {
                   "pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$",
@@ -14648,9 +13554,7 @@
                       "actor": {
                         "additionalProperties": false,
                         "type": "object",
-                        "required": [
-                          "assurance"
-                        ],
+                        "required": ["assurance"],
                         "properties": {
                           "assurance": {
                             "const": "link_holder",
@@ -14753,11 +13657,7 @@
                               {
                                 "additionalProperties": false,
                                 "type": "object",
-                                "required": [
-                                  "id",
-                                  "version",
-                                  "name"
-                                ],
+                                "required": ["id", "version", "name"],
                                 "properties": {
                                   "id": {
                                     "minLength": 5,
@@ -14798,12 +13698,7 @@
                             "additionalProperties": false,
                             "description": "The owner-chosen titles as at publish, under their nonce. \"Asked by\" shows the most specific: grant_title, else target_title, else owner_name.",
                             "type": "object",
-                            "required": [
-                              "nonce",
-                              "grant_title",
-                              "target_title",
-                              "owner_name"
-                            ],
+                            "required": ["nonce", "grant_title", "target_title", "owner_name"],
                             "properties": {
                               "nonce": {
                                 "pattern": "^[A-Za-z0-9_-]{22}$",
@@ -14943,12 +13838,7 @@
           "counts": {
             "additionalProperties": false,
             "type": "object",
-            "required": [
-              "started",
-              "answered",
-              "completed",
-              "refused"
-            ],
+            "required": ["started", "answered", "completed", "refused"],
             "properties": {
               "started": {
                 "minimum": 0,
@@ -15071,14 +13961,7 @@
       "AskClosedDelivery": {
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "type",
-          "event_id",
-          "ask_id",
-          "closed_by",
-          "started",
-          "closed_at"
-        ],
+        "required": ["type", "event_id", "ask_id", "closed_by", "started", "closed_at"],
         "properties": {
           "type": {
             "const": "ask.closed",
@@ -18344,10 +17227,7 @@
                 "properties": {
                   "return": {
                     "type": "string",
-                    "enum": [
-                      "/keys",
-                      "/evidence"
-                    ]
+                    "enum": ["/keys", "/evidence"]
                   }
                 }
               }
@@ -18449,10 +17329,7 @@
             "application/x-www-form-urlencoded": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "code",
-                  "state"
-                ],
+                "required": ["code", "state"],
                 "properties": {
                   "code": {
                     "type": "string"
@@ -18512,9 +17389,7 @@
             "application/x-www-form-urlencoded": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "csrf"
-                ],
+                "required": ["csrf"],
                 "properties": {
                   "csrf": {
                     "type": "string"
@@ -18559,9 +17434,7 @@
             "application/x-www-form-urlencoded": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "csrf"
-                ],
+                "required": ["csrf"],
                 "properties": {
                   "csrf": {
                     "type": "string"
@@ -19187,11 +18060,7 @@
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": [
-                                  "INV-1",
-                                  "INV-2",
-                                  "INV-3"
-                                ]
+                                "enum": ["INV-1", "INV-2", "INV-3"]
                               },
                               "maxItems": 3
                             },
@@ -19422,11 +18291,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "INV-1",
-                                    "INV-2",
-                                    "INV-3"
-                                  ]
+                                  "enum": ["INV-1", "INV-2", "INV-3"]
                                 },
                                 "maxItems": 3
                               },
@@ -19456,19 +18321,13 @@
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "enum": [
-                                "INV-1",
-                                "INV-2",
-                                "INV-3"
-                              ]
+                              "enum": ["INV-1", "INV-2", "INV-3"]
                             },
                             "maxItems": 3,
                             "uniqueItems": true
                           }
                         },
-                        "required": [
-                          "inv_3_amount"
-                        ],
+                        "required": ["inv_3_amount"],
                         "additionalProperties": false
                       },
                       "responses": [
@@ -19479,10 +18338,7 @@
                           "action_id": "submit",
                           "data": {
                             "inv_3_amount": 909,
-                            "approved": [
-                              "INV-1",
-                              "INV-3"
-                            ]
+                            "approved": ["INV-1", "INV-3"]
                           },
                           "actor": {
                             "assurance": "link_holder"
@@ -19637,11 +18493,7 @@
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": [
-                                  "INV-1",
-                                  "INV-2",
-                                  "INV-3"
-                                ]
+                                "enum": ["INV-1", "INV-2", "INV-3"]
                               },
                               "maxItems": 3
                             },
@@ -19715,11 +18567,7 @@
                               "type": "array",
                               "items": {
                                 "type": "string",
-                                "enum": [
-                                  "INV-1",
-                                  "INV-2",
-                                  "INV-3"
-                                ]
+                                "enum": ["INV-1", "INV-2", "INV-3"]
                               },
                               "maxItems": 3
                             },
@@ -19970,11 +18818,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "enum": [
-                                    "INV-1",
-                                    "INV-2",
-                                    "INV-3"
-                                  ]
+                                  "enum": ["INV-1", "INV-2", "INV-3"]
                                 },
                                 "maxItems": 3
                               },
@@ -20004,19 +18848,13 @@
                             "type": "array",
                             "items": {
                               "type": "string",
-                              "enum": [
-                                "INV-1",
-                                "INV-2",
-                                "INV-3"
-                              ]
+                              "enum": ["INV-1", "INV-2", "INV-3"]
                             },
                             "maxItems": 3,
                             "uniqueItems": true
                           }
                         },
-                        "required": [
-                          "inv_3_amount"
-                        ],
+                        "required": ["inv_3_amount"],
                         "additionalProperties": false
                       },
                       "responses": [
@@ -20027,10 +18865,7 @@
                           "action_id": "submit",
                           "data": {
                             "inv_3_amount": 909,
-                            "approved": [
-                              "INV-1",
-                              "INV-3"
-                            ]
+                            "approved": ["INV-1", "INV-3"]
                           },
                           "actor": {
                             "assurance": "link_holder"
@@ -20478,10 +19313,7 @@
                           "action_id": "submit",
                           "data": {
                             "inv_3_amount": 909,
-                            "approved": [
-                              "INV-1",
-                              "INV-3"
-                            ]
+                            "approved": ["INV-1", "INV-3"]
                           },
                           "created_at": "2026-01-01T00:05:00.000Z",
                           "receipt": "synthetic-protected-header.synthetic-claims.synthetic-signature"
@@ -21243,9 +20075,7 @@
                         "active": 3,
                         "active_limit": 25
                       },
-                      "warnings": [
-                        "allowance_80"
-                      ],
+                      "warnings": ["allowance_80"],
                       "paused": null
                     }
                   }
@@ -21943,9 +20773,7 @@
     "/v1/receipts/verify": {
       "post": {
         "operationId": "verifyDecisionBundle",
-        "tags": [
-          "Receipt checks"
-        ],
+        "tags": ["Receipt checks"],
         "summary": "Check the receipt for one answer, no account and no key",
         "description": "Checks a bundle against this server’s own receipt keys. No credential needed.\n\n- It checks the receipt, then that what the person saw and answered matches the receipt.\n- It uses only this server’s issuer and published keys, never keys in the bundle, at the current time.\n- It looks nothing up and stores nothing.\n- The context the bundle declares is checked only against itself, so check the event, Session and workspace you expect in your own application.\n- A valid result means the issuer accepted this answer from someone holding the Sess link. It never names a person or proves that anything was done.\n- An invalid bundle is still a 200 result, with the reason.\n\nAdvanced: The receipt is checked by the receipt-v1 rules, and the disclosed Surface and input against the receipt’s hashes; `context` and `application_purpose` are therefore `unchecked`, and an invalid bundle has `valid: false`. The body is JSON, at most 2097152 bytes, and the canonical bundle at most 1 MiB (reason `oversized`). Requests are rate limited per client and in total. An absolute 2-second deadline runs from the request’s arrival, receiving the body included; a request not answered by then gets the unavailable answer with `Connection: close`, and the connection is closed. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never send a bundle or a receipt in an address. A Sess receipt code keeps its proof after the #. Browsers do not include that part in ordinary web requests; Sess Verify reads it on your device and does not send it.",
         "requestBody": {
@@ -22083,9 +20911,7 @@
     "/v1/receipts/verify-archival": {
       "post": {
         "operationId": "verifyArchivalEnvelope",
-        "tags": [
-          "Receipt checks"
-        ],
+        "tags": ["Receipt checks"],
         "summary": "Check a receipt record, no account and no key",
         "description": "Checks a receipt’s archival envelope, or a person’s archival envelope from a kept file, against this server’s own keys and settings. No credential needed.\n\n- Nothing in the request is trusted.\n- It reports each part of the check on its own: signature, contents, context, witness, key trust and live expiry, with the same statuses and reasons as the SDK’s archival verifier, and how to present them.\n- The envelope carries no content, so contents are reported as unverifiable; to check content, verify a bundle instead.\n- It looks nothing up and stores nothing, and a malformed or oversized envelope is still a 200 result.\n\nAdvanced: A person’s envelope is checked as what its `type` says, with reasons `projection_signature` and `projection_receipt_mismatch`, and the dimensions are `signature`, `contents`, `context`, `witness`, `key_trust` and `live_expiry`. It uses the successor archival verifier with this server’s published receipt keys, its receipt issuer as the expected context issuer, its published witness key set (/.well-known/sess-witness-keys.json) and, when set up, its TUF-verified witness trusted root. `contents` is `content_unavailable`, and `context` is at most incomplete (`application_context_unchecked`). Without a witness trusted root, attached evidence is indeterminate (`witness_trust_unavailable`). The SDK verifier is `@sess.si/sdk/archival`; the bundle check is POST /v1/receipts/verify and is unchanged.\n\nAdvanced: The body is JSON, at most 2097152 bytes, and the envelope at most 65,536 bytes (reason `oversized`). It shares the bundle check’s rate limits per client and in total, and its absolute 2-second deadline from arrival, after which the connection is closed with `Connection: close`. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never put an envelope or a receipt in an address.",
         "requestBody": {
@@ -22162,9 +20988,7 @@
     "/v1/receipts/verify-closing": {
       "post": {
         "operationId": "verifyClosingReceipt",
-        "tags": [
-          "Receipt checks"
-        ],
+        "tags": ["Receipt checks"],
         "summary": "Check a closing receipt, no account and no key",
         "description": "Checks a kept file’s closing receipt and its round receipts with this server’s own receipt keys. No credential needed.\n\n- Nothing in the request is trusted.\n- It reports the closing receipt’s own check, whether the receipts sent are exactly the set it signs, and what a person’s page shows.\n- It looks nothing up and stores nothing, and evidence that fails is still a 200 result.\n\nAdvanced: Send the round receipts in the order the file carries them, at most 64. The body is JSON, at most 2097152 bytes. It shares the bundle check’s rate limits per client and in total, and its absolute 2-second deadline from arrival, after which the connection is closed with `Connection: close`. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never put a receipt in an address.",
         "requestBody": {
@@ -22275,16 +21099,12 @@
                             "maxLength": 80
                           }
                         },
-                        "required": [
-                          "city"
-                        ],
+                        "required": ["city"],
                         "additionalProperties": false
                       }
                     },
                     "grant": {
-                      "audiences": [
-                        "https://start.example.com"
-                      ],
+                      "audiences": ["https://start.example.com"],
                       "lifetime_seconds": 900
                     },
                     "budget": {
@@ -23506,9 +22326,7 @@
     "/.well-known/sess-receipt-keys.json": {
       "get": {
         "operationId": "receiptKeys",
-        "tags": [
-          "Receipt checks"
-        ],
+        "tags": ["Receipt checks"],
         "summary": "Read the published receipt keys, no account and no key",
         "description": "Publishes the public keys that verify Sess receipts. No credential needed.\n\nYou get the active signing key and every key still kept from a rotation. Verify a receipt with the key its header names, and expect the issuer and audience below.\n\nAdvanced: The keys are a JWK Set (Ed25519, `alg` EdDSA). A receipt is a compact JWS (`typ` `sess-receipt+jwt`); its protected header’s `kid` names its key. The expected issuer is the deployment’s configured receipt issuer, otherwise the origin of its public address. The expected audience is the Session’s actual workspace, from configuration you trust independently or from the `Sess-Workspace-Id` header on an authenticated owner create or read. A claimed trial keeps its original workspace. The service answers unavailable while the receipt keys are not set up. Responses are sent with `Cache-Control: no-store, no-transform`.",
         "responses": {
@@ -23547,11 +22365,7 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": [
-                    "protected",
-                    "payload",
-                    "signature"
-                  ],
+                  "required": ["protected", "payload", "signature"],
                   "properties": {
                     "protected": {
                       "type": "string",
