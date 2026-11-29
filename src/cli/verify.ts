@@ -6,7 +6,9 @@
 // answer is judged at the time Sess says it signed it, as Sess's own set check does, unless --now
 // is given. It never prints the receipt, the disclosed content or any key material.
 //
-// Every human-facing line here is proposed wording, awaiting sign-off.
+// Every human-facing line here is signed: Sess copy.md SV-01 to SV-69 (founder 2026-11-29 18:26Z,
+// seven of them in his wording) and the PDF lines VR-PDF-01, VR-PDF-04 and VR-PDF-05 (founder
+// 2026-11-28 18:41Z). tests/unit/cli-signed-words.test.ts pins each one to its row.
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { SessError } from '../errors.js';
@@ -60,6 +62,28 @@ export interface CliIo {
   clock?: () => number;
 }
 
+/**
+ * What the command fetches, in Sess copy.md SV-R2's words (the README's sentences, signed
+ * 2026-11-29 18:26Z) without the README's code marks. The help (SV-01) prints this same text
+ * (item 3 of that ruling: the two never differ), and a test holds the README to it.
+ */
+export const KEYS_FETCHED = `Without --keys, it fetches Sess's published receipt keys once, from ${DEFAULT_ISSUER}/.well-known/sess-receipt-keys.json (or from the --issuer you name), and nothing else; the file you check is never sent. With --keys and your own key file, it fetches nothing.`;
+
+/** Words wrapped into lines of at most `width` columns, each `indent` spaces in. */
+function wrap(text: string, indent: number, width: number): string {
+  const pad = ' '.repeat(indent);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && pad.length + line.length + 1 + word.length > width) {
+      lines.push(pad + line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(pad + line);
+  return lines.join('\n');
+}
+
 export const USAGE = `Usage: sess verify <file> [options]
 
 Checks a Sess receipt on this computer: a decision bundle (one answer and its content), a closing
@@ -69,8 +93,7 @@ Keys:
   --keys <file>       the issuer's public keys (a JWK Set) you obtained yourself; with it,
                       nothing is fetched
   --issuer <url>      the receipt issuer you trust (default ${DEFAULT_ISSUER})
-  Without --keys, the command fetches the issuer's published keys once
-  (<issuer>/.well-known/sess-receipt-keys.json) and sends nothing else.
+${wrap(KEYS_FETCHED, 2, 100)}
 
 Expected context (optional; only what you pass is checked):
   --audience <id>     the workspace the receipt must belong to
@@ -352,13 +375,14 @@ function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Words (every line proposed wording, awaiting sign-off)
+// Words (every line signed: Sess copy.md SV-01 to SV-69; VR-PDF-01, VR-PDF-04 and VR-PDF-05)
 // ------------------------------------------------------------------------------------------------
 
-const REASON_TEXT: Record<string, string> = {
+/** The reason lines, SV-38 to SV-60 (SV-40, SV-50 and SV-53 to SV-55 in the founder's wording). */
+export const REASON_TEXT: Readonly<Record<string, string>> = Object.freeze({
   malformed: 'This file is not a receipt, bundle or kept file this command reads.',
   kept_malformed: 'This kept file is not in a form this command reads.',
-  oversized: 'The bundle exceeds a decision bundle size bound.',
+  oversized: 'This bundle is larger than a decision bundle may be.',
   receipt_malformed: 'The receipt cannot be read.',
   algorithm: 'The receipt does not use the EdDSA algorithm.',
   missing_kid: 'The receipt names no key.',
@@ -368,19 +392,19 @@ const REASON_TEXT: Record<string, string> = {
   issuer: 'This receipt names another issuer.',
   audience: 'This receipt belongs to another workspace.',
   expired: 'The receipt had expired at the time it was checked.',
-  claims: 'The receipt claims are not valid receipt claims.',
+  claims: "The receipt's contents are not valid for a receipt.",
   revision: 'The revision envelope is missing or is not the one the receipt signed.',
   not_yet_valid: 'The receipt is dated after the time it was checked.',
-  surface_mismatch: 'The disclosed Surface is not the one the receipt signed.',
-  input_mismatch: 'The disclosed input is not the one the receipt signed.',
-  context_mismatch: 'The receipt is not the one you expected.',
+  surface_mismatch: 'The page in this file is not the one the receipt signed.',
+  input_mismatch: 'The answer in this file is not the one the receipt signed.',
+  context_mismatch: 'This receipt does not match the Session, event, revision or action you named.',
   renderer: 'The receipt names a renderer identity that is neither known nor on the signed list.',
   header: 'The receipt header has missing or unsupported fields.',
   unsupported: 'The receipt format version is not supported.',
   rounds: 'The closing receipt does not cover exactly the answers in this file.',
   round_context:
     'An answer in this file names another issuer, workspace or Session than the closing receipt.',
-};
+});
 
 const NEWER_FILE = `This file is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
 const NEWER_BUNDLE = `This bundle is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
@@ -417,16 +441,34 @@ const AT_SIGNING = '(when Sess says it was signed)';
 const NOT_READ =
   "the file's archival records, holder keys and witness evidence (this command checks the receipts)";
 
-interface KeysSource {
+/** The fixed lines above, for the test that pins each to its signed row. */
+export const WORDS = Object.freeze({
+  NEWER_FILE,
+  NEWER_BUNDLE,
+  PDF_UNREADABLE,
+  PDF_TOO_LARGE,
+  REFUSE_QR,
+  REFUSE_LONE_ROUND,
+  REFUSE_ROUND_FLAGS,
+  KEYS_UNREACHABLE,
+  KEYS_UNUSABLE,
+  NOT_CHECKED_ROUND,
+  ACTOR,
+  AT_SIGNING,
+  NOT_READ,
+});
+
+export interface KeysSource {
   kind: 'file' | 'published';
   /** The --keys path, or the published key-set URL. */
   where: string;
 }
 
-function keysRow(source: KeysSource): string {
+/** The `Keys` row: SV-27 with --keys, SV-28 without (both in the founder's wording). */
+export function keysRow(source: KeysSource): string {
   return source.kind === 'file'
-    ? `from ${safe(source.where)}; nothing was fetched`
-    : `published at ${safe(source.where)}, fetched once`;
+    ? `your file ${safe(source.where)}; nothing was fetched from the internet`
+    : `Sess's published keys at ${safe(source.where)}, fetched once`;
 }
 
 function rowWriter(lines: string[]) {

@@ -111,7 +111,8 @@ describe('sess verify: a kept file', () => {
       expect([r.code, r.stderr, r.calls.length], file).toEqual([EXIT.valid, '', 0]);
       expect(firstLine(r)).toBe('Verified: a kept file with 2 answers, each checked.');
       expect(r.stdout).toContain('Closing     this file carries no closing receipt');
-      expect(r.stdout).toContain(`Keys        from ${keysFile}; nothing was fetched`);
+      // Changed expectation: SV-27 in the founder's wording (2026-11-29 18:26Z item 2).
+      expect(r.stdout).toContain(`Keys        your file ${keysFile}; nothing was fetched from the internet`);
       expect(r.stdout).toContain('Checked at  each answer (when Sess says it was signed)');
       expect(r.stdout).toContain("Not checked the file's archival records, holder keys and witness evidence");
       const json = JSON.parse((await sess([...withKeys(file), '--json'])).stdout);
@@ -198,7 +199,8 @@ describe('sess verify: a kept file', () => {
     const failed = await sess(withKeys(tampered));
     expect([failed.code, firstLine(failed)]).toEqual([
       EXIT.invalid,
-      'Unverified. Answer 2 of 2: The disclosed input is not the one the receipt signed.',
+      // Changed expectation: SV-54 in the founder's wording (2026-11-29 18:26Z item 2).
+      'Unverified. Answer 2 of 2: The answer in this file is not the one the receipt signed.',
     ]);
   });
 
@@ -420,8 +422,9 @@ describe('sess verify: the published keys', () => {
     ]);
     expect(Object.keys(init.headers as Record<string, string>)).toEqual(['accept']);
     expect(init.body).toBeUndefined();
+    // Changed expectation: SV-28 in the founder's wording (2026-11-29 18:26Z item 2).
     expect(r.stdout).toContain(
-      `Keys        published at ${CORPUS_ISSUER}/.well-known/sess-receipt-keys.json, fetched once`,
+      `Keys        Sess's published keys at ${CORPUS_ISSUER}/.well-known/sess-receipt-keys.json, fetched once`,
     );
   });
 
