@@ -6,8 +6,8 @@
 // answer is judged at the time Sess says it signed it, as Sess's own set check does, unless --now
 // is given. It never prints the receipt, the disclosed content or any key material.
 //
-// Every human-facing line here is signed: Sess copy.md SV-01 to SV-69 (founder 2026-11-29 18:26Z,
-// seven of them in his wording) and the PDF lines VR-PDF-01, VR-PDF-04 and VR-PDF-05 (founder
+// Every human-facing line here is signed: Sess copy.md SV-01 to SV-69 (signed 2026-11-29 18:26Z,
+// seven of them reworded at signing) and the PDF lines VR-PDF-01, VR-PDF-04 and VR-PDF-05 (signed
 // 2026-11-28 18:41Z). tests/unit/cli-signed-words.test.ts pins each one to its row.
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -378,7 +378,7 @@ function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
 // Words (every line signed: Sess copy.md SV-01 to SV-69; VR-PDF-01, VR-PDF-04 and VR-PDF-05)
 // ------------------------------------------------------------------------------------------------
 
-/** The reason lines, SV-38 to SV-60 (SV-40, SV-50 and SV-53 to SV-55 in the founder's wording). */
+/** The reason lines, SV-38 to SV-60 (SV-40, SV-50 and SV-53 to SV-55 reworded at signing). */
 export const REASON_TEXT: Readonly<Record<string, string>> = Object.freeze({
   malformed: 'This file is not a receipt, bundle or kept file this command reads.',
   kept_malformed: 'This kept file is not in a form this command reads.',
@@ -464,7 +464,7 @@ export interface KeysSource {
   where: string;
 }
 
-/** The `Keys` row: SV-27 with --keys, SV-28 without (both in the founder's wording). */
+/** The `Keys` row: SV-27 with --keys, SV-28 without (both reworded at signing). */
 export function keysRow(source: KeysSource): string {
   return source.kind === 'file'
     ? `your file ${safe(source.where)}; nothing was fetched from the internet`
