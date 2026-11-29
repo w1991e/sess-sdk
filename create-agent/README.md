@@ -24,6 +24,8 @@ its own [README](template/README.md). It depends
 on an exact version of [`@sess.si/sdk`](https://www.npmjs.com/package/@sess.si/sdk) and has no
 install scripts. Its `package.json` is private.
 
+Keep what the person reads short; Sess never cuts it: a title at most 60 characters, a button 16, a field label 40, a choice 30 and help under a field 120. See the Limits page: https://docs.sess.si/limits/
+
 This tool:
 
 - writes into a new or empty directory inside the current one, and refuses anything else: a

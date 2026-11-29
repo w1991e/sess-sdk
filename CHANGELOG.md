@@ -17,6 +17,14 @@
 - New exit codes: 4, the published keys could not be fetched or used; 5, not everything in the
   file could be checked. PDFs, QR receipt codes and a lone round receipt are refused (exit 2).
 - `verifyDecisionBundle`, `verifyClosingReceipt` and every library export are unchanged.
+- The README says exactly what `sess verify` fetches: Sess's published receipt keys, unless you
+  pass your own key file. It links the Limits page after its lengths table.
+
+<!-- R19 (sess-sdk #89, not merged): its CHANGELOG line for `sess verify` and receipt PDFs lands
+     here when #89 merges; this packet carries none of #89's content. -->
+<!-- A27 (Sess L-360): the commerce line items' SDK half (an items row's `price` and stated
+     `quantity`, the builders, and the integer-arithmetic guard) is not built in this packet;
+     its CHANGELOG line lands here with that change. -->
 
 ## 0.6.0 — 2026-11-22
 

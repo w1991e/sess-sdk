@@ -97,6 +97,8 @@ characters (Unicode code points), and Sess never truncates:
 | Record key / string value   | As written                     | 24 / 200 |
 | Text (`details`)            | Plain text                     | 4,000    |
 
+See the Limits page: https://docs.sess.si/limits/
+
 There are at most 5 buttons. A value over its limit fails with a `SessError` that names it:
 `field` is a JSON pointer such as `/question`, `limit` is the most it may have and `length` is
 what it has. The message says how to fix it: "The title can be at most 60 characters. Keep it
@@ -250,9 +252,10 @@ sess verify kept-conversation.json
 sess verify bundle.json --keys sess-receipt-keys.json
 ```
 
-Without `--keys`, it fetches the issuer's published keys once
-(`https://api.sess.si/.well-known/sess-receipt-keys.json`, or `--issuer`'s) and sends nothing
-else. With `--keys`, nothing is fetched.
+Without `--keys`, it fetches Sess's published receipt keys once, from
+`https://api.sess.si/.well-known/sess-receipt-keys.json` (or from the `--issuer` you name), and
+nothing else; the file you check is never sent. With `--keys` and your own key file, it fetches
+nothing.
 
 You'll see `Verified` and what was checked; or `Unverified` and the first reason; or that the file
 is newer than your version can check. Each answer is checked at the time Sess says it signed it,

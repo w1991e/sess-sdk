@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The README states the four limits a person reads and links the Limits page.
+
 ## 0.3.0 — 2026-11-22
 
 - The agent it writes depends exactly on `@sess.si/sdk` `0.5.0` (0.2.0 wrote `0.4.0`). It
