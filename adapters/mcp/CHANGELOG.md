@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+Prepared, not yet published. Tool schemas stay `sess-mcp-tools/6`; the five tool names are
+unchanged.
+
+- `sess_request`'s description names the choice label's limit too: "Keep it short: a title of
+  about 40 characters (at most 60), button labels a verb of 1-3 words (at most 16), field labels
+  at most 40, choice labels at most 30, help one hint (at most 120)."
+- The README links the Limits page after its lengths.
+
 ## 0.6.0
 
 Tool schemas stay `sess-mcp-tools/6`; the five tool names are unchanged.

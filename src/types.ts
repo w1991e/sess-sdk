@@ -132,10 +132,18 @@ export interface ItemsComponent {
   rows: {
     /** What one line is: at most 30. Example: `Design retainer, October` */
     name: string;
-    /** Optional second line: quantity, unit price or a reference; at most 160. Example: `3 × $150.00` */
+    /** Optional line under the name: a reference or a note; at most 160. Example: `Ships in 3 weeks` */
     detail?: string;
-    /** An editable quantity (with `editable`): an integer 0–1,000,000 within `min` and `max`. */
+    /**
+     * A quantity, an integer 0–1,000,000: stated (shown, never changed), or with `editable` changed
+     * by the person within `min` and `max` (those two only with `editable`).
+     */
     quantity?: { value: number; unit?: string; min?: number; max?: number };
+    /**
+     * The price of one, in minor units, |price| ≤ 10^15; only with `quantity`. The quantity times
+     * the price must equal `amount`. Shown under the name: `3 boxes × $4.99`.
+     */
+    price?: number;
     /** Minor units, |amount| ≤ 10^15, or null for a line with no amount. */
     amount: number | null;
   }[];

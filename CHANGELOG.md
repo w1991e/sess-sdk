@@ -2,6 +2,12 @@
 
 ## 0.7.0 — unreleased
 
+- Commerce: an items row takes `price`, the price of one, with its `quantity`. `items()` and the
+  bill builders work out the row's amount as the quantity times the price, exactly, and refuse a
+  stated amount that differs, a price without a quantity and a product beyond ±10^15. A new
+  `editable: false` states the quantities (shown, never changed) instead of letting the person
+  change them. Needs a Sess runtime with line items (the contract is re-pinned for it).
+
 - `sess verify <file>` also checks a closing receipt and a kept file (keep-v1 to keep-v4), with
   `verifyDecisionBundle` for each answer and `verifyClosingReceipt` for the closing receipt and
   its set. Without `--keys` it fetches the issuer's published key set once (`--issuer` defaults to
@@ -18,6 +24,8 @@
   file could be checked. QR receipt codes and a lone round receipt are refused (exit 2).
 - `sess verify` checks a Sess receipt PDF by the kept file it carries. It never reads the PDF's pages, and it refuses anything outside the Sess profile with exit 2.
 - `verifyDecisionBundle`, `verifyClosingReceipt` and every library export are unchanged.
+- The README says exactly what `sess verify` fetches: Sess's published receipt keys, unless you
+  pass your own key file. It links the Limits page after its lengths table.
 
 ## 0.6.0 — 2026-11-22
 

@@ -97,6 +97,8 @@ characters (Unicode code points), and Sess never truncates:
 | Record key / string value   | As written                     | 24 / 200 |
 | Text (`details`)            | Plain text                     | 4,000    |
 
+See the Limits page: https://docs.sess.si/limits/
+
 There are at most 5 buttons. A value over its limit fails with a `SessError` that names it:
 `field` is a JSON pointer such as `/question`, `limit` is the most it may have and `length` is
 what it has. The message says how to fix it: "The title can be at most 60 characters. Keep it
@@ -175,7 +177,9 @@ interactive Surface for `sess.sessions.create({ interaction })`: the bill as an 
 document's `reference` under a plain name, and the buttons the person needs (Approve and Decline;
 Continue on a receipt; Accept on a quote). `refund()` states positive amounts under "Refund total".
 A row `quantity` lets the person change it and adds a Request changes button; your agent replies
-with a new revision and updated amounts. `items()` builds just the card, and `lintText()` finds a
+with a new revision and updated amounts (`editable: false` states it instead). A row `price`, the
+price of one, goes with its `quantity`: the page shows "3 boxes × $4.99" under the name, and the
+builders work out the row's amount, as Sess checks it. `items()` builds just the card, and `lintText()` finds a
 Markdown table in text, which the person would see as pipes. See the
 [API reference](docs/api.md#commerce).
 
@@ -250,9 +254,10 @@ sess verify kept-conversation.json
 sess verify bundle.json --keys sess-receipt-keys.json
 ```
 
-Without `--keys`, it fetches the issuer's published keys once
-(`https://api.sess.si/.well-known/sess-receipt-keys.json`, or `--issuer`'s) and sends nothing
-else. With `--keys`, nothing is fetched.
+Without `--keys`, it fetches Sess's published receipt keys once, from
+`https://api.sess.si/.well-known/sess-receipt-keys.json` (or from the `--issuer` you name), and
+nothing else; the file you check is never sent. With `--keys` and your own key file, it fetches
+nothing.
 
 You'll see `Verified` and what was checked; or `Unverified` and the first reason; or that the file
 is newer than your version can check. Each answer is checked at the time Sess says it signed it,

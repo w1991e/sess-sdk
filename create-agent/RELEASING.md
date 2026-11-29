@@ -12,7 +12,10 @@ version with npm 2FA. Release candidates (`-rc.N`) go to `next`, never to `lates
 makes GitHub create it automatically, without protection rules, and the publish job would then run
 without maintainer approval.
 
-The current release is `0.3.0` (npm `latest`, 2026-11-22; release run 44971923768; its template
+`0.3.1` is prepared for `latest`, to be released on `@sess.si/sdk` 0.7.0, and not yet published.
+Its template's pin moves to 0.7.0 at the SDK's registry transition (`npm run pin:update`); tag
+`create-agent-v0.3.1` only after that has merged, since the guard accepts any published pin. The
+current release is `0.3.0` (npm `latest`, 2026-11-22; release run 44971923768; its template
 pins `@sess.si/sdk` 0.5.0; [release/v0.3.0-packet.md](release/v0.3.0-packet.md), integrity equal to
 the registry tarball). It replaced `0.2.0` (npm `latest` from 2026-11-19; release run 44622425673;
 [release/v0.2.0-packet.md](release/v0.2.0-packet.md), integrity equal to the registry tarball), which
