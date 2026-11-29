@@ -25,6 +25,10 @@
 <!-- A27 (Sess L-360): the commerce line items' SDK half (an items row's `price` and stated
      `quantity`, the builders, and the integer-arithmetic guard) is not built in this packet;
      its CHANGELOG line lands here with that change. -->
+<!-- TODO CD-08 (Sess copy.md CD-08, signed 2026-11-24 18:37Z item 6): package.json's
+     description takes it in one of two forms, his pick (Fable 297 item 4 (5)): (a) added as a
+     second sentence, three sentences in all; (b) replacing the second sentence. The description
+     is master's text until he picks. -->
 
 ## 0.6.0 — 2026-11-22
 
