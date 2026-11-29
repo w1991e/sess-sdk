@@ -337,6 +337,8 @@ A choice without an `option_labels` entry shows its enum ID, so that ID is held 
 its enum entry, e.g. `/interaction/source/components/2/schema/enum/1`); a long ID with a short
 label is fine.
 
+See the Limits page: https://docs.sess.si/limits/
+
 A value over its limit is refused before anything is sent or saved, never truncated, with
 `INVALID_ARGUMENTS` and the value's `field` (a JSON pointer into the arguments, such as
 `/question` or `/interaction/actions/0/label`; for a record key it ends with that key), the

@@ -184,6 +184,9 @@ style), description 200, heading 40, field labels 40, option labels 30, field de
 action label 16, record caption 200, record key 24 and string value 200, text 4,000; at most 5
 actions. A choice without an `option_labels` entry shows its enum ID, so that ID is held to 30 too (named at
 its enum entry, e.g. `.../schema/enum/1`); a long ID with a short label is fine.
+
+See the Limits page: https://docs.sess.si/limits/
+
 Each such field in the tool schema carries its purpose, style, limit and examples. A value over
 its limit fails with `INVALID_ARGUMENTS`, and the error also carries `field` (a JSON pointer such
 as `/interaction/title`; for a record key it ends with that key), `limit` and `length`. Its
