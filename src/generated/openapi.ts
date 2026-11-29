@@ -817,7 +817,7 @@ export interface paths {
      *     - Each respondent is a trial Session: it counts toward the trial’s 3 active and 10 Sessions, and its link lasts at most 1 hour.
      *     - Each Start counts as one in the network’s 3 trials a day, together with new trials.
      *
-     *     Advanced: Read it with GET /v1/trial/asks/{id} and the trial key. An `Idempotency-Key` header is refused.
+     *     Advanced: Read it with GET /v1/trial/asks/{id} and the trial key. The trial’s limits are on the Limits page. An `Idempotency-Key` header is refused.
      */
     post: operations['createTrialAsk'];
     delete?: never;
@@ -1301,7 +1301,7 @@ export interface paths {
      *     - Claiming the same trial again from the same account gets the same answer.
      *     - A Sess link can never claim a trial.
      *
-     *     Advanced: The form fields are `csrf` and `management_credential`, the trial’s `sess_mg_…` credential, only ever in the form body, never in an address. Same-origin requests with the session’s form token only. The reads use the owner read routes, each Session until its `result_available_until`.
+     *     Advanced: The form fields are `csrf` and `management_credential`. The trial key goes only in the form body, never in an address. Only same-origin requests with the session’s form token are taken. The reads use the owner read routes, each Session until its `result_available_until`.
      */
     post: operations['claimTrial'];
     delete?: never;
@@ -1513,7 +1513,7 @@ export interface paths {
      *     - A trial’s Sess link and answer window last 1 hour, and its result can be read for 24 hours after that.
      *     - A trial has at most 3 active Sessions and 10 Sessions in all, created within its first 24 hours.
      *
-     *     Advanced: Send the trial key as `Authorization: Bearer <management credential>`. The trial creates interactive Sessions only (`mode` `interactive`). Each client can start 3 new trials, and the service 200, per rolling 24 hours. These limits are published and may change. Any other credential, or a trial key that is unknown, expired, revoked or tied to one Session, gets the not-found answer. An `Idempotency-Key` header is refused, because the trial key and the Sess link cannot be sent again.
+     *     Advanced: Trial Sessions are interactive only: `mode` is `interactive`. The trial’s limits are on the Limits page. Any other credential, or a trial key that is unknown, expired, revoked or tied to one Session, gets the not-found answer. An `Idempotency-Key` header is refused: the trial key and the Sess link cannot be sent again.
      */
     post: operations['createTrialSession'];
     delete?: never;
@@ -1534,7 +1534,7 @@ export interface paths {
      *
      *     It can be read until its result is no longer available. Reading never uses up or changes anything.
      *
-     *     Advanced: The end is the Session’s `result_available_until`. Another trial’s or workspace’s Session, an unknown, expired or revoked key, a Sess link and an owner key all get the same not-found answer.
+     *     Advanced: The result is available until the Session’s `result_available_until`. Another trial’s or workspace’s Session gets the not-found answer. So do an unknown, expired or revoked key, a Sess link and an owner key.
      */
     get: operations['getTrialSession'];
     put?: never;
@@ -1612,7 +1612,7 @@ export interface paths {
      *
      *     It publishes the next revision of an interactive Session, whether the person answered or not; an unanswered revision is replaced. The Session is open again with the same ID and link, and an answer to an older revision is then refused.
      *
-     *     Advanced: The Session may be `responded` or `active`, and returns to `active`. Every revision is immutable.
+     *     Advanced: The Session may be `responded` or `active`, and returns to `active`. Every revision is immutable. A recurring service opens a new Session for each visit or each piece of work.
      */
     patch: operations['publishRevision'];
     trace?: never;
@@ -1763,7 +1763,7 @@ export interface paths {
      *     - Sess reads the Session at one moment and, when a covered receipt has no holder yet, records a challenge for exactly those receipts, for 5 minutes.
      *     - The Sess link is the person’s key to the page; never log it.
      *
-     *     Advanced: The format is in the Sess keep-v1 specification. The request must be same-origin: `Sec-Fetch-Site: same-origin` or an `Origin` equal to the page’s; with only `Origin: null` or `Sec-Fetch-Site: none`, the JSON content type alone, since a cross-origin JSON request needs a CORS preflight, which is never granted. JSON, at most 65536 bytes and 128 grants. Each grant is receipt-scoped: the Session, a list of receipts or another round’s grant never authorize a round. The snapshot is the Session’s Event sequence cutoff. Every /s/ response is no-store, no-referrer and noindex, with no CORS.
+     *     Advanced: The request must be same-origin: `Sec-Fetch-Site: same-origin` or an `Origin` equal to the page’s; with only `Origin: null` or `Sec-Fetch-Site: none`, the JSON content type alone, since a cross-origin JSON request needs a CORS preflight, which is never granted. JSON, at most 65536 bytes and 128 grants. Each grant is receipt-scoped: the Session, a list of receipts or another round’s grant never authorize a round. The snapshot is the Session’s Event sequence cutoff. Every /s/ response is no-store, no-referrer and noindex, with no CORS.
      */
     post: operations['createKeepChallenge'];
     delete?: never;
@@ -1790,7 +1790,7 @@ export interface paths {
      *     - The file never holds a private key, a permission secret or the Sess link.
      *     - The checks are those of the first step, and the Sess link is the person’s key to the page; never log it.
      *
-     *     Advanced: The format is in the Sess keep-v1 specification: one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.
+     *     Advanced: The format is one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.
      *
      *     Advanced: With `format: pdf`, the answer is the receipt PDF of the same snapshot, with an ASCII `filename` and the exact `filename*` in `Content-Disposition` and the header `Sess-Keep-Summary` (`rounds=<n>; coverage=<every_accepted_round|partial>; unenrolled=<0|1>`), or the JSON file when it falls outside what the PDF can show.
      */
@@ -1818,7 +1818,7 @@ export interface paths {
      *     - The claim lasts 5 minutes, and nothing is saved until the signed-in Save sheet finishes it.
      *     - The Sess link is the person’s key to the page; never log it.
      *
-     *     Advanced: The format is in the Sess personal-copies-v1 specification §7. On a form-2 page the claim is made at the tap, with no destination binding; otherwise once the sheet on the personal origin is signed in and has sent its destination binding. A claim without one is bound by the signed-in sheet through POST /personal/save/destination before it can be redeemed. The request must be same-origin as for Keep, JSON, at most 65536 bytes, and is rate limited per link. The claim holds the rounds and their cutoff, chosen by the server (no client-chosen IDs), a fresh 256-bit transfer secret stored as its hash, the purpose, the personal origin, the source verifier’s challenge and the destination binding when one is given. Every /s/ response has the same headers.
+     *     Advanced: On a form-2 page the claim is made at the tap, with no destination binding; otherwise once the sheet on the personal origin is signed in and has sent its destination binding. A claim without one is bound by the signed-in sheet through POST /personal/save/destination before it can be redeemed. The request must be same-origin as for Keep, JSON, at most 65536 bytes, and is rate limited per link. The claim holds the rounds and their cutoff, chosen by the server (no client-chosen IDs), a fresh 256-bit transfer secret stored as its hash, the purpose, the personal origin, the source verifier’s challenge and the destination binding when one is given. Every /s/ response has the same headers.
      */
     post: operations['createSaveClaim'];
     delete?: never;
@@ -1921,7 +1921,7 @@ export interface paths {
      *     - Each event is handled once; a repeat is acknowledged and changes nothing.
      *     - An older subscription state never replaces a newer one, and unknown event types are acknowledged and ignored.
      *
-     *     Advanced: The format is in the Sess billing-provider-v1 specification. The body may be at most 256 KiB, and its timestamp within 300 seconds. A deployment without a billing provider answers not found.
+     *     Advanced: The body may be at most 256 KiB, and its timestamp within 300 seconds. A deployment without a billing provider answers not found.
      */
     post: operations['receiveBillingProviderEvent'];
     delete?: never;
@@ -1999,7 +1999,7 @@ export interface paths {
     /**
      * @description Creates a new signing secret for your webhook, returned once.
      *
-     *     The previous secret keeps signing for 24 hours, so deliveries carry both signatures until then.
+     *     The previous secret keeps signing for 24 hours, so deliveries carry both signatures until then. Rotating again within those 24 hours retires the oldest secret at once. Deliveries are then signed with the two newest secrets only, so a receiver that knows only the oldest rejects them until it adds the new one. A rejected delivery is not retried; redeliver it once the receiver has the new secret.
      */
     post: operations['rotateWebhookSecret'];
     delete?: never;
@@ -2070,7 +2070,7 @@ export interface paths {
      *     - Anyone with the bundle can verify it, with the verify API or offline with trusted keys, so share it only with whom you mean to show the decision.
      *     - Reading changes nothing, apart from recording when the API key was last used.
      *
-     *     Advanced: The format is bundle-v1, in the Sess bundle-v1 specification, with the complete normalized Surface of the revision. Online verification is POST /v1/receipts/verify. A restricted receipt discloses nothing until it is unrestricted; a deleted one leaves only its tombstone. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`.
+     *     Advanced: The format is bundle-v1, with the complete normalized Surface of the revision. Online verification is POST /v1/receipts/verify. A restricted receipt discloses nothing until it is unrestricted; a deleted one leaves only its tombstone. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`.
      */
     get: operations['exportDecisionBundle'];
     put?: never;
@@ -2091,6 +2091,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
+     * Check the receipt for one answer, no account and no key
      * @description Checks a bundle against this server’s own receipt keys. No credential needed.
      *
      *     - It checks the receipt, then that what the person saw and answered matches the receipt.
@@ -2100,9 +2101,36 @@ export interface paths {
      *     - A valid result means the issuer accepted this answer from someone holding the Sess link. It never names a person or proves that anything was done.
      *     - An invalid bundle is still a 200 result, with the reason.
      *
-     *     Advanced: The receipt is checked by the receipt-v1 rules, and the disclosed Surface and input against the receipt’s hashes; `context` and `application_purpose` are therefore `unchecked`, and an invalid bundle has `valid: false`. The body is JSON, at most 2097152 bytes, and the canonical bundle at most 1 MiB (reason `oversized`). Requests are rate limited per client and in total. An absolute 2-second deadline runs from the request’s arrival, receiving the body included; a request not answered by then gets the unavailable answer with `Connection: close`, and the connection is closed. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never put a bundle or a receipt in an address.
+     *     Advanced: The receipt is checked by the receipt-v1 rules, and the disclosed Surface and input against the receipt’s hashes; `context` and `application_purpose` are therefore `unchecked`, and an invalid bundle has `valid: false`. The body is JSON, at most 2097152 bytes, and the canonical bundle at most 1 MiB (reason `oversized`). Requests are rate limited per client and in total. An absolute 2-second deadline runs from the request’s arrival, receiving the body included; a request not answered by then gets the unavailable answer with `Connection: close`, and the connection is closed. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never send a bundle or a receipt in an address. A Sess receipt code keeps its proof after the #. Browsers do not include that part in ordinary web requests; Sess Verify reads it on your device and does not send it.
      */
     post: operations['verifyDecisionBundle'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/receipts/verify-authenticity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Checks whether a bundle is genuine, judged when its receipt was signed. No credential needed.
+     *
+     *     - To ask whether an app may act on a receipt now, use POST /v1/receipts/verify. To ask whether the record is genuine, before or after its expiry, use POST /v1/receipts/verify-authenticity.
+     *     - It makes every check the bundle check makes: the signature, the key, the issuer, the questions and answers, and the context. Each is judged at the moment Sess signed the receipt, so a receipt past its expiry still checks as genuine.
+     *     - Whether an app may still act on the receipt is reported beside the result, and never changes it.
+     *     - The signing time is Sess’s own record of the time. A bundle carries no public timestamp.
+     *     - It looks nothing up and stores nothing. An invalid bundle is still a 200 result, with the reason.
+     *
+     *     Advanced: The result is the bundle check’s, plus `check` (`authenticity_at_signing`), `judged_at` (the receipt’s signed `iat`), `live_eligibility` (its `exp`, and whether that has passed) and `signing_time` (`answered_at`, with `public_timestamp_verified` always false); the last two are null unless the result is valid. `checked_at` is when the check ran. The reason is never `expired`. A receipt whose `iat` is more than 60 seconds after the check is refused as `not_yet_valid`, after its signature verified. The body is JSON, at most 2097152 bytes, and the canonical bundle at most 1 MiB (reason `oversized`). It shares the bundle check’s rate limits per client and in total, and its absolute 2-second deadline from arrival, after which the connection is closed with `Connection: close`. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never send a bundle or a receipt in an address.
+     */
+    post: operations['verifyReceiptAuthenticity'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2119,6 +2147,7 @@ export interface paths {
     get?: never;
     put?: never;
     /**
+     * Check a receipt record, no account and no key
      * @description Checks a receipt’s archival envelope, or a person’s archival envelope from a kept file, against this server’s own keys and settings. No credential needed.
      *
      *     - Nothing in the request is trusted.
@@ -2126,7 +2155,7 @@ export interface paths {
      *     - The envelope carries no content, so contents are reported as unverifiable; to check content, verify a bundle instead.
      *     - It looks nothing up and stores nothing, and a malformed or oversized envelope is still a 200 result.
      *
-     *     Advanced: The format is in the Sess archival-core-v1 specification §3 (a person’s envelope, checked as what its `type` says: the Sess archival-person-projection specification §1.4 and §1.5, with reasons `projection_signature` and `projection_receipt_mismatch`), and the dimensions are those of §5: `signature`, `contents`, `context`, `witness`, `key_trust` and `live_expiry`. It uses the successor archival verifier with this server’s published receipt keys, its receipt issuer as the expected context issuer, its published witness key set (/.well-known/sess-witness-keys.json) and, when set up, its TUF-verified witness trusted root. `contents` is `content_unavailable`, and `context` is at most incomplete (`application_context_unchecked`). Without a witness trusted root, attached evidence is indeterminate (`witness_trust_unavailable`). The SDK verifier is `@sess.si/sdk/archival`; the bundle check is POST /v1/receipts/verify and is unchanged.
+     *     Advanced: A person’s envelope is checked as what its `type` says, with reasons `projection_signature` and `projection_receipt_mismatch`, and the dimensions are `signature`, `contents`, `context`, `witness`, `key_trust` and `live_expiry`. It uses the successor archival verifier with this server’s published receipt keys, its receipt issuer as the expected context issuer, its published witness key set (/.well-known/sess-witness-keys.json) and, when set up, its TUF-verified witness trusted root. `contents` is `content_unavailable`, and `context` is at most incomplete (`application_context_unchecked`). Without a witness trusted root, attached evidence is indeterminate (`witness_trust_unavailable`). The SDK verifier is `@sess.si/sdk/archival`; the bundle check is POST /v1/receipts/verify and is unchanged.
      *
      *     Advanced: The body is JSON, at most 2097152 bytes, and the envelope at most 65,536 bytes (reason `oversized`). It shares the bundle check’s rate limits per client and in total, and its absolute 2-second deadline from arrival, after which the connection is closed with `Connection: close`. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never put an envelope or a receipt in an address.
      */
@@ -2147,13 +2176,14 @@ export interface paths {
     get?: never;
     put?: never;
     /**
+     * Check a closing receipt, no account and no key
      * @description Checks a kept file’s closing receipt and its round receipts with this server’s own receipt keys. No credential needed.
      *
      *     - Nothing in the request is trusted.
      *     - It reports the closing receipt’s own check, whether the receipts sent are exactly the set it signs, and what a person’s page shows.
      *     - It looks nothing up and stores nothing, and evidence that fails is still a 200 result.
      *
-     *     Advanced: The formats are in the Sess closing-receipt-v1 specification §6.1 and the Sess keep-v4 specification §3. Send the round receipts in the order the file carries them, at most 64. The body is JSON, at most 2097152 bytes. It shares the bundle check’s rate limits per client and in total, and its absolute 2-second deadline from arrival, after which the connection is closed with `Connection: close`. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never put a receipt in an address.
+     *     Advanced: Send the round receipts in the order the file carries them, at most 64. The body is JSON, at most 2097152 bytes. It shares the bundle check’s rate limits per client and in total, and its absolute 2-second deadline from arrival, after which the connection is closed with `Connection: close`. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`, with CORS only for the product site’s origins. Never put a receipt in an address.
      */
     post: operations['verifyClosingReceipt'];
     delete?: never;
@@ -2476,7 +2506,7 @@ export interface paths {
      *     - Sess decides restriction, holds and deletion through a recorded procedure; holds are not shown here.
      *     - Deleting never recalls copies already exported or kept by people, and the public witness commitment remains.
      *
-     *     Advanced: The workspace comes from the credential only. The reason is a code. The procedure is in the Sess custody-restriction-deletion-v1 specification, and the operator applies it. The witness commitment is an aggregate batch root. Another workspace’s record, or an unknown event ID, gets the not-found answer. Responses are sent with `Cache-Control: no-store, no-transform`.
+     *     Advanced: The workspace comes from the credential only. The reason is a code. The operator applies the procedure. The witness commitment is an aggregate batch root. Another workspace’s record, or an unknown event ID, gets the not-found answer. Responses are sent with `Cache-Control: no-store, no-transform`.
      */
     get: operations['getEvidenceRecordStatus'];
     put?: never;
@@ -2522,6 +2552,7 @@ export interface paths {
       cookie?: never;
     };
     /**
+     * Read the published receipt keys, no account and no key
      * @description Publishes the public keys that verify Sess receipts. No credential needed.
      *
      *     You get the active signing key and every key still kept from a rotation. Verify a receipt with the key its header names, and expect the issuer and audience below.
@@ -2551,7 +2582,7 @@ export interface paths {
      *     - Each edition of the list has a higher number than the last; order the lists by it, and use containment as the cross-check. An older list still proves what it contains.
      *     - The list only grows: a renderer is never removed, reordered or reused, so every receipt issued keeps verifying.
      *
-     *     Advanced: The list is one JWS signed with the receipt keys, in the RFC 7515 flattened JSON serialization `{protected, payload, signature}`; joined with dots, the parts are its compact form. The protected header is `{alg EdDSA, kid, typ sess-renderer-identities+jwt}`. The payload is RFC 8785 canonical JSON: `sess_renderer_identities: 1`, `iss` (the receipt issuer), `seq` (the edition, an integer), `iat` (when this copy was signed, a NumericDate) and `identities`, each a `renderer_version` with `since`, the UTC date it was added. The signature covers `seq` and `iat`. A receipt’s renderer is its `surface.renderer_version`. Verify the list with the receipt keys, GET /.well-known/sess-receipt-keys.json (the key its `kid` names) and the expected issuer. `sess-html-form-1` is always on it. The rules are in the Sess receipt-v1 specification §10. The service answers unavailable while the receipt keys are not set up. Responses are sent with `Cache-Control: no-store, no-transform`.
+     *     Advanced: The list is one JWS signed with the receipt keys, in the RFC 7515 flattened JSON serialization `{protected, payload, signature}`; joined with dots, the parts are its compact form. The protected header is `{alg EdDSA, kid, typ sess-renderer-identities+jwt}`. The payload is RFC 8785 canonical JSON: `sess_renderer_identities: 1`, `iss` (the receipt issuer), `seq` (the edition, an integer), `iat` (when this copy was signed, a NumericDate) and `identities`, each a `renderer_version` with `since`, the UTC date it was added. The signature covers `seq` and `iat`. A receipt’s renderer is its `surface.renderer_version`. Verify the list with the receipt keys, GET /.well-known/sess-receipt-keys.json (the key its `kid` names) and the expected issuer. `sess-html-form-1` is always on it. The service answers unavailable while the receipt keys are not set up. Responses are sent with `Cache-Control: no-store, no-transform`.
      */
     get: operations['rendererIdentities'];
     put?: never;
@@ -2576,7 +2607,7 @@ export interface paths {
      *     - A key that was rotated out stays, with its closed window, so the evidence it signed stays verifiable.
      *     - Public keys only. With no witness key set up the set is empty; a set that is set up but unusable is never trimmed or served empty.
      *
-     *     Advanced: The format is in the Sess witness-evidence-v1 specification §5.1: ECDSA P-256 keys, the current one with `valid_to` null. Read the set with `parseWitnessKeySet` and pass it as the `witnessKeys` anchor of `verifyWitnessEvidence`, beside a trusted root distributed independently. Responses are sent with `Cache-Control: no-store, no-transform`.
+     *     Advanced: The format is ECDSA P-256 keys, the current one with `valid_to` null. Read the set with `parseWitnessKeySet` and pass it as the `witnessKeys` anchor of `verifyWitnessEvidence`, beside a trusted root distributed independently. Responses are sent with `Cache-Control: no-store, no-transform`.
      */
     get: operations['witnessKeys'];
     put?: never;
@@ -3017,13 +3048,18 @@ export interface components {
                 rows: {
                   name: string;
                   detail?: string;
-                  /** @description An editable quantity (only with editable ["quantity"]): the person may change it within min (default 0) and max; Sess never recomputes the amount, your agent does on its next revision. The result carries the quantities. */
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
                   quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
                     value: number;
                     unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
                     min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
                     max?: number;
                   };
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
+                  price?: number;
                   /** @description The line amount in minor units, or null for a line with no amount. */
                   amount: number | null;
                 }[];
@@ -3203,13 +3239,18 @@ export interface components {
                 rows: {
                   name: string;
                   detail?: string;
-                  /** @description An editable quantity (only with editable ["quantity"]): the person may change it within min (default 0) and max; Sess never recomputes the amount, your agent does on its next revision. The result carries the quantities. */
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
                   quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
                     value: number;
                     unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
                     min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
                     max?: number;
                   };
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
+                  price?: number;
                   /** @description The line amount in minor units, or null for a line with no amount. */
                   amount: number | null;
                 }[];
@@ -3596,6 +3637,133 @@ export interface components {
         };
       } | null;
     };
+    ReceiptAuthenticityCheck: {
+      valid: boolean;
+      /** @description null when valid; otherwise the first check that failed. */
+      reason:
+        | (
+            | 'malformed'
+            | 'oversized'
+            | 'unsupported_version'
+            | 'receipt_malformed'
+            | 'algorithm'
+            | 'missing_kid'
+            | 'unknown_kid'
+            | 'type'
+            | 'signature'
+            | 'issuer'
+            | 'audience'
+            | 'expired'
+            | 'claims'
+            | 'revision'
+            | 'not_yet_valid'
+            | 'surface_mismatch'
+            | 'input_mismatch'
+            | 'context_mismatch'
+          )
+        | null;
+      /** @description The moment the check ran (UTC). */
+      checked_at: string;
+      content: 'verified' | 'mismatch' | 'not_checked';
+      context: {
+        status: 'verified' | 'incomplete' | 'mismatch' | 'unchecked' | 'not_checked';
+        checked: (
+          'audience' | 'workspace_id' | 'session_id' | 'event_id' | 'surface.revision' | 'action.id'
+        )[];
+        mismatches: (
+          'audience' | 'workspace_id' | 'session_id' | 'event_id' | 'surface.revision' | 'action.id'
+        )[];
+      };
+      /** @description Always unchecked from the public verifier: it checks the signed declared context only, never what the decision was for in your application. */
+      application_purpose: 'unchecked' | 'matched_caller_context';
+      actor: {
+        /** @constant */
+        assurance: 'link_holder';
+      } | null;
+      receipt: {
+        key_id: string;
+        issuer: string;
+        audience: string;
+        event_id: string;
+        session_id: string;
+        workspace_id: string;
+        step_id: string;
+        surface: {
+          revision: number;
+          hash: string;
+          renderer_version: string;
+          /** @description bundle-v2: the receipt v2 surface.revision_hash. */
+          revision_hash?: string;
+        };
+        action: {
+          id: string;
+          label: string;
+          summary: string;
+        };
+        input_hash: string;
+        accepted_at: string;
+        expires_at: string;
+        /** @description bundle-v2 only: the verified revision envelope, as the receipt v2 commits to it (its full form, with the owner-chosen titles under their nonce). */
+        revision_envelope?: {
+          /**
+           * @description The envelope’s own schema version.
+           * @constant
+           */
+          sess_revision: 2;
+          revision: number;
+          session_id: string;
+          /** @description RFC 8785 SHA-256 of the revision’s normalized Surface (the receipt’s surface.hash): the page, its field schema titles and descriptions included. */
+          surface_hash: string;
+          renderer_version: string;
+          /** @description When the revision was published: RFC 3339 UTC with exactly three fractional digits (the stored time truncated to milliseconds). */
+          published_at: string;
+          /** @description The responsible owner key’s non-secret ID; null for every other publisher (the operator key, a hosted agent host, the hosted demo, an anonymous trial). No key label is carried. */
+          key_id: string | null;
+          /** @description A Session grant’s ID; null when no grant published the revision. */
+          grant_id: string | null;
+          /** @description The registered address the Session was started from, as at Start (its Target, the Target’s version and the address name); null otherwise. */
+          agent_target: {
+            id: string;
+            version: number;
+            name: string;
+          } | null;
+          /** @description The Ask a respondent’s Session belongs to; null otherwise. */
+          ask_id: string | null;
+          /** @description The owner-chosen titles as at publish, under their nonce. "Asked by" shows the most specific: grant_title, else target_title, else owner_name. */
+          titles: {
+            /** @description 16 random bytes drawn when the revision was published (base64url). */
+            nonce: string;
+            grant_title: string | null;
+            target_title: string | null;
+            owner_name: string | null;
+          };
+        };
+      } | null;
+      /**
+       * @description What was asked: whether the record is genuine, judged when it was signed.
+       * @constant
+       */
+      check: 'authenticity_at_signing';
+      /** @description The instant every check was judged at: the receipt's signed `iat` (UTC); null when the receipt states none. */
+      judged_at: string | null;
+      /** @description Whether an app may still act on the receipt; null unless valid. */
+      live_eligibility: {
+        /** @description The receipt's `exp` (UTC). */
+        expires_at: string;
+        /** @description Whether `exp` has passed at `checked_at`. Never part of the verdict. */
+        expired: boolean;
+      } | null;
+      /** @description Null unless valid. */
+      signing_time: {
+        /** @description When Sess says the answer was accepted: Sess's own record (UTC). */
+        answered_at: string;
+        /**
+         * @description A bundle carries no public timestamp, so none is ever verified here.
+         * @constant
+         */
+        public_timestamp_verified: false;
+      } | null;
+    };
     /** @description An archival envelope: the original receipt, the signed archival core that binds it and its preservation evidence. Public structure only; never a private key, holder secret or recovery section. */
     ArchivalEnvelope: {
       /** @constant */
@@ -3604,7 +3772,7 @@ export interface components {
       version: 1 | 2;
       /** @description The original receipt compact JWS, exactly as issued: receipt v1 in version 1, receipt v2 in version 2. */
       receipt: string;
-      /** @description Version 2 only: the revision envelope the receipt v2 commits to (receipt-v2 §2), strictly checked by the verifier with the receipt. */
+      /** @description Version 2 only: the revision envelope the receipt v2 commits to, strictly checked by the verifier with the receipt. */
       revision_envelope?: {
         [key: string]: unknown;
       };
@@ -3613,7 +3781,7 @@ export interface components {
         type: 'sess.signed-archival-core';
         /** @constant */
         version: 1;
-        /** @description The archival core (archival-core-v1 §1), strictly checked by the verifier. */
+        /** @description The archival core, strictly checked by the verifier. */
         core: {
           [key: string]: unknown;
         };
@@ -3625,7 +3793,7 @@ export interface components {
           value: string;
         };
       };
-      /** @description Detachable preservation evidence: witness evidence version 1 entries (witness-evidence-v1 §4). Empty while the witness is pending. */
+      /** @description Detachable preservation evidence: witness evidence version 1 entries. Empty while the witness is pending. */
       evidence: {
         [key: string]: unknown;
       }[];
@@ -3647,7 +3815,7 @@ export interface components {
         type: 'sess.signed-archival-person-projection';
         /** @constant */
         version: 1;
-        /** @description The person-carried projection (archival-person-projection §1.1), strictly checked by the verifier: its bindings are exactly {target, owner}. */
+        /** @description The person-carried projection, strictly checked by the verifier: its bindings are exactly {target, owner}. */
         projection: {
           [key: string]: unknown;
         };
@@ -3780,7 +3948,7 @@ export interface components {
       }[];
     };
     ClosingVerifyResponse: {
-      /** @description closing-receipt-v1 §6.1: derived from authenticity and set match alone. */
+      /** @description Derived from authenticity and set match alone. */
       completeness: 'complete' | 'failed' | 'unsupported' | 'none';
       /** @description The closing receipt’s own authenticity. */
       closing: {
@@ -3854,16 +4022,16 @@ export interface components {
             x: string;
             y: string;
           };
-          /** @description base64url of the 64-byte ECDSA P-256 SHA-256 signature (IEEE P1363) over the holder proof message (the Sess keep-v1 specification §3). */
+          /** @description base64url of the 64-byte ECDSA P-256 SHA-256 signature (IEEE P1363) over the holder proof message. */
           proof: string;
         }[];
       };
     };
-    /** @description The kept conversation (the Sess keep-v1 specification): every authorized accepted round of the Session through the snapshot cutoff, each with its unchanged receipt-v1, its bundle-v1 while the content is retained (else unavailable, never reconstructed), its preservation status and holder status, plus an inventory. No private key, grant secret or Sess link. Each extracted bundle verifies with the unchanged bundle-v1 verifier. */
+    /** @description The kept conversation: every authorized accepted round of the Session through the snapshot cutoff, each with its unchanged receipt-v1, its bundle-v1 while the content is retained (else unavailable, never reconstructed), its preservation status and holder status, plus an inventory. No private key, grant secret or Sess link. Each extracted bundle verifies with the unchanged bundle-v1 verifier. */
     KeptConversation: {
       /** @constant */
       type: 'sess.kept-conversation';
-      /** @description 2 (keep-v2: a round also carries revision_envelope) exactly when the file holds a receipt v2 round; else 1 (keep-v1, as written before receipt v2); 3 (keep-v3, archival-person-projection §3: person envelopes and holder proofs v2) for every file once keep-v3 writing is on; 4 (keep-v4, Decision 0016: keep-v3 with closing_receipt) for every file once keep-v4 writing is on. Readers take all four. */
+      /** @description 2 (keep-v2: a round also carries revision_envelope) exactly when the file holds a receipt v2 round; else 1 (keep-v1, as written before receipt v2); 3 (keep-v3: person envelopes and holder proofs v2) for every file once keep-v3 writing is on; 4 (keep-v4: keep-v3 with closing_receipt) for every file once keep-v4 writing is on. Readers take all four. */
       version: 1 | 2 | 3 | 4;
       issuer: string;
       workspace_id: string;
@@ -4022,7 +4190,7 @@ export interface components {
               status: 'preserved';
               /** @description keep-v3: the person projection's witness job state at snapshot time. */
               witness: string;
-              /** @description keep-v3 only: the person's archival envelope (archival-person-projection §1.4), of the version of its receipt; never a core. */
+              /** @description keep-v3 only: the person's archival envelope, of the version of its receipt; never a core. */
               person_envelope: {
                 [key: string]: unknown;
               };
@@ -4058,7 +4226,7 @@ export interface components {
                 'not_preserved' | 'final_only' | 'not_enrolled' | 'holder_withheld' | 'holder_core_bound';
             };
       }[];
-      /** @description keep-v4 only (Decision 0016): the Session’s closing receipt (closing-receipt-v1), its exact compact JWS as sealed, present only when the file holds exactly the accepted rounds it commits to; else null. Never a count or list of rounds the file lacks. */
+      /** @description keep-v4 only: the Session’s closing receipt (closing-receipt-v1), its exact compact JWS as sealed, present only when the file holds exactly the accepted rounds it commits to; else null. Never a count or list of rounds the file lacks. */
       closing_receipt?: string | null;
     };
     WebhookRegisterRequest: {
@@ -4445,26 +4613,31 @@ export interface components {
           /** @description 1 to 100 rows, in order; more fail with 400 INVALID_SCHEMA (never truncated). */
           rows: {
             /**
-             * @description What one line is, shown verbatim; put quantity and unit price in detail; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
+             * @description What one line is, shown as you write it; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
              * @example Design retainer, October
              */
             name: string;
             /**
-             * @description Optional second line under the name: quantity, unit price or a reference; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
-             * @example 3 × $150.00
+             * @description Optional last line of the row: a reference or a note, such as "Ships in 3 weeks"; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
+             * @example PO 7781
              */
             detail?: string;
-            /** @description An editable quantity (only with editable ["quantity"]): the person may change it within min (default 0) and max; Sess never recomputes the amount, your agent does on its next revision. The result carries the quantities. */
+            /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
             quantity?: {
+              /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
               value: number;
               /**
                * @description Optional unit shown after an editable quantity: a word; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
                * @example boxes
                */
               unit?: string;
+              /** @description Advanced. The least the person may choose (default 0); only with editable. */
               min?: number;
+              /** @description Advanced. The most the person may choose; only with editable. */
               max?: number;
             };
+            /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
+            price?: number;
             /** @description The line amount in minor units, or null for a line with no amount. */
             amount: number | null;
           }[];
@@ -4542,9 +4715,11 @@ export interface components {
           | 'HOLDER_ENROLLMENT_REFUSED'
           | 'PLAN_LIMIT_REACHED'
           | 'SUBSCRIPTION_EXISTS'
+          | 'PAYMENT_IN_PROGRESS'
           | 'TARGET_NAME_TAKEN'
           | 'EVIDENCE_RESTRICTED'
-          | 'EVIDENCE_DELETED';
+          | 'EVIDENCE_DELETED'
+          | 'SESSION_ROUND_LIMIT';
         /** @description Plain words for people; clients read code, field, limit, length and expected, never this text. For a value over its length limit it names the value, its length and the limit, and says how to fix it: "Shorten it to at most <limit> characters." A 401 for a create sent with no Authorization header also names the no-signup trial, POST /v1/trial/sessions. */
         message: string;
         request_id: string;
@@ -4552,7 +4727,7 @@ export interface components {
         reason?: string;
         /** @description INVALID_SCHEMA for a value over its length limit, and for an items component (Commerce): a JSON pointer to the value in the request body, for example /interaction/title (for a record key, the pointer names that key) or /interaction/source/components/2/currency; and VALIDATION_FAILED for an agent’s sharing title (reason title_invalid or title_required): /title. A request body that does not match the schema carries field, the pointer to its first failing value, with expected: for a missing property the pointer names it; for an unknown property it is the object that holds it (the unknown name is never repeated); a pointer never passes through a key you chose (it stops at the object holding that key). Other schema errors (malformed JSON, path and query values) carry no field, limit, length, expected or actual. */
         field?: string;
-        /** @description With field: the most the value may have, in Unicode code points. Interactive Surface: title 60, description 200, heading 40, text 4,000, record caption 200, record key 24, record string value 200, field label 40, field description 120, option label 30, rating end label 24, action label 16, items caption 200, item name 30, item detail 160, totals label 40, quantity unit 16. Display Session: title 60, description 4,000. For an items component’s rows or totals (field ending /rows or /totals) it is a count: rows 100, totals 8. */
+        /** @description With field: the most the value may have, in Unicode code points. Interactive Surface: title 60, description 200, heading 40, text 4,000, record caption 200, record key 24, record string value 200, field label 40, field description 120, option label 30, rating end label 24, action label 16, items caption 200, item name 30, item detail 160, totals label 40, quantity unit 16. Display Session: title 60, description 4,000. For an items component’s rows or totals (field ending /rows or /totals) it is a count: rows 100, totals 8. For a field's maxLength (field ending /schema/maxLength) it is the most a field may ask for and length is the value declared; for the page's text fields together (field /interaction/source/components) length is the sum of their maximums; for the largest answer the page allows (field /interaction) both are bytes. With PLAN_LIMIT_REACHED and the reason live_agents, address_names or live_grants, limit is how many the workspace may hold. */
         limit?: number;
         /** @description With field: the value’s length in Unicode code points (for rows or totals, how many were sent). */
         length?: number;
@@ -4769,13 +4944,18 @@ export interface components {
                 rows: {
                   name: string;
                   detail?: string;
-                  /** @description An editable quantity (only with editable ["quantity"]): the person may change it within min (default 0) and max; Sess never recomputes the amount, your agent does on its next revision. The result carries the quantities. */
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
                   quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
                     value: number;
                     unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
                     min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
                     max?: number;
                   };
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
+                  price?: number;
                   /** @description The line amount in minor units, or null for a line with no amount. */
                   amount: number | null;
                 }[];
@@ -5126,8 +5306,10 @@ export interface components {
               amount_code: 'start' | 'end' | null;
               rows: {
                 name: string;
+                /** @description The price line, the stated quantity times the price of one ("2 × $8.00"); only on a row that states a price. */
+                price?: string;
                 detail: string | null;
-                /** @description The row’s quantity and unit; where the person could change it, the accepted one. */
+                /** @description The row’s quantity and unit; where the person could change it, the accepted one. Null where the price line already states it. */
                 quantity: string | null;
                 /** @description The line amount, formatted exactly; null for a line with no amount. */
                 amount: string | null;
@@ -5177,7 +5359,7 @@ export interface components {
           sent_to: string | null;
         };
       }[];
-      /** @description Decision 0016: the Session’s closing receipt, checked on the server (closing-receipt-v1 §6.1) against the copy as served now. Absent when the copy carries none, or when it can’t be decided here. */
+      /** @description The Session’s closing receipt, checked on the server against the copy as served now. Absent when the copy carries none, or when it can’t be decided here. */
       closing?: {
         /** @description true: the copy’s rounds are exactly the set the closing receipt signs; false: the closing receipt it carries does not verify or does not match (the copy is then unverified). */
         verified: boolean;
@@ -6195,6 +6377,15 @@ export interface operations {
       };
       /** @description The client or its redirect address is unknown, or the request is malformed (`INVALID_REQUEST`, `INVALID_CLIENT` or `INVALID_REDIRECT_URI`). */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+        };
+      };
+      /** @description Too many requests from this address, or too many agent hosts added by this account in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8001,6 +8192,17 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its plan's limit of open Asks. Close one, or retry when one closes (`PLAN_LIMIT_REACHED`, reason `open_asks`, `limit` the number). */
+      429: {
+        headers: {
+          /** @description Seconds until the next open Ask's deadline. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
         headers: {
@@ -8015,11 +8217,14 @@ export interface operations {
   getAsk: {
     parameters: {
       query?: {
+        /** @description The `next_cursor` of the page before, for the next page. */
         cursor?: string;
+        /** @description How many respondents a page: at most 100. */
         limit?: number;
       };
       header?: never;
       path: {
+        /** @description The Ask’s ID. */
         id: string;
       };
       cookie?: never;
@@ -8078,6 +8283,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Ask’s ID. */
         id: string;
       };
       cookie?: never;
@@ -8109,6 +8315,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Ask’s ID. */
         id: string;
       };
       cookie?: never;
@@ -8158,6 +8365,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Ask’s ID. */
         id: string;
       };
       cookie?: never;
@@ -8198,7 +8406,9 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Ask’s ID. */
         id: string;
+        /** @description The Event’s ID. */
         event_id: string;
       };
       cookie?: never;
@@ -8234,6 +8444,15 @@ export interface operations {
       };
       /** @description There is no verified webhook address (`WEBHOOK_NOT_CONFIGURED`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many redeliveries of this event in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `redeliveries`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8317,6 +8536,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Ask’s ID. */
         id: string;
       };
       cookie?: never;
@@ -8436,6 +8656,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The token from the sign-in email’s link. */
         token: string;
       };
       cookie?: never;
@@ -8458,6 +8679,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The token from the sign-in email’s link. */
         token: string;
       };
       cookie?: never;
@@ -8550,6 +8772,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The signed-in device’s ID. */
         id: string;
       };
       cookie?: never;
@@ -8722,8 +8945,11 @@ export interface operations {
   gitHubSignInReturn: {
     parameters: {
       query?: {
+        /** @description The one-time code GitHub sends back. */
         code?: string;
+        /** @description The value Sess gave GitHub, sent back unchanged. */
         state?: string;
+        /** @description GitHub’s error, such as `access_denied` when the person cancelled. */
         error?: string;
       };
       header?: never;
@@ -8987,6 +9213,15 @@ export interface operations {
       };
       /** @description The account already has 10 active keys, or this form already created a key, which is not shown again (`KEY_LIMIT_REACHED` or `KEY_ALREADY_CREATED`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+        };
+      };
+      /** @description Too many new keys for this account in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9298,6 +9533,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -9390,6 +9626,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -9437,6 +9674,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -9484,6 +9722,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -9504,6 +9743,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -9560,6 +9800,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -9719,6 +9960,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -9864,6 +10106,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -9931,6 +10174,7 @@ export interface operations {
         'Idempotency-Key'?: string;
       };
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -9988,7 +10232,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The Session is completed, is a display Session, or the idempotency key was used for a different request (`SESSION_COMPLETED`, `ACTION_NOT_ALLOWED` or `IDEMPOTENCY_CONFLICT`). */
+      /** @description The Session is completed, is a display Session, or the idempotency key was used for a different request (`SESSION_COMPLETED`, `ACTION_NOT_ALLOWED` or `IDEMPOTENCY_CONFLICT`). The Session already has 64 accepted rounds, the most one Session can hold (`SESSION_ROUND_LIMIT`, with `limit`); start a new Session. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10045,6 +10289,7 @@ export interface operations {
         'Idempotency-Key'?: string;
       };
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -10141,6 +10386,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -10190,7 +10436,9 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
+        /** @description The revision number, from 1. */
         revision: string;
       };
       cookie?: never;
@@ -10251,6 +10499,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
       };
       cookie?: never;
@@ -10358,6 +10607,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
       };
       cookie?: never;
@@ -10447,6 +10697,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
       };
       cookie?: never;
@@ -10528,6 +10779,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
       };
       cookie?: never;
@@ -10628,6 +10880,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
       };
       cookie?: never;
@@ -10718,6 +10971,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
       };
       cookie?: never;
@@ -10850,8 +11104,18 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The workspace already pays, or its payment went through, so there is no new payment page (`SUBSCRIPTION_EXISTS`, reason `subscribed` or `checkout_completed`). */
+      /** @description The workspace already pays, or its payment went through, so there is no new payment page (`SUBSCRIPTION_EXISTS`, reason `subscribed` or `checkout_completed`). Or a payment is in progress: another payment page is being created or confirmed, or a payment is still being confirmed; retry after `Retry-After`, which returns the same page (`PAYMENT_IN_PROGRESS`, reason `checkout_in_progress` or `checkout_processing`). */
       409: {
+        headers: {
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many checkouts in 10 minutes, from the API and the console together; try again after `Retry-After` (`RATE_LIMITED`, reason `checkouts`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -10859,7 +11123,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description No payment page now: billing is not set up, another is being created or confirmed, a payment is still being confirmed, or the provider is unavailable or refused; retry after `Retry-After`, which returns the same page (`SERVICE_UNAVAILABLE`, reason `not_configured`, `checkout_in_progress`, `checkout_processing`, `provider_unavailable` or `provider_rejected`). */
+      /** @description No payment page now: billing is not set up, or the provider is unavailable or refused; retry after `Retry-After` when it is sent (`SERVICE_UNAVAILABLE`, reason `not_configured`, `provider_unavailable` or `provider_rejected`). */
       503: {
         headers: {
           'Retry-After'?: number;
@@ -11009,6 +11273,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many address changes in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_address_changes`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
@@ -11065,6 +11338,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many verifications in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_verifications`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
@@ -11112,6 +11394,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many rotations in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_secret_rotations`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
@@ -11128,6 +11419,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
       };
       cookie?: never;
@@ -11168,7 +11460,9 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
+        /** @description The Event’s ID. */
         event_id: string;
       };
       cookie?: never;
@@ -11220,6 +11514,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many redeliveries of this event in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `redeliveries`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   exportDecisionBundle: {
@@ -11227,7 +11530,9 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The Session’s ID. */
         id: string;
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -11357,7 +11662,67 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Receipts are not set up here, or the 2-second deadline passed and the connection is closed (`SERVICE_UNAVAILABLE`). */
+      /** @description The checker is unavailable, or the 2-second deadline passed (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  verifyReceiptAuthenticity: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DecisionBundle'];
+      };
+    };
+    responses: {
+      /** @description The result of the check, valid or invalid. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ReceiptAuthenticityCheck'];
+        };
+      };
+      /** @description The body is not JSON (`INVALID_SCHEMA`). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The body is too large (`PAYLOAD_TOO_LARGE`). */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many checks; try again after `Retry-After` (`RATE_LIMITED`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The checker is unavailable, or the 2-second deadline passed (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11418,7 +11783,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Receipts are not set up here, or the 2-second deadline passed and the connection is closed (`SERVICE_UNAVAILABLE`). */
+      /** @description The checker is unavailable, or the 2-second deadline passed (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11478,7 +11843,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Receipts are not set up here, or the 2-second deadline passed and the connection is closed (`SERVICE_UNAVAILABLE`). */
+      /** @description The checker is unavailable, or the 2-second deadline passed (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11570,6 +11935,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its limit of agents turned on. Turn one off, or register this one turned off (`PLAN_LIMIT_REACHED`, reason `live_agents`, `limit` the number). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   getTarget: {
@@ -11577,6 +11951,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The agent’s ID. */
         id: string;
       };
       cookie?: never;
@@ -11617,6 +11992,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The agent’s ID. */
         id: string;
       };
       cookie?: never;
@@ -11663,6 +12039,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its limit of agents turned on. Turn another off first (`PLAN_LIMIT_REACHED`, reason `live_agents`, `limit` the number). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   updateTargetSharing: {
@@ -11670,6 +12055,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The agent’s ID. */
         id: string;
       };
       cookie?: never;
@@ -11725,6 +12111,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its limit of address names, for agents and inboxes together. Reuse one of its names that is free now; a retired inbox keeps its name (`PLAN_LIMIT_REACHED`, reason `address_names`, `limit` the number). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   verifyTarget: {
@@ -11732,6 +12127,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The agent’s ID. */
         id: string;
       };
       cookie?: never;
@@ -11774,6 +12170,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many agent verifications in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `agent_verifications`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   issueTargetGrant: {
@@ -11781,6 +12186,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The agent’s ID. */
         id: string;
       };
       cookie?: never;
@@ -11836,6 +12242,17 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its plan's limit of active start grants. Revoke one, or retry when one expires (`PLAN_LIMIT_REACHED`, reason `live_grants`, `limit` the number). */
+      429: {
+        headers: {
+          /** @description Seconds until the oldest active grant expires. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   revokeTargetGrant: {
@@ -11843,7 +12260,9 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The agent’s ID. */
         id: string;
+        /** @description The grant’s ID. */
         grant_id: string;
       };
       cookie?: never;
@@ -11980,6 +12399,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The run’s ID. */
         id: string;
       };
       cookie?: never;
@@ -12011,6 +12431,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The run’s ID. */
         id: string;
       };
       cookie?: never;
@@ -12051,6 +12472,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The run’s ID. */
         id: string;
       };
       cookie?: never;
@@ -12235,6 +12657,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;
@@ -12293,6 +12716,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
+        /** @description The ID of the answer’s Event. */
         event_id: string;
       };
       cookie?: never;

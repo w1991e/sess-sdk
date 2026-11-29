@@ -22,6 +22,7 @@ type Row = {
   name: string;
   detail?: string;
   quantity?: { value: number; min?: number; max?: number };
+  price?: number;
   amount: number | null;
 };
 type Items = {
@@ -46,14 +47,25 @@ export function runtimeCheckItems(raw: Items, at: string): string | null {
   const editable = raw.editable !== undefined;
   let quantities = 0;
   for (const [i, r] of raw.rows.entries()) {
+    const row = `${at}/rows/${i}`;
+    if (r.price !== undefined && r.quantity === undefined) return `${row}/price`;
     if (r.quantity === undefined) continue;
-    const p = `${at}/rows/${i}/quantity`;
-    if (!editable) return p;
-    quantities += 1;
-    const min = r.quantity.min ?? 0;
-    const max = r.quantity.max ?? QUANTITY_MAX;
-    if (min > max) return `${p}/min`;
-    if (r.quantity.value < min || r.quantity.value > max) return `${p}/value`;
+    const p = `${row}/quantity`;
+    if (!editable) {
+      if (r.quantity.min !== undefined) return `${p}/min`;
+      if (r.quantity.max !== undefined) return `${p}/max`;
+    } else {
+      quantities += 1;
+      const min = r.quantity.min ?? 0;
+      const max = r.quantity.max ?? QUANTITY_MAX;
+      if (min > max) return `${p}/min`;
+      if (r.quantity.value < min || r.quantity.value > max) return `${p}/value`;
+    }
+    if (r.price === undefined) continue;
+    if (r.amount === null) return `${row}/amount`;
+    const product = BigInt(r.quantity.value) * BigInt(r.price);
+    if (product > AMOUNT_MAX || product < -AMOUNT_MAX) return `${row}/amount`;
+    if (Number(product) !== r.amount) return `${row}/amount`;
   }
   if (editable && quantities === 0) return `${at}/editable`;
   const totals = raw.totals ?? [];

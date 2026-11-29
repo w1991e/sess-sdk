@@ -339,8 +339,8 @@ is no invoice endpoint. The builders are pure functions: no credential, network 
 | `lintText(text)`          | The Markdown pipe tables in a text, each with what to send  |
 
 `items()` takes `currency` (an ISO 4217 code with known minor units), `rows` (1–100:
-`{ name, detail?, reference?, amount, quantity? }`, `amount` in minor units, a `money()` in the same
-currency, or `null`), optional `lines` (`{ label, amount, role, included? }` with role `tax`,
+`{ name, detail?, reference?, amount, quantity?, price? }`, `amount` in minor units, a `money()` in
+the same currency, or `null`), optional `lines` (`{ label, amount, role, included? }` with role `tax`,
 `discount`, `shipping`, `fee`, `tip`, `adjustment` or `other`), `payments` (`{ label, amount }`,
 negative), `labels` (`subtotal`, `total`, `due`), `label` (the caption), `select` (`one` or
 `many`), `name` and `totals: false`. It states `Subtotal` (when there are lines), the lines and
@@ -349,7 +349,11 @@ every line not `included`, and the amount due adds the payments to the total, co
 Sess checks them. A discount and a payment must be negative. A `reference` is appended to the
 row's detail. A row `quantity` (`{ value, unit?, min?, max? }`, integers 0–1,000,000) makes the
 quantity editable and needs `name`; Sess never recomputes the amount, so a changed quantity
-arrives as a change request and your agent answers with a new revision.
+arrives as a change request and your agent answers with a new revision. `editable: false` states
+the quantities instead: shown, never changed, with no `min` or `max`. A row `price` (the price of
+one, in minor units or a `money()`) needs a `quantity`; `items()` works out the row's amount as the
+quantity times the price, exactly, and a stated `amount` must equal it. The page shows the pair
+under the name, such as `3 boxes × $4.99`.
 
 The builders take the same input plus `title`, `description`, `locale` (Advanced: the amounts'
 BCP 47 formatting locale), `reference` (shown in a record under `Invoice`, `Receipt`, `Quote`,

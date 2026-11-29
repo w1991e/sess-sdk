@@ -202,7 +202,8 @@ function bill(
   // The answer's name, when the person answers (a choice of rows or a quantity), is the builder's.
   const wantsName =
     input.select !== undefined ||
-    (Array.isArray(input.rows) &&
+    (input.editable !== false &&
+      Array.isArray(input.rows) &&
       input.rows.some((r) => r !== null && typeof r === 'object' && r.quantity !== undefined));
   const items = buildItems(
     {
