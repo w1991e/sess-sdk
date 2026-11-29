@@ -552,8 +552,8 @@ describe('listing.json artifacts', () => {
     expect(issue).toContain('https://mcp.sess.si/mcp');
     expect(issue).toContain('https://sess.si');
     expect(issue).toContain('https://www.npmjs.com/package/@sess.si/mcp');
-    // package.json's version. 0.7.0 prep: 0.7.0 is prepared, not yet on npm (0.6.0 stays on
-    // latest); the issue is a draft, filed only after 0.7.0 is published (was 0.6.0).
+    // package.json's version. 0.7.0 is on npm latest (published 2026-11-29 from the tag
+    // mcp-v0.7.0; was 0.6.0); the issue is a draft.
     expect(issue).toContain('/@sess.si/mcp, version 0.7.0 (stdio;');
   });
 
@@ -650,8 +650,8 @@ describe('listing.json artifacts', () => {
     );
     expect(draft('punkpeye/awesome-mcp-servers')).not.toContain('badges/score.svg');
     expect(draft('punkpeye/awesome-mcp-servers')).not.toMatch(/^OWNER: .*(markers|🎖️)/m);
-    // 0.7.0 prep: the draft names package.json's version (was 0.6.0); "on npm" holds only once
-    // 0.7.0 is published, before the draft is posted.
+    // The draft names package.json's version (was 0.6.0); "on npm" holds: 0.7.0 is on npm latest
+    // (published 2026-11-29 from the tag mcp-v0.7.0).
     expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.7.0 on npm');
     // The remote list: three lines, homepage link, endpoint, connector badge, OAuth marker.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
