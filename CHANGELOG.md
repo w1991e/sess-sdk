@@ -27,16 +27,6 @@
 - The README says exactly what `sess verify` fetches: Sess's published receipt keys, unless you
   pass your own key file. It links the Limits page after its lengths table.
 
-<!-- R19 (sess-sdk #89, not merged): its CHANGELOG line for `sess verify` and receipt PDFs lands
-     here when #89 merges; this packet carries none of #89's content. -->
-<!-- A27 (Sess L-360): the commerce line items' SDK half (an items row's `price` and stated
-     `quantity`, the builders, and the integer-arithmetic guard) is not built in this packet;
-     its CHANGELOG line lands here with that change. -->
-<!-- TODO CD-08 (Sess copy.md CD-08, signed 2026-11-24 18:37Z item 6): package.json's
-     description takes it in one of two forms, his pick (Fable 297 item 4 (5)): (a) added as a
-     second sentence, three sentences in all; (b) replacing the second sentence. The description
-     is master's text until he picks. -->
-
 ## 0.6.0 — 2026-11-22
 
 - The closing receipt: when a Session ends with at least one accepted answer, Sess signs how it
