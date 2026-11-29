@@ -151,13 +151,14 @@ describe('listing.json artifacts', () => {
     expect(text).toMatch(/Docker: OAuth through Docker's Toolkit is untested/);
     // Production serves the icon URLs, so that is no blocker. Cline's 400x400 is served at a
     // read-back URL, so it is no blocker either.
-    // 0.7.0 prep: package.json's version, 0.7.0, is not on npm yet; 0.6.0 stays on latest (the
-    // listing's npm readback is still 0.5.0's of 2026-11-22, which declares si.sess/sess). Both npm
-    // blockers stand until 0.7.0 is published and read back (they stood likewise at the 0.5.0 and
-    // 0.6.0 preps). The Registry's own latest (0.3.0) is the owner's submission.
+    // Changed expectation (0.7.0 published 2026-11-29 from the tag mcp-v0.7.0, read back the same
+    // day, mcpName si.sess/sess): package.json's version is on npm latest, and the listing's npm
+    // readback names it, so neither npm blocker stands (the unpublished blocker keeps its own test
+    // below, with stdio.status forced back). The Registry's own latest (0.3.0) is the owner's
+    // submission.
     expect(text).not.toMatch(/icon URLs/);
-    expect(text).toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
-    expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.5\.0 on npm declares mcpName si\.sess\/sess;/);
+    expect(text).not.toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
+    expect(text).not.toMatch(/MCP Registry: @sess\.si\/mcp@[0-9.]+ on npm declares mcpName/);
     expect(text).not.toMatch(/MCP Registry npm package:/);
     expect(text).not.toMatch(/Cline: needs a 400x400 PNG/);
     const unserved = inputs();
@@ -461,9 +462,9 @@ describe('listing.json artifacts', () => {
     expect(claude().status).toBe('qualified');
     expect(cursor().entries.map((e: any) => [e.transport, e.status])).toEqual([
       ['streamable-http', 'qualified'],
-      // The round used the remote link. 0.7.0 prep: the stdio link names 0.7.0, prepared and not
-      // yet on npm, so it is unpublished.
-      ['stdio', 'unpublished'],
+      // The round used the remote link. Changed expectation (0.7.0 published 2026-11-29): the stdio
+      // link names 0.7.0, now on npm latest, so it is published.
+      ['stdio', 'published'],
     ]);
     // Cursor's evidence is the founder's round, and it claims no outside user.
     const cursorProvider = inputs().listing.providers.cursorInstall;
