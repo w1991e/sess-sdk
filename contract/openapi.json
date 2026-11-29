@@ -854,7 +854,7 @@
                         },
                         {
                           "additionalProperties": false,
-                          "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
+                          "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one. The quantity times the price must equal the amount. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
                           "type": "object",
                           "required": ["type", "currency", "rows"],
                           "properties": {
@@ -925,13 +925,14 @@
                                   },
                                   "quantity": {
                                     "additionalProperties": false,
-                                    "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
+                                    "description": "How many. Shown under the name with the price. The person can change it only when you allow it with `editable`.",
                                     "type": "object",
                                     "required": ["value"],
                                     "properties": {
                                       "value": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision.",
                                         "type": "integer"
                                       },
                                       "unit": {
@@ -943,11 +944,13 @@
                                       "min": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. The least the person may choose (default 0); only with editable.",
                                         "type": "integer"
                                       },
                                       "max": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. The most the person may choose; only with editable.",
                                         "type": "integer"
                                       }
                                     }
@@ -955,7 +958,7 @@
                                   "price": {
                                     "minimum": -1000000000000000,
                                     "maximum": 1000000000000000,
-                                    "description": "The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units.",
+                                    "description": "The price of one, in the currency's smallest unit. Needs a quantity.",
                                     "type": "integer"
                                   },
                                   "amount": {
@@ -1575,7 +1578,7 @@
                         },
                         {
                           "additionalProperties": false,
-                          "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
+                          "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one. The quantity times the price must equal the amount. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
                           "type": "object",
                           "required": ["type", "currency", "rows"],
                           "properties": {
@@ -1646,13 +1649,14 @@
                                   },
                                   "quantity": {
                                     "additionalProperties": false,
-                                    "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
+                                    "description": "How many. Shown under the name with the price. The person can change it only when you allow it with `editable`.",
                                     "type": "object",
                                     "required": ["value"],
                                     "properties": {
                                       "value": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision.",
                                         "type": "integer"
                                       },
                                       "unit": {
@@ -1664,11 +1668,13 @@
                                       "min": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. The least the person may choose (default 0); only with editable.",
                                         "type": "integer"
                                       },
                                       "max": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. The most the person may choose; only with editable.",
                                         "type": "integer"
                                       }
                                     }
@@ -1676,7 +1682,7 @@
                                   "price": {
                                     "minimum": -1000000000000000,
                                     "maximum": 1000000000000000,
-                                    "description": "The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units.",
+                                    "description": "The price of one, in the currency's smallest unit. Needs a quantity.",
                                     "type": "integer"
                                   },
                                   "amount": {
@@ -7339,7 +7345,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
+            "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one. The quantity times the price must equal the amount. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
             "type": "object",
             "required": ["type", "currency", "rows"],
             "properties": {
@@ -7402,7 +7408,7 @@
                       "minLength": 1,
                       "maxLength": 30,
                       "pattern": "\\S",
-                      "description": "What one line is, shown verbatim; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
+                      "description": "What one line is, shown as you write it; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
                       "examples": ["Design retainer, October"],
                       "type": "string"
                     },
@@ -7410,37 +7416,40 @@
                       "minLength": 1,
                       "maxLength": 160,
                       "pattern": "\\S",
-                      "description": "Optional line under the name: a reference or a note; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
-                      "examples": ["Ships in 3 weeks"],
+                      "description": "Optional last line of the row: a reference or a note, such as \"Ships in 3 weeks\"; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
+                      "examples": ["PO 7781"],
                       "type": "string"
                     },
                     "quantity": {
                       "additionalProperties": false,
-                      "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
+                      "description": "How many. Shown under the name with the price. The person can change it only when you allow it with `editable`.",
                       "type": "object",
                       "required": ["value"],
                       "properties": {
                         "value": {
                           "minimum": 0,
                           "maximum": 1000000,
+                          "description": "Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision.",
                           "type": "integer"
                         },
                         "unit": {
                           "minLength": 1,
                           "maxLength": 16,
                           "pattern": "\\S",
-                          "description": "Optional unit shown after a quantity: a word; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
+                          "description": "Optional unit shown after an editable quantity: a word; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.",
                           "examples": ["boxes"],
                           "type": "string"
                         },
                         "min": {
                           "minimum": 0,
                           "maximum": 1000000,
+                          "description": "Advanced. The least the person may choose (default 0); only with editable.",
                           "type": "integer"
                         },
                         "max": {
                           "minimum": 0,
                           "maximum": 1000000,
+                          "description": "Advanced. The most the person may choose; only with editable.",
                           "type": "integer"
                         }
                       }
@@ -7448,7 +7457,7 @@
                     "price": {
                       "minimum": -1000000000000000,
                       "maximum": 1000000000000000,
-                      "description": "The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units.",
+                      "description": "The price of one, in the currency's smallest unit. Needs a quantity.",
                       "type": "integer"
                     },
                     "amount": {
@@ -7772,7 +7781,7 @@
               },
               "limit": {
                 "minimum": 0,
-                "description": "With field: the most the value may have, in Unicode code points. Interactive Surface: title 60, description 200, heading 40, text 4,000, record caption 200, record key 24, record string value 200, field label 40, field description 120, option label 30, rating end label 24, action label 16, items caption 200, item name 30, item detail 160, totals label 40, quantity unit 16. Display Session: title 60, description 4,000. For an items component’s rows or totals (field ending /rows or /totals) it is a count: rows 100, totals 8. For a field's maxLength (field ending /schema/maxLength) it is the most a field may ask for and length is the value declared; for the page's text fields together (field /interaction/source/components) length is the sum of their maximums; for the largest answer the page allows (field /interaction) both are bytes.",
+                "description": "With field: the most the value may have, in Unicode code points. Interactive Surface: title 60, description 200, heading 40, text 4,000, record caption 200, record key 24, record string value 200, field label 40, field description 120, option label 30, rating end label 24, action label 16, items caption 200, item name 30, item detail 160, totals label 40, quantity unit 16. Display Session: title 60, description 4,000. For an items component’s rows or totals (field ending /rows or /totals) it is a count: rows 100, totals 8. For a field's maxLength (field ending /schema/maxLength) it is the most a field may ask for and length is the value declared; for the page's text fields together (field /interaction/source/components) length is the sum of their maximums; for the largest answer the page allows (field /interaction) both are bytes. With PLAN_LIMIT_REACHED and the reason live_agents, address_names or live_grants, limit is how many the workspace may hold.",
                 "type": "integer"
               },
               "length": {
@@ -8422,7 +8431,7 @@
                         },
                         {
                           "additionalProperties": false,
-                          "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one; its quantity times its price must equal its amount, otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
+                          "description": "Line items with amounts and totals (Commerce). For anything with prices, send an items component, not a table or text. Amounts are integers in the currency’s smallest unit (cents for USD, yen for JPY, fils for BHD), with one ISO 4217 currency per component; Sess never rounds, converts or computes them. Discounts, credits and payments are negative amounts. A row may state a quantity and the price of one. The quantity times the price must equal the amount. A subtotal must equal the sum of the rows, and a total given with a subtotal must equal the subtotal plus every other totals line except paid, due and included ones; otherwise 400 INVALID_SCHEMA gives expected and actual in minor units. Every row and total is shown; nothing is collapsed. Editable quantities need an action with intent request_change, such as “Request changes”: a changed quantity can only be sent with it, and your agent replies with a new revision and updated amounts; without one, 400 INVALID_SCHEMA.",
                           "type": "object",
                           "required": ["type", "currency", "rows"],
                           "properties": {
@@ -8493,13 +8502,14 @@
                                   },
                                   "quantity": {
                                     "additionalProperties": false,
-                                    "description": "A quantity: stated and shown, or with editable [\"quantity\"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities.",
+                                    "description": "How many. Shown under the name with the price. The person can change it only when you allow it with `editable`.",
                                     "type": "object",
                                     "required": ["value"],
                                     "properties": {
                                       "value": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision.",
                                         "type": "integer"
                                       },
                                       "unit": {
@@ -8511,11 +8521,13 @@
                                       "min": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. The least the person may choose (default 0); only with editable.",
                                         "type": "integer"
                                       },
                                       "max": {
                                         "minimum": 0,
                                         "maximum": 1000000,
+                                        "description": "Advanced. The most the person may choose; only with editable.",
                                         "type": "integer"
                                       }
                                     }
@@ -8523,7 +8535,7 @@
                                   "price": {
                                     "minimum": -1000000000000000,
                                     "maximum": 1000000000000000,
-                                    "description": "The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units.",
+                                    "description": "The price of one, in the currency's smallest unit. Needs a quantity.",
                                     "type": "integer"
                                   },
                                   "amount": {
@@ -14241,6 +14253,12 @@
             "content": {
               "text/html": {}
             }
+          },
+          "429": {
+            "description": "Too many requests from this address, or too many agent hosts added by this account in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`).",
+            "content": {
+              "text/html": {}
+            }
           }
         }
       },
@@ -16418,6 +16436,25 @@
               }
             }
           },
+          "429": {
+            "description": "Your workspace has reached its plan's limit of open Asks. Close one, or retry when one closes (`PLAN_LIMIT_REACHED`, reason `open_asks`, `limit` the number).",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the next open Ask's deadline."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Something went wrong on our side (`INTERNAL`).",
             "content": {
@@ -16798,6 +16835,16 @@
           },
           "409": {
             "description": "There is no verified webhook address (`WEBHOOK_NOT_CONFIGURED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many redeliveries of this event in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `redeliveries`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -17500,6 +17547,12 @@
           },
           "409": {
             "description": "The account already has 10 active keys, or this form already created a key, which is not shown again (`KEY_LIMIT_REACHED` or `KEY_ALREADY_CREATED`).",
+            "content": {
+              "text/html": {}
+            }
+          },
+          "429": {
+            "description": "Too many new keys for this account in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`).",
             "content": {
               "text/html": {}
             }
@@ -20210,6 +20263,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many checkouts in 10 minutes, from the API and the console together; try again after `Retry-After` (`RATE_LIMITED`, reason `checkouts`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "No payment page now: billing is not set up, or the provider is unavailable or refused; retry after `Retry-After` when it is sent (`SERVICE_UNAVAILABLE`, reason `not_configured`, `provider_unavailable` or `provider_rejected`).",
             "headers": {
@@ -20359,6 +20422,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many address changes in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_address_changes`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`).",
             "content": {
@@ -20453,6 +20526,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many verifications in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_verifications`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`).",
             "content": {
@@ -20474,7 +20557,7 @@
             "ownerKey": []
           }
         ],
-        "description": "Creates a new signing secret for your webhook, returned once.\n\nThe previous secret keeps signing for 24 hours, so deliveries carry both signatures until then.",
+        "description": "Creates a new signing secret for your webhook, returned once.\n\nThe previous secret keeps signing for 24 hours, so deliveries carry both signatures until then. Rotating again within those 24 hours retires the oldest secret at once. Deliveries are then signed with the two newest secrets only, so a receiver that knows only the oldest rejects them until it adds the new one. A rejected delivery is not retried; redeliver it once the receiver has the new secret.",
         "responses": {
           "201": {
             "description": "Rotated.",
@@ -20498,6 +20581,16 @@
           },
           "409": {
             "description": "There is no webhook address yet (`WEBHOOK_NOT_CONFIGURED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many rotations in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_secret_rotations`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20645,6 +20738,16 @@
           },
           "409": {
             "description": "There is no verified webhook address (`WEBHOOK_NOT_CONFIGURED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many redeliveries of this event in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `redeliveries`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -21157,6 +21260,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Your workspace has reached its limit of agents turned on. Turn one off, or register this one turned off (`PLAN_LIMIT_REACHED`, reason `live_agents`, `limit` the number).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -21314,6 +21427,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Your workspace has reached its limit of agents turned on. Turn another off first (`PLAN_LIMIT_REACHED`, reason `live_agents`, `limit` the number).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -21410,6 +21533,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Your workspace has reached its limit of address names, for agents and inboxes together. Reuse one of its names that is free now; a retired inbox keeps its name (`PLAN_LIMIT_REACHED`, reason `address_names`, `limit` the number).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -21467,6 +21600,16 @@
           },
           "422": {
             "description": "The verification document could not be fetched or is not right (`TARGET_VERIFICATION_FAILED`, reason `egress_refused`, `redirect`, `rejected`, `bad_answer`, `timeout`, `connection` or `dns`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many agent verifications in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `agent_verifications`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -21551,6 +21694,25 @@
           },
           "409": {
             "description": "The agent is turned off or not verified (`ACTION_NOT_ALLOWED`, reason `disabled` or `unverified`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Your workspace has reached its plan's limit of active start grants. Revoke one, or retry when one expires (`PLAN_LIMIT_REACHED`, reason `live_grants`, `limit` the number).",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Seconds until the oldest active grant expires."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {

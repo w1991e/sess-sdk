@@ -1999,7 +1999,7 @@ export interface paths {
     /**
      * @description Creates a new signing secret for your webhook, returned once.
      *
-     *     The previous secret keeps signing for 24 hours, so deliveries carry both signatures until then.
+     *     The previous secret keeps signing for 24 hours, so deliveries carry both signatures until then. Rotating again within those 24 hours retires the oldest secret at once. Deliveries are then signed with the two newest secrets only, so a receiver that knows only the oldest rejects them until it adds the new one. A rejected delivery is not retried; redeliver it once the receiver has the new secret.
      */
     post: operations['rotateWebhookSecret'];
     delete?: never;
@@ -3048,14 +3048,17 @@ export interface components {
                 rows: {
                   name: string;
                   detail?: string;
-                  /** @description A quantity: stated and shown, or with editable ["quantity"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities. */
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
                   quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
                     value: number;
                     unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
                     min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
                     max?: number;
                   };
-                  /** @description The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units. */
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
                   price?: number;
                   /** @description The line amount in minor units, or null for a line with no amount. */
                   amount: number | null;
@@ -3236,14 +3239,17 @@ export interface components {
                 rows: {
                   name: string;
                   detail?: string;
-                  /** @description A quantity: stated and shown, or with editable ["quantity"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities. */
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
                   quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
                     value: number;
                     unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
                     min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
                     max?: number;
                   };
-                  /** @description The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units. */
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
                   price?: number;
                   /** @description The line amount in minor units, or null for a line with no amount. */
                   amount: number | null;
@@ -4607,27 +4613,30 @@ export interface components {
           /** @description 1 to 100 rows, in order; more fail with 400 INVALID_SCHEMA (never truncated). */
           rows: {
             /**
-             * @description What one line is, shown verbatim; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
+             * @description What one line is, shown as you write it; at most 30. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
              * @example Design retainer, October
              */
             name: string;
             /**
-             * @description Optional line under the name: a reference or a note; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
-             * @example Ships in 3 weeks
+             * @description Optional last line of the row: a reference or a note, such as "Ships in 3 weeks"; at most 160. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
+             * @example PO 7781
              */
             detail?: string;
-            /** @description A quantity: stated and shown, or with editable ["quantity"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities. */
+            /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
             quantity?: {
+              /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
               value: number;
               /**
-               * @description Optional unit shown after a quantity: a word; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
+               * @description Optional unit shown after an editable quantity: a word; at most 16. Longer fails with 400 INVALID_SCHEMA naming it; never truncated.
                * @example boxes
                */
               unit?: string;
+              /** @description Advanced. The least the person may choose (default 0); only with editable. */
               min?: number;
+              /** @description Advanced. The most the person may choose; only with editable. */
               max?: number;
             };
-            /** @description The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units. */
+            /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
             price?: number;
             /** @description The line amount in minor units, or null for a line with no amount. */
             amount: number | null;
@@ -4718,7 +4727,7 @@ export interface components {
         reason?: string;
         /** @description INVALID_SCHEMA for a value over its length limit, and for an items component (Commerce): a JSON pointer to the value in the request body, for example /interaction/title (for a record key, the pointer names that key) or /interaction/source/components/2/currency; and VALIDATION_FAILED for an agent’s sharing title (reason title_invalid or title_required): /title. A request body that does not match the schema carries field, the pointer to its first failing value, with expected: for a missing property the pointer names it; for an unknown property it is the object that holds it (the unknown name is never repeated); a pointer never passes through a key you chose (it stops at the object holding that key). Other schema errors (malformed JSON, path and query values) carry no field, limit, length, expected or actual. */
         field?: string;
-        /** @description With field: the most the value may have, in Unicode code points. Interactive Surface: title 60, description 200, heading 40, text 4,000, record caption 200, record key 24, record string value 200, field label 40, field description 120, option label 30, rating end label 24, action label 16, items caption 200, item name 30, item detail 160, totals label 40, quantity unit 16. Display Session: title 60, description 4,000. For an items component’s rows or totals (field ending /rows or /totals) it is a count: rows 100, totals 8. For a field's maxLength (field ending /schema/maxLength) it is the most a field may ask for and length is the value declared; for the page's text fields together (field /interaction/source/components) length is the sum of their maximums; for the largest answer the page allows (field /interaction) both are bytes. */
+        /** @description With field: the most the value may have, in Unicode code points. Interactive Surface: title 60, description 200, heading 40, text 4,000, record caption 200, record key 24, record string value 200, field label 40, field description 120, option label 30, rating end label 24, action label 16, items caption 200, item name 30, item detail 160, totals label 40, quantity unit 16. Display Session: title 60, description 4,000. For an items component’s rows or totals (field ending /rows or /totals) it is a count: rows 100, totals 8. For a field's maxLength (field ending /schema/maxLength) it is the most a field may ask for and length is the value declared; for the page's text fields together (field /interaction/source/components) length is the sum of their maximums; for the largest answer the page allows (field /interaction) both are bytes. With PLAN_LIMIT_REACHED and the reason live_agents, address_names or live_grants, limit is how many the workspace may hold. */
         limit?: number;
         /** @description With field: the value’s length in Unicode code points (for rows or totals, how many were sent). */
         length?: number;
@@ -4935,14 +4944,17 @@ export interface components {
                 rows: {
                   name: string;
                   detail?: string;
-                  /** @description A quantity: stated and shown, or with editable ["quantity"] changed by the person within min (default 0) and max, which apply only then. Sess never recomputes the amount; your agent does on its next revision, and the result carries the quantities. */
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
                   quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
                     value: number;
                     unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
                     min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
                     max?: number;
                   };
-                  /** @description The price of one in minor units, as stated; only with a quantity. The quantity times the price must equal the amount, or 400 INVALID_SCHEMA gives expected and actual in minor units. */
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
                   price?: number;
                   /** @description The line amount in minor units, or null for a line with no amount. */
                   amount: number | null;
@@ -6365,6 +6377,15 @@ export interface operations {
       };
       /** @description The client or its redirect address is unknown, or the request is malformed (`INVALID_REQUEST`, `INVALID_CLIENT` or `INVALID_REDIRECT_URI`). */
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+        };
+      };
+      /** @description Too many requests from this address, or too many agent hosts added by this account in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -8171,6 +8192,17 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its plan's limit of open Asks. Close one, or retry when one closes (`PLAN_LIMIT_REACHED`, reason `open_asks`, `limit` the number). */
+      429: {
+        headers: {
+          /** @description Seconds until the next open Ask's deadline. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
         headers: {
@@ -8412,6 +8444,15 @@ export interface operations {
       };
       /** @description There is no verified webhook address (`WEBHOOK_NOT_CONFIGURED`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many redeliveries of this event in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `redeliveries`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -9172,6 +9213,15 @@ export interface operations {
       };
       /** @description The account already has 10 active keys, or this form already created a key, which is not shown again (`KEY_LIMIT_REACHED` or `KEY_ALREADY_CREATED`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+        };
+      };
+      /** @description Too many new keys for this account in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11064,6 +11114,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many checkouts in 10 minutes, from the API and the console together; try again after `Retry-After` (`RATE_LIMITED`, reason `checkouts`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description No payment page now: billing is not set up, or the provider is unavailable or refused; retry after `Retry-After` when it is sent (`SERVICE_UNAVAILABLE`, reason `not_configured`, `provider_unavailable` or `provider_rejected`). */
       503: {
         headers: {
@@ -11214,6 +11273,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many address changes in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_address_changes`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
@@ -11270,6 +11338,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Too many verifications in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_verifications`). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Webhooks are not set up on this deployment (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
@@ -11310,6 +11387,15 @@ export interface operations {
       };
       /** @description There is no webhook address yet (`WEBHOOK_NOT_CONFIGURED`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many rotations in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `webhook_secret_rotations`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11421,6 +11507,15 @@ export interface operations {
       };
       /** @description There is no verified webhook address (`WEBHOOK_NOT_CONFIGURED`). */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many redeliveries of this event in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `redeliveries`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -11840,6 +11935,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its limit of agents turned on. Turn one off, or register this one turned off (`PLAN_LIMIT_REACHED`, reason `live_agents`, `limit` the number). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   getTarget: {
@@ -11935,6 +12039,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its limit of agents turned on. Turn another off first (`PLAN_LIMIT_REACHED`, reason `live_agents`, `limit` the number). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   updateTargetSharing: {
@@ -11998,6 +12111,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Your workspace has reached its limit of address names, for agents and inboxes together. Reuse one of its names that is free now; a retired inbox keeps its name (`PLAN_LIMIT_REACHED`, reason `address_names`, `limit` the number). */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   verifyTarget: {
@@ -12041,6 +12163,15 @@ export interface operations {
       };
       /** @description The verification document could not be fetched or is not right (`TARGET_VERIFICATION_FAILED`, reason `egress_refused`, `redirect`, `rejected`, `bad_answer`, `timeout`, `connection` or `dns`). */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many agent verifications in 10 minutes; try again after `Retry-After` (`RATE_LIMITED`, reason `agent_verifications`). */
+      429: {
         headers: {
           [name: string]: unknown;
         };
@@ -12105,6 +12236,17 @@ export interface operations {
       /** @description The agent is turned off or not verified (`ACTION_NOT_ALLOWED`, reason `disabled` or `unverified`). */
       409: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Your workspace has reached its plan's limit of active start grants. Revoke one, or retry when one expires (`PLAN_LIMIT_REACHED`, reason `live_grants`, `limit` the number). */
+      429: {
+        headers: {
+          /** @description Seconds until the oldest active grant expires. */
+          'Retry-After'?: number;
           [name: string]: unknown;
         };
         content: {
