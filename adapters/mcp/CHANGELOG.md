@@ -2,9 +2,9 @@
 
 ## 0.7.0
 
-Prepared, not yet published. Tool schemas stay `sess-mcp-tools/6`; the five tool names are
-unchanged.
+Tool schemas stay `sess-mcp-tools/6`; the five tool names are unchanged.
 
+- This release depends on `@sess.si/sdk` 0.7.0, up from 0.6.0, installed from the npm registry. The SDK package's SHA-256 is `504a70ac73cf5a93b16ab578be20b72696f993c685460bb9493bc0ad3067d6d2`. The adapter uses the SDK to verify the receipts Sess issues.
 - `sess_request`'s description names the choice label's limit too: "Keep it short: a title of
   about 40 characters (at most 60), button labels a verb of 1-3 words (at most 16), field labels
   at most 40, choice labels at most 30, help one hint (at most 120)."

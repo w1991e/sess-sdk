@@ -1,10 +1,10 @@
 {
   "$comment": "Single SDK candidate pin. Update only with `npm run pin:update` after a reviewed packed-file change; consumers and npm run check verify against it.",
   "name": "@sess.si/sdk",
-  "version": "0.6.0",
-  "filename": "sess.si-sdk-0.6.0.tgz",
-  "sha256": "ffe29ee2c3ec028ce9a00d9cf6c72467c3fab99dc3f0988ab88bb3734a521fbb",
-  "integrity": "sha512-x3YMGz1PwYMfKNHkteZhWJXdlc1v3EDz6pfKfHsXJsn86kbZp8J8SR9jQ1yRmoA+Sa0M2BBqc+KIOrJXxVGY7g==",
+  "version": "0.7.0",
+  "filename": "sess.si-sdk-0.7.0.tgz",
+  "sha256": "504a70ac73cf5a93b16ab578be20b72696f993c685460bb9493bc0ad3067d6d2",
+  "integrity": "sha512-63S4rtpFqLZds+zxqpBL5edlo3K5Ls2XPjavOHc7kIvyi+VYe/RZPmGTGOS4H2KzLpdk4KSvfSzDvJ1bvO3m6g==",
   "package": {
     "license": "Apache-2.0",
     "dependencies": {
