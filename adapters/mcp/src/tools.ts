@@ -518,7 +518,7 @@ export const TOOLS = [
       'Give the link only to the intended person in this private conversation; anyone holding it can answer. ' +
       `${RECEIPT_LIMIT} ` +
       'Then call sess_response with the handle and revision. Do not call sess_request again for the same question. ' +
-      // Sess LE-10 (signed, founder 2026-11-25 21:07Z item 1): the choice label's limit named too.
+      // Sess LE-10 (signed 2026-11-25 21:07Z): the choice label's limit named too.
       `Keep it short: a title of about 40 characters (at most ${L.title}), button labels a verb of 1-3 words (at most ${L.actionLabel}), field labels at most ${L.label}, choice labels at most ${L.optionLabel}, help one hint (at most ${L.help}). ` +
       TOO_LONG,
     inputSchema: {
