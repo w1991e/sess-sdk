@@ -487,11 +487,12 @@ export function unknownKidStanding(
   return entry !== undefined && entry.material === 'withdrawn' ? 'key_withdrawn' : null;
 }
 
-// The four messages: Fable message 326 item 2, proposed for the founder's signature, not signed.
+// The four messages: Fable message 326 item 2 (KEY_WINDOW's from message 331 item 4), proposed
+// for the founder's signature, not signed.
 const STANDING_ERRORS: Readonly<Record<KeyStandingRejection, readonly [string, string]>> = Object.freeze({
   key_window: [
     'KEY_WINDOW',
-    'The key that signed this receipt was not in use at the time the receipt gives.',
+    "The issuer's key history does not cover the time this receipt says it was signed.",
   ],
   key_compromised: [
     'KEY_COMPROMISED',

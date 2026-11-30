@@ -504,7 +504,7 @@ describe('the reasons', () => {
     expect(Object.isFrozen(KEY_STANDING_REJECTIONS)).toBe(true);
   });
 
-  it("carry Fable's proposed messages (message 326 item 2; not yet signed)", () => {
+  it("carry Fable's proposed messages (messages 326 item 2 and 331 item 4; not yet signed)", () => {
     const messages = Object.fromEntries(
       KEY_STANDING_REJECTIONS.map((reason) => {
         const e = keyStandingError(reason);
@@ -514,7 +514,7 @@ describe('the reasons', () => {
     expect(messages).toEqual({
       KEY_WINDOW: [
         'receipt_verification',
-        'The key that signed this receipt was not in use at the time the receipt gives.',
+        "The issuer's key history does not cover the time this receipt says it was signed.",
       ],
       KEY_COMPROMISED: [
         'receipt_verification',
