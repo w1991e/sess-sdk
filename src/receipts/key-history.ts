@@ -487,22 +487,23 @@ export function unknownKidStanding(
   return entry !== undefined && entry.material === 'withdrawn' ? 'key_withdrawn' : null;
 }
 
+// The four messages: Fable message 326 item 2, proposed for the founder's signature, not signed.
 const STANDING_ERRORS: Readonly<Record<KeyStandingRejection, readonly [string, string]>> = Object.freeze({
   key_window: [
     'KEY_WINDOW',
-    "The receipt's signing time is outside its key's window in the issuer's key history.",
+    'The key that signed this receipt was not in use at the time the receipt gives.',
   ],
   key_compromised: [
     'KEY_COMPROMISED',
-    'The receipt signing key is compromised, and no independent evidence predates the compromise.',
+    'The key that signed this receipt was compromised, and nothing shows the receipt was signed before that.',
   ],
   key_trust_unavailable: [
     'KEY_TRUST_UNAVAILABLE',
-    "The issuer's key history could not be read, so the receipt was not checked.",
+    'The key history could not be read, so the receipt was not checked.',
   ],
   key_withdrawn: [
     'KEY_WITHDRAWN',
-    "The receipt signing key's public material is withdrawn, so the receipt cannot be checked.",
+    'The key that signed this receipt is no longer published, so the receipt cannot be checked.',
   ],
 });
 

@@ -11,7 +11,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { verifyDecisionBundle } from '../../src/receipts/bundle.js';
 import { verifyClosingReceipt } from '../../src/receipts/closing.js';
 import { KEY_STANDING_REJECTIONS } from '../../src/receipts/index.js';
-import { RECEIPT_KEY_HISTORY_PATH, type ReceiptKeyHistory } from '../../src/receipts/key-history.js';
+import {
+  keyStandingError,
+  RECEIPT_KEY_HISTORY_PATH,
+  type ReceiptKeyHistory,
+} from '../../src/receipts/key-history.js';
 import { createReceiptResource, type VerificationRequestOptions } from '../../src/receipts/resource.js';
 import { verifyDecisionReceipt } from '../../src/receipts/verify.js';
 import { closingClaimsOf } from '../fixtures/bundle/closing-corpus-vectors.js';
@@ -498,5 +502,32 @@ describe('the reasons', () => {
       'key_withdrawn',
     ]);
     expect(Object.isFrozen(KEY_STANDING_REJECTIONS)).toBe(true);
+  });
+
+  it("carry Fable's proposed messages (message 326 item 2; not yet signed)", () => {
+    const messages = Object.fromEntries(
+      KEY_STANDING_REJECTIONS.map((reason) => {
+        const e = keyStandingError(reason);
+        return [e.code, [e.kind, e.message]];
+      }),
+    );
+    expect(messages).toEqual({
+      KEY_WINDOW: [
+        'receipt_verification',
+        'The key that signed this receipt was not in use at the time the receipt gives.',
+      ],
+      KEY_COMPROMISED: [
+        'receipt_verification',
+        'The key that signed this receipt was compromised, and nothing shows the receipt was signed before that.',
+      ],
+      KEY_TRUST_UNAVAILABLE: [
+        'receipt_verification',
+        'The key history could not be read, so the receipt was not checked.',
+      ],
+      KEY_WITHDRAWN: [
+        'receipt_verification',
+        'The key that signed this receipt is no longer published, so the receipt cannot be checked.',
+      ],
+    });
   });
 });

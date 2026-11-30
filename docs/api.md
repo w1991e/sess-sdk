@@ -86,11 +86,11 @@ closing receipt as `closing`, beside `events` (never one of them).
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
 
-<!-- Proposed wording for this sentence, not yet signed. -->
+<!-- Proposed wording for these sentences, not yet signed (Fable message 326 item 2). -->
 
 With the option `keyHistory: 'fetch'`, or a key history you hold, `verifyResponse` and
-`verifyClosing` also check the receipt's key against Sess's key history, and refuse with the code
-`KEY_WINDOW`, `KEY_COMPROMISED`, `KEY_WITHDRAWN` or `KEY_TRUST_UNAVAILABLE`.
+`verifyClosing` also check the receipt's key against Sess's key history. A receipt that fails is
+refused with `KEY_WINDOW`, `KEY_COMPROMISED`, `KEY_WITHDRAWN` or `KEY_TRUST_UNAVAILABLE`.
 
 ## Ask one question
 
