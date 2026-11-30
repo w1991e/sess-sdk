@@ -1,0 +1,502 @@
+// The key history wired into the receipt checks (Sess L-198, the key history's car 4, second half;
+// Fable messages 321 item 8.2 and 322 item 4). With the opt-in `keyHistory` option a receipt, a
+// decision bundle and a closing receipt are checked under the history's public material for the
+// trusted issuer, then by their key's standing at the signed `iat`: car 3's window rule and its
+// four reasons (key_window, key_compromised, key_trust_unavailable, key_withdrawn), each a refusal,
+// never a third verdict. Without the option nothing changes. Every key here is a throwaway key
+// generated in this test.
+import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { CompactSign } from 'jose';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { verifyDecisionBundle } from '../../src/receipts/bundle.js';
+import { verifyClosingReceipt } from '../../src/receipts/closing.js';
+import { KEY_STANDING_REJECTIONS } from '../../src/receipts/index.js';
+import { RECEIPT_KEY_HISTORY_PATH, type ReceiptKeyHistory } from '../../src/receipts/key-history.js';
+import { createReceiptResource, type VerificationRequestOptions } from '../../src/receipts/resource.js';
+import { verifyDecisionReceipt } from '../../src/receipts/verify.js';
+import { closingClaimsOf } from '../fixtures/bundle/closing-corpus-vectors.js';
+import {
+  canonicalJson,
+  claimsOf,
+  CORPUS_AUDIENCE,
+  CORPUS_INPUT,
+  CORPUS_ISSUER,
+  CORPUS_NOW,
+  CORPUS_SURFACE,
+} from '../fixtures/bundle/corpus-vectors.js';
+import {
+  fixture,
+  independentCanonical,
+  issuer as FIXTURE_ISSUER,
+  now,
+  sessionId,
+  signPayload,
+} from './fixtures.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+interface Throwaway {
+  kid: string;
+  privateKey: KeyObject;
+  jwk: { kty: 'OKP'; crv: 'Ed25519'; x: string; kid: string; alg: 'EdDSA'; use: 'sig' };
+}
+
+function throwaway(kid: string): Throwaway {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const x = String(publicKey.export({ format: 'jwk' }).x);
+  return { kid, privateKey, jwk: { kty: 'OKP', crv: 'Ed25519', x, kid, alg: 'EdDSA', use: 'sig' } };
+}
+
+/** An instant of the history: whole seconds plus `ms` milliseconds. */
+const at = (seconds: number, ms = 0) => new Date(seconds * 1000 + ms).toISOString();
+
+type Entry = Record<string, unknown>;
+const base = (key: Throwaway, issuer: string) => ({
+  kid: key.kid,
+  issuer,
+  uses: ['receipt', 'archival_core'],
+  public_jwk: key.jwk,
+});
+const active = (key: Throwaway, issuer: string, from: string): Entry => ({
+  ...base(key, issuer),
+  activated_at: from,
+  retired_at: null,
+  status: 'active',
+  reason: 'Current.',
+  material: 'published',
+});
+const retired = (key: Throwaway, issuer: string, from: string, until: string): Entry => ({
+  ...base(key, issuer),
+  activated_at: from,
+  retired_at: until,
+  status: 'retired',
+  reason: 'Rotated.',
+  material: 'published',
+});
+const compromised = (key: Throwaway, issuer: string, from: string, cutoff: string): Entry => ({
+  ...base(key, issuer),
+  activated_at: from,
+  retired_at: null,
+  status: 'compromised',
+  reason: 'Leaked.',
+  compromised_from: cutoff,
+  compromise_discovered_at: '2030-01-01T00:00:00.000Z',
+  compromise_published_at: '2030-01-02T00:00:00.000Z',
+  material: 'published',
+});
+const withdrawn = (key: Throwaway, issuer: string, from: string, until: string): Entry => ({
+  kid: key.kid,
+  issuer,
+  uses: ['receipt'],
+  activated_at: from,
+  retired_at: until,
+  status: 'retired',
+  reason: 'Nothing it signed remains.',
+  material: 'withdrawn',
+  withdrawn_at: '2030-01-01T00:00:00.000Z',
+});
+const historyOf = (...keys: Entry[]) => ({ version: 1, revision: 1, keys }) as unknown as ReceiptKeyHistory;
+
+/** A served history document behind a stubbed global fetch; records every request. */
+function serveGlobally(body: unknown, status = 200) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      calls.push(url);
+      if (body instanceof Error) throw body;
+      return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    }),
+  );
+  return calls;
+}
+
+// ------------------------------------------------------------------------------------------------
+// verifyDecisionReceipt
+// ------------------------------------------------------------------------------------------------
+
+describe('verifyDecisionReceipt with keyHistory', () => {
+  const key = throwaway('hist-1');
+  const f = fixture();
+  const iat = f.claims.iat;
+  const receipt = signPayload(
+    independentCanonical(f.claims),
+    { alg: 'EdDSA', kid: key.kid, typ: 'sess-receipt+jwt' },
+    key.privateKey,
+  );
+  const input = { ...f.input, receipt, keys: { keys: [key.jwk] } };
+  const options = { now: new Date(now) };
+  const check = (history: unknown) =>
+    verifyDecisionReceipt(input, { ...options, keyHistory: history as ReceiptKeyHistory });
+  const refused = (code: string) => expect.objectContaining({ kind: 'receipt_verification', code });
+
+  it('without the option behaves exactly as before and reads no history', async () => {
+    const calls = serveGlobally(new Error('no network in this test'));
+    await expect(verifyDecisionReceipt(input, options)).resolves.toMatchObject({ iat });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('passes a retired key at both bounds of its window (equality passes)', async () => {
+    await expect(check(historyOf(retired(key, FIXTURE_ISSUER, at(iat), at(iat))))).resolves.toMatchObject({
+      iat,
+    });
+    await expect(
+      check(historyOf(retired(key, FIXTURE_ISSUER, at(iat - 3600), at(iat + 3600)))),
+    ).resolves.toMatchObject({ iat });
+  });
+
+  it('refuses one second before activation and one second after retirement as KEY_WINDOW', async () => {
+    await expect(check(historyOf(retired(key, FIXTURE_ISSUER, at(iat + 1), at(iat + 3600))))).rejects.toEqual(
+      refused('KEY_WINDOW'),
+    );
+    await expect(check(historyOf(retired(key, FIXTURE_ISSUER, at(iat - 3600), at(iat - 1))))).rejects.toEqual(
+      refused('KEY_WINDOW'),
+    );
+  });
+
+  it('compares in whole seconds: each bound floored', async () => {
+    // Activated at .999 of the receipt's second: floored, the same second, so it passes.
+    await expect(
+      check(historyOf(retired(key, FIXTURE_ISSUER, at(iat, 999), at(iat + 10)))),
+    ).resolves.toMatchObject({ iat });
+    // Retired at .999 of the second before: floored, one second before the receipt.
+    await expect(
+      check(historyOf(retired(key, FIXTURE_ISSUER, at(iat - 10), at(iat - 1, 999)))),
+    ).rejects.toEqual(refused('KEY_WINDOW'));
+  });
+
+  it('passes an active key from its activation, and refuses a receipt dated before it', async () => {
+    await expect(check(historyOf(active(key, FIXTURE_ISSUER, at(iat))))).resolves.toMatchObject({ iat });
+    await expect(check(historyOf(active(key, FIXTURE_ISSUER, at(iat + 1))))).rejects.toEqual(
+      refused('KEY_WINDOW'),
+    );
+  });
+
+  it('refuses a compromised key as KEY_COMPROMISED, whatever the receipt says of its own time', async () => {
+    // Even a cutoff long after the receipt's iat: the SDK holds no independent evidence.
+    await expect(
+      check(historyOf(compromised(key, FIXTURE_ISSUER, at(iat - 3600), at(iat + 86_400)))),
+    ).rejects.toEqual(refused('KEY_COMPROMISED'));
+    await expect(
+      check(historyOf(compromised(key, FIXTURE_ISSUER, at(iat - 3600), 'unknown'))),
+    ).rejects.toEqual(refused('KEY_COMPROMISED'));
+  });
+
+  it("refuses a key whose material is withdrawn as KEY_WITHDRAWN, even when the caller's keys hold it", async () => {
+    await expect(
+      check(historyOf(withdrawn(key, FIXTURE_ISSUER, at(iat - 3600), at(iat + 3600)))),
+    ).rejects.toEqual(refused('KEY_WITHDRAWN'));
+  });
+
+  it("checks under the history's material: a kid it does not list, or lists for another issuer, is unknown", async () => {
+    const other = throwaway('other-1');
+    await expect(check(historyOf(active(other, FIXTURE_ISSUER, at(iat - 10))))).rejects.toEqual(
+      refused('UNKNOWN_KEY_ID'),
+    );
+    await expect(check(historyOf(active(key, 'https://other.example', at(iat - 10))))).rejects.toEqual(
+      refused('UNKNOWN_KEY_ID'),
+    );
+    // The caller's set holding another key under this kid does not matter: the history's does.
+    const impostor = throwaway('hist-1');
+    await expect(
+      verifyDecisionReceipt(
+        { ...input, keys: { keys: [impostor.jwk] } },
+        { ...options, keyHistory: historyOf(active(key, FIXTURE_ISSUER, at(iat))) },
+      ),
+    ).resolves.toMatchObject({ iat });
+  });
+
+  it("fetches the issuer's history once with 'fetch'", async () => {
+    const calls = serveGlobally(historyOf(retired(key, FIXTURE_ISSUER, at(iat), at(iat))));
+    await expect(verifyDecisionReceipt(input, { ...options, keyHistory: 'fetch' })).resolves.toMatchObject({
+      iat,
+    });
+    expect(calls).toEqual([`${FIXTURE_ISSUER}${RECEIPT_KEY_HISTORY_PATH}`]);
+  });
+
+  it('answers KEY_TRUST_UNAVAILABLE when the history cannot be had, and checks nothing else', async () => {
+    serveGlobally(new TypeError('network down'));
+    await expect(verifyDecisionReceipt(input, { ...options, keyHistory: 'fetch' })).rejects.toEqual(
+      refused('KEY_TRUST_UNAVAILABLE'),
+    );
+    serveGlobally(historyOf(active(key, FIXTURE_ISSUER, at(iat))), 503);
+    await expect(verifyDecisionReceipt(input, { ...options, keyHistory: 'fetch' })).rejects.toEqual(
+      refused('KEY_TRUST_UNAVAILABLE'),
+    );
+    // A receipt whose signature does not hold is not reported as altered: it was not checked.
+    const [h, p] = receipt.split('.');
+    serveGlobally(new TypeError('network down'));
+    await expect(
+      verifyDecisionReceipt(
+        { ...input, receipt: `${h}.${p}.${'A'.repeat(86)}` },
+        { ...options, keyHistory: 'fetch' },
+      ),
+    ).rejects.toEqual(refused('KEY_TRUST_UNAVAILABLE'));
+  });
+
+  it('refuses a malformed history you hold, or another option value, as INVALID_KEY_HISTORY', async () => {
+    await expect(check({ version: 1, revision: 1, keys: [] })).rejects.toEqual(
+      refused('INVALID_KEY_HISTORY'),
+    );
+    await expect(check('always')).rejects.toEqual(refused('INVALID_KEY_HISTORY'));
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// verifyDecisionBundle
+// ------------------------------------------------------------------------------------------------
+
+describe('verifyDecisionBundle with keyHistory', async () => {
+  const key = throwaway('hist-b');
+  const claims = claimsOf();
+  const iat = claims.iat as number;
+  const receipt = await new CompactSign(new TextEncoder().encode(canonicalJson(claims)))
+    .setProtectedHeader({ alg: 'EdDSA', kid: key.kid, typ: 'sess-receipt+jwt' })
+    .sign(key.privateKey);
+  const bundle = (input: unknown = CORPUS_INPUT) => ({
+    type: 'sess.decision-bundle',
+    version: 1,
+    receipt,
+    content: { surface: CORPUS_SURFACE, input },
+    keys: { keys: [key.jwk] },
+  });
+  const options = {
+    issuer: CORPUS_ISSUER,
+    trustedKeys: { keys: [key.jwk] },
+    now: CORPUS_NOW,
+    expectedContext: { audience: CORPUS_AUDIENCE },
+  };
+  const check = (history: unknown, b: unknown = bundle()) =>
+    verifyDecisionBundle(b, { ...options, keyHistory: history as ReceiptKeyHistory });
+  const refusal = (reason: string) =>
+    expect.objectContaining({
+      valid: false,
+      reason,
+      content: 'not_checked',
+      actor: null,
+      receipt: null,
+      application_purpose: 'unchecked',
+    });
+
+  it('without the option behaves exactly as before', async () => {
+    const calls = serveGlobally(new Error('no network in this test'));
+    await expect(verifyDecisionBundle(bundle(), options)).resolves.toMatchObject({
+      valid: true,
+      reason: null,
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('is valid at both bounds of a retired key, and key_window one second outside either', async () => {
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat), at(iat))))).resolves.toMatchObject({
+      valid: true,
+      reason: null,
+    });
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat + 1), at(iat + 9))))).resolves.toEqual(
+      refusal('key_window'),
+    );
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat - 1))))).resolves.toEqual(
+      refusal('key_window'),
+    );
+    await expect(check(historyOf(active(key, CORPUS_ISSUER, at(iat + 1))))).resolves.toEqual(
+      refusal('key_window'),
+    );
+  });
+
+  it('gives key_compromised, key_withdrawn and key_trust_unavailable', async () => {
+    await expect(
+      check(historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), at(iat + 86_400)))),
+    ).resolves.toEqual(refusal('key_compromised'));
+    await expect(check(historyOf(withdrawn(key, CORPUS_ISSUER, at(iat - 9), at(iat + 9))))).resolves.toEqual(
+      refusal('key_withdrawn'),
+    );
+    serveGlobally(new TypeError('network down'));
+    await expect(check('fetch')).resolves.toEqual(refusal('key_trust_unavailable'));
+    // Nothing is checked: not even a bundle that is not one.
+    await expect(check('fetch', { not: 'a bundle' })).resolves.toEqual(refusal('key_trust_unavailable'));
+  });
+
+  it("judges the key after the receipt's own checks and before the content", async () => {
+    const outside = historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat - 1)));
+    // Altered content: the key's standing is reported first.
+    await expect(check(outside, bundle({ approved: false }))).resolves.toEqual(refusal('key_window'));
+    // A broken signature: the receipt's own check comes first.
+    const [h, p] = receipt.split('.');
+    await expect(
+      check(outside, { ...bundle(), receipt: `${h}.${p}.${'A'.repeat(86)}` }),
+    ).resolves.toMatchObject({
+      valid: false,
+      reason: 'signature',
+    });
+  });
+
+  it("fetches with 'fetch', and refuses an option that is not one with a TypeError", async () => {
+    const calls = serveGlobally(historyOf(active(key, CORPUS_ISSUER, at(iat))));
+    await expect(check('fetch')).resolves.toMatchObject({ valid: true });
+    expect(calls).toEqual([`${CORPUS_ISSUER}${RECEIPT_KEY_HISTORY_PATH}`]);
+    await expect(check({ version: 1 })).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// verifyClosingReceipt
+// ------------------------------------------------------------------------------------------------
+
+describe('verifyClosingReceipt with keyHistory', async () => {
+  const key = throwaway('hist-c');
+  const issuedAt = new Date('2026-10-09T12:20:01.000Z');
+  const iat = issuedAt.getTime() / 1000;
+  const claims = closingClaimsOf({
+    issuer: CORPUS_ISSUER,
+    workspaceId: CORPUS_AUDIENCE,
+    sessionId: 'ses_corpus_session_1',
+    closureId: 'cls_corpus_closure_1',
+    cause: 'completed_by_owner',
+    terminalEventId: 'evt_corpus_end',
+    effectiveEndAt: new Date('2026-10-09T12:20:00.000Z'),
+    recordedAt: new Date('2026-10-09T12:20:00.000Z'),
+    issuedAt,
+    rounds: ['a.b.c'],
+  } as Parameters<typeof closingClaimsOf>[0]);
+  const receipt = await new CompactSign(new TextEncoder().encode(canonicalJson(claims)))
+    .setProtectedHeader({ alg: 'EdDSA', kid: key.kid, typ: 'sess-closing-receipt+jwt' })
+    .sign(key.privateKey);
+  const input = { receipt, issuer: CORPUS_ISSUER, audience: CORPUS_AUDIENCE, keys: { keys: [key.jwk] } };
+  const check = (history: unknown) =>
+    verifyClosingReceipt(input, { keyHistory: history as ReceiptKeyHistory });
+  const refused = (code: string) => expect.objectContaining({ kind: 'receipt_verification', code });
+
+  it('is unchanged without the option', async () => {
+    await expect(verifyClosingReceipt(input)).resolves.toMatchObject({ iat });
+  });
+
+  it('passes at both bounds and refuses each reason', async () => {
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat), at(iat))))).resolves.toMatchObject({
+      iat,
+    });
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat - 1))))).rejects.toEqual(
+      refused('KEY_WINDOW'),
+    );
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat + 1), at(iat + 9))))).rejects.toEqual(
+      refused('KEY_WINDOW'),
+    );
+    await expect(
+      check(historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), at(iat + 86_400)))),
+    ).rejects.toEqual(refused('KEY_COMPROMISED'));
+    await expect(check(historyOf(withdrawn(key, CORPUS_ISSUER, at(iat - 9), at(iat + 9))))).rejects.toEqual(
+      refused('KEY_WITHDRAWN'),
+    );
+    serveGlobally(new TypeError('network down'));
+    await expect(check('fetch')).rejects.toEqual(refused('KEY_TRUST_UNAVAILABLE'));
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// receipts.verifyResponse (the client's resource)
+// ------------------------------------------------------------------------------------------------
+
+describe('receipts.verifyResponse with keyHistory', () => {
+  const key = throwaway('hist-r');
+  function context(history: unknown | Error) {
+    const f = fixture();
+    const receipt = signPayload(
+      independentCanonical(f.claims),
+      { alg: 'EdDSA', kid: key.kid, typ: 'sess-receipt+jwt' },
+      key.privateKey,
+    );
+    const response = { ...f.response, receipt };
+    const session = { ...f.session, responses: [response] };
+    const publicGet = vi.fn(async (path: string, _options: VerificationRequestOptions) => {
+      if (path === RECEIPT_KEY_HISTORY_PATH) {
+        if (history instanceof Error) throw history;
+        return { data: structuredClone(history), meta: { status: 200, attempts: 1 } };
+      }
+      return { data: { keys: [key.jwk] }, meta: { status: 200, attempts: 1 } };
+    });
+    const resource = createReceiptResource({
+      receiptIssuer: FIXTURE_ISSUER,
+      operationTimeoutMs: 1000,
+      baseUrl: FIXTURE_ISSUER,
+      retrieveSession: async () => ({
+        data: structuredClone(session),
+        meta: { status: 200, attempts: 1, etag: '"current-1"', workspaceId: f.claims.aud },
+      }),
+      retrieveSurface: async () => ({ data: structuredClone(f.surface), meta: { status: 200, attempts: 1 } }),
+      publicGet,
+    });
+    return { f, response, resource, publicGet, iat: f.claims.iat };
+  }
+
+  it('without the option reads no history, as before', async () => {
+    vi.useFakeTimers({ now });
+    const c = context(new Error('never read'));
+    await expect(c.resource.verifyResponse({ sessionId, response: c.response })).resolves.toHaveProperty(
+      'claims.iat',
+      c.iat,
+    );
+    expect(c.publicGet.mock.calls.map(([path]) => path)).not.toContain(RECEIPT_KEY_HISTORY_PATH);
+  });
+
+  it("with 'fetch' reads the history beside the keys, bounded, and judges the key's standing", async () => {
+    vi.useFakeTimers({ now });
+    const iat = fixture().claims.iat;
+    const within = context(historyOf(retired(key, FIXTURE_ISSUER, at(iat), at(iat))));
+    await expect(
+      within.resource.verifyResponse({ sessionId, response: within.response }, { keyHistory: 'fetch' }),
+    ).resolves.toHaveProperty('claims.iat', iat);
+    expect(within.publicGet).toHaveBeenCalledWith(
+      RECEIPT_KEY_HISTORY_PATH,
+      expect.objectContaining({ maxResponseBytes: 256 * 1024, signal: expect.any(AbortSignal) }),
+    );
+    const outside = context(historyOf(retired(key, FIXTURE_ISSUER, at(iat - 9), at(iat - 1))));
+    await expect(
+      outside.resource.verifyResponse({ sessionId, response: outside.response }, { keyHistory: 'fetch' }),
+    ).rejects.toMatchObject({ kind: 'receipt_verification', code: 'KEY_WINDOW' });
+  });
+
+  it('answers KEY_TRUST_UNAVAILABLE when the history cannot be read, or holds another issuer', async () => {
+    vi.useFakeTimers({ now });
+    const iat = fixture().claims.iat;
+    const failing = context(new Error('503'));
+    await expect(
+      failing.resource.verifyResponse({ sessionId, response: failing.response }, { keyHistory: 'fetch' }),
+    ).rejects.toMatchObject({ code: 'KEY_TRUST_UNAVAILABLE' });
+    const foreign = context(
+      historyOf(
+        active(key, FIXTURE_ISSUER, at(iat)),
+        active(throwaway('x-1'), 'https://other.example', at(iat)),
+      ),
+    );
+    await expect(
+      foreign.resource.verifyResponse({ sessionId, response: foreign.response }, { keyHistory: 'fetch' }),
+    ).rejects.toMatchObject({ code: 'KEY_TRUST_UNAVAILABLE' });
+  });
+
+  it('takes a history you hold, without reading one', async () => {
+    vi.useFakeTimers({ now });
+    const iat = fixture().claims.iat;
+    const c = context(new Error('never read'));
+    await expect(
+      c.resource.verifyResponse(
+        { sessionId, response: c.response },
+        { keyHistory: historyOf(compromised(key, FIXTURE_ISSUER, at(iat - 9), 'unknown')) },
+      ),
+    ).rejects.toMatchObject({ code: 'KEY_COMPROMISED' });
+    expect(c.publicGet.mock.calls.map(([path]) => path)).not.toContain(RECEIPT_KEY_HISTORY_PATH);
+  });
+});
+
+describe('the reasons', () => {
+  it("are car 3's four, exported as values", () => {
+    expect([...KEY_STANDING_REJECTIONS]).toEqual([
+      'key_window',
+      'key_compromised',
+      'key_trust_unavailable',
+      'key_withdrawn',
+    ]);
+    expect(Object.isFrozen(KEY_STANDING_REJECTIONS)).toBe(true);
+  });
+});

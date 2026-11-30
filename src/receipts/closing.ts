@@ -21,6 +21,16 @@ import {
   type ReceiptKeyResolver,
   type ReceiptKeySet,
 } from './verify.js';
+import {
+  historyKeysFor,
+  keyHistoryLoader,
+  keyStandingError,
+  loadKeyHistory,
+  receiptKeyStanding,
+  unknownKidStanding,
+  type KeyHistoryLoader,
+  type ReceiptKeyHistoryOption,
+} from './key-history.js';
 
 /** Protected `typ` of a closing receipt (closing-receipt-v1 §1); never a round receipt's. */
 export const CLOSING_RECEIPT_TYP = 'sess-closing-receipt+jwt';
@@ -93,6 +103,12 @@ export interface VerifyClosingReceiptInput {
 
 export interface VerifyClosingReceiptOptions {
   signal?: AbortSignal;
+  /**
+   * Opt in to the issuer's receipt key history, as verifyDecisionReceipt's option of that name:
+   * the closing receipt is checked under the history's public material for the issuer, then its
+   * key's standing at its signed `iat`. Without it, nothing changes.
+   */
+  keyHistory?: ReceiptKeyHistoryOption;
 }
 
 /** The commitment over round receipts' exact bytes, in order (closing-receipt-v1 §3). */
@@ -202,10 +218,25 @@ function claimsOf(raw: Record<string, unknown>): { claims: ClosingReceiptClaims;
  *
  * A valid closing receipt says only that these are the final accepted rounds Sess signed for the
  * Session, and how it ended; it is not a receipt for any one answer.
+ *
+ * With `options.keyHistory` the signing key's standing is checked too; without it the behaviour
+ * is exactly as before.
  */
 export async function verifyClosingReceipt(
   input: VerifyClosingReceiptInput,
   options: VerifyClosingReceiptOptions = {},
+): Promise<DeepReadonly<ClosingReceiptClaims>> {
+  return await verifyClosingReceiptWith(input, options, keyHistoryLoader(options?.keyHistory));
+}
+
+/**
+ * verifyClosingReceipt with the key history already resolved to a loader (internal: the client's
+ * receipt resource loads it through its own transport). `options.keyHistory` is not read.
+ */
+export async function verifyClosingReceiptWith(
+  input: VerifyClosingReceiptInput,
+  options: VerifyClosingReceiptOptions,
+  historyLoader: KeyHistoryLoader | undefined,
 ): Promise<DeepReadonly<ClosingReceiptClaims>> {
   // Capture all caller-owned data before a resolver can yield control.
   const receipt = input?.receipt;
@@ -255,6 +286,9 @@ export async function verifyClosingReceipt(
     );
   const signal = options.signal;
   if (signal?.aborted) throw abortError(signal);
+  // Opted in to the key history: with none to be had, nothing in the receipt is checked.
+  const history = historyLoader ? await loadKeyHistory(historyLoader, issuer, signal) : undefined;
+  if (history?.status === 'unavailable') throw keyStandingError('key_trust_unavailable');
 
   const parts = receipt.split('.') as [string, string, string];
   let header: unknown;
@@ -289,12 +323,19 @@ export async function verifyClosingReceipt(
       'The closing receipt protected header has missing or unsupported fields.',
     );
   const kid = header.kid;
-  const publicKey = await trustedKeyLookup(keys, resolver, issuer, signal)(kid);
-  if (!publicKey)
+  // With the key history, the receipt's key is the history's published material for the issuer.
+  const publicKey = history
+    ? historyKeysFor(history.history, issuer).find((key) => key.kid === kid)
+    : await trustedKeyLookup(keys, resolver, issuer, signal)(kid);
+  if (!publicKey) {
+    // A kid the history's keys do not hold may be the issuer's own, its material withdrawn.
+    const withdrawn = unknownKidStanding(history, issuer, kid);
+    if (withdrawn !== null) throw keyStandingError(withdrawn);
     throw verificationError(
       'UNKNOWN_KEY_ID',
       'The closing receipt signing key is not in the trusted key set.',
     );
+  }
   // A round receipt (or any other format) offered as a closing receipt stops here: after the key,
   // as the specification's first-failure order has it (closing-receipt-v1 §6: unknown_kid, then
   // type) and Sess's own verifier does.
@@ -367,6 +408,17 @@ export async function verifyClosingReceipt(
         'CLOSING_ROUNDS_MISMATCH',
         'These round receipts are not exactly the accepted rounds the closing receipt signs.',
       );
+  }
+  // The key's standing at the signed `iat`, after every other check passed.
+  if (history) {
+    const standing = receiptKeyStanding(history, { issuer, kid, iat: claims.iat });
+    if (!standing.ok)
+      throw standing.reason === 'unknown_kid'
+        ? verificationError(
+            'UNKNOWN_KEY_ID',
+            'The closing receipt signing key is not in the trusted key set.',
+          )
+        : keyStandingError(standing.reason);
   }
   return deepFreeze(claims);
 }

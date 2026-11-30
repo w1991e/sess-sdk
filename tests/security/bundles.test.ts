@@ -266,11 +266,13 @@ describe('verifyDecisionReceipt is unchanged', () => {
     expect(receipts.verifyDecisionReceipt).toBe(verifyDecisionReceipt);
     // Decision 0009 Amendment 13 (rc.8, deliberate): the bundled renderer identities and the
     // signed-list verifier, with the bundled edition and the edition order, are the only additions;
-    // and Decision 0016 (unreleased, deliberate): the separate closing receipt verifier.
+    // and Decision 0016 (unreleased, deliberate): the separate closing receipt verifier; and Sess
+    // L-198 (unreleased, deliberate): the four key-standing reasons of the opt-in key history.
     expect(Object.keys(receipts).sort()).toEqual([
       'BUNDLED_RENDERER_IDENTITIES',
       'BUNDLED_RENDERER_LIST',
       'BUNDLE_LIMITS',
+      'KEY_STANDING_REJECTIONS',
       'newerRendererList',
       'verifyClosingReceipt',
       'verifyDecisionBundle',

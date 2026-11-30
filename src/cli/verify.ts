@@ -24,6 +24,7 @@ import { BUNDLED_RENDERER_IDENTITIES } from '../receipts/renderers.js';
 import { validateKeySet, verifyRendererIdentities, type ReceiptKeySet } from '../receipts/verify.js';
 import { extractReceiptPdfRecord, type ReceiptPdfRejection } from '../receipts/pdf-extract.js';
 import { RECEIPT_PDF_BOUNDS } from '../receipts/pdf-profile.js';
+import type { KeyStandingRejection, ReceiptKeyHistory } from '../receipts/key-history.js';
 import { isKeptFile, MAX_KEPT_FILE_BYTES, readKeptFile, type KeptRound } from './kept.js';
 import { fetchPublishedKeys, keySetUrl, type FetchKeys } from './keys.js';
 
@@ -60,6 +61,13 @@ export interface CliIo {
   fetch?: FetchKeys;
   /** The current time in milliseconds (tests); defaults to Date.now. */
   clock?: () => number;
+  /**
+   * The issuer's receipt key history (Sess L-198), for the SDK's key-standing check of each
+   * receipt. Programmatic only: no flag sets it until its help line is signed. A refusal it causes
+   * is reported by its code alone (`key_window`, `key_compromised`, `key_trust_unavailable`,
+   * `key_withdrawn`), with no sentence.
+   */
+  keyHistory?: ReceiptKeyHistory;
 }
 
 /**
@@ -292,6 +300,8 @@ interface Parsed {
   /** This computer's clock, read once when the command starts (milliseconds). */
   clockMs: number;
   json: boolean;
+  /** CliIo.keyHistory: never from the command line. */
+  keyHistory?: ReceiptKeyHistory;
 }
 
 function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
@@ -405,6 +415,15 @@ export const REASON_TEXT: Readonly<Record<string, string>> = Object.freeze({
   round_context:
     'An answer in this file names another issuer, workspace or Session than the closing receipt.',
 });
+
+/**
+ * The "Unverified." line for a reason: its signed sentence, or for a reason with none yet signed
+ * (the key history's four, Sess L-198) the line alone, the code standing in the Reason row.
+ */
+function unverifiedLine(reason: string | null | undefined): string {
+  const text = REASON_TEXT[reason ?? ''];
+  return text === undefined ? 'Unverified.' : `Unverified. ${text}`;
+}
 
 const NEWER_FILE = `This file is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
 const NEWER_BUNDLE = `This bundle is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
@@ -521,6 +540,7 @@ async function checkBundle(
       trustedKeys: keys,
       ...(context ? { expectedContext: context } : {}),
       now: at,
+      ...(parsed.keyHistory ? { keyHistory: parsed.keyHistory } : {}),
     });
   } catch {
     throw new UsageError('invalid verification options');
@@ -563,7 +583,7 @@ function bundleSummary({ result: r, renderer, atSigning }: BundleOutcome, source
     // A later bundle version, receipt type or revision envelope: newer, never a damaged file.
     lines.push(NEWER_BUNDLE);
   } else {
-    lines.push(`Unverified. ${REASON_TEXT[r.reason ?? ''] ?? ''}`);
+    lines.push(unverifiedLine(r.reason));
     row('Reason', r.reason ?? '');
     row('Content', r.content);
     row('Context', contextText(r.context));
@@ -596,7 +616,9 @@ type ClosingReason =
   | 'rounds'
   | 'round_context'
   | 'not_yet_valid'
-  | 'newer';
+  | 'newer'
+  /** With a key history only (CliIo.keyHistory): reported by the code alone. */
+  | KeyStandingRejection;
 
 /** verifyClosingReceipt's codes, as this command reports them. */
 const CLOSING_CODES: Record<string, ClosingReason> = {
@@ -616,6 +638,10 @@ const CLOSING_CODES: Record<string, ClosingReason> = {
   INVALID_VERIFICATION_INPUT: 'rounds',
   VERIFICATION_CONTEXT_MISSING: 'receipt_malformed',
   RECEIPT_NEWER: 'newer',
+  KEY_WINDOW: 'key_window',
+  KEY_COMPROMISED: 'key_compromised',
+  KEY_TRUST_UNAVAILABLE: 'key_trust_unavailable',
+  KEY_WITHDRAWN: 'key_withdrawn',
 };
 
 interface ClosingOutcome {
@@ -656,14 +682,17 @@ async function checkClosing(
   });
   let claims: ClosingReceiptClaims;
   try {
-    claims = (await verifyClosingReceipt({
-      receipt,
-      issuer: parsed.issuer,
-      audience,
-      keys,
-      ...(c.sessionId !== undefined ? { expected: { sessionId: c.sessionId } } : {}),
-      ...(rounds !== undefined ? { rounds } : {}),
-    })) as ClosingReceiptClaims;
+    claims = (await verifyClosingReceipt(
+      {
+        receipt,
+        issuer: parsed.issuer,
+        audience,
+        keys,
+        ...(c.sessionId !== undefined ? { expected: { sessionId: c.sessionId } } : {}),
+        ...(rounds !== undefined ? { rounds } : {}),
+      },
+      parsed.keyHistory ? { keyHistory: parsed.keyHistory } : {},
+    )) as ClosingReceiptClaims;
   } catch (e) {
     if (!(e instanceof SessError)) return fail('receipt_malformed');
     return fail(CLOSING_CODES[e.code ?? ''] ?? 'receipt_malformed');
@@ -704,7 +733,7 @@ function closingSummary(r: ClosingOutcome, source: KeysSource, checkedAt: string
   } else if (r.reason === 'newer') {
     lines.push(NEWER_FILE);
   } else {
-    lines.push(`Unverified. ${REASON_TEXT[r.reason ?? ''] ?? ''}`);
+    lines.push(unverifiedLine(r.reason));
     row('Reason', r.reason ?? '');
     row('Context', closingContextText(r.context));
   }
@@ -830,10 +859,12 @@ function keptSummary(k: KeptOutcome, source: KeysSource): string {
     );
   else {
     const failed = k.rounds.find((r) => r.status === 'unverified');
+    // A reason with no signed sentence yet (the key history's four) is given by its code alone.
+    const failedReason = failed?.result?.reason ?? '';
     lines.push(
       failed
-        ? `Unverified. Answer ${failed.answer} of ${n}: ${REASON_TEXT[failed.result?.reason ?? ''] ?? ''}`
-        : `Unverified. ${REASON_TEXT[k.closing.status !== 'none' ? (k.closing.reason ?? '') : ''] ?? ''}`,
+        ? `Unverified. Answer ${failed.answer} of ${n}: ${REASON_TEXT[failedReason] ?? failedReason}`
+        : unverifiedLine(k.closing.status !== 'none' ? k.closing.reason : null),
     );
   }
   for (const r of k.rounds) {
@@ -955,11 +986,12 @@ async function trustedKeysFrom(parsed: Parsed, io: CliIo): Promise<Trusted> {
 /** Runs `sess <argv>`; resolves to the exit code. Never throws. */
 export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
   try {
-    const parsed = parse(argv, (io.clock ?? Date.now)());
-    if (parsed === 'help') {
+    const read = parse(argv, (io.clock ?? Date.now)());
+    if (read === 'help') {
       io.stdout(USAGE);
       return EXIT.valid;
     }
+    const parsed: Parsed = io.keyHistory ? { ...read, keyHistory: io.keyHistory } : read;
     // The file first: a file this command refuses, or cannot read, never causes a fetch.
     const file = classify(
       await readBounded(parsed.file, MAX_KEPT_FILE_BYTES, 'the file', {

@@ -182,6 +182,18 @@ const ADDED = {
     'VerifyClosingReceiptInput',
     'VerifyClosingReceiptOptions',
     'verifyClosingReceipt',
+    // Sess L-198, the key history's car 4 (unreleased): the opt-in `keyHistory` option, the
+    // history's types and the four key-standing reasons; the reader itself stays internal.
+    'KEY_STANDING_REJECTIONS',
+    'KeyStandingRejection',
+    'ReceiptKeyHistory',
+    'ReceiptKeyHistoryEntry',
+    'ReceiptKeyHistoryJwk',
+    'ReceiptKeyHistoryOption',
+    'ReceiptKeyMaterial',
+    'ReceiptKeyStatus',
+    'ReceiptKeyUse',
+    'ReceiptVerificationOptions',
   ],
   './webhooks': [],
   // S-07: the new optional QR entry point.
@@ -264,6 +276,8 @@ describe('public exports', () => {
       'BUNDLED_RENDERER_IDENTITIES',
       'BUNDLED_RENDERER_LIST',
       'BUNDLE_LIMITS',
+      // Sess L-198 (unreleased): the key history's four reasons, as values.
+      'KEY_STANDING_REJECTIONS',
       'newerRendererList',
       // Decision 0016 (unreleased): the closing receipt verifier.
       'verifyClosingReceipt',

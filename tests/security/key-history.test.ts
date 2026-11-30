@@ -1,21 +1,23 @@
-// The reader of the receipt key history (Sess L-198, the key history's car 4, first half): the
-// strict parse of the runtime's historical key-status document, its fetch, keyWindowFor and the
-// key-window check of Decision 0009 Amendment 16 §7. The fixture is the Sess repository's
-// packages/security/receipt-key-history.json byte for byte (Sess car 2, 02cc54b4). Every other key
-// here is a throwaway key generated in this test.
+// The reader of the receipt key history (Sess L-198, the key history's car 4): the strict parse of
+// the runtime's historical key-status document, its fetch, keyWindowFor and a key's standing at a
+// receipt's signed time (Sess car 3's rule and reasons; Decision 0009 Amendment 16 §7). The fixture
+// is the Sess repository's packages/security/receipt-key-history.json byte for byte (Sess car 2,
+// 02cc54b4). Every other key here is a throwaway key generated in this test.
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  checkKeyWindow,
   fetchReceiptKeyHistory,
+  historyKeysFor,
   keyWindowFor,
   MAX_RECEIPT_KEY_HISTORY_BYTES,
   MAX_RECEIPT_KEY_HISTORY_KEYS,
   parseReceiptKeyHistory,
   RECEIPT_KEY_HISTORY_PATH,
+  receiptKeyStanding,
+  unknownKidStanding,
   type FetchKeyHistory,
-  type ReceiptKeyHistory,
+  type KeyHistorySource,
 } from '../../src/receipts/key-history.js';
 import * as receipts from '../../src/receipts/index.js';
 import * as root from '../../src/index.js';
@@ -240,7 +242,7 @@ describe('fetchReceiptKeyHistory', () => {
     expect(calls[0]!.init.headers).toEqual({ accept: 'application/json' });
   });
 
-  const unavailable = { ok: false, reason: 'KEY_HISTORY_UNAVAILABLE' };
+  const unavailable = { ok: false, reason: 'key_trust_unavailable' };
 
   it('answers unavailable when the fetch fails or the answer is not 200', async () => {
     const failing: FetchKeyHistory = async () => {
@@ -272,77 +274,102 @@ describe('fetchReceiptKeyHistory', () => {
   });
 });
 
-describe('checkKeyWindow', () => {
-  const ok = (history: ReceiptKeyHistory) => ({ ok: true as const, history });
-  const history = () => ok(parseReceiptKeyHistory(rotated()));
+describe('receiptKeyStanding (Sess car 3: the window rule and its four reasons)', () => {
+  const available = (doc: Doc = rotated()): KeyHistorySource => ({
+    status: 'available',
+    history: parseReceiptKeyHistory(doc),
+  });
+  const standing = (kid: string, iat: number, source = available()) =>
+    receiptKeyStanding(source, { issuer: ISSUER, kid, iat });
 
-  it('passes at both boundaries of a retired key and inside them', () => {
-    const h = history();
-    expect(checkKeyWindow(h, 'old-1', sec(ACTIVATED))).toMatchObject({ result: 'within' });
-    expect(checkKeyWindow(h, 'old-1', sec(RETIRED))).toMatchObject({ result: 'within' });
-    expect(checkKeyWindow(h, 'old-1', sec(ACTIVATED) + 3600)).toMatchObject({ result: 'within' });
+  it('passes a retired key at both boundaries of its window and inside it', () => {
+    expect(standing('old-1', sec(ACTIVATED))).toMatchObject({ ok: true, entry: { kid: 'old-1' } });
+    expect(standing('old-1', sec(RETIRED))).toMatchObject({ ok: true });
+    expect(standing('old-1', sec(ACTIVATED) + 3600)).toMatchObject({ ok: true });
   });
 
-  it('gives the typed key-window contradiction just before activation and just after retirement', () => {
-    const h = history();
-    expect(checkKeyWindow(h, 'old-1', sec(ACTIVATED) - 1)).toMatchObject({
-      result: 'outside',
-      reason: 'KEY_WINDOW_CONTRADICTION',
-      side: 'before_activation',
-      window: { kid: 'old-1' },
-    });
-    expect(checkKeyWindow(h, 'old-1', sec(RETIRED) + 1)).toMatchObject({
-      result: 'outside',
-      reason: 'KEY_WINDOW_CONTRADICTION',
-      side: 'after_retirement',
-    });
+  it('gives key_window one second before activation and one second after retirement', () => {
+    expect(standing('old-1', sec(ACTIVATED) - 1)).toEqual({ ok: false, reason: 'key_window' });
+    expect(standing('old-1', sec(RETIRED) + 1)).toEqual({ ok: false, reason: 'key_window' });
   });
 
-  it('compares at whole seconds: a signing time inside a window with milliseconds passes', () => {
+  it('compares at whole seconds: each bound floored', () => {
     const doc = rotated();
     doc.keys[0]!.activated_at = '2026-11-01T10:00:00.500Z';
     doc.keys[0]!.retired_at = '2026-11-20T10:00:00.250Z';
-    const h = ok(parseReceiptKeyHistory(doc));
+    const h = available(doc);
     // A receipt signed at 10:00:00.700 carries iat 10:00:00; one signed at .100 on retirement day too.
-    expect(checkKeyWindow(h, 'old-1', sec('2026-11-01T10:00:00.000Z'))).toMatchObject({ result: 'within' });
-    expect(checkKeyWindow(h, 'old-1', sec('2026-11-20T10:00:00.000Z'))).toMatchObject({ result: 'within' });
-    expect(checkKeyWindow(h, 'old-1', sec('2026-11-20T10:00:01.000Z'))).toMatchObject({ result: 'outside' });
-  });
-
-  it('states nothing for an active or compromised key, and names a kid the history lacks', () => {
-    const h = history();
-    expect(checkKeyWindow(h, 'new-1', sec(RETIRED) + 1)).toMatchObject({ result: 'not_retired' });
-    expect(checkKeyWindow(h, 'bad-1', sec('2026-10-02T00:00:00.000Z'))).toMatchObject({
-      result: 'not_retired',
-      window: { status: 'compromised', compromised_from: 'unknown' },
+    expect(standing('old-1', sec('2026-11-01T10:00:00.000Z'), h)).toMatchObject({ ok: true });
+    expect(standing('old-1', sec('2026-11-20T10:00:00.000Z'), h)).toMatchObject({ ok: true });
+    expect(standing('old-1', sec('2026-11-20T10:00:01.000Z'), h)).toEqual({
+      ok: false,
+      reason: 'key_window',
     });
-    expect(checkKeyWindow(h, 'never', sec(ACTIVATED))).toEqual({ result: 'unknown_key' });
   });
 
-  it('answers unavailable when the history could not be fetched or read, never a guessed cutoff', async () => {
+  it('passes an active key from its activation with no end, and gives key_window before it', () => {
+    expect(standing('new-1', sec(RETIRED))).toMatchObject({ ok: true });
+    expect(standing('new-1', sec(RETIRED) + 86_400 * 365)).toMatchObject({ ok: true });
+    expect(standing('new-1', sec(RETIRED) - 1)).toEqual({ ok: false, reason: 'key_window' });
+  });
+
+  it('gives key_compromised for a compromised key whatever its iat, key_withdrawn for withdrawn material', () => {
+    expect(standing('bad-1', sec('2026-10-02T00:00:00.000Z'))).toEqual({
+      ok: false,
+      reason: 'key_compromised',
+    });
+    expect(standing('gone-1', sec('2026-09-02T00:00:00.000Z'))).toEqual({
+      ok: false,
+      reason: 'key_withdrawn',
+    });
+  });
+
+  it('gives unknown_kid for a kid on no entry of the issuer', () => {
+    expect(standing('never', sec(ACTIVATED))).toEqual({ ok: false, reason: 'unknown_kid' });
+    expect(
+      receiptKeyStanding(available(), { issuer: 'https://other.example', kid: 'old-1', iat: sec(ACTIVATED) }),
+    ).toEqual({ ok: false, reason: 'unknown_kid' });
+  });
+
+  it('gives key_trust_unavailable when the history could not be fetched or read, never a guessed cutoff', async () => {
     const failed = await fetchReceiptKeyHistory(ISSUER, serve('not json'));
-    expect(checkKeyWindow(failed, 'old-1', sec(ACTIVATED))).toEqual({
-      result: 'unavailable',
-      reason: 'KEY_HISTORY_UNAVAILABLE',
+    expect(failed).toEqual({ ok: false, reason: 'key_trust_unavailable' });
+    expect(standing('old-1', sec(ACTIVATED), { status: 'unavailable' })).toEqual({
+      ok: false,
+      reason: 'key_trust_unavailable',
     });
   });
 
-  it('refuses an iat that is not a NumericDate in whole seconds', () => {
-    expect(() => checkKeyWindow(history(), 'old-1', 1.5)).toThrow(
-      expect.objectContaining({ code: 'INVALID_CLAIMS' }),
-    );
+  it('refuses an iat that is not whole seconds as key_window, never a pass', () => {
+    expect(standing('old-1', sec(ACTIVATED) + 0.5)).toEqual({ ok: false, reason: 'key_window' });
+  });
+
+  it("lists the issuer's published material only, and tells a withdrawn kid from an unknown one", () => {
+    const h = available();
+    const keys = historyKeysFor(parseReceiptKeyHistory(rotated()), ISSUER);
+    expect(keys.map((k) => k.kid)).toEqual(['old-1', 'new-1', 'bad-1']);
+    expect(unknownKidStanding(h, ISSUER, 'gone-1')).toBe('key_withdrawn');
+    expect(unknownKidStanding(h, ISSUER, 'never')).toBeNull();
+    expect(unknownKidStanding({ status: 'unavailable' }, ISSUER, 'never')).toBe('key_trust_unavailable');
+    expect(unknownKidStanding(undefined, ISSUER, 'gone-1')).toBeNull();
   });
 });
 
 describe('the packed public API', () => {
-  it('does not export the key-history reader from any entry point', () => {
+  it('does not export the key-history reader or the standing functions from any entry point', () => {
     for (const entry of [receipts, root] as Record<string, unknown>[])
       for (const name of [
         'parseReceiptKeyHistory',
         'fetchReceiptKeyHistory',
         'keyWindowFor',
-        'checkKeyWindow',
+        'receiptKeyStanding',
+        'unknownKidStanding',
+        'historyKeysFor',
+        'keyHistoryLoader',
       ])
         expect(entry).not.toHaveProperty(name);
+    // The reasons are exported as values, from the receipts entry point only.
+    expect(receipts).toHaveProperty('KEY_STANDING_REJECTIONS');
+    expect(root).not.toHaveProperty('KEY_STANDING_REJECTIONS');
   });
 });

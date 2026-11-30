@@ -1,18 +1,24 @@
-// The reader of the receipt key history (Sess L-198, the key history's car 4, first half): the
-// historical key-status document a Sess runtime publishes at
+// The reader of the receipt key history (Sess L-198, the key history's car 4): the historical
+// key-status document a Sess runtime publishes at
 // `<issuer>/.well-known/sess-receipt-key-history.json` (Decision 0009 Amendment 14, rule 3 and its
-// key-history proposal), and the key-window check of Amendment 16 §7 (question 2): a retired,
-// uncompromised key's receipt needs `activated_at <= iat <= retired_at`, equality passing.
+// key-history proposal), and a key's standing at a receipt's signed time, the rule and reasons of
+// Sess's car 3 (Amendment 16 §7): a retired, uncompromised key's receipt needs
+// `activated_at <= iat <= retired_at`, equality passing.
 //
-// Internal only: nothing here is exported from a package entry point, and nothing in
-// verifyResponse or any published behaviour reads it yet (the second half wires it).
+// The reader and the standing functions are internal: only the caller's option
+// (ReceiptKeyHistoryOption), the document's types and the four reasons are exported, from
+// `@sess.si/sdk/receipts`. The receipt checks consult the history only when the caller opts in;
+// without the option nothing here runs and their behaviour is unchanged.
 //
 // The document is the serving issuer's entries of the key history as the file holds them,
 // compromised and withdrawn keys kept, withdrawn material left out. The reader is strict: exactly
 // the members the runtime publishes, bounded in size and key count like the published key set.
 // When the document cannot be fetched or read, the answer is "unavailable": a cutoff is never
 // guessed (Amendment 16 §7, question 3).
+import type { SessError } from '../errors.js';
+import type { ReceiptPublicKey } from './verify.js';
 import {
+  abortError,
   canonicalJson,
   checkedInstant,
   deepFreeze,
@@ -20,6 +26,7 @@ import {
   isRecord,
   snapshotJson,
   verificationError,
+  waitWithSignal,
 } from './json.js';
 
 export const RECEIPT_KEY_HISTORY_PATH = '/.well-known/sess-receipt-key-history.json';
@@ -233,7 +240,7 @@ export function parseReceiptKeyHistory(raw: unknown): ReceiptKeyHistory {
 /** The history could not be fetched or read: no window can be established, none is guessed. */
 export interface ReceiptKeyHistoryUnavailable {
   readonly ok: false;
-  readonly reason: 'KEY_HISTORY_UNAVAILABLE';
+  readonly reason: 'key_trust_unavailable';
 }
 
 export type ReceiptKeyHistoryResult =
@@ -243,7 +250,7 @@ export type FetchKeyHistory = (input: string, init: RequestInit) => Promise<Resp
 
 const UNAVAILABLE: ReceiptKeyHistoryUnavailable = Object.freeze({
   ok: false,
-  reason: 'KEY_HISTORY_UNAVAILABLE',
+  reason: 'key_trust_unavailable',
 });
 
 /**
@@ -340,45 +347,167 @@ export function keyWindowFor(history: ReceiptKeyHistory, kid: string): ReceiptKe
 }
 
 /**
- * The answer of the key-window check:
- * - `within`: a retired, uncompromised key and `activated_at <= iat <= retired_at`;
- * - `outside`: a retired, uncompromised key whose receipt's `iat` is before its activation or after
- *   its retirement, with the typed reason KEY_WINDOW_CONTRADICTION (never expired, unknown-key,
- *   altered or forged: Amendment 16 §7);
- * - `not_retired`: the key is active or compromised; this check states nothing for it (the live
- *   checks and the separate compromise and evidence rules govern);
- * - `unknown_key`: the history does not list the kid;
- * - `unavailable`: the history could not be fetched or read (KEY_HISTORY_UNAVAILABLE); no cutoff
- *   is guessed.
+ * The typed reasons a key's standing adds to the receipt checks (Sess's KEY_STANDING_REJECTIONS,
+ * the key history's car 3). Each is a refusal (`valid: false`); there is no third verdict.
+ * - `key_window`: the receipt's signed time is outside its key's window in the history;
+ * - `key_compromised`: the key is compromised and nothing independent shows the receipt existed
+ *   before the compromise (this SDK holds no witness evidence, so a compromised key never passes);
+ * - `key_trust_unavailable`: the history could not be had, so nothing was checked;
+ * - `key_withdrawn`: the key is the issuer's, but its public material is withdrawn.
+ * The throwing verifiers report them as SessError codes in upper case (`KEY_WINDOW`, ...).
  */
-export type KeyWindowCheck =
-  | { readonly result: 'within'; readonly window: ReceiptKeyWindow }
-  | {
-      readonly result: 'outside';
-      readonly reason: 'KEY_WINDOW_CONTRADICTION';
-      readonly side: 'before_activation' | 'after_retirement';
-      readonly window: ReceiptKeyWindow;
-    }
-  | { readonly result: 'not_retired'; readonly window: ReceiptKeyWindow }
-  | { readonly result: 'unknown_key' }
-  | { readonly result: 'unavailable'; readonly reason: 'KEY_HISTORY_UNAVAILABLE' };
+export const KEY_STANDING_REJECTIONS = Object.freeze([
+  'key_window',
+  'key_compromised',
+  'key_trust_unavailable',
+  'key_withdrawn',
+] as const);
+export type KeyStandingRejection = (typeof KEY_STANDING_REJECTIONS)[number];
 
 /**
- * Checks a receipt's `iat` (a NumericDate, whole seconds) against its key's window. Pure.
- * `iat` is the signing time truncated to the second, so the window's instants are compared at the
- * same precision: a signing time t with activated_at <= t <= retired_at always passes.
+ * The receipt checks' key-history option: `'fetch'` reads the issuer's historical key-status
+ * document (`<issuer>/.well-known/sess-receipt-key-history.json`) once; a document you hold is
+ * read strictly as it is. With it, the receipt is checked under the history's public material for
+ * the issuer, then its key's standing at the receipt's signed `iat`.
  */
-export function checkKeyWindow(history: ReceiptKeyHistoryResult, kid: string, iat: number): KeyWindowCheck {
-  if (!history.ok) return { result: 'unavailable', reason: 'KEY_HISTORY_UNAVAILABLE' };
-  if (!Number.isSafeInteger(iat) || iat < 0)
-    throw verificationError('INVALID_CLAIMS', 'The receipt claims do not match the supported format.');
-  const window = keyWindowFor(history.history, kid);
-  if (!window) return { result: 'unknown_key' };
-  if (window.status !== 'retired' || window.retired_at === null) return { result: 'not_retired', window };
-  const seconds = (at: string) => Math.floor(Date.parse(at) / 1000);
-  if (iat < seconds(window.activated_at))
-    return { result: 'outside', reason: 'KEY_WINDOW_CONTRADICTION', side: 'before_activation', window };
-  if (iat > seconds(window.retired_at))
-    return { result: 'outside', reason: 'KEY_WINDOW_CONTRADICTION', side: 'after_retirement', window };
-  return { result: 'within', window };
+export type ReceiptKeyHistoryOption = 'fetch' | ReceiptKeyHistory;
+
+/** Where a check takes a key's standing from: the history, or none to be had. */
+export type KeyHistorySource =
+  { readonly status: 'available'; readonly history: ReceiptKeyHistory } | { readonly status: 'unavailable' };
+
+/** Loads the history for the trusted issuer; resolves "unavailable" rather than rejecting. */
+export type KeyHistoryLoader = (issuer: string, signal?: AbortSignal) => Promise<KeyHistorySource>;
+
+const UNAVAILABLE_SOURCE: KeyHistorySource = Object.freeze({ status: 'unavailable' });
+
+/**
+ * The loader for a caller's option, or undefined without one. A document is read now (strictly; a
+ * malformed one throws INVALID_KEY_HISTORY, as a malformed key set throws); `'fetch'` reads the
+ * issuer's served document when the check needs it. Any other value throws INVALID_KEY_HISTORY.
+ */
+export function keyHistoryLoader(option: unknown, fetchImpl?: FetchKeyHistory): KeyHistoryLoader | undefined {
+  if (option === undefined) return undefined;
+  if (option === 'fetch')
+    return async (issuer, signal) => {
+      const read = await fetchReceiptKeyHistory(issuer, {
+        ...(fetchImpl ? { fetch: fetchImpl } : {}),
+        ...(signal ? { signal } : {}),
+      });
+      return read.ok ? { status: 'available', history: read.history } : UNAVAILABLE_SOURCE;
+    };
+  if (typeof option === 'string') invalid();
+  const history = parseReceiptKeyHistory(option);
+  return async () => ({ status: 'available', history });
+}
+
+/**
+ * Runs a loader under the check's signal: a cancelled or timed-out check stays cancelled; any
+ * other failure is an unavailable history, never a guessed one.
+ */
+export async function loadKeyHistory(
+  loader: KeyHistoryLoader,
+  issuer: string,
+  signal: AbortSignal | undefined,
+): Promise<KeyHistorySource> {
+  let source: KeyHistorySource;
+  try {
+    source = await waitWithSignal(loader(issuer, signal), signal);
+  } catch {
+    source = UNAVAILABLE_SOURCE;
+  }
+  if (signal?.aborted) throw abortError(signal);
+  return source;
+}
+
+/**
+ * The issuer's verification keys as the history holds them: every entry of the issuer whose
+ * material is published, whatever its status (a compromised key's signature is checked under its
+ * own material, then judged by its standing). Withdrawn material is never among them.
+ */
+export function historyKeysFor(history: ReceiptKeyHistory, issuer: string): ReceiptPublicKey[] {
+  return history.keys
+    .filter((key) => key.issuer === issuer && key.material === 'published' && key.public_jwk)
+    .map((key) => ({ ...(key.public_jwk as ReceiptKeyHistoryJwk) }));
+}
+
+/** Whole seconds of a history instant (floored); NaN for anything that is not one. */
+const secondsOf = (at: string | null | undefined): number =>
+  typeof at === 'string' ? Math.floor(Date.parse(at) / 1000) : Number.NaN;
+
+export type ReceiptKeyStanding =
+  | { readonly ok: true; readonly entry: ReceiptKeyHistoryEntry }
+  | { readonly ok: false; readonly reason: KeyStandingRejection | 'unknown_kid' };
+
+/**
+ * A key's standing for one receipt whose signature and other checks already passed (Sess's
+ * receiptKeyStanding, car 3; Decision 0009 Amendment 14 and Amendment 16 §7). Pure; never throws.
+ * - active: activated_at <= iat; retired, uncompromised: activated_at <= iat <= retired_at; both
+ *   compared in whole seconds (each bound floored, `iat` is whole seconds), equality passing;
+ *   outside: `key_window`;
+ * - compromised: only independent evidence strictly before `compromised_from` keeps a receipt
+ *   attributed; this SDK holds none, so `key_compromised` (the receipt's own `iat` never helps);
+ * - withdrawn material: `key_withdrawn`; no history to be had: `key_trust_unavailable`;
+ * - a kid on no entry of the issuer: `unknown_kid`, the existing unknown-key refusal.
+ */
+export function receiptKeyStanding(
+  source: KeyHistorySource,
+  subject: { readonly issuer: string; readonly kid: string; readonly iat: number },
+): ReceiptKeyStanding {
+  if (source.status !== 'available') return { ok: false, reason: 'key_trust_unavailable' };
+  const entry = source.history.keys.find((k) => k.issuer === subject.issuer && k.kid === subject.kid);
+  if (entry === undefined) return { ok: false, reason: 'unknown_kid' };
+  if (entry.material !== 'published' || entry.public_jwk === undefined)
+    return { ok: false, reason: 'key_withdrawn' };
+  if (entry.status === 'compromised') return { ok: false, reason: 'key_compromised' };
+  const from = secondsOf(entry.activated_at);
+  const until = entry.status === 'retired' ? secondsOf(entry.retired_at) : null;
+  // A retired entry without its retirement time cannot establish its window: never a guess.
+  if (!Number.isFinite(from) || (until !== null && !Number.isFinite(until)))
+    return { ok: false, reason: 'key_trust_unavailable' };
+  const iat = subject.iat;
+  if (!Number.isSafeInteger(iat) || iat < from || (until !== null && iat > until))
+    return { ok: false, reason: 'key_window' };
+  return { ok: true, entry };
+}
+
+/**
+ * For a kid the history's verification keys do not hold: `key_withdrawn` when the history has an
+ * entry of the issuer for it whose material is withdrawn, `key_trust_unavailable` when no history
+ * can be had, else null (the check's own unknown-key refusal stands). Never throws.
+ */
+export function unknownKidStanding(
+  source: KeyHistorySource | undefined,
+  issuer: string,
+  kid: string,
+): 'key_withdrawn' | 'key_trust_unavailable' | null {
+  if (source === undefined) return null;
+  if (source.status !== 'available') return 'key_trust_unavailable';
+  const entry = source.history.keys.find((k) => k.issuer === issuer && k.kid === kid);
+  return entry !== undefined && entry.material === 'withdrawn' ? 'key_withdrawn' : null;
+}
+
+const STANDING_ERRORS: Readonly<Record<KeyStandingRejection, readonly [string, string]>> = Object.freeze({
+  key_window: [
+    'KEY_WINDOW',
+    "The receipt's signing time is outside its key's window in the issuer's key history.",
+  ],
+  key_compromised: [
+    'KEY_COMPROMISED',
+    'The receipt signing key is compromised, and no independent evidence predates the compromise.',
+  ],
+  key_trust_unavailable: [
+    'KEY_TRUST_UNAVAILABLE',
+    "The issuer's key history could not be read, so the receipt was not checked.",
+  ],
+  key_withdrawn: [
+    'KEY_WITHDRAWN',
+    "The receipt signing key's public material is withdrawn, so the receipt cannot be checked.",
+  ],
+});
+
+/** A key-standing refusal as the throwing verifiers report it: kind receipt_verification. */
+export function keyStandingError(reason: KeyStandingRejection): SessError {
+  const [code, message] = STANDING_ERRORS[reason];
+  return verificationError(code, message);
 }

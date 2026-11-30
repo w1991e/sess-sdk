@@ -1,4 +1,15 @@
 export { verifyDecisionReceipt, verifyRendererIdentities } from './verify.js';
+export { KEY_STANDING_REJECTIONS } from './key-history.js';
+export type {
+  KeyStandingRejection,
+  ReceiptKeyHistory,
+  ReceiptKeyHistoryEntry,
+  ReceiptKeyHistoryJwk,
+  ReceiptKeyHistoryOption,
+  ReceiptKeyMaterial,
+  ReceiptKeyStatus,
+  ReceiptKeyUse,
+} from './key-history.js';
 export { BUNDLED_RENDERER_IDENTITIES, BUNDLED_RENDERER_LIST, newerRendererList } from './renderers.js';
 export type { RendererIdentitiesDocument, RendererIdentity, RendererList } from './renderers.js';
 export type {
@@ -39,6 +50,7 @@ export type {
   VerifyResponseInput,
   VerifiedResponse,
   VerificationRequestOptions,
+  ReceiptVerificationOptions,
 } from './resource.js';
 export { verifyClosingReceipt } from './closing.js';
 export type {
