@@ -136,7 +136,13 @@ test('sdk requirement: mcp 0.7.0 is refused on sdk 0.6.0 in the manifest, the lo
   const ref = 'refs/tags/mcp-v0.7.0';
   const repository = 'w1991e/sess-sdk';
   const ready = consistentRecords('0.7.0', '0.7.0');
-  assert.equal(ready.compatibility.release.prepared.sessSdkVersion, '0.7.0');
+  // 0.7.0's release entry: release.prepared while it was prepared, release.published since its
+  // publication was recorded (2026-11-29). The guard reads either.
+  const entryOf = (records) =>
+    [records.compatibility.release.prepared, records.compatibility.release.published].find(
+      (entry) => entry?.version === '0.7.0',
+    );
+  assert.equal(entryOf(ready).sessSdkVersion, '0.7.0');
   // The consistent future state: 0.7.0 on the published SDK 0.7.0 in every record passes.
   const all = (records) => ({ ...records, server: serverFor('0.7.0'), ref, repository });
   assert.deepEqual(checkPrepare(all(ready)), { version: '0.7.0', distTag: 'latest' });
@@ -199,13 +205,13 @@ test('sdk requirement: mcp 0.7.0 is refused on sdk 0.6.0 in the manifest, the lo
   assert.equal(releaseStatus({ ...lockOnly, sdkMode: 'registry' }).releasable, false);
   // A release entry without its SDK, or no entry for the package version, is refused too.
   const unnamed = clone(ready);
-  delete unnamed.compatibility.release.prepared.sessSdkVersion;
+  delete entryOf(unnamed).sessSdkVersion;
   refuses(() => checkPrepare(all(unnamed)), /must name sessSdkVersion/);
   const ranged = clone(ready);
-  ranged.compatibility.release.prepared.sessSdkVersion = '^0.7.0';
+  entryOf(ranged).sessSdkVersion = '^0.7.0';
   refuses(() => checkPrepare(all(ranged)), /must name sessSdkVersion/);
   const missing = clone(ready);
-  missing.compatibility.release.prepared.version = '0.6.9';
+  entryOf(missing).version = '0.6.9';
   refuses(() => checkPrepare(all(missing)), /no release.prepared or release.published entry for 0.7.0/);
   refuses(() => checkIdentity({ ...all(ready), compatibility: undefined }), /compatibility.json is missing/);
   // The candidate SDK is never releasable, even when the versions agree.
