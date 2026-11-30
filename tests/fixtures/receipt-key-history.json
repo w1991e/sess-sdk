@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "revision": 1,
+  "keys": [
+    {
+      "kid": "rcpt-202610",
+      "issuer": "https://api.sess.si",
+      "uses": ["receipt", "archival_core"],
+      "public_jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "uqtvn6evkRvX8MVAT4CLprZudOshpbMWVmvNaRC1m8c",
+        "kid": "rcpt-202610",
+        "alg": "EdDSA",
+        "use": "sig"
+      },
+      "activated_at": "2026-10-11T20:04:09.000Z",
+      "retired_at": null,
+      "status": "active",
+      "reason": "Production's first receipt signing key.",
+      "material": "published"
+    },
+    {
+      "kid": "p-rcpt-202610",
+      "issuer": "https://api.preview.sess.si",
+      "uses": ["receipt", "archival_core"],
+      "public_jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "KqgKv77Pjv1r_7Nvb8H9FupL9C7GzwEVw6SFsqknG50",
+        "kid": "p-rcpt-202610",
+        "alg": "EdDSA",
+        "use": "sig"
+      },
+      "activated_at": "2026-10-10T05:03:08.000Z",
+      "retired_at": null,
+      "status": "active",
+      "reason": "The preview's first receipt signing key.",
+      "material": "published"
+    }
+  ]
+}
