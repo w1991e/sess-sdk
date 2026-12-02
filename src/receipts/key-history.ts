@@ -6,7 +6,8 @@
 // `activated_at <= iat <= retired_at`, equality passing.
 //
 // The reader and the standing functions are internal: only the caller's option
-// (ReceiptKeyHistoryOption), the document's types and the four reasons are exported, from
+// (ReceiptKeyHistoryOption), the document's types, the signing key's facts (ReceiptSigningKey)
+// and the four reasons are exported, from
 // `@sess.si/sdk/receipts`. The receipt checks consult the history only when the caller opts in;
 // without the option nothing here runs and their behaviour is unchanged.
 //
@@ -472,6 +473,58 @@ export function receiptKeyStanding(
 }
 
 /**
+ * The signing key's facts as the issuer's key history holds them, as typed fields with no sentence
+ * (Decision 0009 Amendment 14 §3: "The historical interface returns the key's status and dates as
+ * typed fields, with no sentence"). The same members as Sess's `signing_key` on its historical and
+ * archival checks (car 3c, ReceiptSigningKey): the `kid` and status, `activated_at` and
+ * `retired_at`, a compromised key's `compromised_from` (a time, or "unknown") and
+ * `compromise_published_at`, and its material with `withdrawn_at`. Never its public key, its
+ * reason line or when a compromise was discovered.
+ */
+export interface ReceiptSigningKey {
+  readonly kid: string;
+  readonly status: ReceiptKeyStatus;
+  readonly activated_at: string;
+  /** null while active. */
+  readonly retired_at: string | null;
+  /** A time, or "unknown"; null when the key is not compromised. */
+  readonly compromised_from: string | null;
+  /** null when the key is not compromised. */
+  readonly compromise_published_at: string | null;
+  readonly material: ReceiptKeyMaterial;
+  /** null while the material is published. */
+  readonly withdrawn_at: string | null;
+}
+
+/** The facts of one history entry, frozen (pure). */
+export function signingKeyOf(entry: ReceiptKeyHistoryEntry): ReceiptSigningKey {
+  return Object.freeze({
+    kid: entry.kid,
+    status: entry.status,
+    activated_at: entry.activated_at,
+    retired_at: entry.retired_at,
+    compromised_from: entry.status === 'compromised' ? (entry.compromised_from ?? null) : null,
+    compromise_published_at: entry.status === 'compromised' ? (entry.compromise_published_at ?? null) : null,
+    material: entry.material,
+    withdrawn_at: entry.material === 'withdrawn' ? (entry.withdrawn_at ?? null) : null,
+  });
+}
+
+/**
+ * The facts of the history's entry of `issuer` for `kid`, or null: no history given, none to be
+ * had, or no such entry (a key the issuer never used). Never throws.
+ */
+export function signingKeyFor(
+  source: KeyHistorySource | undefined,
+  issuer: string,
+  kid: string,
+): ReceiptSigningKey | null {
+  if (source?.status !== 'available') return null;
+  const entry = source.history.keys.find((k) => k.issuer === issuer && k.kid === kid);
+  return entry === undefined ? null : signingKeyOf(entry);
+}
+
+/**
  * For a kid the history's verification keys do not hold: `key_withdrawn` when the history has an
  * entry of the issuer for it whose material is withdrawn, `key_trust_unavailable` when no history
  * can be had, else null (the check's own unknown-key refusal stands). Never throws.
@@ -487,8 +540,9 @@ export function unknownKidStanding(
   return entry !== undefined && entry.material === 'withdrawn' ? 'key_withdrawn' : null;
 }
 
-// The four messages: Fable message 326 item 2 (KEY_WINDOW's from message 331 item 4), proposed
-// for the founder's signature, not signed.
+// The four messages, signed 2026-11-30 19:17Z (the key history, item 4: "D8 to D11: signed"), in
+// the words of Fable's packet, section D: D8 KEY_WINDOW, D9 KEY_COMPROMISED, D10
+// KEY_TRUST_UNAVAILABLE, D11 KEY_WITHDRAWN. A test holds each message to its signed words.
 const STANDING_ERRORS: Readonly<Record<KeyStandingRejection, readonly [string, string]>> = Object.freeze({
   key_window: [
     'KEY_WINDOW',

@@ -27,9 +27,11 @@ import {
   keyStandingError,
   loadKeyHistory,
   receiptKeyStanding,
+  signingKeyOf,
   unknownKidStanding,
   type KeyHistoryLoader,
   type ReceiptKeyHistoryOption,
+  type ReceiptSigningKey,
 } from './key-history.js';
 
 /** Protected `typ` of a closing receipt (closing-receipt-v1 §1); never a round receipt's. */
@@ -226,18 +228,22 @@ export async function verifyClosingReceipt(
   input: VerifyClosingReceiptInput,
   options: VerifyClosingReceiptOptions = {},
 ): Promise<DeepReadonly<ClosingReceiptClaims>> {
-  return await verifyClosingReceiptWith(input, options, keyHistoryLoader(options?.keyHistory));
+  return (await verifyClosingReceiptWith(input, options, keyHistoryLoader(options?.keyHistory))).claims;
 }
 
 /**
  * verifyClosingReceipt with the key history already resolved to a loader (internal: the client's
- * receipt resource loads it through its own transport). `options.keyHistory` is not read.
+ * receipt resource loads it through its own transport). `options.keyHistory` is not read. With a
+ * loader, the signing key's facts from the history come back beside the claims.
  */
 export async function verifyClosingReceiptWith(
   input: VerifyClosingReceiptInput,
   options: VerifyClosingReceiptOptions,
   historyLoader: KeyHistoryLoader | undefined,
-): Promise<DeepReadonly<ClosingReceiptClaims>> {
+): Promise<{
+  claims: DeepReadonly<ClosingReceiptClaims>;
+  signingKey: ReceiptSigningKey | undefined;
+}> {
   // Capture all caller-owned data before a resolver can yield control.
   const receipt = input?.receipt;
   if (typeof receipt !== 'string' || receipt.length > MAX_CLOSING_RECEIPT_BYTES || !JWS_SHAPE.test(receipt))
@@ -410,6 +416,7 @@ export async function verifyClosingReceiptWith(
       );
   }
   // The key's standing at the signed `iat`, after every other check passed.
+  let signingKey: ReceiptSigningKey | undefined;
   if (history) {
     const standing = receiptKeyStanding(history, { issuer, kid, iat: claims.iat });
     if (!standing.ok)
@@ -419,6 +426,7 @@ export async function verifyClosingReceiptWith(
             'The closing receipt signing key is not in the trusted key set.',
           )
         : keyStandingError(standing.reason);
+    signingKey = signingKeyOf(standing.entry);
   }
-  return deepFreeze(claims);
+  return { claims: deepFreeze(claims), signingKey };
 }

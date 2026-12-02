@@ -193,6 +193,7 @@ const ADDED = {
     'ReceiptKeyMaterial',
     'ReceiptKeyStatus',
     'ReceiptKeyUse',
+    'ReceiptSigningKey',
     'ReceiptVerificationOptions',
   ],
   './webhooks': [],

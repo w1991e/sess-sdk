@@ -19,6 +19,7 @@ import {
   RECEIPT_KEY_HISTORY_PATH,
   type KeyHistoryLoader,
   type ReceiptKeyHistoryOption,
+  type ReceiptSigningKey,
 } from './key-history.js';
 import {
   abortError,
@@ -103,6 +104,11 @@ export interface VerifyClosingInput {
 export interface VerifiedClosing {
   claims: DeepReadonly<ClosingReceiptClaims>;
   closing: DeepReadonly<SessionClosing>;
+  /**
+   * With the `keyHistory` option only: the signing key's status and dates as the issuer's key
+   * history holds them (typed fields, no sentence). Absent without the option.
+   */
+  signingKey?: ReceiptSigningKey;
 }
 
 export interface VerifyResponseInput {
@@ -115,6 +121,11 @@ export interface VerifiedResponse {
   claims: DeepReadonly<ReceiptClaims>;
   response: DeepReadonly<AcceptedResponse>;
   surface: DeepReadonly<InteractiveSurfaceRevision>;
+  /**
+   * With the `keyHistory` option only: the signing key's status and dates as the issuer's key
+   * history holds them (typed fields, no sentence). Absent without the option.
+   */
+  signingKey?: ReceiptSigningKey;
 }
 
 export interface ReceiptResource {
@@ -330,7 +341,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
           );
           rendererIdentities = listed.data as RendererIdentitiesDocument;
         }
-        const claims = await verifyDecisionReceiptWith(
+        const { claims, signingKey } = await verifyDecisionReceiptWith(
           {
             receipt: response.receipt,
             ...(rendererIdentities !== undefined ? { rendererIdentities } : {}),
@@ -364,7 +375,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'The accepted response has an unsupported actor assurance.',
           );
         }
-        return deepFreeze({ claims, response, surface });
+        return deepFreeze({ claims, response, surface, ...(signingKey ? { signingKey } : {}) });
       } finally {
         clearTimeout(timer);
         originalSignal?.removeEventListener('abort', abort);
@@ -426,7 +437,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'CLOSING_ROUNDS_MISMATCH',
             'An accepted answer in the Event log has no receipt, so it cannot match the closing receipt.',
           );
-        const claims = await verifyClosingReceiptWith(
+        const { claims, signingKey } = await verifyClosingReceiptWith(
           {
             receipt: served.receipt,
             issuer,
@@ -453,7 +464,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'RECORD_BINDING_MISMATCH',
             'The closing receipt does not sign the cause, end and count served beside it.',
           );
-        return deepFreeze({ claims, closing: served });
+        return deepFreeze({ claims, closing: served, ...(signingKey ? { signingKey } : {}) });
       } finally {
         run.done();
       }

@@ -6,6 +6,8 @@
 // never a third verdict. Without the option nothing changes. Every key here is a throwaway key
 // generated in this test.
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CompactSign } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { verifyDecisionBundle } from '../../src/receipts/bundle.js';
@@ -504,7 +506,9 @@ describe('the reasons', () => {
     expect(Object.isFrozen(KEY_STANDING_REJECTIONS)).toBe(true);
   });
 
-  it("carry Fable's proposed messages (messages 326 item 2 and 331 item 4; not yet signed)", () => {
+  // D8 to D11, signed by the founder 2026-11-30 19:17Z (the key history, item 4: "D8 to D11:
+  // signed"), in the words of Fable's packet, section D. Each expectation is the signed line, copied.
+  it('carry the signed messages, D8 to D11', () => {
     const messages = Object.fromEntries(
       KEY_STANDING_REJECTIONS.map((reason) => {
         const e = keyStandingError(reason);
@@ -529,5 +533,185 @@ describe('the reasons', () => {
         'The key that signed this receipt is no longer published, so the receipt cannot be checked.',
       ],
     });
+  });
+
+  // D7, signed by the founder 2026-11-30 19:17Z (the key history, item 4) "as written while the
+  // check is an option": the API page's two sentences, word for word, once.
+  it('the API page carries D7 as signed, once', () => {
+    const page = readFileSync(join(import.meta.dirname, '..', '..', 'docs', 'api.md'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    const d7 =
+      "With the option `keyHistory: 'fetch'`, or a key history you hold, `verifyResponse` and " +
+      "`verifyClosing` also check the receipt's key against Sess's key history. A receipt that fails " +
+      'is refused with `KEY_WINDOW`, `KEY_COMPROMISED`, `KEY_WITHDRAWN` or `KEY_TRUST_UNAVAILABLE`.';
+    expect(page.split(d7)).toHaveLength(2);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
+// The signing key's facts (Decision 0009 Amendment 14 §3: "The historical interface returns the
+// key's status and dates as typed fields, with no sentence"; the members of Sess's `signing_key`,
+// car 3c)
+// ------------------------------------------------------------------------------------------------
+
+describe("the signing key's status and dates, with keyHistory only", async () => {
+  const key = throwaway('hist-k');
+  const claims = claimsOf();
+  const iat = claims.iat as number;
+  const receipt = await new CompactSign(new TextEncoder().encode(canonicalJson(claims)))
+    .setProtectedHeader({ alg: 'EdDSA', kid: key.kid, typ: 'sess-receipt+jwt' })
+    .sign(key.privateKey);
+  const bundle = (input: unknown = CORPUS_INPUT) => ({
+    type: 'sess.decision-bundle',
+    version: 1,
+    receipt,
+    content: { surface: CORPUS_SURFACE, input },
+    keys: { keys: [key.jwk] },
+  });
+  const options = {
+    issuer: CORPUS_ISSUER,
+    trustedKeys: { keys: [key.jwk] },
+    now: CORPUS_NOW,
+    expectedContext: { audience: CORPUS_AUDIENCE },
+  };
+  const check = (history: unknown, b: unknown = bundle()) =>
+    verifyDecisionBundle(b, { ...options, keyHistory: history as ReceiptKeyHistory });
+  const facts = (over: Record<string, unknown>) => ({
+    kid: key.kid,
+    status: 'active',
+    activated_at: at(iat - 9),
+    retired_at: null,
+    compromised_from: null,
+    compromise_published_at: null,
+    material: 'published',
+    withdrawn_at: null,
+    ...over,
+  });
+
+  it('a bundle checked without the option has no signing_key member', async () => {
+    const result = await verifyDecisionBundle(bundle(), options);
+    expect(result.valid).toBe(true);
+    expect(result).not.toHaveProperty('signing_key');
+  });
+
+  it('a valid bundle carries the facts of its key: active, and retired inside its window', async () => {
+    await expect(check(historyOf(active(key, CORPUS_ISSUER, at(iat - 9))))).resolves.toMatchObject({
+      valid: true,
+      signing_key: facts({}),
+    });
+    await expect(check(historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat))))).resolves.toMatchObject({
+      valid: true,
+      signing_key: facts({ status: 'retired', retired_at: at(iat) }),
+    });
+  });
+
+  it('a refusal for the key carries its facts: key_window, key_compromised, key_withdrawn', async () => {
+    await expect(
+      check(historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat - 1)))),
+    ).resolves.toMatchObject({
+      valid: false,
+      reason: 'key_window',
+      signing_key: facts({ status: 'retired', retired_at: at(iat - 1) }),
+    });
+    await expect(
+      check(historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), 'unknown'))),
+    ).resolves.toMatchObject({
+      valid: false,
+      reason: 'key_compromised',
+      signing_key: facts({
+        status: 'compromised',
+        compromised_from: 'unknown',
+        compromise_published_at: '2030-01-02T00:00:00.000Z',
+      }),
+    });
+    await expect(
+      check(historyOf(withdrawn(key, CORPUS_ISSUER, at(iat - 9), at(iat + 9)))),
+    ).resolves.toMatchObject({
+      valid: false,
+      reason: 'key_withdrawn',
+      signing_key: facts({
+        status: 'retired',
+        retired_at: at(iat + 9),
+        material: 'withdrawn',
+        withdrawn_at: '2030-01-01T00:00:00.000Z',
+      }),
+    });
+  });
+
+  it('is null with no history to be had, for a key the issuer never used, and for any other refusal', async () => {
+    serveGlobally(new TypeError('network down'));
+    await expect(check('fetch')).resolves.toMatchObject({
+      reason: 'key_trust_unavailable',
+      signing_key: null,
+    });
+    await expect(
+      check(historyOf(active(throwaway('hist-other'), CORPUS_ISSUER, at(iat - 9)))),
+    ).resolves.toMatchObject({ reason: 'unknown_kid', signing_key: null });
+    await expect(
+      check(historyOf(active(key, CORPUS_ISSUER, at(iat - 9))), bundle({ approved: false })),
+    ).resolves.toMatchObject({ reason: 'input_mismatch', signing_key: null });
+  });
+
+  it('carries no public key, reason line or discovery time', async () => {
+    const result = await check(historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), at(iat + 86_400))));
+    expect(Object.keys(result.signing_key ?? {}).sort()).toEqual(
+      [
+        'activated_at',
+        'compromise_published_at',
+        'compromised_from',
+        'kid',
+        'material',
+        'retired_at',
+        'status',
+        'withdrawn_at',
+      ].sort(),
+    );
+  });
+});
+
+describe("receipts.verifyResponse returns the signing key's facts with keyHistory only", () => {
+  const key = throwaway('hist-v');
+
+  it('adds signingKey beside the claims when the history is given, and nothing without it', async () => {
+    vi.useFakeTimers({ now });
+    const f = fixture();
+    const receipt = signPayload(
+      independentCanonical(f.claims),
+      { alg: 'EdDSA', kid: key.kid, typ: 'sess-receipt+jwt' },
+      key.privateKey,
+    );
+    const response = { ...f.response, receipt };
+    const session = { ...f.session, responses: [response] };
+    const resource = createReceiptResource({
+      receiptIssuer: FIXTURE_ISSUER,
+      operationTimeoutMs: 1000,
+      baseUrl: FIXTURE_ISSUER,
+      retrieveSession: async () => ({
+        data: structuredClone(session),
+        meta: { status: 200, attempts: 1, etag: '"current-1"', workspaceId: f.claims.aud },
+      }),
+      retrieveSurface: async () => ({ data: structuredClone(f.surface), meta: { status: 200, attempts: 1 } }),
+      publicGet: async () => ({ data: { keys: [key.jwk] }, meta: { status: 200, attempts: 1 } }),
+    });
+    const iat = f.claims.iat;
+    const plain = await resource.verifyResponse({ sessionId, response });
+    expect(plain).not.toHaveProperty('signingKey');
+    const held = await resource.verifyResponse(
+      { sessionId, response },
+      { keyHistory: historyOf(retired(key, FIXTURE_ISSUER, at(iat - 60), at(iat))) },
+    );
+    expect(held.signingKey).toEqual({
+      kid: key.kid,
+      status: 'retired',
+      activated_at: at(iat - 60),
+      retired_at: at(iat),
+      compromised_from: null,
+      compromise_published_at: null,
+      material: 'published',
+      withdrawn_at: null,
+    });
+    expect(held.claims.iat).toBe(iat);
   });
 });

@@ -86,7 +86,7 @@ closing receipt as `closing`, beside `events` (never one of them).
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
 
-<!-- Proposed wording for these sentences, not yet signed (Fable message 326 item 2). -->
+<!-- D7, signed by the founder 2026-11-30 19:17Z (the key history, item 4) while the check is an option. -->
 
 With the option `keyHistory: 'fetch'`, or a key history you hold, `verifyResponse` and
 `verifyClosing` also check the receipt's key against Sess's key history. A receipt that fails is

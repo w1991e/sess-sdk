@@ -9,6 +9,7 @@ export type {
   ReceiptKeyMaterial,
   ReceiptKeyStatus,
   ReceiptKeyUse,
+  ReceiptSigningKey,
 } from './key-history.js';
 export { BUNDLED_RENDERER_IDENTITIES, BUNDLED_RENDERER_LIST, newerRendererList } from './renderers.js';
 export type { RendererIdentitiesDocument, RendererIdentity, RendererList } from './renderers.js';

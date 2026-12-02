@@ -366,6 +366,8 @@ describe('the packed public API', () => {
         'unknownKidStanding',
         'historyKeysFor',
         'keyHistoryLoader',
+        'signingKeyOf',
+        'signingKeyFor',
       ])
         expect(entry).not.toHaveProperty(name);
     // The reasons are exported as values, from the receipts entry point only.

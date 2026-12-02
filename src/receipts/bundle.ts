@@ -32,10 +32,13 @@ import {
   keyHistoryLoader,
   loadKeyHistory,
   receiptKeyStanding,
+  signingKeyFor,
+  signingKeyOf,
   unknownKidStanding,
   type KeyHistoryLoader,
   type KeyStandingRejection,
   type ReceiptKeyHistoryOption,
+  type ReceiptSigningKey,
 } from './key-history.js';
 
 const BUNDLE_TYPE = 'sess.decision-bundle';
@@ -213,6 +216,14 @@ export interface DecisionBundleVerification {
   /** Link possession only: never a named or verified person. Null when invalid. */
   actor: { assurance: 'link_holder' } | null;
   receipt: VerifiedReceiptSummary | null;
+  /**
+   * With the `keyHistory` option only (absent without it, so the bundle-v1 §6 result is unchanged):
+   * the signing key's status and dates as the issuer's key history holds them, as Sess's
+   * historical check's `signing_key` (car 3c): for a valid result, and for a refusal for the key
+   * (`key_window`, `key_compromised`, `key_withdrawn`). Null otherwise: no history to be had, a key
+   * the issuer never used, or a refusal for any other reason.
+   */
+  signing_key?: ReceiptSigningKey | null;
 }
 
 interface ReceiptV1Claims {
@@ -597,9 +608,13 @@ export async function verifyDecisionBundle(
   const now = options.now ?? new Date();
   const expected = options.expectedContext;
   const supplied = contextChecks(expected, null).map((x) => x.field);
+  // `signing_key` is a member only when the caller opted in to the key history.
+  const keyMember = (signingKey: ReceiptSigningKey | null) =>
+    checked.historyLoader ? { signing_key: signingKey } : {};
   const invalid = (
     reason: BundleRejection,
     over: Partial<Pick<DecisionBundleVerification, 'content' | 'context'>> = {},
+    signingKey: ReceiptSigningKey | null = null,
   ): DecisionBundleVerification => ({
     valid: false,
     reason,
@@ -610,6 +625,7 @@ export async function verifyDecisionBundle(
     actor: null,
     receipt: null,
     ...over,
+    ...keyMember(signingKey),
   });
 
   // No history to be had: the key's window cannot be established, so nothing is checked and
@@ -654,8 +670,14 @@ export async function verifyDecisionBundle(
     // A kid the history's keys do not hold may be the issuer's own, its material withdrawn: its
     // own result, never the unknown-key one (Amendment 14, "material intentionally unavailable").
     if (e.code === 'unknown_kid') {
-      const withdrawn = unknownKidStanding(history, options.issuer, kidOf(b.receipt) ?? '');
-      if (withdrawn !== null) return invalid(withdrawn);
+      const kid = kidOf(b.receipt) ?? '';
+      const withdrawn = unknownKidStanding(history, options.issuer, kid);
+      if (withdrawn !== null)
+        return invalid(
+          withdrawn,
+          {},
+          withdrawn === 'key_withdrawn' ? signingKeyFor(history, options.issuer, kid) : null,
+        );
     }
     return invalid(e.code === 'malformed' ? 'receipt_malformed' : e.code);
   }
@@ -666,13 +688,22 @@ export async function verifyDecisionBundle(
   if (claims.iat > Math.floor(now.getTime() / 1000) + CLOCK_TOLERANCE_S) return invalid('not_yet_valid');
   // The key's standing at the signed `iat`, once the receipt itself verified and before its
   // content and context are reported.
+  let signingKey: ReceiptSigningKey | null = null;
   if (history) {
     const standing = receiptKeyStanding(history, {
       issuer: options.issuer,
       kid: kidOf(b.receipt) ?? '',
       iat: claims.iat,
     });
-    if (!standing.ok) return invalid(standing.reason);
+    if (!standing.ok)
+      return invalid(
+        standing.reason,
+        {},
+        standing.reason === 'unknown_kid' || standing.reason === 'key_trust_unavailable'
+          ? null
+          : signingKeyFor(history, options.issuer, kidOf(b.receipt) ?? ''),
+      );
+    signingKey = signingKeyOf(standing.entry);
   }
 
   if (claims.surface.hash !== jsonDigest(b.content.surface))
@@ -715,5 +746,6 @@ export async function verifyDecisionBundle(
       // bundle-v2: the envelope as verified (its digest is the receipt's revision_hash).
       ...(verifiedEnvelope ? { revision_envelope: verifiedEnvelope } : {}),
     },
+    ...keyMember(signingKey),
   };
 }

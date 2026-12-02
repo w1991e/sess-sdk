@@ -34,9 +34,11 @@ import {
   keyStandingError,
   loadKeyHistory,
   receiptKeyStanding,
+  signingKeyOf,
   unknownKidStanding,
   type KeyHistoryLoader,
   type ReceiptKeyHistoryOption,
+  type ReceiptSigningKey,
 } from './key-history.js';
 
 export const MAX_RECEIPT_BYTES = 64 * 1024;
@@ -370,18 +372,19 @@ export async function verifyDecisionReceipt(
   input: VerifyDecisionReceiptInput,
   options: VerifyDecisionReceiptOptions = {},
 ): Promise<DeepReadonly<ReceiptClaims>> {
-  return await verifyDecisionReceiptWith(input, options, keyHistoryLoader(options?.keyHistory));
+  return (await verifyDecisionReceiptWith(input, options, keyHistoryLoader(options?.keyHistory))).claims;
 }
 
 /**
  * verifyDecisionReceipt with the key history already resolved to a loader (internal: the client's
  * receipt resource loads the history through its own transport). `options.keyHistory` is not read.
+ * With a loader, the signing key's facts from the history come back beside the claims.
  */
 export async function verifyDecisionReceiptWith(
   input: VerifyDecisionReceiptInput,
   options: VerifyDecisionReceiptOptions,
   historyLoader: KeyHistoryLoader | undefined,
-): Promise<DeepReadonly<ReceiptClaims>> {
+): Promise<{ claims: DeepReadonly<ReceiptClaims>; signingKey: ReceiptSigningKey | undefined }> {
   // Capture all caller-owned data and options before a resolver can yield control.
   if (input?.receipt === null)
     throw verificationError(
@@ -598,14 +601,16 @@ export async function verifyDecisionReceiptWith(
     }
   }
   // The key's standing at the signed `iat`, after every other check passed.
+  let signingKey: ReceiptSigningKey | undefined;
   if (history) {
     const standing = receiptKeyStanding(history, { issuer, kid: header.kid, iat: claims.iat });
     if (!standing.ok)
       throw standing.reason === 'unknown_kid'
         ? verificationError('UNKNOWN_KEY_ID', 'The receipt signing key is not in the trusted key set.')
         : keyStandingError(standing.reason);
+    signingKey = signingKeyOf(standing.entry);
   }
-  return deepFreeze(claims);
+  return { claims: deepFreeze(claims), signingKey };
 }
 
 const MALFORMED_ENVELOPE = Symbol('malformed revision envelope');
