@@ -86,7 +86,7 @@ closing receipt as `closing`, beside `events` (never one of them).
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
 
-<!-- D7 goes here once the founder signs its rewording: the historical checks, checkReceiptAuthenticity and checkClosingAuthenticity (ASTRA-93-1, ASTRA-93-3). -->
+`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.
 
 ## Ask one question
 

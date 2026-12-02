@@ -43,6 +43,10 @@ import {
   signPayload,
 } from './fixtures.js';
 
+/** D7 as the founder signed it on 2026-12-02 at 17:29Z (part E), word for word. */
+const D7_SIGNED =
+  "`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.";
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -1115,10 +1119,12 @@ describe('the reasons', () => {
   });
 
   // D7 was signed 2026-11-30 19:17Z "as written while the check is an option". The live methods
-  // no longer take the option (ASTRA-93-1), so its paragraph is gone from the rendered docs
-  // (ASTRA-93-3) until the founder signs its rewording; no rendered page promises `keyHistory` on
-  // the live methods. HTML comments are not rendered text.
-  it("the docs no longer carry D7's old paragraph, and no rendered text promises keyHistory", () => {
+  // no longer take the option (ASTRA-93-1), so that paragraph is gone (ASTRA-93-3). Changed
+  // expectation: the founder signed D7's rewording on 2026-12-02 at 17:29Z (part E): it stands once
+  // on the API page, word for word, and it is the only rendered text that names `keyHistory`, which
+  // it gives to the two historical checks, never to the live methods. HTML comments are not
+  // rendered text.
+  it('the docs carry D7 as signed on 2 Dec once, and no other rendered text names keyHistory', () => {
     const root = join(import.meta.dirname, '..', '..');
     const pages = ['README.md', ...readdirSync(join(root, 'docs'), { recursive: true }).map(String)]
       .filter((p) => p.endsWith('.md'))
@@ -1132,7 +1138,10 @@ describe('the reasons', () => {
         .replace(/<!--[\s\S]*?-->/g, '')
         .replace(/\s+/g, ' ');
       expect(rendered, page).not.toContain(old);
-      expect(rendered, page).not.toContain('keyHistory');
+      const withoutD7 = rendered.split(D7_SIGNED).join('');
+      expect(withoutD7, page).not.toContain('keyHistory');
+      if (page === join('docs', 'api.md')) expect(rendered.split(D7_SIGNED).length - 1, page).toBe(1);
+      else expect(rendered, page).not.toContain(D7_SIGNED);
     }
   });
 });
