@@ -86,11 +86,7 @@ closing receipt as `closing`, beside `events` (never one of them).
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
 
-<!-- D7, proposed: to be reworded to name checkReceiptAuthenticity, pending the founder (ASTRA-93-1 gate 2). Signed 2026-11-30 19:17Z only while the check was an option; the option is no longer on these methods. -->
-
-With the option `keyHistory: 'fetch'`, or a key history you hold, `verifyResponse` and
-`verifyClosing` also check the receipt's key against Sess's key history. A receipt that fails is
-refused with `KEY_WINDOW`, `KEY_COMPROMISED`, `KEY_WITHDRAWN` or `KEY_TRUST_UNAVAILABLE`.
+<!-- D7 goes here once the founder signs its rewording: the historical checks, checkReceiptAuthenticity and checkClosingAuthenticity (ASTRA-93-1, ASTRA-93-3). -->
 
 ## Ask one question
 

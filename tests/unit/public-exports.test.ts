@@ -185,10 +185,15 @@ const ADDED = {
     // Sess L-198, the key history's car 4 (unreleased): the historical check, a function of its
     // own (ASTRA-93-1), its options and result, the history's types and the four key-standing
     // reasons; the reader itself stays internal and the live checks take no key history.
+    'CheckClosingAuthenticityInput',
+    'CheckClosingAuthenticityOptions',
     'CheckReceiptAuthenticityOptions',
+    'ClosingAuthenticityCheck',
+    'ClosingAuthenticityRejection',
     'KEY_STANDING_REJECTIONS',
     'ReceiptAuthenticityCheck',
     'ReceiptAuthenticityRejection',
+    'checkClosingAuthenticity',
     'checkReceiptAuthenticity',
     'KeyStandingRejection',
     'ReceiptKeyHistory',
@@ -283,7 +288,8 @@ describe('public exports', () => {
       'BUNDLE_LIMITS',
       // Sess L-198 (unreleased): the key history's four reasons, as values.
       'KEY_STANDING_REJECTIONS',
-      // Sess L-198 (unreleased): the historical check (ASTRA-93-1).
+      // Sess L-198 (unreleased): the historical checks (ASTRA-93-1, ASTRA-93-2).
+      'checkClosingAuthenticity',
       'checkReceiptAuthenticity',
       'newerRendererList',
       // Decision 0016 (unreleased): the closing receipt verifier.

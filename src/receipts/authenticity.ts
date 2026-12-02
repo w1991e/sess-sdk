@@ -32,9 +32,18 @@ import {
   type DecisionBundleVerification,
   type ExpectedBundleContext,
 } from './bundle.js';
+import { SessError } from '../errors.js';
+import type { DeepReadonly } from './json.js';
+import {
+  verifyClosingReceiptWith,
+  type ClosingReceiptClaims,
+  type VerifyClosingReceiptInput,
+} from './closing.js';
 import {
   keyHistoryLoader,
+  signingKeyFor,
   type KeyHistoryLoader,
+  type KeyHistorySource,
   type KeyStandingRejection,
   type ReceiptKeyHistoryOption,
   type ReceiptSigningKey,
@@ -226,4 +235,200 @@ export async function checkReceiptAuthenticity(
     signing_time: { answered_at: verdict.receipt.accepted_at, public_timestamp_verified: false },
     signing_key: verdictKey ?? null,
   };
+}
+
+// ------------------------------------------------------------------------------------------------
+// The closing receipt (Decision 0016 §5: Amendment 14's authenticity interface and key history
+// apply to it; ASTRA-93-2)
+// ------------------------------------------------------------------------------------------------
+
+/**
+ * What the closing receipt is checked against: verifyClosingReceipt's input, the caller's trusted
+ * issuer, workspace and optional Session, closure and round-set bindings. With `keyHistory` the
+ * caller's `keys` or `keyResolver` may be left out (the history's published material decides).
+ */
+export type CheckClosingAuthenticityInput = Omit<VerifyClosingReceiptInput, 'keys' | 'keyResolver'> &
+  Partial<Pick<VerifyClosingReceiptInput, 'keys' | 'keyResolver'>>;
+
+export interface CheckClosingAuthenticityOptions {
+  /**
+   * The issuer's receipt key history: `'fetch'` reads
+   * `<issuer>/.well-known/sess-receipt-key-history.json` once, or pass a history you hold. Without
+   * it the caller's keys alone decide and no key's standing is judged.
+   */
+  keyHistory?: ReceiptKeyHistoryOption;
+  signal?: AbortSignal;
+}
+
+/** Why a closing receipt is refused: its own check's first failure, or its key's standing. */
+export type ClosingAuthenticityRejection =
+  | 'receipt_malformed'
+  | 'algorithm'
+  | 'header'
+  | 'unknown_kid'
+  | 'type'
+  | 'signature'
+  | 'issuer'
+  | 'audience'
+  | 'unsupported'
+  | 'claims'
+  /** The receipt does not name the Session or closure the caller expected. */
+  | 'context_mismatch'
+  /** The supplied round receipts are not exactly the set the closing receipt signs. */
+  | 'rounds'
+  /** A later closing-receipt format than this release reads: update @sess.si/sdk. */
+  | 'newer'
+  | KeyStandingRejection;
+
+/** verifyClosingReceipt's codes, as the historical check reports them (as `sess verify` does). */
+const CLOSING_REASONS: Readonly<Record<string, ClosingAuthenticityRejection>> = Object.freeze({
+  MALFORMED_RECEIPT: 'receipt_malformed',
+  UNSUPPORTED_ALGORITHM: 'algorithm',
+  UNSUPPORTED_HEADER: 'header',
+  UNKNOWN_KEY_ID: 'unknown_kid',
+  UNSUPPORTED_TYPE: 'type',
+  INVALID_SIGNATURE: 'signature',
+  ISSUER_MISMATCH: 'issuer',
+  AUDIENCE_MISMATCH: 'audience',
+  UNSUPPORTED_RECEIPT_VERSION: 'unsupported',
+  INVALID_CLAIMS: 'claims',
+  NON_CANONICAL_PAYLOAD: 'claims',
+  RECORD_BINDING_MISMATCH: 'context_mismatch',
+  CLOSING_ROUNDS_MISMATCH: 'rounds',
+  RECEIPT_NEWER: 'newer',
+  KEY_WINDOW: 'key_window',
+  KEY_COMPROMISED: 'key_compromised',
+  KEY_TRUST_UNAVAILABLE: 'key_trust_unavailable',
+  KEY_WITHDRAWN: 'key_withdrawn',
+});
+
+/** The caller's input, not the receipt: these stay errors (TypeError). */
+const CLOSING_INPUT_ERRORS = new Set(['VERIFICATION_CONTEXT_MISSING', 'INVALID_VERIFICATION_INPUT']);
+
+/**
+ * The historical check's result for a closing receipt. A refusal is a result, never an exception.
+ * `valid` true says only that Sess's key signed this closing receipt, in its key's standing, with
+ * the bindings the caller named; it is not a receipt for any one answer, and without supplied
+ * rounds (`round_set` `not_checked`) it says nothing about which round receipts you hold.
+ */
+export interface ClosingAuthenticityCheck {
+  valid: boolean;
+  reason: ClosingAuthenticityRejection | null;
+  /** What was asked: always `authenticity_at_signing`. */
+  check: typeof RECEIPT_AUTHENTICITY_CHECK;
+  /** The moment the check ran, RFC 3339 UTC. */
+  checked_at: string;
+  /** The closing receipt's signed `iat` (UTC) as its payload states it; null without one. */
+  judged_at: string | null;
+  /** Always null: a closing receipt has no `exp`, so it has no live eligibility to report. */
+  live_eligibility: null;
+  /**
+   * The Session and closure bindings the caller supplied (`session_id`, `closure_id`): `verified`
+   * when every one matched, `unchecked` when none was supplied, `mismatch` for a context refusal,
+   * `not_checked` when the receipt was refused before them.
+   */
+  context: {
+    status: 'verified' | 'unchecked' | 'mismatch' | 'not_checked';
+    checked: ('session_id' | 'closure_id')[];
+  };
+  /**
+   * `matched`: the supplied round receipts are exactly, in order, the set the closing receipt
+   * signs. `not_checked`: none were supplied, or the receipt was refused before them.
+   */
+  round_set: 'matched' | 'not_checked';
+  /** The verified claims; null unless valid. */
+  claims: DeepReadonly<ClosingReceiptClaims> | null;
+  /**
+   * The signing key's status and dates as the key history holds them: for a valid result checked
+   * with a key history, and for a refusal for the key (`key_window`, `key_compromised`,
+   * `key_withdrawn`). Null otherwise.
+   */
+  signing_key: ReceiptSigningKey | null;
+}
+
+/** The protected header's kid, unverified; '' without one. */
+function headerKid(jws: unknown): string {
+  if (typeof jws !== 'string' || !COMPACT_JWS.test(jws)) return '';
+  try {
+    const header = JSON.parse(
+      Buffer.from(jws.split('.')[0] as string, 'base64url').toString('utf8'),
+    ) as unknown;
+    return isObject(header) && typeof header.kid === 'string' ? header.kid : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The named historical check of a closing receipt: verifyClosingReceipt's checks (format, key,
+ * type, signature, issuer, workspace, claims, and the Session, closure and round-set bindings the
+ * caller supplied), and with a key history the receipt checked under the history's published
+ * material for the issuer, then its key's standing at its signed `iat`. Every refusal is a typed
+ * result; throws a TypeError only for invalid input or options (no trusted issuer or workspace,
+ * malformed bindings or rounds, keys and a resolver both, no keys without a history), and passes
+ * on a cancellation or a key resolver's own failure.
+ */
+export async function checkClosingAuthenticity(
+  input: CheckClosingAuthenticityInput,
+  options: CheckClosingAuthenticityOptions = {},
+): Promise<ClosingAuthenticityCheck> {
+  let base: KeyHistoryLoader | undefined;
+  try {
+    base = keyHistoryLoader(options?.keyHistory);
+  } catch {
+    throw new TypeError("keyHistory must be 'fetch' or the issuer's receipt key history");
+  }
+  // The history the check used, kept for the signing key's facts.
+  let source: KeyHistorySource | undefined;
+  const loader: KeyHistoryLoader | undefined = base
+    ? async (issuer, signal) => (source = await base(issuer, signal))
+    : undefined;
+  const checkedAt = new Date().toISOString();
+  const receipt = input?.receipt;
+  const iat = signedIssuedAt(receipt);
+  const judged_at = iat === null ? null : new Date(iat * 1000).toISOString();
+  const expected = input?.expected ?? {};
+  const checked = [
+    ...(expected.sessionId !== undefined ? (['session_id'] as const) : []),
+    ...(expected.closureId !== undefined ? (['closure_id'] as const) : []),
+  ];
+  const rest = {
+    check: RECEIPT_AUTHENTICITY_CHECK,
+    checked_at: checkedAt,
+    judged_at,
+    live_eligibility: null,
+  } as const;
+  try {
+    const verified = await verifyClosingReceiptWith(
+      input as VerifyClosingReceiptInput,
+      options?.signal ? { signal: options.signal } : {},
+      loader,
+    );
+    return {
+      valid: true,
+      reason: null,
+      ...rest,
+      context: { status: checked.length > 0 ? 'verified' : 'unchecked', checked },
+      round_set: input.rounds !== undefined ? 'matched' : 'not_checked',
+      claims: verified.claims,
+      signing_key: verified.signingKey ?? null,
+    };
+  } catch (e) {
+    if (!(e instanceof SessError) || (e.kind !== 'receipt_verification' && e.kind !== 'receipt_newer'))
+      throw e;
+    const code = e.code ?? '';
+    if (CLOSING_INPUT_ERRORS.has(code) || code === 'INVALID_KEY_HISTORY')
+      throw new TypeError(`checkClosingAuthenticity: ${e.message}`);
+    const reason = CLOSING_REASONS[code] ?? 'receipt_malformed';
+    const forTheKey = reason === 'key_window' || reason === 'key_compromised' || reason === 'key_withdrawn';
+    return {
+      valid: false,
+      reason,
+      ...rest,
+      context: { status: reason === 'context_mismatch' ? 'mismatch' : 'not_checked', checked },
+      round_set: 'not_checked',
+      claims: null,
+      signing_key: forTheKey ? signingKeyFor(source, input.issuer, headerKid(receipt)) : null,
+    };
+  }
 }

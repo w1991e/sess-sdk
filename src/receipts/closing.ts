@@ -272,8 +272,12 @@ export async function verifyClosingReceiptWith(
     );
   const resolver = input.keyResolver;
   const keys = input.keys === undefined ? undefined : validateKeySet(input.keys);
+  // With a key history the history's published material decides and the caller's keys are not
+  // read, so none need be given; without one, exactly one key set or resolver.
   if (
-    (keys === undefined) === (resolver === undefined) ||
+    (historyLoader === undefined
+      ? (keys === undefined) === (resolver === undefined)
+      : keys !== undefined && resolver !== undefined) ||
     (resolver !== undefined && typeof resolver !== 'function')
   )
     throw verificationError(

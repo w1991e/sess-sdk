@@ -1,7 +1,11 @@
 export { verifyDecisionReceipt, verifyRendererIdentities } from './verify.js';
-export { checkReceiptAuthenticity } from './authenticity.js';
+export { checkClosingAuthenticity, checkReceiptAuthenticity } from './authenticity.js';
 export type {
+  CheckClosingAuthenticityInput,
+  CheckClosingAuthenticityOptions,
   CheckReceiptAuthenticityOptions,
+  ClosingAuthenticityCheck,
+  ClosingAuthenticityRejection,
   ReceiptAuthenticityCheck,
   ReceiptAuthenticityRejection,
 } from './authenticity.js';

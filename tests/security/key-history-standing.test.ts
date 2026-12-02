@@ -9,11 +9,11 @@
 // programmatic key history (CliIo.keyHistory, no flag; L-462) uses the internal closing check.
 // Every key here is a throwaway key generated in this test.
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CompactSign } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkReceiptAuthenticity } from '../../src/receipts/authenticity.js';
+import { checkClosingAuthenticity, checkReceiptAuthenticity } from '../../src/receipts/authenticity.js';
 import { verifyDecisionBundle } from '../../src/receipts/bundle.js';
 import { verifyClosingReceipt, verifyClosingReceiptWith } from '../../src/receipts/closing.js';
 import { KEY_STANDING_REJECTIONS } from '../../src/receipts/index.js';
@@ -657,6 +657,204 @@ describe('verifyClosingReceiptWith a key history (internal)', async () => {
 });
 
 // ------------------------------------------------------------------------------------------------
+// checkClosingAuthenticity (Decision 0016 §5; ASTRA-93-2): the closing receipt's historical check
+// ------------------------------------------------------------------------------------------------
+
+describe('checkClosingAuthenticity', async () => {
+  const key = throwaway('hist-cl');
+  const issuedAt = new Date('2026-10-09T12:20:01.000Z');
+  const iat = issuedAt.getTime() / 1000;
+  const rounds = ['a.b.c', 'd.e.f'];
+  const claims = closingClaimsOf({
+    issuer: CORPUS_ISSUER,
+    workspaceId: CORPUS_AUDIENCE,
+    sessionId: 'ses_corpus_session_1',
+    closureId: 'cls_corpus_closure_1',
+    cause: 'completed_by_owner',
+    terminalEventId: 'evt_corpus_end',
+    effectiveEndAt: new Date('2026-10-09T12:20:00.000Z'),
+    recordedAt: new Date('2026-10-09T12:20:00.000Z'),
+    issuedAt,
+    rounds,
+  } as Parameters<typeof closingClaimsOf>[0]);
+  const receipt = await new CompactSign(new TextEncoder().encode(canonicalJson(claims)))
+    .setProtectedHeader({ alg: 'EdDSA', kid: key.kid, typ: 'sess-closing-receipt+jwt' })
+    .sign(key.privateKey);
+  const held = { keys: [key.jwk] };
+  const input = { receipt, issuer: CORPUS_ISSUER, audience: CORPUS_AUDIENCE };
+  const bound = {
+    ...input,
+    expected: { sessionId: 'ses_corpus_session_1', closureId: 'cls_corpus_closure_1' },
+    rounds,
+  };
+  const facts = (over: Record<string, unknown>) => ({
+    kid: key.kid,
+    status: 'active',
+    activated_at: at(iat - 9),
+    retired_at: null,
+    compromised_from: null,
+    compromise_published_at: null,
+    material: 'published',
+    withdrawn_at: null,
+    ...over,
+  });
+  const refusal = (reason: string, signing_key: unknown = null) => ({
+    valid: false,
+    reason,
+    check: 'authenticity_at_signing',
+    checked_at: expect.any(String),
+    judged_at: at(iat),
+    live_eligibility: null,
+    context: expect.any(Object),
+    round_set: 'not_checked',
+    claims: null,
+    signing_key,
+  });
+
+  it('a valid closing receipt with a key history: Verified, with its key facts, its bindings and the round set', async () => {
+    const r = await checkClosingAuthenticity(bound, {
+      keyHistory: historyOf(active(key, CORPUS_ISSUER, at(iat - 9))),
+    });
+    expect(r).toEqual({
+      valid: true,
+      reason: null,
+      check: 'authenticity_at_signing',
+      checked_at: expect.any(String),
+      judged_at: at(iat),
+      live_eligibility: null,
+      context: { status: 'verified', checked: ['session_id', 'closure_id'] },
+      round_set: 'matched',
+      claims: expect.objectContaining({
+        iat,
+        session_id: 'ses_corpus_session_1',
+        jti: 'cls_corpus_closure_1',
+      }),
+      signing_key: facts({}),
+    });
+  });
+
+  it('without rounds or bindings it says nothing of the round set: valid, round_set not_checked, context unchecked', async () => {
+    await expect(
+      checkClosingAuthenticity(input, { keyHistory: historyOf(active(key, CORPUS_ISSUER, at(iat - 9))) }),
+    ).resolves.toMatchObject({
+      valid: true,
+      context: { status: 'unchecked', checked: [] },
+      round_set: 'not_checked',
+    });
+    // Without a history, the caller's keys decide and no key facts are given.
+    await expect(checkClosingAuthenticity({ ...input, keys: held })).resolves.toMatchObject({
+      valid: true,
+      signing_key: null,
+    });
+  });
+
+  it("ASTRA's control: a compromised key's closing receipt passes the live verifier with held keys, and is refused here with the facts", async () => {
+    await expect(verifyClosingReceipt({ ...bound, keys: held })).resolves.toMatchObject({ iat });
+    const history = historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), at(iat + 86_400)));
+    await expect(
+      checkClosingAuthenticity({ ...bound, keys: held }, { keyHistory: history }),
+    ).resolves.toEqual(
+      refusal(
+        'key_compromised',
+        facts({
+          status: 'compromised',
+          compromised_from: at(iat + 86_400),
+          compromise_published_at: '2030-01-02T00:00:00.000Z',
+        }),
+      ),
+    );
+  });
+
+  it('refuses key_window (both sides) and key_withdrawn with the facts, key_trust_unavailable without', async () => {
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat - 1))),
+      }),
+    ).resolves.toEqual(refusal('key_window', facts({ status: 'retired', retired_at: at(iat - 1) })));
+    await expect(
+      checkClosingAuthenticity(bound, { keyHistory: historyOf(active(key, CORPUS_ISSUER, at(iat + 1))) }),
+    ).resolves.toEqual(refusal('key_window', facts({ activated_at: at(iat + 1) })));
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(retired(key, CORPUS_ISSUER, at(iat), at(iat))),
+      }),
+    ).resolves.toMatchObject({ valid: true });
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(withdrawn(key, CORPUS_ISSUER, at(iat - 9), at(iat + 9))),
+      }),
+    ).resolves.toEqual(
+      refusal(
+        'key_withdrawn',
+        facts({
+          status: 'retired',
+          retired_at: at(iat + 9),
+          material: 'withdrawn',
+          withdrawn_at: '2030-01-01T00:00:00.000Z',
+        }),
+      ),
+    );
+    const calls = serveGlobally(new TypeError('network down'));
+    await expect(checkClosingAuthenticity(bound, { keyHistory: 'fetch' })).resolves.toEqual(
+      refusal('key_trust_unavailable'),
+    );
+    expect(calls).toEqual([`${CORPUS_ISSUER}${RECEIPT_KEY_HISTORY_PATH}`]);
+    // A kid the history does not hold for the issuer is the unknown key, with no facts.
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(active(throwaway('other'), CORPUS_ISSUER, at(iat - 9))),
+      }),
+    ).resolves.toEqual(refusal('unknown_kid'));
+  });
+
+  it('keeps the closure, context and round-set bindings with a key history', async () => {
+    const keyHistory = historyOf(active(key, CORPUS_ISSUER, at(iat - 9)));
+    await expect(
+      checkClosingAuthenticity({ ...bound, expected: { sessionId: 'ses_someone_else' } }, { keyHistory }),
+    ).resolves.toMatchObject({
+      valid: false,
+      reason: 'context_mismatch',
+      context: { status: 'mismatch', checked: ['session_id'] },
+      signing_key: null,
+    });
+    await expect(
+      checkClosingAuthenticity({ ...bound, expected: { closureId: 'cls_another_closure' } }, { keyHistory }),
+    ).resolves.toMatchObject({ valid: false, reason: 'context_mismatch' });
+    for (const other of [['a.b.c'], ['d.e.f', 'a.b.c'], [...rounds, 'g.h.i']])
+      await expect(
+        checkClosingAuthenticity({ ...bound, rounds: other }, { keyHistory }),
+      ).resolves.toMatchObject({
+        valid: false,
+        reason: 'rounds',
+        round_set: 'not_checked',
+        signing_key: null,
+      });
+    await expect(
+      checkClosingAuthenticity({ ...bound, audience: 'wks_someone_else' }, { keyHistory }),
+    ).resolves.toMatchObject({ valid: false, reason: 'audience' });
+    const [h, p] = receipt.split('.');
+    await expect(
+      checkClosingAuthenticity({ ...bound, receipt: `${h}.${p}.${'A'.repeat(86)}` }, { keyHistory }),
+    ).resolves.toMatchObject({ valid: false, reason: 'signature' });
+  });
+
+  it('a round receipt offered as a closing receipt is refused, and invalid input or options throw a TypeError', async () => {
+    const roundKey = throwaway('hist-cl');
+    const round = await corpusBundle(roundKey);
+    await expect(
+      checkClosingAuthenticity({ ...input, receipt: round.receipt, keys: held }),
+    ).resolves.toMatchObject({ valid: false });
+    await expect(checkClosingAuthenticity(input)).rejects.toBeInstanceOf(TypeError);
+    await expect(
+      checkClosingAuthenticity({ ...input, audience: '' }, { keyHistory: 'fetch' }),
+    ).rejects.toBeInstanceOf(TypeError);
+    await expect(
+      checkClosingAuthenticity(input, { keyHistory: { version: 1 } as never }),
+    ).rejects.toBeInstanceOf(TypeError);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------
 // The reasons and the signed lines
 // ------------------------------------------------------------------------------------------------
 
@@ -702,17 +900,25 @@ describe('the reasons', () => {
     });
   });
 
-  // D7 was signed 2026-11-30 19:17Z "as written while the check is an option". ASTRA-93-1 rules
-  // gate 2 for a function of its own, so D7 is reworded to name checkReceiptAuthenticity and goes
-  // back to the founder once. Until then the API page keeps its current text, marked proposed.
-  it("the API page keeps D7's current text once, marked to be reworded", () => {
-    const raw = readFileSync(join(import.meta.dirname, '..', '..', 'docs', 'api.md'), 'utf8');
-    const page = raw.replace(/\s+/g, ' ');
-    const d7 =
+  // D7 was signed 2026-11-30 19:17Z "as written while the check is an option". The live methods
+  // no longer take the option (ASTRA-93-1), so its paragraph is gone from the rendered docs
+  // (ASTRA-93-3) until the founder signs its rewording; no rendered page promises `keyHistory` on
+  // the live methods. HTML comments are not rendered text.
+  it("the docs no longer carry D7's old paragraph, and no rendered text promises keyHistory", () => {
+    const root = join(import.meta.dirname, '..', '..');
+    const pages = ['README.md', ...readdirSync(join(root, 'docs'), { recursive: true }).map(String)]
+      .filter((p) => p.endsWith('.md'))
+      .map((p) => (p === 'README.md' ? p : join('docs', p)));
+    expect(pages).toContain(join('docs', 'api.md'));
+    const old =
       "With the option `keyHistory: 'fetch'`, or a key history you hold, `verifyResponse` and " +
-      "`verifyClosing` also check the receipt's key against Sess's key history. A receipt that fails " +
-      'is refused with `KEY_WINDOW`, `KEY_COMPROMISED`, `KEY_WITHDRAWN` or `KEY_TRUST_UNAVAILABLE`.';
-    expect(page.split(d7)).toHaveLength(2);
-    expect(raw).toContain('to be reworded to name checkReceiptAuthenticity');
+      "`verifyClosing` also check the receipt's key against Sess's key history.";
+    for (const page of pages) {
+      const rendered = readFileSync(join(root, page), 'utf8')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\s+/g, ' ');
+      expect(rendered, page).not.toContain(old);
+      expect(rendered, page).not.toContain('keyHistory');
+    }
   });
 });
