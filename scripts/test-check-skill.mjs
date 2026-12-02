@@ -38,7 +38,10 @@ const notFound = [404, '<!doctype html><title>Not found</title>'];
 test('the copy in the repository is the generated file', async () => {
   const bytes = await readFile(SKILL_PATH);
   assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
-  assert.equal(digestOf(bytes), 'sha256:bd46748c99fa8caa365ceddd8a4ff676733ad2a95b6cbca3b2c445a94104bfc6');
+  // Changed expectation (Sess L-489, the recipe car): the file is regenerated with the recipe
+  // car's lines (signed by the founder 2026-12-01 18:44Z and 19:09Z) and DA-A4; this is the
+  // sha256 of the Sess site build's skill at Sess docs/recipe-car, as its index.json states it.
+  assert.equal(digestOf(bytes), 'sha256:7b5755a43f1abc6552361e911630a9929fe2841025e87122e585a0c12ac2e269');
 });
 
 test('before production publishes the skill, both 404s skip with a message', async () => {
