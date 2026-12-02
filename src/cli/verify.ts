@@ -66,7 +66,7 @@ export interface CliIo {
   /** The current time in milliseconds (tests); defaults to Date.now. */
   clock?: () => number;
   /**
-   * The issuer's receipt key history (Sess L-198), for the SDK's key-standing check of each
+   * The issuer's receipt key history, for the SDK's key-standing check of each
    * receipt. Programmatic only: no flag sets it until its help line is signed. A refusal it causes
    * is reported by its code alone (`key_window`, `key_compromised`, `key_trust_unavailable`,
    * `key_withdrawn`), with no sentence.
@@ -178,7 +178,7 @@ function safe(text: string): string {
  * Reads a whole file into one buffer of its size, refusing it above `max` before reading. No
  * chunks are concatenated: the bytes are held once, and a file that changes size while it is read
  * is refused. With `pdf`, a file that starts `%PDF-` is held to the receipt PDF profile's own
- * bound instead (Sess L-196): only its first bytes are read to know it, and past
+ * bound instead: only its first bytes are read to know it, and past
  * that bound it is refused before the rest is read or any buffer of its size is allocated.
  */
 async function readBounded(
@@ -422,7 +422,7 @@ export const REASON_TEXT: Readonly<Record<string, string>> = Object.freeze({
 
 /**
  * The "Unverified." line for a reason: its signed sentence, or for a reason with none yet signed
- * (the key history's four, Sess L-198) the line alone, the code standing in the Reason row.
+ * (the key history's four) the line alone, the code standing in the Reason row.
  */
 function unverifiedLine(reason: string | null | undefined): string {
   const text = REASON_TEXT[reason ?? ''];
@@ -431,7 +431,7 @@ function unverifiedLine(reason: string | null | undefined): string {
 
 const NEWER_FILE = `This file is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
 const NEWER_BUNDLE = `This bundle is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
-// Why a PDF was not checked (Sess L-196, signed 2026-11-28 18:41Z): one line for anything the
+// Why a PDF was not checked (signed 2026-11-28 18:41Z): one line for anything the
 // Sess profile's extractor (./pdf-extract.ts) cannot read, a PDF with no receipt or more than one
 // included (exactly one is the rule), and one for a PDF past the profile's size bounds.
 const PDF_UNREADABLE = "this PDF can't be read as a Sess receipt, so it was not checked";
@@ -937,7 +937,7 @@ type FileKind =
 
 /** What the file is, from its bytes; a refusal is a usage error (exit 2). */
 function classify(bytes: Buffer): FileKind {
-  // A receipt PDF (Sess L-196): the kept file it carries, read by the Sess profile's own bounded
+  // A receipt PDF: the kept file it carries, read by the Sess profile's own bounded
   // extractor (never the visible pages), is checked exactly as that file on its own would be.
   if (bytes.subarray(0, PDF_MAGIC.length).toString('latin1') === PDF_MAGIC) {
     const extracted = extractReceiptPdfRecord(bytes);

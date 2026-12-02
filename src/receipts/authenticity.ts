@@ -1,5 +1,5 @@
-// The historical check (Sess L-198, the key history's car 4; Decision 0009 Amendment 14, gates 1
-// to 3, and its §3 and §4 item 5): "is this record genuine?", answered at the moment the receipt was
+// The historical check (Sess's receipt key history; Decision 0009 Amendment 14, gates 1 to 3, and
+// its §3 and §4 item 5): "is this record genuine?", answered at the moment the receipt was
 // signed. It is a function of its own beside the live checks, which are unchanged:
 // verifyDecisionReceipt, verifyDecisionBundle and receipts.verifyResponse keep refusing a receipt
 // at its `exp` ("may I act on this now?"). It mirrors Sess's own historical check
@@ -239,7 +239,7 @@ export async function checkReceiptAuthenticity(
 
 // ------------------------------------------------------------------------------------------------
 // The closing receipt (Decision 0016 §5: Amendment 14's authenticity interface and key history
-// apply to it; ASTRA-93-2)
+// apply to it)
 // ------------------------------------------------------------------------------------------------
 
 /**
@@ -411,7 +411,7 @@ export async function checkClosingAuthenticity(
       options?.signal ? { signal: options.signal } : {},
       loader,
     );
-    // Signed in the future (ASTRA-93-4): refused only now, after the signature and claims
+    // Signed in the future: refused only now, after the signature and claims
     // verified, so a forgery is still a forgery; the same tolerance as checkReceiptAuthenticity.
     if (verified.claims.iat > Math.floor(checkedAtDate.getTime() / 1000) + CLOCK_TOLERANCE_S)
       return {

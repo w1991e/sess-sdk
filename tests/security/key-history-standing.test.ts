@@ -143,6 +143,22 @@ async function corpusBundle(key: Throwaway, over: Parameters<typeof claimsOf>[0]
   return { iat: claims.iat as number, exp: claims.exp as number, receipt, bundle };
 }
 
+const b64url = (value: unknown) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+
+/** A compact JWS with this header and payload and a signature that never verifies. */
+const unsignedJws = (header: Record<string, unknown>, payload: unknown) =>
+  `${b64url(header)}.${b64url(payload)}.${'A'.repeat(86)}`;
+
+/** Signs these exact payload bytes (canonical or not) under `key` with this header. */
+const signBytes = (key: Throwaway, header: Record<string, unknown>, bytes: string) =>
+  new CompactSign(new TextEncoder().encode(bytes))
+    .setProtectedHeader({ alg: 'EdDSA', ...header } as { alg: string })
+    .sign(key.privateKey);
+
+/** The same members in reverse order: valid JSON, not RFC 8785 canonical. */
+const reversedJson = (o: Record<string, unknown>) =>
+  JSON.stringify(Object.fromEntries(Object.entries(o).reverse()));
+
 // ------------------------------------------------------------------------------------------------
 // The live checks take no key history (ASTRA-93-1: the historical interface is a function of its
 // own; the live checks keep refusing at `exp`)
@@ -542,6 +558,73 @@ describe('checkReceiptAuthenticity with a key history', async () => {
     );
   });
 
+  // The receipt's own checks, each refused for its own reason with a key history that holds the
+  // key, so the refusal is never the key's.
+  describe("the receipt's own checks, with a history that holds the key", () => {
+    const holds = () => historyOf(active(key, CORPUS_ISSUER, at(iat - 9)));
+    const payload = claimsOf();
+
+    it('shape: a bundle that is not one is malformed, and a receipt that is not a JWS is receipt_malformed', async () => {
+      await expect(check(holds(), { ...bundle(), type: 'something-else' })).resolves.toEqual(
+        refusal('malformed'),
+      );
+      await expect(check(holds(), { not: 'a bundle' })).resolves.toEqual(refusal('malformed'));
+      await expect(check(holds(), bundle(CORPUS_INPUT, 'not-a-jws'))).resolves.toEqual(
+        refusal('receipt_malformed'),
+      );
+    });
+
+    it('algorithm: a header that is not EdDSA is refused as algorithm', async () => {
+      const jws = unsignedJws({ alg: 'HS256', kid: key.kid, typ: 'sess-receipt+jwt' }, payload);
+      await expect(check(holds(), bundle(CORPUS_INPUT, jws))).resolves.toEqual(refusal('algorithm'));
+    });
+
+    it('key: a header with no kid is refused as missing_kid', async () => {
+      const jws = unsignedJws({ alg: 'EdDSA', typ: 'sess-receipt+jwt' }, payload);
+      await expect(check(holds(), bundle(CORPUS_INPUT, jws))).resolves.toEqual(refusal('missing_kid'));
+    });
+
+    it('type: a receipt of another typ is refused as type', async () => {
+      const jws = await signBytes(key, { kid: key.kid, typ: 'JWT' }, canonicalJson(payload));
+      await expect(check(holds(), bundle(CORPUS_INPUT, jws))).resolves.toEqual(refusal('type'));
+    });
+
+    it("issuer: a receipt signed by the issuer's own key for another issuer is refused as issuer", async () => {
+      const other = await corpusBundle(key, { issuer: 'https://other.example' });
+      await expect(check(holds(), other.bundle())).resolves.toEqual(refusal('issuer'));
+    });
+
+    it('audience: a receipt for another workspace is refused as audience', async () => {
+      await expect(
+        checkReceiptAuthenticity(bundle(), {
+          ...options,
+          keyHistory: holds(),
+          expectedContext: { audience: 'wks_someone_else' },
+        }),
+      ).resolves.toMatchObject({
+        valid: false,
+        reason: 'audience',
+        context: { status: 'mismatch', mismatches: ['audience'] },
+        signing_key: null,
+      });
+    });
+
+    it('canonical claims: non-canonical bytes, a missing claim, and exp at or before iat are refused as claims', async () => {
+      const header = { kid: key.kid, typ: 'sess-receipt+jwt' };
+      const nonCanonical = await signBytes(key, header, reversedJson(payload));
+      await expect(check(holds(), bundle(CORPUS_INPUT, nonCanonical))).resolves.toEqual(refusal('claims'));
+      const { jti: _jti, ...missing } = payload;
+      const noJti = await signBytes(key, header, canonicalJson(missing));
+      await expect(check(holds(), bundle(CORPUS_INPUT, noJti))).resolves.toEqual(refusal('claims'));
+      // At its own signing time a receipt cannot have expired: exp = iat and exp < iat are claims
+      // out of form, never `expired`.
+      for (const exp of [iat, iat - 1]) {
+        const early = await signBytes(key, header, canonicalJson({ ...payload, exp }));
+        await expect(check(holds(), bundle(CORPUS_INPUT, early))).resolves.toEqual(refusal('claims'));
+      }
+    });
+  });
+
   it("fetches with 'fetch' from the issuer, and needs no trusted keys then", async () => {
     const calls = serveGlobally(historyOf(active(key, CORPUS_ISSUER, at(iat))));
     await expect(
@@ -838,6 +921,109 @@ describe('checkClosingAuthenticity', async () => {
     ).resolves.toMatchObject({ valid: false, reason: 'signature' });
   });
 
+  // The closing receipt's own checks, each refused for its own reason with a key history that
+  // holds the key, so the refusal is never the key's.
+  describe("the closing receipt's own checks, with a history that holds the key", () => {
+    const holds = () => historyOf(active(key, CORPUS_ISSUER, at(iat - 9)));
+    const header = { kid: key.kid, typ: 'sess-closing-receipt+jwt' };
+    const own = (reason: string) =>
+      expect.objectContaining({
+        valid: false,
+        reason,
+        check: 'authenticity_at_signing',
+        live_eligibility: null,
+        round_set: 'not_checked',
+        claims: null,
+        signing_key: null,
+      });
+
+    it('shape: a closing receipt that is not a compact JWS is receipt_malformed', async () => {
+      for (const bad of ['not a jws', `${'a'.repeat(9000)}.b.c`])
+        await expect(
+          checkClosingAuthenticity({ ...bound, receipt: bad }, { keyHistory: holds() }),
+        ).resolves.toEqual(own('receipt_malformed'));
+    });
+
+    it('algorithm: a header that is not EdDSA is refused as algorithm', async () => {
+      const jws = unsignedJws({ alg: 'HS256', ...header }, claims);
+      await expect(
+        checkClosingAuthenticity({ ...bound, receipt: jws }, { keyHistory: holds() }),
+      ).resolves.toEqual(own('algorithm'));
+    });
+
+    it('key: a header with no kid is refused as header', async () => {
+      const jws = unsignedJws({ alg: 'EdDSA', typ: 'sess-closing-receipt+jwt' }, claims);
+      await expect(
+        checkClosingAuthenticity({ ...bound, receipt: jws }, { keyHistory: holds() }),
+      ).resolves.toEqual(own('header'));
+    });
+
+    it("type: a round receipt signed by the issuer's own key is refused as type", async () => {
+      const round = await corpusBundle(key);
+      await expect(
+        checkClosingAuthenticity({ ...bound, receipt: round.receipt }, { keyHistory: holds() }),
+      ).resolves.toEqual(own('type'));
+    });
+
+    it("issuer: a closing receipt signed by the issuer's own key for another issuer is refused as issuer", async () => {
+      const jws = await signBytes(key, header, canonicalJson({ ...claims, iss: 'https://other.example' }));
+      await expect(
+        checkClosingAuthenticity({ ...bound, receipt: jws }, { keyHistory: holds() }),
+      ).resolves.toEqual(own('issuer'));
+    });
+
+    it('canonical claims: non-canonical bytes, a missing claim and an extra claim are refused as claims', async () => {
+      const nonCanonical = await signBytes(key, header, reversedJson(claims));
+      const { jti: _jti, ...missing } = claims;
+      const noJti = await signBytes(key, header, canonicalJson(missing));
+      const extra = await signBytes(key, header, canonicalJson({ ...claims, exp: iat + 60 }));
+      for (const jws of [nonCanonical, noJti, extra])
+        await expect(
+          checkClosingAuthenticity({ ...bound, receipt: jws }, { keyHistory: holds() }),
+        ).resolves.toEqual(own('claims'));
+    });
+  });
+
+  it('the window compares at whole seconds, each bound floored', async () => {
+    // Activated and retired 999 ms into the receipt's second: the floored bounds cover it.
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(retired(key, CORPUS_ISSUER, at(iat, 999), at(iat, 999))),
+      }),
+    ).resolves.toMatchObject({ valid: true });
+    // Retired 999 ms into the second before it: outside.
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(retired(key, CORPUS_ISSUER, at(iat - 9), at(iat - 1, 999))),
+      }),
+    ).resolves.toEqual(refusal('key_window', facts({ status: 'retired', retired_at: at(iat - 1, 999) })));
+  });
+
+  it('a compromised key with compromised_from "unknown" is refused, with the facts', async () => {
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), 'unknown')),
+      }),
+    ).resolves.toEqual(
+      refusal(
+        'key_compromised',
+        facts({
+          status: 'compromised',
+          compromised_from: 'unknown',
+          compromise_published_at: '2030-01-02T00:00:00.000Z',
+        }),
+      ),
+    );
+  });
+
+  it('the right kid listed under another issuer in the history is an unknown key, with no facts', async () => {
+    await expect(
+      checkClosingAuthenticity(bound, {
+        keyHistory: historyOf(active(key, 'https://other.example', at(iat - 9))),
+      }),
+    ).resolves.toEqual(refusal('unknown_kid'));
+  });
+
   // ASTRA-93-4: a closing receipt signed in the future, refused once its signature verified, with
   // the same 60-second tolerance as checkReceiptAuthenticity.
   it('signed in the future: iat at the clock + 60 s passes, + 61 s is not_yet_valid, and a forgery is still a forgery', async () => {
@@ -871,7 +1057,7 @@ describe('checkClosingAuthenticity', async () => {
     const round = await corpusBundle(roundKey);
     await expect(
       checkClosingAuthenticity({ ...input, receipt: round.receipt, keys: held }),
-    ).resolves.toMatchObject({ valid: false });
+    ).resolves.toMatchObject({ valid: false, reason: 'type' });
     await expect(checkClosingAuthenticity(input)).rejects.toBeInstanceOf(TypeError);
     await expect(
       checkClosingAuthenticity({ ...input, audience: '' }, { keyHistory: 'fetch' }),

@@ -1,4 +1,4 @@
-// The reader of the receipt key history (Sess L-198, the key history's car 4): the historical
+// The reader of the receipt key history: the historical
 // key-status document a Sess runtime publishes at
 // `<issuer>/.well-known/sess-receipt-key-history.json` (Decision 0009 Amendment 14, rule 3 and its
 // key-history proposal), and a key's standing at a receipt's signed time, the rule and reasons of
@@ -540,9 +540,8 @@ export function unknownKidStanding(
   return entry !== undefined && entry.material === 'withdrawn' ? 'key_withdrawn' : null;
 }
 
-// The four messages, signed 2026-11-30 19:17Z (the key history, item 4: "D8 to D11: signed"), in
-// the words of Fable's packet, section D: D8 KEY_WINDOW, D9 KEY_COMPROMISED, D10
-// KEY_TRUST_UNAVAILABLE, D11 KEY_WITHDRAWN. A test holds each message to its signed words.
+// The four messages, signed 2026-11-30 19:17Z as D8 KEY_WINDOW, D9 KEY_COMPROMISED, D10
+// KEY_TRUST_UNAVAILABLE and D11 KEY_WITHDRAWN. A test holds each message to its signed words.
 const STANDING_ERRORS: Readonly<Record<KeyStandingRejection, readonly [string, string]>> = Object.freeze({
   key_window: [
     'KEY_WINDOW',

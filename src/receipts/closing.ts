@@ -222,7 +222,7 @@ export async function verifyClosingReceipt(
 
 /**
  * verifyClosingReceipt with a key history resolved to a loader (internal, never public: only the
- * command's programmatic key history uses it, the key history's car 4 and L-462). With a loader,
+ * historical check and the command's programmatic key history use it). With a loader,
  * the closing receipt is checked under the history's published material for the issuer, then its
  * key's standing at its signed `iat`, and the signing key's facts come back beside the claims.
  */
