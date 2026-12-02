@@ -182,9 +182,14 @@ const ADDED = {
     'VerifyClosingReceiptInput',
     'VerifyClosingReceiptOptions',
     'verifyClosingReceipt',
-    // Sess L-198, the key history's car 4 (unreleased): the opt-in `keyHistory` option, the
-    // history's types and the four key-standing reasons; the reader itself stays internal.
+    // Sess L-198, the key history's car 4 (unreleased): the historical check, a function of its
+    // own (ASTRA-93-1), its options and result, the history's types and the four key-standing
+    // reasons; the reader itself stays internal and the live checks take no key history.
+    'CheckReceiptAuthenticityOptions',
     'KEY_STANDING_REJECTIONS',
+    'ReceiptAuthenticityCheck',
+    'ReceiptAuthenticityRejection',
+    'checkReceiptAuthenticity',
     'KeyStandingRejection',
     'ReceiptKeyHistory',
     'ReceiptKeyHistoryEntry',
@@ -194,7 +199,6 @@ const ADDED = {
     'ReceiptKeyStatus',
     'ReceiptKeyUse',
     'ReceiptSigningKey',
-    'ReceiptVerificationOptions',
   ],
   './webhooks': [],
   // S-07: the new optional QR entry point.
@@ -279,6 +283,8 @@ describe('public exports', () => {
       'BUNDLE_LIMITS',
       // Sess L-198 (unreleased): the key history's four reasons, as values.
       'KEY_STANDING_REJECTIONS',
+      // Sess L-198 (unreleased): the historical check (ASTRA-93-1).
+      'checkReceiptAuthenticity',
       'newerRendererList',
       // Decision 0016 (unreleased): the closing receipt verifier.
       'verifyClosingReceipt',

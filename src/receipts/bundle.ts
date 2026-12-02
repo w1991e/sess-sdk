@@ -29,7 +29,6 @@ import {
 import { validateKeySet, type ReceiptKeySet } from './verify.js';
 import {
   historyKeysFor,
-  keyHistoryLoader,
   loadKeyHistory,
   receiptKeyStanding,
   signingKeyFor,
@@ -37,7 +36,6 @@ import {
   unknownKidStanding,
   type KeyHistoryLoader,
   type KeyStandingRejection,
-  type ReceiptKeyHistoryOption,
   type ReceiptSigningKey,
 } from './key-history.js';
 
@@ -131,13 +129,7 @@ export type BundleRejection =
   | 'not_yet_valid'
   | 'surface_mismatch'
   | 'input_mismatch'
-  | 'context_mismatch'
-  /**
-   * With `keyHistory` only (Sess's AUTHENTICITY_REJECTIONS): the signing key's standing does not
-   * cover the receipt (`key_window`, `key_compromised`, `key_withdrawn`), or the history could not
-   * be had (`key_trust_unavailable`; nothing was checked).
-   */
-  | KeyStandingRejection;
+  | 'context_mismatch';
 
 /** Application context from the caller's trusted configuration, never from the bundle. */
 export interface ExpectedBundleContext {
@@ -163,14 +155,6 @@ export interface VerifyDecisionBundleOptions {
   expectedContext?: ExpectedBundleContext;
   /** Defaults to the current time (receipt-v1 current-time expiry). */
   now?: Date;
-  /**
-   * Opt in to the issuer's receipt key history: `'fetch'` reads
-   * `<issuer>/.well-known/sess-receipt-key-history.json` once (the issuer must then be a bare
-   * https origin), or pass a history you hold. The receipt is then checked under the history's
-   * public material for the issuer instead of `trustedKeys`, and once it verifies, its key's
-   * standing at its signed `iat`, before the content and context. Without it, nothing changes.
-   */
-  keyHistory?: ReceiptKeyHistoryOption;
 }
 
 /** The verified receipt, presented only when the bundle is valid. */
@@ -216,15 +200,24 @@ export interface DecisionBundleVerification {
   /** Link possession only: never a named or verified person. Null when invalid. */
   actor: { assurance: 'link_holder' } | null;
   receipt: VerifiedReceiptSummary | null;
-  /**
-   * With the `keyHistory` option only (absent without it, so the bundle-v1 §6 result is unchanged):
-   * the signing key's status and dates as the issuer's key history holds them, as Sess's
-   * historical check's `signing_key` (car 3c): for a valid result, and for a refusal for the key
-   * (`key_window`, `key_compromised`, `key_withdrawn`). Null otherwise: no history to be had, a key
-   * the issuer never used, or a refusal for any other reason.
-   */
+}
+
+/**
+ * The bundle check with a key history (internal: the historical check, authenticity.ts, and the
+ * command's programmatic key history): the live result's members, a reason that may also be a
+ * key's standing, and the signing key's facts for a refusal for the key or a valid result.
+ */
+export interface BundleCheckWithHistory extends Omit<DecisionBundleVerification, 'reason'> {
+  reason: BundleRejection | KeyStandingRejection | null;
+  /** Present only when a key history was given. */
   signing_key?: ReceiptSigningKey | null;
 }
+
+/** The bundle check's options when a key history decides the keys (internal). */
+export type BundleCheckOptions = Omit<VerifyDecisionBundleOptions, 'trustedKeys'> & {
+  /** Required without a key history; with one, the history's published material is used. */
+  trustedKeys?: ReceiptKeySet;
+};
 
 interface ReceiptV1Claims {
   sess_receipt: 1 | 2;
@@ -531,36 +524,30 @@ function kidOf(jws: string): string | undefined {
   }
 }
 
-function checkOptions(o: VerifyDecisionBundleOptions): {
-  keys: ReceiptKeySet;
-  historyLoader: KeyHistoryLoader | undefined;
-} {
+function checkOptions(o: BundleCheckOptions, withHistory: boolean): ReceiptKeySet | undefined {
   if (typeof o?.issuer !== 'string' || o.issuer.length === 0)
     throw new TypeError('verifyDecisionBundle needs a non-empty trusted issuer');
-  if (!o.trustedKeys) throw new TypeError('verifyDecisionBundle needs trusted keys');
-  let keys: ReceiptKeySet;
-  try {
-    keys = validateKeySet(o.trustedKeys);
-  } catch {
-    throw new TypeError('trustedKeys must be a JWK Set of public Ed25519 keys with unique kids');
-  }
-  let historyLoader: KeyHistoryLoader | undefined;
-  try {
-    historyLoader = keyHistoryLoader(o.keyHistory);
-  } catch {
-    throw new TypeError("keyHistory must be 'fetch' or the issuer's receipt key history");
-  }
+  // With a key history the history's published material decides; trustedKeys may be left out.
+  let keys: ReceiptKeySet | undefined;
+  if (!o.trustedKeys) {
+    if (!withHistory) throw new TypeError('verifyDecisionBundle needs trusted keys');
+  } else
+    try {
+      keys = validateKeySet(o.trustedKeys);
+    } catch {
+      throw new TypeError('trustedKeys must be a JWK Set of public Ed25519 keys with unique kids');
+    }
   if (o.now !== undefined && (!(o.now instanceof Date) || Number.isNaN(o.now.getTime())))
     throw new TypeError('now must be a valid Date');
   const e = o.expectedContext;
-  if (e === undefined) return { keys, historyLoader };
+  if (e === undefined) return keys;
   if (!isRecord(e as unknown)) throw new TypeError('expectedContext must be an object');
   for (const k of ['audience', 'workspaceId', 'sessionId', 'eventId', 'actionId'] as const)
     if (e[k] !== undefined && (typeof e[k] !== 'string' || e[k].length === 0))
       throw new TypeError(`expectedContext.${k} must be a non-empty string`);
   if (e.revision !== undefined && (!Number.isSafeInteger(e.revision) || e.revision < 1))
     throw new TypeError('expectedContext.revision must be a positive integer');
-  return { keys, historyLoader };
+  return keys;
 }
 
 function contextChecks(
@@ -592,30 +579,43 @@ function contextChecks(
  * receipt-v1 rules (bundle-v1) or the receipt-v2 rules with the bundle's envelope (bundle-v2); not
  * issued in the future; the disclosed Surface and input against the receipt's hashes; then the
  * caller's expected context.
- *
- * With `options.keyHistory` (Sess's historical authenticity check, the key history's car 3): a
- * history that cannot be had answers `key_trust_unavailable` before anything is checked; the
- * receipt is checked under the history's published material for the issuer (a kid whose material
- * is withdrawn is `key_withdrawn`); and once the receipt verifies and is not dated in the future,
- * its key's standing at its signed `iat` (`key_window`, `key_compromised`), before the content
- * and context. A bundle carries no independent evidence, so a compromised key never passes.
  */
 export async function verifyDecisionBundle(
   bundle: unknown,
   options: VerifyDecisionBundleOptions,
 ): Promise<DecisionBundleVerification> {
-  const checked = checkOptions(options);
+  // Without a key history no key-standing reason and no signing_key can arise: the live result.
+  return (await verifyDecisionBundleWith(bundle, options, undefined)) as DecisionBundleVerification;
+}
+
+/**
+ * verifyDecisionBundle with a key history resolved to a loader (internal; never public, so the live
+ * check is not the historical interface). With a loader: a history that cannot be had answers
+ * `key_trust_unavailable` before anything is checked; the receipt is checked under the history's
+ * published material for the issuer (a kid whose material is withdrawn is `key_withdrawn`); and
+ * once the receipt verifies and is not dated in the future, its key's standing at its signed `iat`
+ * (`key_window`, `key_compromised`), before the content and context. A bundle carries no
+ * independent evidence, so a compromised key never passes. Expiry is judged at `options.now`, as
+ * the live check judges it: the historical check (authenticity.ts) passes the signed `iat`.
+ */
+export async function verifyDecisionBundleWith(
+  bundle: unknown,
+  options: BundleCheckOptions,
+  historyLoader: KeyHistoryLoader | undefined,
+  signal?: AbortSignal,
+): Promise<BundleCheckWithHistory> {
+  const checkedKeys = checkOptions(options, historyLoader !== undefined);
   const now = options.now ?? new Date();
   const expected = options.expectedContext;
   const supplied = contextChecks(expected, null).map((x) => x.field);
-  // `signing_key` is a member only when the caller opted in to the key history.
+  // `signing_key` is a member only when a key history was given.
   const keyMember = (signingKey: ReceiptSigningKey | null) =>
-    checked.historyLoader ? { signing_key: signingKey } : {};
+    historyLoader ? { signing_key: signingKey } : {};
   const invalid = (
-    reason: BundleRejection,
+    reason: BundleRejection | KeyStandingRejection,
     over: Partial<Pick<DecisionBundleVerification, 'content' | 'context'>> = {},
     signingKey: ReceiptSigningKey | null = null,
-  ): DecisionBundleVerification => ({
+  ): BundleCheckWithHistory => ({
     valid: false,
     reason,
     checked_at: now.toISOString(),
@@ -630,13 +630,11 @@ export async function verifyDecisionBundle(
 
   // No history to be had: the key's window cannot be established, so nothing is checked and
   // nothing is called altered (Amendment 16 §7, question 3).
-  const history = checked.historyLoader
-    ? await loadKeyHistory(checked.historyLoader, options.issuer, undefined)
-    : undefined;
+  const history = historyLoader ? await loadKeyHistory(historyLoader, options.issuer, signal) : undefined;
   if (history?.status === 'unavailable') return invalid('key_trust_unavailable');
   const trustedKeys: ReceiptKeySet = history
     ? { keys: historyKeysFor(history.history, options.issuer) }
-    : checked.keys;
+    : (checkedKeys as ReceiptKeySet);
 
   const shape = shapeProblem(bundle);
   if (shape) return invalid(shape);

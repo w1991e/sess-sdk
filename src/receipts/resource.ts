@@ -10,17 +10,8 @@ import type {
   SurfaceRevision,
   VersionedResult,
 } from '../types.js';
-import { verifyClosingReceiptWith, type ClosingReceiptClaims } from './closing.js';
+import { verifyClosingReceipt, type ClosingReceiptClaims } from './closing.js';
 import { ReceiptKeyCache } from './key-cache.js';
-import {
-  keyHistoryLoader,
-  MAX_RECEIPT_KEY_HISTORY_BYTES,
-  parseReceiptKeyHistory,
-  RECEIPT_KEY_HISTORY_PATH,
-  type KeyHistoryLoader,
-  type ReceiptKeyHistoryOption,
-  type ReceiptSigningKey,
-} from './key-history.js';
 import {
   abortError,
   canonicalJson,
@@ -36,7 +27,7 @@ import {
   RENDERER_IDENTITIES_PATH,
   type RendererIdentitiesDocument,
 } from './renderers.js';
-import { MAX_RECEIPT_KEY_SET_BYTES, verifyDecisionReceiptWith, type ReceiptClaims } from './verify.js';
+import { MAX_RECEIPT_KEY_SET_BYTES, verifyDecisionReceipt, type ReceiptClaims } from './verify.js';
 
 /**
  * The renderer identity a receipt names, read without trusting it: only to decide whether the
@@ -59,19 +50,6 @@ export interface VerificationRequestOptions {
   operationTimeoutMs?: number;
   timeoutMs?: number;
   maxRetries?: number;
-}
-
-/** `verifyResponse` and `verifyClosing` options: the request options and the key-history opt-in. */
-export interface ReceiptVerificationOptions extends VerificationRequestOptions {
-  /**
-   * Opt in to the issuer's receipt key history: `'fetch'` reads it once from the configured API
-   * origin, beside the published keys (`/.well-known/sess-receipt-key-history.json`), or pass a
-   * history you hold. The receipt is then checked under the history's public material for the
-   * trusted issuer, then its key's standing at its signed `iat` (codes `KEY_WINDOW`,
-   * `KEY_COMPROMISED`, `KEY_WITHDRAWN`; `KEY_TRUST_UNAVAILABLE` when the history could not be had,
-   * and then the receipt is not checked). Without it, nothing changes.
-   */
-  keyHistory?: ReceiptKeyHistoryOption;
 }
 
 interface Context {
@@ -104,11 +82,6 @@ export interface VerifyClosingInput {
 export interface VerifiedClosing {
   claims: DeepReadonly<ClosingReceiptClaims>;
   closing: DeepReadonly<SessionClosing>;
-  /**
-   * With the `keyHistory` option only: the signing key's status and dates as the issuer's key
-   * history holds them (typed fields, no sentence). Absent without the option.
-   */
-  signingKey?: ReceiptSigningKey;
 }
 
 export interface VerifyResponseInput {
@@ -121,18 +94,13 @@ export interface VerifiedResponse {
   claims: DeepReadonly<ReceiptClaims>;
   response: DeepReadonly<AcceptedResponse>;
   surface: DeepReadonly<InteractiveSurfaceRevision>;
-  /**
-   * With the `keyHistory` option only: the signing key's status and dates as the issuer's key
-   * history holds them (typed fields, no sentence). Absent without the option.
-   */
-  signingKey?: ReceiptSigningKey;
 }
 
 export interface ReceiptResource {
   /** Full receipt verification with authorized current context and exact immutable revision. */
   verifyResponse(
     input: VerifyResponseInput,
-    options?: ReceiptVerificationOptions,
+    options?: VerificationRequestOptions,
   ): Promise<DeepReadonly<VerifiedResponse>>;
   /**
    * Verifies a Session's closing receipt against the authorized Event log: the supplied `closing`
@@ -143,7 +111,7 @@ export interface ReceiptResource {
    */
   verifyClosing(
     input: VerifyClosingInput,
-    options?: ReceiptVerificationOptions,
+    options?: VerificationRequestOptions,
   ): Promise<DeepReadonly<VerifiedClosing>>;
 }
 
@@ -204,24 +172,10 @@ export function createReceiptResource(context: Context): ReceiptResource {
     load: async (options) =>
       (await publicGet(keyPath, { ...options, maxResponseBytes: MAX_RECEIPT_KEY_SET_BYTES })).data,
   });
-  // The key history, fetched (on request only) from the configured API origin beside the published
-  // keys, through the same bounded transport. Any failure is "unavailable" (loadKeyHistory), and
-  // a document holding another issuer's entries is not this runtime's.
-  const fetchedHistory =
-    (requestOptions: () => VerificationRequestOptions): KeyHistoryLoader =>
-    async () => {
-      const read = await publicGet(RECEIPT_KEY_HISTORY_PATH, {
-        ...requestOptions(),
-        maxResponseBytes: MAX_RECEIPT_KEY_HISTORY_BYTES,
-      });
-      const history = parseReceiptKeyHistory(read.data);
-      if (history.keys.some((key) => key.issuer !== issuer)) return { status: 'unavailable' };
-      return { status: 'available', history };
-    };
   return Object.freeze({
     async verifyResponse(
       input: VerifyResponseInput,
-      options: ReceiptVerificationOptions = {},
+      options: VerificationRequestOptions = {},
     ): Promise<DeepReadonly<VerifiedResponse>> {
       const sessionId = input.sessionId;
       const response = snapshotJson(input.response);
@@ -229,8 +183,6 @@ export function createReceiptResource(context: Context): ReceiptResource {
       const timeoutMs = options.timeoutMs;
       const maxRetries = options.maxRetries;
       const originalSignal = options.signal;
-      const keyHistory = options.keyHistory;
-      const heldHistory = keyHistory === 'fetch' ? undefined : keyHistoryLoader(keyHistory);
       const budget = options.operationTimeoutMs ?? defaultBudget;
       if (!Number.isSafeInteger(budget) || budget <= 0 || budget > 2_147_483_647) {
         throw new SessError(
@@ -341,7 +293,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
           );
           rendererIdentities = listed.data as RendererIdentitiesDocument;
         }
-        const { claims, signingKey } = await verifyDecisionReceiptWith(
+        const claims = await verifyDecisionReceipt(
           {
             receipt: response.receipt,
             ...(rendererIdentities !== undefined ? { rendererIdentities } : {}),
@@ -367,7 +319,6 @@ export function createReceiptResource(context: Context): ReceiptResource {
               }),
           },
           { signal: controller.signal },
-          keyHistory === 'fetch' ? fetchedHistory(requestOptions) : heldHistory,
         );
         if (response.actor.assurance !== 'link_holder') {
           throw verificationError(
@@ -375,7 +326,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'The accepted response has an unsupported actor assurance.',
           );
         }
-        return deepFreeze({ claims, response, surface, ...(signingKey ? { signingKey } : {}) });
+        return deepFreeze({ claims, response, surface });
       } finally {
         clearTimeout(timer);
         originalSignal?.removeEventListener('abort', abort);
@@ -384,13 +335,12 @@ export function createReceiptResource(context: Context): ReceiptResource {
 
     async verifyClosing(
       input: VerifyClosingInput,
-      options: ReceiptVerificationOptions = {},
+      options: VerificationRequestOptions = {},
     ): Promise<DeepReadonly<VerifiedClosing>> {
       const sessionId = input?.sessionId;
       const supplied = input?.closing == null ? undefined : snapshotJson(input.closing);
       const requestedWorkspace = input?.expectedWorkspaceId;
-      const { timeoutMs, maxRetries, keyHistory } = options;
-      const heldHistory = keyHistory === 'fetch' ? undefined : keyHistoryLoader(keyHistory);
+      const { timeoutMs, maxRetries } = options;
       if (typeof eventsRead !== 'function')
         throw new SessError('configuration', 'Closing receipt verification needs the Session Event log.');
       if (supplied === undefined || typeof supplied.receipt !== 'string')
@@ -437,7 +387,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'CLOSING_ROUNDS_MISMATCH',
             'An accepted answer in the Event log has no receipt, so it cannot match the closing receipt.',
           );
-        const { claims, signingKey } = await verifyClosingReceiptWith(
+        const claims = await verifyClosingReceipt(
           {
             receipt: served.receipt,
             issuer,
@@ -452,7 +402,6 @@ export function createReceiptResource(context: Context): ReceiptResource {
               }),
           },
           { signal: run.signal },
-          keyHistory === 'fetch' ? fetchedHistory(() => run.requestOptions()) : heldHistory,
         );
         // The facts served beside the receipt are the ones it signs.
         if (
@@ -464,7 +413,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'RECORD_BINDING_MISMATCH',
             'The closing receipt does not sign the cause, end and count served beside it.',
           );
-        return deepFreeze({ claims, closing: served, ...(signingKey ? { signingKey } : {}) });
+        return deepFreeze({ claims, closing: served });
       } finally {
         run.done();
       }

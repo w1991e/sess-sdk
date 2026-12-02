@@ -28,18 +28,6 @@ import {
   revisionHash,
   type RevisionEnvelope,
 } from './envelope.js';
-import {
-  historyKeysFor,
-  keyHistoryLoader,
-  keyStandingError,
-  loadKeyHistory,
-  receiptKeyStanding,
-  signingKeyOf,
-  unknownKidStanding,
-  type KeyHistoryLoader,
-  type ReceiptKeyHistoryOption,
-  type ReceiptSigningKey,
-} from './key-history.js';
 
 export const MAX_RECEIPT_BYTES = 64 * 1024;
 export const MAX_RECEIPT_KEY_SET_BYTES = 256 * 1024;
@@ -152,16 +140,6 @@ export interface VerifyDecisionReceiptOptions {
   /** Issued-time tolerance only, 0–60 seconds. Expiry never receives a grace interval. */
   issuedAtToleranceSeconds?: number;
   signal?: AbortSignal;
-  /**
-   * Opt in to the issuer's receipt key history: `'fetch'` reads
-   * `<issuer>/.well-known/sess-receipt-key-history.json` once (the issuer must then be a bare
-   * https origin), or pass a history you hold. The receipt is then checked under the history's
-   * public material for the issuer (the trusted keys still verify a renderer list), and after
-   * every other check its key's standing at its signed `iat`: codes `KEY_WINDOW`,
-   * `KEY_COMPROMISED` and `KEY_WITHDRAWN`, or `KEY_TRUST_UNAVAILABLE` when the history could not
-   * be had (then nothing in the receipt is checked). Without it, nothing changes.
-   */
-  keyHistory?: ReceiptKeyHistoryOption;
 }
 
 export function identifier(value: unknown): value is string {
@@ -364,27 +342,11 @@ function claimsOf(raw: unknown, version: 1 | 2): ReceiptClaims {
  * A receipt newer than this release, a later Sess receipt `typ` (checked before anything else in
  * the receipt) or a receipt v2 whose envelope has a later `sess_revision`, is refused with kind
  * `receipt_newer` and code `RECEIPT_NEWER`, never as a verification failure; nothing is returned.
- *
- * With `options.keyHistory` the signing key's standing is checked too (see that option); without
- * it the behaviour is exactly as before.
  */
 export async function verifyDecisionReceipt(
   input: VerifyDecisionReceiptInput,
   options: VerifyDecisionReceiptOptions = {},
 ): Promise<DeepReadonly<ReceiptClaims>> {
-  return (await verifyDecisionReceiptWith(input, options, keyHistoryLoader(options?.keyHistory))).claims;
-}
-
-/**
- * verifyDecisionReceipt with the key history already resolved to a loader (internal: the client's
- * receipt resource loads the history through its own transport). `options.keyHistory` is not read.
- * With a loader, the signing key's facts from the history come back beside the claims.
- */
-export async function verifyDecisionReceiptWith(
-  input: VerifyDecisionReceiptInput,
-  options: VerifyDecisionReceiptOptions,
-  historyLoader: KeyHistoryLoader | undefined,
-): Promise<{ claims: DeepReadonly<ReceiptClaims>; signingKey: ReceiptSigningKey | undefined }> {
   // Capture all caller-owned data and options before a resolver can yield control.
   if (input?.receipt === null)
     throw verificationError(
@@ -466,10 +428,6 @@ export async function verifyDecisionReceiptWith(
       'Verification requires an accepted record and its complete normalized immutable interaction.',
     );
   }
-  // Opted in to the key history: with none to be had, the key's window cannot be established, so
-  // nothing in the receipt is checked (Amendment 16 §7, question 3).
-  const history = historyLoader ? await loadKeyHistory(historyLoader, issuer, signal) : undefined;
-  if (history?.status === 'unavailable') throw keyStandingError('key_trust_unavailable');
   const parts = receipt.split('.') as [string, string, string];
   // A Sess format this release does not know is newer, before any other check: its key, its
   // algorithm and its claims may all be ones this release has never seen. Nothing is returned.
@@ -558,16 +516,9 @@ export async function verifyDecisionReceiptWith(
     throw verificationError('INPUT_HASH_MISMATCH', 'The receipt does not bind the accepted typed input.');
   }
   const keyFor = trustedKeyLookup(keys, resolver, issuer, signal);
-  // With the key history, the receipt's key is the history's published material for the issuer.
-  const publicKey = history
-    ? historyKeysFor(history.history, issuer).find((key) => key.kid === header.kid)
-    : await keyFor(header.kid);
-  if (!publicKey) {
-    // A kid the history's keys do not hold may be the issuer's own, its material withdrawn.
-    const withdrawn = unknownKidStanding(history, issuer, header.kid);
-    if (withdrawn !== null) throw keyStandingError(withdrawn);
+  const publicKey = await keyFor(header.kid);
+  if (!publicKey)
     throw verificationError('UNKNOWN_KEY_ID', 'The receipt signing key is not in the trusted key set.');
-  }
   try {
     const key = await waitWithSignal(
       importJWK({ ...publicKey, key_ops: ['verify'], ext: false }, 'EdDSA'),
@@ -600,17 +551,7 @@ export async function verifyDecisionReceiptWith(
       );
     }
   }
-  // The key's standing at the signed `iat`, after every other check passed.
-  let signingKey: ReceiptSigningKey | undefined;
-  if (history) {
-    const standing = receiptKeyStanding(history, { issuer, kid: header.kid, iat: claims.iat });
-    if (!standing.ok)
-      throw standing.reason === 'unknown_kid'
-        ? verificationError('UNKNOWN_KEY_ID', 'The receipt signing key is not in the trusted key set.')
-        : keyStandingError(standing.reason);
-    signingKey = signingKeyOf(standing.entry);
-  }
-  return { claims: deepFreeze(claims), signingKey };
+  return deepFreeze(claims);
 }
 
 const MALFORMED_ENVELOPE = Symbol('malformed revision envelope');

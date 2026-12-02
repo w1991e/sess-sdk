@@ -23,14 +23,12 @@ import {
 } from './verify.js';
 import {
   historyKeysFor,
-  keyHistoryLoader,
   keyStandingError,
   loadKeyHistory,
   receiptKeyStanding,
   signingKeyOf,
   unknownKidStanding,
   type KeyHistoryLoader,
-  type ReceiptKeyHistoryOption,
   type ReceiptSigningKey,
 } from './key-history.js';
 
@@ -105,12 +103,6 @@ export interface VerifyClosingReceiptInput {
 
 export interface VerifyClosingReceiptOptions {
   signal?: AbortSignal;
-  /**
-   * Opt in to the issuer's receipt key history, as verifyDecisionReceipt's option of that name:
-   * the closing receipt is checked under the history's public material for the issuer, then its
-   * key's standing at its signed `iat`. Without it, nothing changes.
-   */
-  keyHistory?: ReceiptKeyHistoryOption;
 }
 
 /** The commitment over round receipts' exact bytes, in order (closing-receipt-v1 §3). */
@@ -220,21 +212,19 @@ function claimsOf(raw: Record<string, unknown>): { claims: ClosingReceiptClaims;
  *
  * A valid closing receipt says only that these are the final accepted rounds Sess signed for the
  * Session, and how it ended; it is not a receipt for any one answer.
- *
- * With `options.keyHistory` the signing key's standing is checked too; without it the behaviour
- * is exactly as before.
  */
 export async function verifyClosingReceipt(
   input: VerifyClosingReceiptInput,
   options: VerifyClosingReceiptOptions = {},
 ): Promise<DeepReadonly<ClosingReceiptClaims>> {
-  return (await verifyClosingReceiptWith(input, options, keyHistoryLoader(options?.keyHistory))).claims;
+  return (await verifyClosingReceiptWith(input, options, undefined)).claims;
 }
 
 /**
- * verifyClosingReceipt with the key history already resolved to a loader (internal: the client's
- * receipt resource loads it through its own transport). `options.keyHistory` is not read. With a
- * loader, the signing key's facts from the history come back beside the claims.
+ * verifyClosingReceipt with a key history resolved to a loader (internal, never public: only the
+ * command's programmatic key history uses it, the key history's car 4 and L-462). With a loader,
+ * the closing receipt is checked under the history's published material for the issuer, then its
+ * key's standing at its signed `iat`, and the signing key's facts come back beside the claims.
  */
 export async function verifyClosingReceiptWith(
   input: VerifyClosingReceiptInput,

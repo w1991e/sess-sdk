@@ -8,8 +8,8 @@
 // The reader and the standing functions are internal: only the caller's option
 // (ReceiptKeyHistoryOption), the document's types, the signing key's facts (ReceiptSigningKey)
 // and the four reasons are exported, from
-// `@sess.si/sdk/receipts`. The receipt checks consult the history only when the caller opts in;
-// without the option nothing here runs and their behaviour is unchanged.
+// `@sess.si/sdk/receipts`. Only the historical check (checkReceiptAuthenticity, authenticity.ts)
+// takes a key history publicly; the live checks take none and their behaviour is unchanged.
 //
 // The document is the serving issuer's entries of the key history as the file holds them,
 // compromised and withdrawn keys kept, withdrawn material left out. The reader is strict: exactly
@@ -366,7 +366,7 @@ export const KEY_STANDING_REJECTIONS = Object.freeze([
 export type KeyStandingRejection = (typeof KEY_STANDING_REJECTIONS)[number];
 
 /**
- * The receipt checks' key-history option: `'fetch'` reads the issuer's historical key-status
+ * The historical check's key-history option: `'fetch'` reads the issuer's historical key-status
  * document (`<issuer>/.well-known/sess-receipt-key-history.json`) once; a document you hold is
  * read strictly as it is. With it, the receipt is checked under the history's public material for
  * the issuer, then its key's standing at the receipt's signed `iat`.

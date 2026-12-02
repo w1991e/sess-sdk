@@ -1,4 +1,10 @@
 export { verifyDecisionReceipt, verifyRendererIdentities } from './verify.js';
+export { checkReceiptAuthenticity } from './authenticity.js';
+export type {
+  CheckReceiptAuthenticityOptions,
+  ReceiptAuthenticityCheck,
+  ReceiptAuthenticityRejection,
+} from './authenticity.js';
 export { KEY_STANDING_REJECTIONS } from './key-history.js';
 export type {
   KeyStandingRejection,
@@ -51,7 +57,6 @@ export type {
   VerifyResponseInput,
   VerifiedResponse,
   VerificationRequestOptions,
-  ReceiptVerificationOptions,
 } from './resource.js';
 export { verifyClosingReceipt } from './closing.js';
 export type {

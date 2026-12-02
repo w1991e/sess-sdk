@@ -14,17 +14,21 @@ import { parseArgs } from 'node:util';
 import { SessError } from '../errors.js';
 import {
   CLOCK_TOLERANCE_S,
-  verifyDecisionBundle,
-  type DecisionBundleVerification,
+  verifyDecisionBundleWith,
+  type BundleCheckWithHistory,
   type ExpectedBundleContext,
 } from '../receipts/bundle.js';
-import { verifyClosingReceipt, type ClosingReceiptClaims } from '../receipts/closing.js';
+import { verifyClosingReceiptWith, type ClosingReceiptClaims } from '../receipts/closing.js';
 import { SDK_VERSION } from '../internal/version.js';
 import { BUNDLED_RENDERER_IDENTITIES } from '../receipts/renderers.js';
 import { validateKeySet, verifyRendererIdentities, type ReceiptKeySet } from '../receipts/verify.js';
 import { extractReceiptPdfRecord, type ReceiptPdfRejection } from '../receipts/pdf-extract.js';
 import { RECEIPT_PDF_BOUNDS } from '../receipts/pdf-profile.js';
-import type { KeyStandingRejection, ReceiptKeyHistory } from '../receipts/key-history.js';
+import {
+  keyHistoryLoader,
+  type KeyStandingRejection,
+  type ReceiptKeyHistory,
+} from '../receipts/key-history.js';
 import { isKeptFile, MAX_KEPT_FILE_BYTES, readKeptFile, type KeptRound } from './kept.js';
 import { fetchPublishedKeys, keySetUrl, type FetchKeys } from './keys.js';
 
@@ -494,7 +498,7 @@ function rowWriter(lines: string[]) {
   return (label: string, value: string) => lines.push(`  ${label.padEnd(11)} ${value}`);
 }
 
-function contextText(c: DecisionBundleVerification['context']): string {
+function contextText(c: BundleCheckWithHistory['context']): string {
   return c.status === 'mismatch'
     ? `mismatch: ${c.mismatches.join(', ')}`
     : c.status === 'unchecked'
@@ -515,7 +519,7 @@ interface RendererCheck {
 }
 
 interface BundleOutcome {
-  result: DecisionBundleVerification;
+  result: BundleCheckWithHistory;
   renderer: RendererCheck | undefined;
   /** Whether it was judged at its own signing time (no --now, not dated in the future). */
   atSigning: boolean;
@@ -530,18 +534,16 @@ async function checkBundle(
 ): Promise<BundleOutcome> {
   const receipt = (bundle as { receipt?: unknown } | null | undefined)?.receipt;
   const { at, atSigning } = judgedAt(receipt, parsed);
-  let result: DecisionBundleVerification;
+  let result: BundleCheckWithHistory;
   try {
     // A file that is not JSON is not a bundle: the same facade reports it as malformed. A receipt
     // dated in the future is judged at this computer's time, where the facade itself refuses it
     // as `not_yet_valid` beyond its clock-skew allowance.
-    result = await verifyDecisionBundle(bundle, {
-      issuer: parsed.issuer,
-      trustedKeys: keys,
-      ...(context ? { expectedContext: context } : {}),
-      now: at,
-      ...(parsed.keyHistory ? { keyHistory: parsed.keyHistory } : {}),
-    });
+    result = await verifyDecisionBundleWith(
+      bundle,
+      { issuer: parsed.issuer, trustedKeys: keys, ...(context ? { expectedContext: context } : {}), now: at },
+      keyHistoryLoader(parsed.keyHistory),
+    );
   } catch {
     throw new UsageError('invalid verification options');
   }
@@ -559,7 +561,7 @@ async function checkBundle(
                 : 'unlisted',
           };
     if (renderer.status === 'unlisted')
-      result = { ...result, valid: false, reason: 'renderer' as DecisionBundleVerification['reason'] };
+      result = { ...result, valid: false, reason: 'renderer' as BundleCheckWithHistory['reason'] };
   }
   return { result, renderer, atSigning };
 }
@@ -594,7 +596,7 @@ function bundleSummary({ result: r, renderer, atSigning }: BundleOutcome, source
   return `${lines.join('\n')}\n`;
 }
 
-const bundleExit = (r: DecisionBundleVerification) =>
+const bundleExit = (r: BundleCheckWithHistory) =>
   r.valid ? EXIT.valid : r.reason === 'unsupported_version' ? EXIT.newer : EXIT.invalid;
 
 // ------------------------------------------------------------------------------------------------
@@ -682,17 +684,20 @@ async function checkClosing(
   });
   let claims: ClosingReceiptClaims;
   try {
-    claims = (await verifyClosingReceipt(
-      {
-        receipt,
-        issuer: parsed.issuer,
-        audience,
-        keys,
-        ...(c.sessionId !== undefined ? { expected: { sessionId: c.sessionId } } : {}),
-        ...(rounds !== undefined ? { rounds } : {}),
-      },
-      parsed.keyHistory ? { keyHistory: parsed.keyHistory } : {},
-    )) as ClosingReceiptClaims;
+    claims = (
+      await verifyClosingReceiptWith(
+        {
+          receipt,
+          issuer: parsed.issuer,
+          audience,
+          keys,
+          ...(c.sessionId !== undefined ? { expected: { sessionId: c.sessionId } } : {}),
+          ...(rounds !== undefined ? { rounds } : {}),
+        },
+        {},
+        keyHistoryLoader(parsed.keyHistory),
+      )
+    ).claims as ClosingReceiptClaims;
   } catch (e) {
     if (!(e instanceof SessError)) return fail('receipt_malformed');
     return fail(CLOSING_CODES[e.code ?? ''] ?? 'receipt_malformed');
@@ -758,7 +763,7 @@ interface KeptOutcome {
   rounds: {
     answer: number;
     status: RoundStatus;
-    result: DecisionBundleVerification | null;
+    result: BundleCheckWithHistory | null;
     renderer?: RendererCheck;
   }[];
   closing:

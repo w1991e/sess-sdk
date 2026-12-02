@@ -460,52 +460,6 @@ describe('receipts.verifyClosing against the authorized Event log (Decision 0016
       LOG_SESSION,
       expect.objectContaining({ signal: expect.anything() }),
     );
-    // Without the key-history option there is no signing key member (Sess L-198, car 4).
-    expect(verified).not.toHaveProperty('signingKey');
-  });
-
-  it("with a key history you hold, returns the signing key's status and dates beside the claims (Sess L-198, car 4; Amendment 14 §3)", async () => {
-    const closing = closingOf(receipt);
-    const { r, paths } = resource(() => logOf(rounds, closing));
-    const { iat } = (await r.verifyClosing({ sessionId: LOG_SESSION, closing })).claims;
-    const jwk = closingCorpusTrustedKeys().keys[0] as { kid: string };
-    const activatedAt = new Date((iat - 60) * 1000).toISOString();
-    const retiredAt = new Date(iat * 1000).toISOString();
-    const history = {
-      version: 1,
-      revision: 2,
-      keys: [
-        {
-          kid: jwk.kid,
-          issuer: CLOSING_CORPUS_ISSUER,
-          uses: ['receipt', 'archival_core'],
-          public_jwk: jwk,
-          activated_at: activatedAt,
-          retired_at: retiredAt,
-          status: 'retired',
-          reason: 'Rotated.',
-          material: 'published',
-        },
-      ],
-    };
-    paths.length = 0;
-    const verified = await r.verifyClosing(
-      { sessionId: LOG_SESSION, closing },
-      { keyHistory: history as never },
-    );
-    expect(verified.signingKey).toEqual({
-      kid: jwk.kid,
-      status: 'retired',
-      activated_at: activatedAt,
-      retired_at: retiredAt,
-      compromised_from: null,
-      compromise_published_at: null,
-      material: 'published',
-      withdrawn_at: null,
-    });
-    expect(Object.isFrozen(verified.signingKey)).toBe(true);
-    // A history you hold is not fetched.
-    expect(paths).not.toContain('/.well-known/sess-receipt-key-history.json');
   });
 
   it('refuses without a closing receipt, before any read', async () => {
