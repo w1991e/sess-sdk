@@ -838,6 +838,34 @@ describe('checkClosingAuthenticity', async () => {
     ).resolves.toMatchObject({ valid: false, reason: 'signature' });
   });
 
+  // ASTRA-93-4: a closing receipt signed in the future, refused once its signature verified, with
+  // the same 60-second tolerance as checkReceiptAuthenticity.
+  it('signed in the future: iat at the clock + 60 s passes, + 61 s is not_yet_valid, and a forgery is still a forgery', async () => {
+    const keyHistory = historyOf(active(key, CORPUS_ISSUER, at(iat - 9)));
+    clockAt(iat - 60);
+    await expect(checkClosingAuthenticity(bound, { keyHistory })).resolves.toMatchObject({
+      valid: true,
+      reason: null,
+    });
+    clockAt(iat - 61);
+    await expect(checkClosingAuthenticity(bound, { keyHistory })).resolves.toEqual({
+      ...refusal('not_yet_valid'),
+      context: { status: 'not_checked', checked: ['session_id', 'closure_id'] },
+    });
+    // Without a key history too.
+    await expect(checkClosingAuthenticity({ ...bound, keys: held })).resolves.toMatchObject({
+      valid: false,
+      reason: 'not_yet_valid',
+      signing_key: null,
+    });
+    const [h, p] = receipt.split('.');
+    await expect(
+      checkClosingAuthenticity({ ...bound, receipt: `${h}.${p}.${'A'.repeat(86)}` }, { keyHistory }),
+    ).resolves.toMatchObject({ valid: false, reason: 'signature' });
+    // The live verifier is unchanged: it has no clock check.
+    await expect(verifyClosingReceipt({ ...bound, keys: held })).resolves.toMatchObject({ iat });
+  });
+
   it('a round receipt offered as a closing receipt is refused, and invalid input or options throw a TypeError', async () => {
     const roundKey = throwaway('hist-cl');
     const round = await corpusBundle(roundKey);

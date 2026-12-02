@@ -278,6 +278,11 @@ export type ClosingAuthenticityRejection =
   | 'rounds'
   /** A later closing-receipt format than this release reads: update @sess.si/sdk. */
   | 'newer'
+  /**
+   * Its verified `iat` is later than the moment of the check by more than the clock tolerance
+   * (CLOCK_TOLERANCE_S, as checkReceiptAuthenticity): signed in the future.
+   */
+  | 'not_yet_valid'
   | KeyStandingRejection;
 
 /** verifyClosingReceipt's codes, as the historical check reports them (as `sess verify` does). */
@@ -363,7 +368,8 @@ function headerKid(jws: unknown): string {
  * The named historical check of a closing receipt: verifyClosingReceipt's checks (format, key,
  * type, signature, issuer, workspace, claims, and the Session, closure and round-set bindings the
  * caller supplied), and with a key history the receipt checked under the history's published
- * material for the issuer, then its key's standing at its signed `iat`. Every refusal is a typed
+ * material for the issuer, then its key's standing at its signed `iat`; once all of that passed, a
+ * closing receipt signed in the future is refused as `not_yet_valid`. Every refusal is a typed
  * result; throws a TypeError only for invalid input or options (no trusted issuer or workspace,
  * malformed bindings or rounds, keys and a resolver both, no keys without a history), and passes
  * on a cancellation or a key resolver's own failure.
@@ -383,7 +389,8 @@ export async function checkClosingAuthenticity(
   const loader: KeyHistoryLoader | undefined = base
     ? async (issuer, signal) => (source = await base(issuer, signal))
     : undefined;
-  const checkedAt = new Date().toISOString();
+  const checkedAtDate = new Date();
+  const checkedAt = checkedAtDate.toISOString();
   const receipt = input?.receipt;
   const iat = signedIssuedAt(receipt);
   const judged_at = iat === null ? null : new Date(iat * 1000).toISOString();
@@ -404,6 +411,18 @@ export async function checkClosingAuthenticity(
       options?.signal ? { signal: options.signal } : {},
       loader,
     );
+    // Signed in the future (ASTRA-93-4): refused only now, after the signature and claims
+    // verified, so a forgery is still a forgery; the same tolerance as checkReceiptAuthenticity.
+    if (verified.claims.iat > Math.floor(checkedAtDate.getTime() / 1000) + CLOCK_TOLERANCE_S)
+      return {
+        valid: false,
+        reason: 'not_yet_valid',
+        ...rest,
+        context: { status: 'not_checked', checked },
+        round_set: 'not_checked',
+        claims: null,
+        signing_key: null,
+      };
     return {
       valid: true,
       reason: null,
