@@ -145,6 +145,31 @@ describe('verifyDecisionReceipt with keyHistory', () => {
     expect(calls).toHaveLength(0);
   });
 
+  // Amendment 14 §4 item 5 as Amendment 16 §2 has it: the SDK release that reads the key history
+  // has "a live verifier that passes the rotation corpus (old and new keys in the set, a receipt
+  // from each)"; and the same two receipts with the history (old retired, new active).
+  it('the rotation corpus: old and new keys in the set, a receipt from each, verify live and with the history', async () => {
+    const next = throwaway('hist-1-next');
+    const fromNext = signPayload(
+      independentCanonical(f.claims),
+      { alg: 'EdDSA', kid: next.kid, typ: 'sess-receipt+jwt' },
+      next.privateKey,
+    );
+    const both = { keys: [next.jwk, key.jwk] };
+    const rotated = historyOf(
+      retired(key, FIXTURE_ISSUER, at(iat - 3600), at(iat)),
+      active(next, FIXTURE_ISSUER, at(iat)),
+    );
+    for (const signed of [receipt, fromNext]) {
+      await expect(
+        verifyDecisionReceipt({ ...input, receipt: signed, keys: both }, options),
+      ).resolves.toMatchObject({ iat });
+      await expect(
+        verifyDecisionReceipt({ ...input, receipt: signed, keys: both }, { ...options, keyHistory: rotated }),
+      ).resolves.toMatchObject({ iat });
+    }
+  });
+
   it('passes a retired key at both bounds of its window (equality passes)', async () => {
     await expect(check(historyOf(retired(key, FIXTURE_ISSUER, at(iat), at(iat))))).resolves.toMatchObject({
       iat,
