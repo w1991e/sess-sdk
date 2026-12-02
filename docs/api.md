@@ -335,7 +335,7 @@ is no invoice endpoint. The builders are pure functions: no credential, network 
 | `receipt(input)`          | An `interaction`: Continue                                  |
 | `quote(input)`            | An `interaction`: Decline, Accept                           |
 | `refund(input)`           | An `interaction`: Decline, Approve; positive amounts only   |
-| `purchaseOrder(input)`    | An `interaction`: Decline, Request changes, Approve         |
+| `purchaseOrder(input)`    | An `interaction`: Decline, Approve                          |
 | `lintText(text)`          | The Markdown pipe tables in a text, each with what to send  |
 
 `items()` takes `currency` (an ISO 4217 code with known minor units), `rows` (1–100:
@@ -359,8 +359,9 @@ The builders take the same input plus `title`, `description`, `locale` (Advanced
 BCP 47 formatting locale), `reference` (shown in a record under `Invoice`, `Receipt`, `Quote`,
 `Refund` or `Purchase order`), `record` (other facts beside the bill, such as `Valid until`) and
 `actions` (replaces the buttons). A bill with an editable quantity needs an action with intent
-`request_change`; the builders add `Request changes`, and replaced actions without one are
-refused. A `record` key `__proto__`, `constructor` or `prototype` is refused. `refund()` refuses
+`request_change`; the builders add `Request changes` only then, and replaced actions without one
+are refused. `purchaseOrder()` offers Request changes once a quantity is changed: the page shows
+it in Approve's place, and an order with nothing to change has two buttons. A `record` key `__proto__`, `constructor` or `prototype` is refused. `refund()` refuses
 a negative row, a negative total and payments; a deduction is a negative line. A description
 containing a Markdown table is refused.
 

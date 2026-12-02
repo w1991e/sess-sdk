@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Commerce: `purchaseOrder()` offers Request changes once a quantity is changed. It adds the
+  Request changes button only when a row's quantity can be changed, as `invoice()` does; an order
+  with nothing to change has two buttons, Decline and Approve (it had three; Sess L-385).
+
 ## 0.7.0 — unreleased
 
 - Commerce: an items row takes `price`, the price of one, with its `quantity`. `items()` and the
