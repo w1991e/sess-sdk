@@ -63,4 +63,20 @@ describe('the 0.8.0 release versions', () => {
   it('the openclaw adapter is not bumped in this release', () => {
     expect(json('adapters/openclaw/package.json').version).toBe('0.3.0');
   });
+
+  // The README's "Check a receipt" lines (founder 2026-12-03 02:52Z item 6): each runs the SDK at
+  // the package version, and the receipt PDF's line comes first.
+  it('every README `npx @sess.si/sdk@X verify` line names the package version, the PDF first', () => {
+    const lines = text('README.md')
+      .split('\n')
+      .filter((line) => /^npx @sess\.si\/sdk@\S+ verify /.test(line));
+    expect(lines).toEqual([
+      `npx @sess.si/sdk@${sdk} verify receipt.pdf`,
+      `npx @sess.si/sdk@${sdk} verify kept-conversation.json`,
+      `npx @sess.si/sdk@${sdk} verify bundle.json --keys sess-receipt-keys.json`,
+    ]);
+    for (const match of text('README.md').matchAll(/npx @sess\.si\/sdk@(\S+) verify/g)) {
+      expect(match[1]).toBe(sdk);
+    }
+  });
 });

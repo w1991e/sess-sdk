@@ -4,8 +4,8 @@
 
 - Receipts: `checkReceiptAuthenticity` (a decision bundle) and `checkClosingAuthenticity` (a
   closing receipt), in `@sess.si/sdk/receipts`, ask whether a record is genuine, before or after a
-  receipt's expiry. Every check is judged at the time the receipt was signed, and a receipt signed
-  in the future is refused. A record that fails comes back as a result, not an error: `valid` is
+  receipt's expiry. Each judges the record at the time Sess says it signed it, and a receipt dated
+  after your computer's time is refused. A record that fails comes back as a result, not an error: `valid` is
   false and `reason` says why. Invalid arguments throw a TypeError.
 - With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against
   Sess's key history at the time the receipt was signed, and returns the key's status and dates as
@@ -14,7 +14,8 @@
   (`KEY_STANDING_REJECTIONS`). New types `ReceiptSigningKey`, `ReceiptKeyHistory` and the
   options and results of both checks.
 - `verifyResponse`, `verifyDecisionBundle`, `verifyClosingReceipt` and `sess verify` are
-  unchanged: they answer whether an app may act on a receipt now, and refuse it after its expiry.
+  unchanged. `verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a
+  receipt now, and refuse it after its expiry.
 - Commerce: `purchaseOrder()` offers Request changes once a quantity is changed. It adds the
   Request changes button only when a row's quantity can be changed, as `invoice()` does; an order
   with nothing to change has two buttons, Decline and Approve (it had three).

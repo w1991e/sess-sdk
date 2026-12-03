@@ -149,9 +149,11 @@ describe('sess verify prints exactly the signed rows', () => {
     expect(oneLine(USAGE)).toContain(KEYS_FETCHED);
   });
 
-  it('the README’s first paragraph under "Check a receipt" is SV-R1', () => {
+  it('the README’s first paragraph under "Check a receipt" is SV-R1, its first sentence as re-signed', () => {
+    // The first sentence is the founder's 2026-12-03 02:52Z item 6 (his 30 Nov 19:17Z item 6 and
+    // 19:42Z item 4), naming the PDF first; the second is SV-R1's, unchanged.
     expect(oneLine(read('README.md'))).toContain(
-      'The `sess` command in this package checks a receipt on your own computer: a decision bundle (one answer and its content), a closing receipt, or a kept file (`.json`). Keys inside the file are never trusted.',
+      'The `sess` command in this package checks a receipt on your own computer: a Sess receipt PDF, a kept file (`.json`), a decision bundle (one answer and its content) or a closing receipt. Keys inside the file are never trusted.',
     );
   });
 
