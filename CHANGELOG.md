@@ -1,12 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 — unreleased
 
+- Receipts: `checkReceiptAuthenticity` (a decision bundle) and `checkClosingAuthenticity` (a
+  closing receipt), in `@sess.si/sdk/receipts`, ask whether a record is genuine, before or after a
+  receipt's expiry. Every check is judged at the time the receipt was signed, and a receipt signed
+  in the future is refused. A record that fails comes back as a result, not an error: `valid` is
+  false and `reason` says why. Invalid arguments throw a TypeError.
+- With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against
+  Sess's key history at the time the receipt was signed, and returns the key's status and dates as
+  `signing_key` when the record passes or fails on its key. The reasons this adds are
+  `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`
+  (`KEY_STANDING_REJECTIONS`). New types `ReceiptSigningKey`, `ReceiptKeyHistory` and the
+  options and results of both checks.
+- `verifyResponse`, `verifyDecisionBundle`, `verifyClosingReceipt` and `sess verify` are
+  unchanged: they answer whether an app may act on a receipt now, and refuse it after its expiry.
 - Commerce: `purchaseOrder()` offers Request changes once a quantity is changed. It adds the
   Request changes button only when a row's quantity can be changed, as `invoice()` does; an order
-  with nothing to change has two buttons, Decline and Approve (it had three; Sess L-385).
+  with nothing to change has two buttons, Decline and Approve (it had three).
 
-## 0.7.0 — unreleased
+## 0.7.0 — 2026-11-29
 
 - Commerce: an items row takes `price`, the price of one, with its `quantity`. `items()` and the
   bill builders work out the row's amount as the quantity times the price, exactly, and refuse a

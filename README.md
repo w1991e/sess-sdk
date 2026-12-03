@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.6.0
+npm install --save-exact @sess.si/sdk@0.8.0
 ```
 
 ## Ask a person
@@ -123,10 +123,10 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.6.0` is the current release, served under the `latest` dist-tag. It
-returns a Session's closing receipt with its Events and verifies it, checks Sess's tighter text
-limits before anything is sent, verifies receipt v2 in its frozen format, still verifies receipt
-v1, and accepts a Sess Ask's webhook messages. A receipt newer than this
+**Release status:** `0.8.0` is the current release, served under the `latest` dist-tag. It
+checks whether a receipt is genuine as of when it was signed, before or after its expiry, and can
+check the signing key against Sess's key history. `sess verify` checks a receipt, a closing
+receipt, a kept file or a Sess receipt PDF from the published keys. A receipt newer than this
 release is reported as newer, never as a failed check.
 `next` stays at the last release candidate, `0.1.0-rc.10`. The [changelog](CHANGELOG.md) describes each version; `npm view @sess.si/sdk dist-tags` shows what the registry serves now.
 
