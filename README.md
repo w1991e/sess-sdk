@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.6.0
+npm install --save-exact @sess.si/sdk@0.8.0
 ```
 
 ## Ask a person
@@ -123,11 +123,11 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.6.0` is the current release, served under the `latest` dist-tag. It
-returns a Session's closing receipt with its Events and verifies it, checks Sess's tighter text
-limits before anything is sent, verifies receipt v2 in its frozen format, still verifies receipt
-v1, and accepts a Sess Ask's webhook messages. A receipt newer than this
-release is reported as newer, never as a failed check.
+**Release status:** `0.8.0` is the current release, served under the `latest` dist-tag. It adds
+`checkReceiptAuthenticity` and `checkClosingAuthenticity`, which ask whether a record is genuine,
+before or after a receipt's expiry, and can check the signing key against Sess's key history.
+`sess verify` checks a receipt PDF, a kept file, a bundle or a closing receipt against Sess's
+published keys. A receipt newer than this release is reported as newer, never as a failed check.
 `next` stays at the last release candidate, `0.1.0-rc.10`. The [changelog](CHANGELOG.md) describes each version; `npm view @sess.si/sdk dist-tags` shows what the registry serves now.
 
 ## Commerce
@@ -177,7 +177,8 @@ interactive Surface for `sess.sessions.create({ interaction })`: the bill as an 
 document's `reference` under a plain name, and the buttons the person needs (Approve and Decline;
 Continue on a receipt; Accept on a quote). `refund()` states positive amounts under "Refund total".
 A row `quantity` lets the person change it and adds a Request changes button; your agent replies
-with a new revision and updated amounts (`editable: false` states it instead). A row `price`, the
+with a new revision and updated amounts (`editable: false` states it instead). `purchaseOrder()`
+offers Request changes once a quantity is changed. A row `price`, the
 price of one, goes with its `quantity`: the page shows "3 boxes × $4.99" under the name, and the
 builders work out the row's amount, as Sess checks it. `items()` builds just the card, and `lintText()` finds a
 Markdown table in text, which the person would see as pipes. See the
@@ -245,13 +246,14 @@ and worker lease are application-owned. See [Integration](docs/integration.md).
 
 ## Check a receipt
 
-The `sess` command in this package checks a receipt on your own computer: a decision bundle (one
-answer and its content), a closing receipt, or a kept file (`.json`). Keys inside the file are
-never trusted.
+The `sess` command in this package checks a receipt on your own computer: a Sess receipt PDF, a
+kept file (`.json`), a decision bundle (one answer and its content) or a closing receipt. Keys
+inside the file are never trusted.
 
 ```sh
-sess verify kept-conversation.json
-sess verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.8.0 verify receipt.pdf
+npx @sess.si/sdk@0.8.0 verify kept-conversation.json
+npx @sess.si/sdk@0.8.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

@@ -38,7 +38,7 @@ const notFound = [404, '<!doctype html><title>Not found</title>'];
 test('the copy in the repository is the generated file', async () => {
   const bytes = await readFile(SKILL_PATH);
   assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
-  assert.equal(digestOf(bytes), 'sha256:bd46748c99fa8caa365ceddd8a4ff676733ad2a95b6cbca3b2c445a94104bfc6');
+  assert.equal(digestOf(bytes), 'sha256:0fb8c6c9ca9cb9ffc0dc9e2121a383ffbc0a08b57eb40b90583610c660e39e2b');
 });
 
 test('before production publishes the skill, both 404s skip with a message', async () => {

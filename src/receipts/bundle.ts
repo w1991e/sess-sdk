@@ -27,6 +27,17 @@ import {
   RECEIPT_V2_ACTION_LABEL_MAX,
 } from './json.js';
 import { validateKeySet, type ReceiptKeySet } from './verify.js';
+import {
+  historyKeysFor,
+  loadKeyHistory,
+  receiptKeyStanding,
+  signingKeyFor,
+  signingKeyOf,
+  unknownKidStanding,
+  type KeyHistoryLoader,
+  type KeyStandingRejection,
+  type ReceiptSigningKey,
+} from './key-history.js';
 
 const BUNDLE_TYPE = 'sess.decision-bundle';
 const BUNDLE_VERSION = 1;
@@ -190,6 +201,23 @@ export interface DecisionBundleVerification {
   actor: { assurance: 'link_holder' } | null;
   receipt: VerifiedReceiptSummary | null;
 }
+
+/**
+ * The bundle check with a key history (internal: the historical check, authenticity.ts, and the
+ * command's programmatic key history): the live result's members, a reason that may also be a
+ * key's standing, and the signing key's facts for a refusal for the key or a valid result.
+ */
+export interface BundleCheckWithHistory extends Omit<DecisionBundleVerification, 'reason'> {
+  reason: BundleRejection | KeyStandingRejection | null;
+  /** Present only when a key history was given. */
+  signing_key?: ReceiptSigningKey | null;
+}
+
+/** The bundle check's options when a key history decides the keys (internal). */
+export type BundleCheckOptions = Omit<VerifyDecisionBundleOptions, 'trustedKeys'> & {
+  /** Required without a key history; with one, the history's published material is used. */
+  trustedKeys?: ReceiptKeySet;
+};
 
 interface ReceiptV1Claims {
   sess_receipt: 1 | 2;
@@ -486,16 +514,29 @@ function declaredAudience(jws: string): string | undefined {
   }
 }
 
-function checkOptions(o: VerifyDecisionBundleOptions): ReceiptKeySet {
+/** The receipt's protected `kid`, read without trusting it; undefined when it cannot be read. */
+function kidOf(jws: string): string | undefined {
+  try {
+    const header = decodeProtectedHeader(jws);
+    return typeof header.kid === 'string' ? header.kid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function checkOptions(o: BundleCheckOptions, withHistory: boolean): ReceiptKeySet | undefined {
   if (typeof o?.issuer !== 'string' || o.issuer.length === 0)
     throw new TypeError('verifyDecisionBundle needs a non-empty trusted issuer');
-  if (!o.trustedKeys) throw new TypeError('verifyDecisionBundle needs trusted keys');
-  let keys: ReceiptKeySet;
-  try {
-    keys = validateKeySet(o.trustedKeys);
-  } catch {
-    throw new TypeError('trustedKeys must be a JWK Set of public Ed25519 keys with unique kids');
-  }
+  // With a key history the history's published material decides; trustedKeys may be left out.
+  let keys: ReceiptKeySet | undefined;
+  if (!o.trustedKeys) {
+    if (!withHistory) throw new TypeError('verifyDecisionBundle needs trusted keys');
+  } else
+    try {
+      keys = validateKeySet(o.trustedKeys);
+    } catch {
+      throw new TypeError('trustedKeys must be a JWK Set of public Ed25519 keys with unique kids');
+    }
   if (o.now !== undefined && (!(o.now instanceof Date) || Number.isNaN(o.now.getTime())))
     throw new TypeError('now must be a valid Date');
   const e = o.expectedContext;
@@ -543,14 +584,38 @@ export async function verifyDecisionBundle(
   bundle: unknown,
   options: VerifyDecisionBundleOptions,
 ): Promise<DecisionBundleVerification> {
-  const trustedKeys = checkOptions(options);
+  // Without a key history no key-standing reason and no signing_key can arise: the live result.
+  return (await verifyDecisionBundleWith(bundle, options, undefined)) as DecisionBundleVerification;
+}
+
+/**
+ * verifyDecisionBundle with a key history resolved to a loader (internal; never public, so the live
+ * check is not the historical interface). With a loader: a history that cannot be had answers
+ * `key_trust_unavailable` before anything is checked; the receipt is checked under the history's
+ * published material for the issuer (a kid whose material is withdrawn is `key_withdrawn`); and
+ * once the receipt verifies and is not dated in the future, its key's standing at its signed `iat`
+ * (`key_window`, `key_compromised`), before the content and context. A bundle carries no
+ * independent evidence, so a compromised key never passes. Expiry is judged at `options.now`, as
+ * the live check judges it: the historical check (authenticity.ts) passes the signed `iat`.
+ */
+export async function verifyDecisionBundleWith(
+  bundle: unknown,
+  options: BundleCheckOptions,
+  historyLoader: KeyHistoryLoader | undefined,
+  signal?: AbortSignal,
+): Promise<BundleCheckWithHistory> {
+  const checkedKeys = checkOptions(options, historyLoader !== undefined);
   const now = options.now ?? new Date();
   const expected = options.expectedContext;
   const supplied = contextChecks(expected, null).map((x) => x.field);
+  // `signing_key` is a member only when a key history was given.
+  const keyMember = (signingKey: ReceiptSigningKey | null) =>
+    historyLoader ? { signing_key: signingKey } : {};
   const invalid = (
-    reason: BundleRejection,
+    reason: BundleRejection | KeyStandingRejection,
     over: Partial<Pick<DecisionBundleVerification, 'content' | 'context'>> = {},
-  ): DecisionBundleVerification => ({
+    signingKey: ReceiptSigningKey | null = null,
+  ): BundleCheckWithHistory => ({
     valid: false,
     reason,
     checked_at: now.toISOString(),
@@ -560,7 +625,16 @@ export async function verifyDecisionBundle(
     actor: null,
     receipt: null,
     ...over,
+    ...keyMember(signingKey),
   });
+
+  // No history to be had: the key's window cannot be established, so nothing is checked and
+  // nothing is called altered (Amendment 16 §7, question 3).
+  const history = historyLoader ? await loadKeyHistory(historyLoader, options.issuer, signal) : undefined;
+  if (history?.status === 'unavailable') return invalid('key_trust_unavailable');
+  const trustedKeys: ReceiptKeySet = history
+    ? { keys: historyKeysFor(history.history, options.issuer) }
+    : (checkedKeys as ReceiptKeySet);
 
   const shape = shapeProblem(bundle);
   if (shape) return invalid(shape);
@@ -591,6 +665,18 @@ export async function verifyDecisionBundle(
     // A receipt newer than this release (a later Sess typ, a later envelope) is a newer bundle:
     // reported as unsupported_version, and nothing is released.
     if (e.code === 'newer') return invalid('unsupported_version');
+    // A kid the history's keys do not hold may be the issuer's own, its material withdrawn: its
+    // own result, never the unknown-key one (Amendment 14, "material intentionally unavailable").
+    if (e.code === 'unknown_kid') {
+      const kid = kidOf(b.receipt) ?? '';
+      const withdrawn = unknownKidStanding(history, options.issuer, kid);
+      if (withdrawn !== null)
+        return invalid(
+          withdrawn,
+          {},
+          withdrawn === 'key_withdrawn' ? signingKeyFor(history, options.issuer, kid) : null,
+        );
+    }
     return invalid(e.code === 'malformed' ? 'receipt_malformed' : e.code);
   }
   // A person's file carries the full form: a compact envelope is a QR code's, never a bundle's, so
@@ -598,6 +684,25 @@ export async function verifyDecisionBundle(
   const verifiedEnvelope = v2 ? parseFullRevisionEnvelope(envelope) : null;
   if (v2 && verifiedEnvelope === null) return invalid('revision');
   if (claims.iat > Math.floor(now.getTime() / 1000) + CLOCK_TOLERANCE_S) return invalid('not_yet_valid');
+  // The key's standing at the signed `iat`, once the receipt itself verified and before its
+  // content and context are reported.
+  let signingKey: ReceiptSigningKey | null = null;
+  if (history) {
+    const standing = receiptKeyStanding(history, {
+      issuer: options.issuer,
+      kid: kidOf(b.receipt) ?? '',
+      iat: claims.iat,
+    });
+    if (!standing.ok)
+      return invalid(
+        standing.reason,
+        {},
+        standing.reason === 'unknown_kid' || standing.reason === 'key_trust_unavailable'
+          ? null
+          : signingKeyFor(history, options.issuer, kidOf(b.receipt) ?? ''),
+      );
+    signingKey = signingKeyOf(standing.entry);
+  }
 
   if (claims.surface.hash !== jsonDigest(b.content.surface))
     return invalid('surface_mismatch', { content: 'mismatch' });
@@ -639,5 +744,6 @@ export async function verifyDecisionBundle(
       // bundle-v2: the envelope as verified (its digest is the receipt's revision_hash).
       ...(verifiedEnvelope ? { revision_envelope: verifiedEnvelope } : {}),
     },
+    ...keyMember(signingKey),
   };
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+Prepared, not yet published. Tool schemas stay `sess-mcp-tools/6`; the five tool names are
+unchanged.
+
 ## 0.7.0
 
 Tool schemas stay `sess-mcp-tools/6`; the five tool names are unchanged.

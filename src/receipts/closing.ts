@@ -21,6 +21,16 @@ import {
   type ReceiptKeyResolver,
   type ReceiptKeySet,
 } from './verify.js';
+import {
+  historyKeysFor,
+  keyStandingError,
+  loadKeyHistory,
+  receiptKeyStanding,
+  signingKeyOf,
+  unknownKidStanding,
+  type KeyHistoryLoader,
+  type ReceiptSigningKey,
+} from './key-history.js';
 
 /** Protected `typ` of a closing receipt (closing-receipt-v1 §1); never a round receipt's. */
 export const CLOSING_RECEIPT_TYP = 'sess-closing-receipt+jwt';
@@ -207,6 +217,23 @@ export async function verifyClosingReceipt(
   input: VerifyClosingReceiptInput,
   options: VerifyClosingReceiptOptions = {},
 ): Promise<DeepReadonly<ClosingReceiptClaims>> {
+  return (await verifyClosingReceiptWith(input, options, undefined)).claims;
+}
+
+/**
+ * verifyClosingReceipt with a key history resolved to a loader (internal, never public: only the
+ * historical check and the command's programmatic key history use it). With a loader,
+ * the closing receipt is checked under the history's published material for the issuer, then its
+ * key's standing at its signed `iat`, and the signing key's facts come back beside the claims.
+ */
+export async function verifyClosingReceiptWith(
+  input: VerifyClosingReceiptInput,
+  options: VerifyClosingReceiptOptions,
+  historyLoader: KeyHistoryLoader | undefined,
+): Promise<{
+  claims: DeepReadonly<ClosingReceiptClaims>;
+  signingKey: ReceiptSigningKey | undefined;
+}> {
   // Capture all caller-owned data before a resolver can yield control.
   const receipt = input?.receipt;
   if (typeof receipt !== 'string' || receipt.length > MAX_CLOSING_RECEIPT_BYTES || !JWS_SHAPE.test(receipt))
@@ -245,8 +272,12 @@ export async function verifyClosingReceipt(
     );
   const resolver = input.keyResolver;
   const keys = input.keys === undefined ? undefined : validateKeySet(input.keys);
+  // With a key history the history's published material decides and the caller's keys are not
+  // read, so none need be given; without one, exactly one key set or resolver.
   if (
-    (keys === undefined) === (resolver === undefined) ||
+    (historyLoader === undefined
+      ? (keys === undefined) === (resolver === undefined)
+      : keys !== undefined && resolver !== undefined) ||
     (resolver !== undefined && typeof resolver !== 'function')
   )
     throw verificationError(
@@ -255,6 +286,9 @@ export async function verifyClosingReceipt(
     );
   const signal = options.signal;
   if (signal?.aborted) throw abortError(signal);
+  // Opted in to the key history: with none to be had, nothing in the receipt is checked.
+  const history = historyLoader ? await loadKeyHistory(historyLoader, issuer, signal) : undefined;
+  if (history?.status === 'unavailable') throw keyStandingError('key_trust_unavailable');
 
   const parts = receipt.split('.') as [string, string, string];
   let header: unknown;
@@ -289,12 +323,19 @@ export async function verifyClosingReceipt(
       'The closing receipt protected header has missing or unsupported fields.',
     );
   const kid = header.kid;
-  const publicKey = await trustedKeyLookup(keys, resolver, issuer, signal)(kid);
-  if (!publicKey)
+  // With the key history, the receipt's key is the history's published material for the issuer.
+  const publicKey = history
+    ? historyKeysFor(history.history, issuer).find((key) => key.kid === kid)
+    : await trustedKeyLookup(keys, resolver, issuer, signal)(kid);
+  if (!publicKey) {
+    // A kid the history's keys do not hold may be the issuer's own, its material withdrawn.
+    const withdrawn = unknownKidStanding(history, issuer, kid);
+    if (withdrawn !== null) throw keyStandingError(withdrawn);
     throw verificationError(
       'UNKNOWN_KEY_ID',
       'The closing receipt signing key is not in the trusted key set.',
     );
+  }
   // A round receipt (or any other format) offered as a closing receipt stops here: after the key,
   // as the specification's first-failure order has it (closing-receipt-v1 §6: unknown_kid, then
   // type) and Sess's own verifier does.
@@ -368,5 +409,18 @@ export async function verifyClosingReceipt(
         'These round receipts are not exactly the accepted rounds the closing receipt signs.',
       );
   }
-  return deepFreeze(claims);
+  // The key's standing at the signed `iat`, after every other check passed.
+  let signingKey: ReceiptSigningKey | undefined;
+  if (history) {
+    const standing = receiptKeyStanding(history, { issuer, kid, iat: claims.iat });
+    if (!standing.ok)
+      throw standing.reason === 'unknown_kid'
+        ? verificationError(
+            'UNKNOWN_KEY_ID',
+            'The closing receipt signing key is not in the trusted key set.',
+          )
+        : keyStandingError(standing.reason);
+    signingKey = signingKeyOf(standing.entry);
+  }
+  return { claims: deepFreeze(claims), signingKey };
 }

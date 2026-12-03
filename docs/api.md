@@ -86,6 +86,8 @@ closing receipt as `closing`, beside `events` (never one of them).
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
 
+`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.
+
 ## Ask one question
 
 `sess.ask({ question, fields, details?, submit_label? }, options?)` takes the question-plus-fields
@@ -335,7 +337,7 @@ is no invoice endpoint. The builders are pure functions: no credential, network 
 | `receipt(input)`          | An `interaction`: Continue                                  |
 | `quote(input)`            | An `interaction`: Decline, Accept                           |
 | `refund(input)`           | An `interaction`: Decline, Approve; positive amounts only   |
-| `purchaseOrder(input)`    | An `interaction`: Decline, Request changes, Approve         |
+| `purchaseOrder(input)`    | An `interaction`: Decline, Approve                          |
 | `lintText(text)`          | The Markdown pipe tables in a text, each with what to send  |
 
 `items()` takes `currency` (an ISO 4217 code with known minor units), `rows` (1–100:
@@ -359,8 +361,9 @@ The builders take the same input plus `title`, `description`, `locale` (Advanced
 BCP 47 formatting locale), `reference` (shown in a record under `Invoice`, `Receipt`, `Quote`,
 `Refund` or `Purchase order`), `record` (other facts beside the bill, such as `Valid until`) and
 `actions` (replaces the buttons). A bill with an editable quantity needs an action with intent
-`request_change`; the builders add `Request changes`, and replaced actions without one are
-refused. A `record` key `__proto__`, `constructor` or `prototype` is refused. `refund()` refuses
+`request_change`; the builders add `Request changes` only then, and replaced actions without one
+are refused. `purchaseOrder()` offers Request changes once a quantity is changed: the page shows
+it in Approve's place, and an order with nothing to change has two buttons. A `record` key `__proto__`, `constructor` or `prototype` is refused. `refund()` refuses
 a negative row, a negative total and payments; a deduction is a negative line. A description
 containing a Markdown table is refused.
 
