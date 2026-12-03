@@ -1,0 +1,19 @@
+{
+  "$comment": "Prepared SDK successor, not yet published: the root packs these bytes. Consumers stay on release/sdk-candidate.json until the registry transition (npm run pin:update after publication).",
+  "name": "@sess.si/sdk",
+  "version": "0.8.0",
+  "filename": "sess.si-sdk-0.8.0.tgz",
+  "sha256": "78ebfa0e4a3f2788b8d52fa1a0cfc76078d7f4f62a96481079b32811b91d0b60",
+  "integrity": "sha512-BYdZxVE+wKwqRhkHekTVG+hjzx9/3ug9N26BIs4d/L/Dje5UniT6nwENm80cSrA75XwwUQB9Zrjqf8+p/ZA0EA==",
+  "package": {
+    "license": "Apache-2.0",
+    "dependencies": {
+      "canonicalize": "5.1.0",
+      "jose": "6.2.12",
+      "standardwebhooks": "1.1.1"
+    },
+    "engines": {
+      "node": ">=22.14.0"
+    }
+  }
+}
