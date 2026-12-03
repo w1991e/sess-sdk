@@ -1,6 +1,6 @@
 {
   "name": "@sess.si/create-agent",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Create your first Sess agent: npm create @sess.si/agent@latest",
   "type": "module",
   "license": "Apache-2.0",
