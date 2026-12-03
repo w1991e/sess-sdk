@@ -177,7 +177,8 @@ interactive Surface for `sess.sessions.create({ interaction })`: the bill as an 
 document's `reference` under a plain name, and the buttons the person needs (Approve and Decline;
 Continue on a receipt; Accept on a quote). `refund()` states positive amounts under "Refund total".
 A row `quantity` lets the person change it and adds a Request changes button; your agent replies
-with a new revision and updated amounts (`editable: false` states it instead). A row `price`, the
+with a new revision and updated amounts (`editable: false` states it instead). `purchaseOrder()`
+offers Request changes once a quantity is changed. A row `price`, the
 price of one, goes with its `quantity`: the page shows "3 boxes × $4.99" under the name, and the
 builders work out the row's amount, as Sess checks it. `items()` builds just the card, and `lintText()` finds a
 Markdown table in text, which the person would see as pipes. See the
