@@ -13,7 +13,7 @@ makes GitHub create it automatically, without protection rules, and the publish 
 without maintainer approval.
 
 `0.3.2` is prepared for `latest`, to be released on `@sess.si/sdk` 0.8.0, and not yet published.
-Its template's pin moves to 0.8.0 at the SDK's registry transition (`npm run pin:update`); tag
+Its template's pin moved to 0.8.0 at the SDK's registry transition (`npm run pin:update`); tag
 `create-agent-v0.3.2` only after that has merged, since the guard accepts any published pin. The
 current release is `0.3.1` (npm `latest`, 2026-11-29, from the tag `create-agent-v0.3.1`;
 release run 46311944896; its template pins `@sess.si/sdk` 0.7.0;

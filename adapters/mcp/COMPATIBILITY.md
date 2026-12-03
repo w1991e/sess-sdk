@@ -8,9 +8,9 @@ version.
 ## This release
 
 - `@sess.si/mcp@0.8.0`, tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.8.0`, is prepared and
-  not yet published. It ships only on `@sess.si/sdk@0.8.0`, itself prepared and not yet published;
-  until the SDK's registry transition its dependency stays `0.7.0`. Until it is published, npm
-  `latest` is `0.7.0`.
+  not yet published. It ships only on `@sess.si/sdk@0.8.0`, published on npm `latest` on
+  2026-12-03, and its dependency is on it from the registry. Until it is published, npm `latest`
+  is `0.7.0`.
 - `@sess.si/mcp@0.7.0`, tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.7.0`, is on npm
   `latest` since 2026-11-29 (tag `mcp-v0.7.0`, release run 46311169475, read back from the
   registry). It replaced `0.6.0` (on `@sess.si/sdk@0.6.0`, `latest` since 2026-11-24T01:00:55Z),
