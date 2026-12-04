@@ -1,6 +1,6 @@
 {
-  "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess branch feat/agent-result, Sess PR #1629, not yet merged: the agent's result on completion, Decision 0019, L-404; re-pin to its merge commit once #1629 merges)",
-  "source_runtime_commit": "95d6c8663020865aef90f9efcb3ad47dd084a312",
+  "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess master: the agent's result on completion, Decision 0019, L-404, sess #1629, its merge commit; its pre-merge head 95d6c866 has the same blob)",
+  "source_runtime_commit": "9879f111dde9e031af35e68a0684bcbdb6552fd5",
   "source_git_blob_sha1": "54317ace0370c47d0cc3d8d4855da8b92f1ac5c4",
   "snapshot_sha256": "fe4ee5e67e79798ec98e0dd92853ae4464cedcf08cbf80a22bbe7d7c41548d40",
   "generator": "openapi-typescript",
