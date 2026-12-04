@@ -79,7 +79,7 @@ automatically.
 `{ result }`, your agent's one short result: a `title`, and if you wish a `text`, `rows` or both.
 The person sees it on the finished page under "From the agent". Sess does not check it, and no
 receipt holds it. The result is part of the replay identity: replay an uncertain completion with the
-same result. Sess checks the limits: a value over its limit is a 400 `INVALID_SCHEMA` with `field`,
+same result. A value over its limit is a 400 `INVALID_SCHEMA` with `field`,
 `limit` and `length`, and nothing is completed. The completed Session and its `session.completed`
 Event carry it back as `result`.
 

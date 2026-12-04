@@ -6,8 +6,8 @@
 
 - The agent's result: when you complete a Session, you can send one short result, which the person
   sees on their finished page under "From the agent". `sessions.complete(id, { ifMatch, result })`
-  sends it as `{ result }`: a `title`, and if you wish a `text`, up to 8 `rows`, or both. Sess
-  checks it: a value over its limit is refused with `400 INVALID_SCHEMA`, naming the field and the
+  sends it as `{ result }`: a `title`, and if you wish a `text`, up to 8 `rows`, or both. A
+  value over its limit is refused with `400 INVALID_SCHEMA`, naming the field and the
   limit, and nothing is completed. Completing with no `result` sends no body, as before.
 - `sess.ask()`: `answer({ result })` takes a function that receives the verified answer, does your
   work, and returns the result the completion sends. It runs once for the answer; a replay sends
