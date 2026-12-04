@@ -2,8 +2,6 @@
 
 ## 0.9.0 — unreleased
 
-<!-- Proposed wording, not yet signed. -->
-
 - The agent's result: when you complete a Session, you can send one short result, which the person
   sees on their finished page under "From the agent". `sessions.complete(id, { ifMatch, result })`
   sends it as `{ result }`: a `title`, and if you wish a `text`, up to 8 `rows`, or both. A
