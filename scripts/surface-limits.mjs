@@ -18,8 +18,8 @@ export const LINE_STARTS = Object.freeze([
   ['optionLabel', 'The words shown for one choice:'],
   ['actionLabel', 'A button:'],
   ['itemsLabel', 'Optional caption of an items card:'],
-  ['itemName', 'What one line is, shown verbatim;'],
-  ['itemDetail', 'Optional second line under the name:'],
+  ['itemName', 'What one line is, shown as you write it;'],
+  ['itemDetail', 'Optional last line of the row:'],
   ['totalLabel', "A totals line's label:"],
   ['quantityUnit', 'Optional unit shown after an editable quantity:'],
   ['ratingLabel', 'Optional words at one end of a rating,'],
@@ -34,6 +34,18 @@ function* nodes(value) {
 }
 
 /**
+ * The schemas a new page is written against. A response schema (named `…Response`) carries the
+ * limits a page is read back under: Sess keeps a revision published under older, wider limits
+ * readable exactly as written (STORED_SURFACE_TEXT_LIMITS in Sess's packages/spec/src/interactive.ts),
+ * so a response's maxLength may exceed the line it shares with the request. The SDK checks what it
+ * sends, so it reads the request side only.
+ */
+function* inputNodes(doc) {
+  for (const [name, schema] of Object.entries(doc?.components?.schemas ?? {}))
+    if (!name.endsWith('Response')) yield* nodes(schema);
+}
+
+/**
  * The limits from a contract document: each text's maxLength (every schema carrying its line must
  * agree, and its line must say "at most" that number), and the title's and the field label's good
  * lengths ("about N characters" in their lines).
@@ -41,7 +53,7 @@ function* nodes(value) {
 export function deriveLimits(doc) {
   const found = new Map();
   const guides = {};
-  for (const node of nodes(doc)) {
+  for (const node of inputNodes(doc)) {
     if (typeof node.description !== 'string' || typeof node.maxLength !== 'number') continue;
     const entry = LINE_STARTS.find(([, start]) => node.description.startsWith(start));
     if (!entry) continue;
