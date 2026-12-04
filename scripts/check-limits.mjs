@@ -40,7 +40,7 @@ const FILES = {
       ],
       [S`A row name has at most (\d+) characters and its detail at most (\d+)\.`, ['itemName', 'itemDetail']],
     ],
-    other: [S`at most 5 buttons`, S`at most twelve lines`],
+    other: [S`at most 5 buttons`],
   },
   'docs/api.md': {
     rules: [
@@ -80,12 +80,7 @@ const FILES = {
         ['itemName', 'itemDetail', 'totalLabel', 'itemsLabel', 'quantityUnit'],
       ],
     ],
-    other: [
-      S`description stays at most 4,000`,
-      S`at most \{limit\}`,
-      S`at most 5 actions`,
-      S`Send at most 100`,
-    ],
+    other: [S`description stays at most 4,000`, S`at most \{limit\}`, S`Send at most 100`],
   },
   'adapters/mcp/README.md': {
     rules: [
@@ -209,7 +204,7 @@ const FILES = {
       [S`a question or a task, about (\d+) characters; at most (\d+)\.`, ['titleGuide', 'title']],
       [S`Optional caption: what the list is, a few words; at most (\d+)\.`, ['itemsLabel']],
       [S`What one line is: at most (\d+)\.`, ['itemName']],
-      [S`Optional second line: quantity, unit price or a reference; at most (\d+)\.`, ['itemDetail']],
+      [S`Optional line under the name: a reference or a note; at most (\d+)\.`, ['itemDetail']],
       [S`A label: a word or two; at most (\d+)\.`, ['totalLabel']],
       [S`A section heading: a few words; at most (\d+)\.`, ['heading']],
       [S`what the person needs to know; at most (\d+)\.`, ['text']],
@@ -240,12 +235,19 @@ const FILES = {
         ['itemName', 'itemDetail', 'totalLabel', 'itemsLabel', 'quantityUnit'],
       ],
       [S`What the line is, shown verbatim; at most (\d+)\.`, ['itemName']],
-      [S`Optional second line: quantity or unit price; at most (\d+) with`, ['itemDetail']],
+      [
+        S`Optional line under the name: a reference or a note; at most (\d+) with \`reference\``,
+        ['itemDetail'],
+      ],
       [S`A word or two; at most (\d+)\. Examples: \`GST 5%\``, ['totalLabel']],
       [S`A word or two; at most (\d+)\. Example: \`Deposit paid\``, ['totalLabel']],
       [S`Optional caption: what the list is; at most (\d+)\.`, ['itemsLabel']],
     ],
-    other: [S`a string of at most \`max\``, S`at most \`max\` code points`],
+    other: [S`at most \`max\` code points`],
+  },
+  'adapters/mcp/src/validate.ts': {
+    rules: [[S`end labels \`low\` and \`high\`, each a shown text of at most (\d+),`, ['ratingLabel']]],
+    other: [],
   },
 };
 

@@ -1,0 +1,103 @@
+// Self-test of scripts/check-limits.mjs (node --test scripts/test-check-limits.mjs): the check
+// passes on this repository's files, and fails on a scratch copy holding a wrong limit number or
+// an unlisted "at most N". It reads files relative to its working directory, so each case runs it
+// in a temporary copy of the files it reads; the repository itself is never changed.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const CHECK = fileURLToPath(new URL('./check-limits.mjs', import.meta.url));
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+/** Everything check-limits.mjs reads: the contract, the SDK and adapter sources, the documents. */
+const READS = [
+  'contract/openapi.json',
+  'README.md',
+  'docs/api.md',
+  'src',
+  'adapters/mcp/README.md',
+  'adapters/mcp/src',
+  'adapters/openclaw/README.md',
+  'adapters/openclaw/src',
+  'adapters/openclaw/skills',
+  'create-agent/template/README.md',
+  'examples/quickstart-node/README.md',
+];
+
+const scratch = [];
+after(() => Promise.all(scratch.map((dir) => rm(dir, { recursive: true, force: true }))));
+
+/** A scratch copy of what the check reads, with `edit(text)` applied to `file`. */
+async function copy(file, edit) {
+  const dir = await mkdtemp(join(tmpdir(), 'check-limits-'));
+  scratch.push(dir);
+  for (const path of READS)
+    await cp(join(ROOT, path), join(dir, path), {
+      recursive: true,
+      filter: (from) => !from.includes('node_modules'),
+    });
+  if (file) {
+    const before = await readFile(join(dir, file), 'utf8');
+    const changed = edit(before);
+    assert.notEqual(changed, before, `the edit changed nothing in ${file}`);
+    await writeFile(join(dir, file), changed);
+  }
+  return dir;
+}
+
+const run = (cwd) => spawnSync(process.execPath, [CHECK], { cwd, encoding: 'utf8' });
+
+test("the repository's limits equal the contract", () => {
+  const r = run(ROOT);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^Limits verified: \d+ constants and mentions in \d+ files equal the contract/);
+});
+
+test('an untouched copy passes', async () => {
+  const r = run(await copy());
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('a wrong number in a listed mention fails', async () => {
+  const dir = await copy('src/types.ts', (t) =>
+    t.replace(
+      'Optional line under the name: a reference or a note; at most 160.',
+      'Optional line under the name: a reference or a note; at most 161.',
+    ),
+  );
+  const r = run(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /src\/types\.ts: says 161 for itemDetail, the contract says 160/);
+});
+
+test('a wrong number in a limit constant fails', async () => {
+  const dir = await copy('adapters/mcp/src/validate.ts', (t) =>
+    t.replace(/(\bconst TEXT_LIMITS = Object\.freeze\(\{[^}]*?\bratingLabel:\s*)\d+/, '$125'),
+  );
+  const r = run(dir);
+  assert.equal(r.status, 1);
+  assert.match(
+    r.stderr,
+    /adapters\/mcp\/src\/validate\.ts:\d+: TEXT_LIMITS\.ratingLabel is 25, the contract says 24/,
+  );
+});
+
+test('an unlisted "at most N" fails', async () => {
+  const dir = await copy('src/commerce/items.ts', (t) => `${t}\n/** A note of at most 77 characters. */\n`);
+  const r = run(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /src\/commerce\/items\.ts:\d+: "at most 77" is not a listed limit mention/);
+});
+
+test('a listed mention the text no longer holds fails', async () => {
+  const dir = await copy('src/types.ts', (t) =>
+    t.replace('What one line is: at most 30.', 'What one line is: no more than 30.'),
+  );
+  const r = run(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /src\/types\.ts: no mention matches \/What one line is: at most/);
+});
