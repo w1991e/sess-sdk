@@ -467,4 +467,78 @@ describe('items() answers: select and editable quantity', () => {
         .message,
     ).toBe('The items component has select or editable but no name; add a name for the answer.');
   });
+
+  it('a row with quantity and price: items() works out the amount exactly (a credit, a quantity of 0, a unit), Sess accepts it, and a stated amount must equal the product', () => {
+    const component = items({
+      currency: 'USD',
+      editable: false,
+      rows: [
+        { name: 'Printer paper, A4', quantity: { value: 3, unit: 'boxes' }, price: 499 },
+        {
+          name: 'Walnut desk',
+          detail: 'Ships in 3 weeks',
+          quantity: { value: 1 },
+          price: money(64000, 'USD'),
+        },
+        { name: 'Loyalty credit', quantity: { value: 1 }, price: -500 },
+        { name: 'Gift wrap', quantity: { value: 0 }, price: 250, amount: 0 },
+        { name: 'Delivery', amount: 1500 },
+      ],
+      lines: [{ label: 'Tax', amount: 0, role: 'tax' }],
+    });
+    expect(component.editable).toBeUndefined();
+    expect(component.name).toBeUndefined();
+    expect(component.rows.map((r) => [r.quantity, r.price, r.amount])).toEqual([
+      [{ value: 3, unit: 'boxes' }, 499, 1497],
+      [{ value: 1 }, 64000, 64000],
+      [{ value: 1 }, -500, -500],
+      [{ value: 0 }, 250, 0],
+      [undefined, undefined, 1500],
+    ]);
+    expect(component.totals?.[0]).toEqual({ label: 'Subtotal', amount: 66497, role: 'subtotal' });
+    expect(runtimeItemsFailure(component)).toBeNull();
+    // The ported runtime check refuses a wrong product, so the builder's arithmetic is what Sess checks.
+    const wrong = structuredClone(component);
+    (wrong.rows[0] as { amount: number }).amount = 1500;
+    expect(runtimeItemsFailure(wrong)).toBe('/rows/0/amount');
+
+    const one = (r: Partial<ItemRowInput>, editable?: boolean) => () =>
+      items({
+        currency: 'USD',
+        ...(editable === undefined ? {} : { editable }),
+        name: editable === false ? undefined : 'order',
+        rows: [{ name: 'A', ...r } as ItemRowInput],
+      });
+    expect(refusal(one({ quantity: { value: 3 }, price: 499, amount: 1500 }, false)).message).toBe(
+      '/rows/0/amount is not the quantity times the price; leave it out and items() works it out.',
+    );
+    expect(refusal(one({ price: 499, amount: 499 }, false)).message).toBe(
+      '/rows/0/price needs a quantity on the same row.',
+    );
+    expect(refusal(one({ quantity: { value: 1 }, price: 499, amount: null }, false)).field).toBe(
+      '/rows/0/amount',
+    );
+    expect(refusal(one({ quantity: { value: 1_000_000 }, price: ITEMS_LIMITS.amount }, false)).message).toBe(
+      `/rows/0/amount must be <= ${ITEMS_LIMITS.amount}.`,
+    );
+    expect(refusal(one({ quantity: { value: 2, max: 5 }, price: 1 }, false)).field).toBe(
+      '/rows/0/quantity/max',
+    );
+    expect(refusal(one({ quantity: { value: 2 }, price: 1.5 }, false)).field).toBe('/rows/0/price');
+    expect(refusal(one({ name: 'A' }, false)).message).toBe("/rows/0 must have required property 'amount'.");
+    // An editable quantity with a price (the default): the amount is the stated quantity's.
+    const order = items({
+      currency: 'USD',
+      name: 'order',
+      rows: [{ name: 'Pizza', quantity: { value: 2, max: 10 }, price: 800 }],
+    });
+    expect(order).toMatchObject({ editable: ['quantity'], name: 'order' });
+    expect(order.rows[0]).toEqual({
+      name: 'Pizza',
+      quantity: { value: 2, max: 10 },
+      price: 800,
+      amount: 1600,
+    });
+    expect(runtimeItemsFailure(order)).toBeNull();
+  });
 });

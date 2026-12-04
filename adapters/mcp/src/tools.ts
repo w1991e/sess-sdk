@@ -134,6 +134,15 @@ const NOT_FOR_THE_CHAT =
   'Not for clarifying what they just asked, or for anything you can work out yourself.';
 const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answered.';
 
+/**
+ * Sess copy CD-07 with its short form R21-I2, signed, at the end of the sess_response description:
+ * any agent can check a receipt, and how to check one without Sess. The same two sentences are the
+ * package description's (CD-09).
+ */
+export const RECEIPT_CHECK =
+  'Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ' +
+  'It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.';
+
 const titleSchema = shown(L.title, TEXT_DOCS.title);
 const buttonSchema = shown(L.actionLabel, TEXT_DOCS.actionLabel);
 const labelSchema = shown(L.label, TEXT_DOCS.fieldLabel);
@@ -518,7 +527,8 @@ export const TOOLS = [
       'Give the link only to the intended person in this private conversation; anyone holding it can answer. ' +
       `${RECEIPT_LIMIT} ` +
       'Then call sess_response with the handle and revision. Do not call sess_request again for the same question. ' +
-      `Keep it short: a title of about 40 characters (at most ${L.title}), button labels a verb of 1-3 words (at most ${L.actionLabel}), field labels at most ${L.label}, help one hint (at most ${L.help}). ` +
+      // Sess LE-10 (signed 2026-11-25 21:07Z): the choice label's limit named too.
+      `Keep it short: a title of about 40 characters (at most ${L.title}), button labels a verb of 1-3 words (at most ${L.actionLabel}), field labels at most ${L.label}, choice labels at most ${L.optionLabel}, help one hint (at most ${L.help}). ` +
       TOO_LONG,
     inputSchema: {
       type: 'object',
@@ -545,7 +555,8 @@ export const TOOLS = [
       'state "expired" means the link closed with no answer: it is final; create a new form if you still need one. ' +
       `${REWAIT_RULE} ` +
       `${COMPLETE_RULE} ` +
-      ASK_READ_RULE,
+      `${ASK_READ_RULE} ` +
+      RECEIPT_CHECK,
     inputSchema: {
       type: 'object',
       additionalProperties: false,

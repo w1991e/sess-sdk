@@ -11,6 +11,8 @@ export interface FakeRequest {
   path: string;
   ifMatch?: string;
   idempotencyKey?: string;
+  /** The request body as sent, when there is one. */
+  body?: string;
 }
 export interface FakeHookContext {
   method: string;
@@ -42,8 +44,8 @@ export interface FakeRuntime {
   answer(data: Record<string, unknown>): string;
   /** Publishes a next revision (supersession). */
   publish(interaction: Record<string, unknown>): void;
-  /** Completes the Session directly, as another owner process would. */
-  completeNow(): void;
+  /** Completes the Session directly, as another owner process would, with a result if given. */
+  completeNow(result?: Record<string, unknown>): void;
   setHook(hook: FakeHook | undefined): void;
   setAutoAnswer(answer: FakeAnswer | undefined): void;
   session(): Record<string, any> | undefined;

@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.6.0
+npm install --save-exact @sess.si/sdk@0.9.0
 ```
 
 ## Ask a person
@@ -79,6 +79,29 @@ try {
 
 <!-- /example:ask-error -->
 
+## Tell the person what came of it
+
+When you complete a Session, you can send one short result. The person sees it on their finished
+page, under "From the agent". Start with a title. Add a text or rows when they help.
+
+<!-- example:ask-result -->
+
+```js
+const { approved, amount } = await question.answer({
+  result: async ({ approved, amount }) => {
+    if (!approved) return { title: 'Refund declined' };
+    await sendRefund(amount); // your work, with the verified answer
+    return { title: 'Refund sent', rows: [{ label: 'Amount', value: amount.toFixed(2) }] };
+  },
+});
+```
+
+<!-- /example:ask-result -->
+
+Sess shows your result and does not check it. It is never in a receipt. Your function runs once,
+after the answer is verified and before the Session completes
+([API reference](docs/api.md#ask-one-question)).
+
 ## Keep it short
 
 A person reads the page on a phone, so Sess keeps every piece of it short. Lengths count
@@ -96,6 +119,8 @@ characters (Unicode code points), and Sess never truncates:
 | Record caption              | A few words                    | 200      |
 | Record key / string value   | As written                     | 24 / 200 |
 | Text (`details`)            | Plain text                     | 4,000    |
+
+See the Limits page: https://docs.sess.si/limits/
 
 There are at most 5 buttons. A value over its limit fails with a `SessError` that names it:
 `field` is a JSON pointer such as `/question`, `limit` is the most it may have and `length` is
@@ -121,11 +146,12 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.6.0` is the current release, served under the `latest` dist-tag. It
-returns a Session's closing receipt with its Events and verifies it, checks Sess's tighter text
-limits before anything is sent, verifies receipt v2 in its frozen format, still verifies receipt
-v1, and accepts a Sess Ask's webhook messages. A receipt newer than this
-release is reported as newer, never as a failed check.
+**Release status:** `0.9.0` is the current release, served under the `latest` dist-tag. When you
+complete a Session, you can send one short result, which the person sees on their finished page.
+`checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
+before or after a receipt's expiry, and can check the signing key against Sess's key history.
+`sess verify` checks a receipt PDF, a kept file, a bundle or a closing receipt against Sess's
+published keys. A receipt newer than this release is reported as newer, never as a failed check.
 `next` stays at the last release candidate, `0.1.0-rc.10`. The [changelog](CHANGELOG.md) describes each version; `npm view @sess.si/sdk dist-tags` shows what the registry serves now.
 
 ## Commerce
@@ -175,7 +201,10 @@ interactive Surface for `sess.sessions.create({ interaction })`: the bill as an 
 document's `reference` under a plain name, and the buttons the person needs (Approve and Decline;
 Continue on a receipt; Accept on a quote). `refund()` states positive amounts under "Refund total".
 A row `quantity` lets the person change it and adds a Request changes button; your agent replies
-with a new revision and updated amounts. `items()` builds just the card, and `lintText()` finds a
+with a new revision and updated amounts (`editable: false` states it instead). `purchaseOrder()`
+offers Request changes once a quantity is changed. A row `price`, the
+price of one, goes with its `quantity`: the page shows "3 boxes × $4.99" under the name, and the
+builders work out the row's amount, as Sess checks it. `items()` builds just the card, and `lintText()` finds a
 Markdown table in text, which the person would see as pipes. See the
 [API reference](docs/api.md#commerce).
 
@@ -241,22 +270,24 @@ and worker lease are application-owned. See [Integration](docs/integration.md).
 
 ## Check a receipt
 
-The `sess` command in this package checks a receipt on your own computer: a decision bundle (one
-answer and its content), a closing receipt, or a kept file (`.json`). Keys inside the file are
-never trusted.
+The `sess` command in this package checks a receipt on your own computer: a Sess receipt PDF, a
+kept file (`.json`), a decision bundle (one answer and its content) or a closing receipt. Keys
+inside the file are never trusted.
 
 ```sh
-sess verify kept-conversation.json
-sess verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.9.0 verify receipt.pdf
+npx @sess.si/sdk@0.9.0 verify kept-conversation.json
+npx @sess.si/sdk@0.9.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
-Without `--keys`, it fetches the issuer's published keys once
-(`https://api.sess.si/.well-known/sess-receipt-keys.json`, or `--issuer`'s) and sends nothing
-else. With `--keys`, nothing is fetched.
+Without `--keys`, it fetches Sess's published receipt keys once, from
+`https://api.sess.si/.well-known/sess-receipt-keys.json` (or from the `--issuer` you name), and
+nothing else; the file you check is never sent. With `--keys` and your own key file, it fetches
+nothing.
 
 You'll see `Verified` and what was checked; or `Unverified` and the first reason; or that the file
 is newer than your version can check. Each answer is checked at the time Sess says it signed it,
-and a receipt dated after your computer's time is refused; `--now <time>` checks at another time. It does not read PDFs or receipt codes from a QR code, and
+and a receipt dated after your computer's time is refused; `--now <time>` checks at another time. It does not read QR codes, and
 in a kept file it checks the receipts, not the archival records, holder keys or witness evidence.
 Exit status is 0 verified, 1 unverified, 2 usage error, 3 newer, 4 the published keys could not be
 fetched, 5 not everything in the file could be checked (an answer the file holds no content for);

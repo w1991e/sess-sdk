@@ -69,8 +69,16 @@ in-process retries only. Explicit keys must be primitive strings matching
 `^[A-Za-z0-9_.:-]{1,128}$`: letters, digits, underscore, period, colon and hyphen only. Whitespace,
 controls, other punctuation, overlength values, null, explicit undefined, boxed strings, arrays,
 objects and accessors are rejected before credential resolution or dispatch. Valid key bytes
-are preserved exactly. Completion has no request body. Register/verify/rotate/redeliver are
-explicit operations and never run automatically.
+are preserved exactly. Register/verify/rotate/redeliver are explicit operations and never run
+automatically.
+
+`sessions.complete(id, { ifMatch, result? })` sends no body without `result`. With it, the body is
+`{ result }`, your agent's one short result: a `title`, and if you wish a `text`, `rows` or both.
+The person sees it on the finished page under "From the agent". Sess does not check it, and no
+receipt holds it. The result is part of the replay identity: replay an uncertain completion with the
+same result. A value over its limit is a 400 `INVALID_SCHEMA` with `field`,
+`limit` and `length`, and nothing is completed. The completed Session and its `session.completed`
+Event carry it back as `result`.
 
 `sessions.waitForResponse(id, {revision, timeoutMs?, intervalMs?, ...options})` returns
 `{session, response, meta}`. It is a read-only helper with exact-revision and historical-answer
@@ -85,6 +93,8 @@ closing receipt as `closing`, beside `events` (never one of them).
 `receipts.verifyClosing({sessionId, closing, expectedWorkspaceId?}, options?)` returns deeply
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
+
+`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.
 
 ## Ask one question
 
@@ -279,7 +289,7 @@ the definitions at runtime before they are returned; the type is never an unchec
 receipt audience for this question. Creation is attempted once; an uncertain create fails with
 `unknown_outcome` and is never retried (see [Errors and retries](../README.md#errors-and-retries)).
 
-`answer({ timeoutMs?, intervalMs?, signal? })`, in order:
+`answer({ timeoutMs?, intervalMs?, signal?, result? })`, in order:
 
 1. waits for the accepted response to exactly `revision`, as `sessions.waitForResponse` does;
 2. verifies it with `receipts.verifyResponse` (trusted workspace context; exact Session, revision,
@@ -287,10 +297,14 @@ receipt audience for this question. Creation is attempted once; an uncertain cre
 3. checks the values against the fields (`protocol`, code `INVALID_RESPONSE`, if they do not match);
 4. reads the Session again and continues only if it is still at that revision, retains that event
    and is `responded`, or already `completed` there;
-5. completes the Session with the If-Match from that read and a generated Idempotency-Key, both kept
+5. with `result`, calls your function with the typed answer once and keeps what it returns, your
+   agent's result (`undefined` for none). If it throws, nothing is completed and a later call runs
+   it again;
+6. completes the Session, with that result, with the If-Match from that read and a generated Idempotency-Key, both kept
    by the handle and replayed after any uncertain outcome. Success requires the completed Session
-   at that revision with that event; a `409 SESSION_COMPLETED` is confirmed only by reading it back;
-6. returns frozen typed values. Later calls return the same result without network access.
+   at that revision with that event (and that result); a `409 SESSION_COMPLETED` is confirmed only
+   by reading it back;
+7. returns frozen typed values. Later calls return the same result without network access.
 
 | Error                                                         | Meaning                                    |
 | ------------------------------------------------------------- | ------------------------------------------ |
@@ -335,12 +349,12 @@ is no invoice endpoint. The builders are pure functions: no credential, network 
 | `receipt(input)`          | An `interaction`: Continue                                  |
 | `quote(input)`            | An `interaction`: Decline, Accept                           |
 | `refund(input)`           | An `interaction`: Decline, Approve; positive amounts only   |
-| `purchaseOrder(input)`    | An `interaction`: Decline, Request changes, Approve         |
+| `purchaseOrder(input)`    | An `interaction`: Decline, Approve                          |
 | `lintText(text)`          | The Markdown pipe tables in a text, each with what to send  |
 
 `items()` takes `currency` (an ISO 4217 code with known minor units), `rows` (1–100:
-`{ name, detail?, reference?, amount, quantity? }`, `amount` in minor units, a `money()` in the same
-currency, or `null`), optional `lines` (`{ label, amount, role, included? }` with role `tax`,
+`{ name, detail?, reference?, amount, quantity?, price? }`, `amount` in minor units, a `money()` in
+the same currency, or `null`), optional `lines` (`{ label, amount, role, included? }` with role `tax`,
 `discount`, `shipping`, `fee`, `tip`, `adjustment` or `other`), `payments` (`{ label, amount }`,
 negative), `labels` (`subtotal`, `total`, `due`), `label` (the caption), `select` (`one` or
 `many`), `name` and `totals: false`. It states `Subtotal` (when there are lines), the lines and
@@ -349,14 +363,19 @@ every line not `included`, and the amount due adds the payments to the total, co
 Sess checks them. A discount and a payment must be negative. A `reference` is appended to the
 row's detail. A row `quantity` (`{ value, unit?, min?, max? }`, integers 0–1,000,000) makes the
 quantity editable and needs `name`; Sess never recomputes the amount, so a changed quantity
-arrives as a change request and your agent answers with a new revision.
+arrives as a change request and your agent answers with a new revision. `editable: false` states
+the quantities instead: shown, never changed, with no `min` or `max`. A row `price` (the price of
+one, in minor units or a `money()`) needs a `quantity`; `items()` works out the row's amount as the
+quantity times the price, exactly, and a stated `amount` must equal it. The page shows the pair
+under the name, such as `3 boxes × $4.99`.
 
 The builders take the same input plus `title`, `description`, `locale` (Advanced: the amounts'
 BCP 47 formatting locale), `reference` (shown in a record under `Invoice`, `Receipt`, `Quote`,
 `Refund` or `Purchase order`), `record` (other facts beside the bill, such as `Valid until`) and
 `actions` (replaces the buttons). A bill with an editable quantity needs an action with intent
-`request_change`; the builders add `Request changes`, and replaced actions without one are
-refused. A `record` key `__proto__`, `constructor` or `prototype` is refused. `refund()` refuses
+`request_change`; the builders add `Request changes` only then, and replaced actions without one
+are refused. `purchaseOrder()` offers Request changes once a quantity is changed: the page shows
+it in Approve's place, and an order with nothing to change has two buttons. A `record` key `__proto__`, `constructor` or `prototype` is refused. `refund()` refuses
 a negative row, a negative total and payments; a deduction is a negative line. A description
 containing a Markdown table is refused.
 

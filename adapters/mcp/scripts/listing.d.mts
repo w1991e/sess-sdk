@@ -6,6 +6,8 @@ export interface ListingInputs {
   toolNames: readonly string[];
   envNames: readonly string[];
   askFieldLimit: number;
+  /** The signed receipt-check sentences (CD-09 with R21-I2) after the one-liner in package.json. */
+  receiptCheck: string;
 }
 export interface SchemaTexts {
   registry: string;
@@ -31,7 +33,7 @@ export function pngSize(bytes: Uint8Array | undefined): { width: number; height:
 export function checkIconFiles(listing: any, read: (path: string) => Uint8Array | undefined): string[];
 export function checkPackets(listing: any, text: string): string[];
 export function checkOneSource(
-  inputs: Pick<ListingInputs, 'listing' | 'manifest'>,
+  inputs: Pick<ListingInputs, 'listing' | 'manifest' | 'receiptCheck'>,
   files: Map<string, string>,
   readme: string,
 ): string[];

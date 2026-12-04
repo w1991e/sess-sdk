@@ -90,16 +90,17 @@ interface Shape {
   accept: Action;
   /** Whether the person may decline. */
   decline: boolean;
-  /** Whether a change request is offered even without editable quantities. */
-  change: boolean;
 }
 const D = COMMERCE_DEFAULTS.actions;
+// Every builder offers a change request only when a row's quantity can be changed
+// (purchaseOrder() too, as invoice() does); an order with nothing to change has two buttons,
+// Decline and Approve.
 const SHAPES: Readonly<Record<Kind, Shape>> = {
-  invoice: { name: 'invoice', accept: D.approve, decline: true, change: false },
-  receipt: { name: 'receipt', accept: D.continue, decline: false, change: false },
-  quote: { name: 'quote', accept: D.accept, decline: true, change: false },
-  refund: { name: 'refund', accept: D.approve, decline: true, change: false },
-  purchaseOrder: { name: 'order', accept: D.approve, decline: true, change: true },
+  invoice: { name: 'invoice', accept: D.approve, decline: true },
+  receipt: { name: 'receipt', accept: D.continue, decline: false },
+  quote: { name: 'quote', accept: D.accept, decline: true },
+  refund: { name: 'refund', accept: D.approve, decline: true },
+  purchaseOrder: { name: 'order', accept: D.approve, decline: true },
 };
 
 function recordComponent(kind: Kind, input: BillInput, at: string): SurfaceComponent | undefined {
@@ -202,7 +203,8 @@ function bill(
   // The answer's name, when the person answers (a choice of rows or a quantity), is the builder's.
   const wantsName =
     input.select !== undefined ||
-    (Array.isArray(input.rows) &&
+    (input.editable !== false &&
+      Array.isArray(input.rows) &&
       input.rows.some((r) => r !== null && typeof r === 'object' && r.quantity !== undefined));
   const items = buildItems(
     {
@@ -214,11 +216,7 @@ function bill(
   adjust?.(items, at);
   const editable = items.editable !== undefined;
   const actions = checkActions(
-    input.actions ?? [
-      ...(shape.decline ? [D.decline] : []),
-      ...(shape.change || editable ? [D.change] : []),
-      shape.accept,
-    ],
+    input.actions ?? [...(shape.decline ? [D.decline] : []), ...(editable ? [D.change] : []), shape.accept],
     editable,
     at,
   );
@@ -285,9 +283,10 @@ export function refund(input: RefundInput): InteractiveInteraction {
 }
 
 /**
- * A purchase order to approve. A row with a `quantity` lets the person change it; the order
- * always offers `Request changes` (a changed quantity is sent only with it, and your agent replies
- * with a new revision and updated amounts) beside `Decline` and `Approve`.
+ * A purchase order to approve: `Decline` and `Approve`. A row with a `quantity` lets the person
+ * change it, and the order then also declares `Request changes`: the page offers Request changes
+ * once a quantity is changed, in Approve's place, and your agent replies with a new revision and
+ * updated amounts. An order with nothing to change has two buttons.
  */
 export function purchaseOrder(input: BillInput): InteractiveInteraction {
   return bill('purchaseOrder', input);

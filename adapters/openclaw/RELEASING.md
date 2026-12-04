@@ -7,7 +7,11 @@ maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`
 never to `latest`; a stable version (`X.Y.Z`) goes to `latest`, the same rule as the SDK, the MCP
 adapter and create-agent (owner decision 2026-10-31).
 
-The current release, `0.3.0`, is published on `latest` (tag `openclaw-v0.3.0`, on `@sess.si/sdk`
+`0.4.0` is prepared for `latest`, to be released on `@sess.si/sdk` 0.9.0, and not yet published.
+Its SDK dependency moves to 0.9.0 at the SDK's registry transition (`npm run pin:update`, which
+rewrites this adapter's dependency and lock, and the hand-written `sdk.evidence` in
+`compatibility.json`); tag `openclaw-v0.4.0` only after that has merged. The current release,
+`0.3.0`, is published on `latest` (tag `openclaw-v0.3.0`, on `@sess.si/sdk`
 0.5.0, since 2026-11-22; release run 44971548345; tarball below;
 [release/v0.3.0-packet.md](release/v0.3.0-packet.md) is its published record). It replaced `0.2.0`
 (on `@sess.si/sdk` 0.4.0, published 2026-11-19; [release/v0.2.0-packet.md](release/v0.2.0-packet.md)),
@@ -40,7 +44,7 @@ registry tarball equal it). The `0.2.0` tarball is recorded in its packet.
 1. **SDK publication.** `@sess.si/sdk` at the exact version in `package.json` (the repository pin
    `release/sdk-candidate.json`) must be published on the public npm registry with the same bytes
    the lockfile pins (`package-lock.json` integrity); the release guard refuses otherwise.
-   `@sess.si/sdk@0.6.0` is published under the `latest` dist-tag with those bytes. CI and
+   `@sess.si/sdk@0.8.0` is published under the `latest` dist-tag with those bytes. CI and
    `npm run check` install it from the registry and verify it against the pin
    (`scripts/registry-sdk.mjs`). A future SDK pin must be published before the adapter adopts it.
 2. **GitHub environment `npm-openclaw-release` — exists.** It has a required reviewer (the

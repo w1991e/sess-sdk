@@ -18,10 +18,28 @@ const config = await prettier.resolveConfig('src/generated/openapi.ts');
 // specification instead (scripts/check-packed-hygiene.mjs refuses internal paths). Types are unchanged.
 const publicDescriptions = (text) =>
   text.replace(/DOCS\/spec\/([a-z0-9-]+)\.md/g, 'the Sess $1 specification');
-const generated = await prettier.format(publicDescriptions(astToString(await openapiTS(JSON.parse(bytes)))), {
-  ...config,
-  parser: 'typescript',
-});
+// The snapshot's examples (`example`, `examples`) are documentation for the API reference, not
+// types. Generated as JSDoc @example blocks they would ship in the package's .d.ts with
+// placeholder hosts and synthetic credential-shaped values, which the packed-hygiene guard
+// refuses. They are left out of the generation; the snapshot itself is unchanged and types are
+// unchanged. Keys inside a `properties` or `patternProperties` map are property names, not
+// keywords, and are kept.
+const withoutExamples = (value, inPropertyMap = false) => {
+  if (Array.isArray(value)) return value.map((item) => withoutExamples(item));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => inPropertyMap || (key !== 'example' && key !== 'examples'))
+      .map(([key, item]) => [
+        key,
+        withoutExamples(item, !inPropertyMap && (key === 'properties' || key === 'patternProperties')),
+      ]),
+  );
+};
+const generated = await prettier.format(
+  publicDescriptions(astToString(await openapiTS(withoutExamples(JSON.parse(bytes))))),
+  { ...config, parser: 'typescript' },
+);
 if (process.argv.includes('--write')) await writeFile('src/generated/openapi.ts', generated);
 else if (generated !== (await readFile('src/generated/openapi.ts', 'utf8')))
   throw new Error('Generated wire types drift; run npm run generate after reviewing the contract.');

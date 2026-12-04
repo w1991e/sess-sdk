@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+Prepared, not yet published.
+
+- Depends on `@sess.si/sdk` 0.9.0 (was 0.5.0), resolved from the registry. It verifies the
+  receipts Sess issues. The SDK's changelog lists what changed since 0.5.0.
+- The development dependencies the tests use are updated (no change to what is installed with the
+  plugin).
+
 ## 0.3.0 — 2026-11-22
 
 - Depends on `@sess.si/sdk` 0.5.0 (was 0.4.0; sha256 `84f6e005…7f24`), resolved from the

@@ -1,6 +1,49 @@
 # Changelog
 
-## 0.7.0 — unreleased
+## 0.9.0 — unreleased
+
+- The agent's result: when you complete a Session, you can send one short result, which the person
+  sees on their finished page under "From the agent". `sessions.complete(id, { ifMatch, result })`
+  sends it as `{ result }`: a `title`, and if you wish a `text`, up to 8 `rows`, or both. A
+  value over its limit is refused with `400 INVALID_SCHEMA`, naming the field and the
+  limit, and nothing is completed. Completing with no `result` sends no body, as before.
+- `sess.ask()`: `answer({ result })` takes a function that receives the verified answer, does your
+  work, and returns the result the completion sends. It runs once for the answer; a replay sends
+  the same result. Without it, `answer()` completes as before.
+- The completed Session and its `session.completed` Event carry the result back as `result`. New
+  types `AgentResult`, `CompleteOptions` and `CompleteSessionRequest`. A `409 ACTION_NOT_ALLOWED`
+  is now a definite refusal (`outcome: "rejected"`). Needs a Sess runtime with the agent's result
+  (the contract is re-pinned for it).
+- The package description says a receipt can also be checked without Sess, with
+  `npx @sess.si/sdk verify`.
+
+## 0.8.0 — 2026-12-03
+
+- Receipts: `checkReceiptAuthenticity` (a decision bundle) and `checkClosingAuthenticity` (a
+  closing receipt), in `@sess.si/sdk/receipts`, ask whether a record is genuine, before or after a
+  receipt's expiry. Each judges the record at the time Sess says it signed it, and a receipt dated
+  after your computer's time is refused. A record that fails comes back as a result, not an error: `valid` is
+  false and `reason` says why. Invalid arguments throw a TypeError.
+- With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against
+  Sess's key history at the time the receipt was signed, and returns the key's status and dates as
+  `signing_key` when the record passes or fails on its key. The reasons this adds are
+  `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`
+  (`KEY_STANDING_REJECTIONS`). New types `ReceiptSigningKey`, `ReceiptKeyHistory` and the
+  options and results of both checks.
+- `verifyResponse`, `verifyDecisionBundle`, `verifyClosingReceipt` and `sess verify` are
+  unchanged. `verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a
+  receipt now, and refuse it after its expiry.
+- Commerce: `purchaseOrder()` offers Request changes once a quantity is changed. It adds the
+  Request changes button only when a row's quantity can be changed, as `invoice()` does; an order
+  with nothing to change has two buttons, Decline and Approve (it had three).
+
+## 0.7.0 — 2026-11-29
+
+- Commerce: an items row takes `price`, the price of one, with its `quantity`. `items()` and the
+  bill builders work out the row's amount as the quantity times the price, exactly, and refuse a
+  stated amount that differs, a price without a quantity and a product beyond ±10^15. A new
+  `editable: false` states the quantities (shown, never changed) instead of letting the person
+  change them. Needs a Sess runtime with line items (the contract is re-pinned for it).
 
 - `sess verify <file>` also checks a closing receipt and a kept file (keep-v1 to keep-v4), with
   `verifyDecisionBundle` for each answer and `verifyClosingReceipt` for the closing receipt and
@@ -15,8 +58,11 @@
   from. The `--json` result of a bundle keeps its shape; its `checked_at` is the time the answer
   was judged at.
 - New exit codes: 4, the published keys could not be fetched or used; 5, not everything in the
-  file could be checked. PDFs, QR receipt codes and a lone round receipt are refused (exit 2).
+  file could be checked. QR receipt codes and a lone round receipt are refused (exit 2).
+- `sess verify` checks a Sess receipt PDF by the kept file it carries. It never reads the PDF's pages, and it refuses anything outside the Sess profile with exit 2.
 - `verifyDecisionBundle`, `verifyClosingReceipt` and every library export are unchanged.
+- The README says exactly what `sess verify` fetches: Sess's published receipt keys, unless you
+  pass your own key file. It links the Limits page after its lengths table.
 
 ## 0.6.0 — 2026-11-22
 

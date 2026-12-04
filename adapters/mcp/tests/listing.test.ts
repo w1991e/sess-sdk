@@ -15,7 +15,7 @@ import {
   type ListingInputs,
 } from '../scripts/listing.mjs';
 import { ENV } from '../src/config.js';
-import { TOOLS, TOOL_NAMES, TOOL_SCHEMA_VERSION } from '../src/tools.js';
+import { RECEIPT_CHECK, TOOLS, TOOL_NAMES, TOOL_SCHEMA_VERSION } from '../src/tools.js';
 import { ASK_LIMITS } from '../src/validate.js';
 
 const base = join(import.meta.dirname, '..');
@@ -29,6 +29,7 @@ function inputs(): ListingInputs {
     toolNames: [...TOOL_NAMES],
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     askFieldLimit: ASK_LIMITS.fields,
+    receiptCheck: RECEIPT_CHECK,
   };
 }
 /** A successor candidate that lists the npm package: its mcpName is the registry name. */
@@ -151,13 +152,13 @@ describe('listing.json artifacts', () => {
     expect(text).toMatch(/Docker: OAuth through Docker's Toolkit is untested/);
     // Production serves the icon URLs, so that is no blocker. Cline's 400x400 is served at a
     // read-back URL, so it is no blocker either.
-    // 0.6.0 prep: package.json's version, 0.6.0, is not on npm yet; 0.5.0 stays on latest (npm's
-    // readback of 0.5.0 declares si.sess/sess, 2026-11-22). Both npm blockers stand until 0.6.0 is
-    // published and read back (they stood likewise at the 0.5.0 prep). The Registry's own latest
-    // (0.3.0) is the owner's submission.
+    // Changed expectation (0.9.0 prep, as at the 0.5.0 to 0.8.0 preps): package.json's version,
+    // 0.9.0, is not on npm yet; 0.8.0 stays on latest (the listing's npm readback is 0.8.0's of
+    // 2026-12-04, which declares si.sess/sess). Both npm blockers stand until 0.9.0 is published
+    // and read back. The Registry's own latest (0.3.0) is the owner's submission.
     expect(text).not.toMatch(/icon URLs/);
     expect(text).toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
-    expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.5\.0 on npm declares mcpName si\.sess\/sess;/);
+    expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.8\.0 on npm declares mcpName si\.sess\/sess;/);
     expect(text).not.toMatch(/MCP Registry npm package:/);
     expect(text).not.toMatch(/Cline: needs a 400x400 PNG/);
     const unserved = inputs();
@@ -380,7 +381,16 @@ describe('listing.json artifacts', () => {
     expect(readmeFirstLine).toBe(
       'Let your agent ask people for answers and approvals by link, with signed receipts.',
     );
-    expect(inputs().manifest.description).toBe(readmeFirstLine);
+    // Changed expectation (Sess copy CD-09 with R21-I2, signed 2026-11-24 and 2026-11-30, riding
+    // 0.9.0): the npm package page is the one-liner, then the two receipt-check sentences, the same
+    // two that end the sess_response description (was the one-liner alone).
+    expect(inputs().manifest.description).toBe(
+      `${readmeFirstLine} Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ` +
+        'It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.',
+    );
+    expect(TOOLS.find((t) => t.name === 'sess_response')!.description.endsWith(` ${RECEIPT_CHECK}`)).toBe(
+      true,
+    );
     const { listing } = inputs();
     expect(listing.copy.registry).toBe(readmeFirstLine);
     expect(listing.copy.oneLiner).toBe(readmeFirstLine);
@@ -461,8 +471,8 @@ describe('listing.json artifacts', () => {
     expect(claude().status).toBe('qualified');
     expect(cursor().entries.map((e: any) => [e.transport, e.status])).toEqual([
       ['streamable-http', 'qualified'],
-      // The round used the remote link. 0.6.0 prep: the stdio link names 0.6.0, prepared and not
-      // yet on npm, so it is unpublished.
+      // The round used the remote link. Changed expectation (0.9.0 prep): the stdio link names
+      // 0.9.0, prepared and not yet on npm, so it is unpublished (was published, for 0.8.0).
       ['stdio', 'unpublished'],
     ]);
     // Cursor's evidence is the founder's round, and it claims no outside user.
@@ -551,9 +561,9 @@ describe('listing.json artifacts', () => {
     expect(issue).toContain('https://mcp.sess.si/mcp');
     expect(issue).toContain('https://sess.si');
     expect(issue).toContain('https://www.npmjs.com/package/@sess.si/mcp');
-    // package.json's version. 0.6.0 prep: 0.6.0 is prepared, not yet on npm (0.5.0 stays on
-    // latest); the issue is a draft, filed only after 0.6.0 is published (was 0.5.0).
-    expect(issue).toContain('/@sess.si/mcp, version 0.6.0 (stdio;');
+    // package.json's version. 0.9.0 prep: 0.9.0 is prepared, not yet on npm (0.8.0 stays on
+    // latest); the issue is a draft, filed only after 0.9.0 is published (was 0.8.0).
+    expect(issue).toContain('/@sess.si/mcp, version 0.9.0 (stdio;');
   });
 
   it('the mcp.so draft fills the Remote Server form, quotes only signed copy and marks owner steps', () => {
@@ -649,9 +659,9 @@ describe('listing.json artifacts', () => {
     );
     expect(draft('punkpeye/awesome-mcp-servers')).not.toContain('badges/score.svg');
     expect(draft('punkpeye/awesome-mcp-servers')).not.toMatch(/^OWNER: .*(markers|🎖️)/m);
-    // 0.6.0 prep: the draft names package.json's version (was 0.5.0); "on npm" holds only once
-    // 0.6.0 is published, before the draft is posted.
-    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.6.0 on npm');
+    // 0.9.0 prep: the draft names package.json's version (was 0.8.0); "on npm" holds only once
+    // 0.9.0 is published, before the draft is posted.
+    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.9.0 on npm');
     // The remote list: three lines, homepage link, endpoint, connector badge, OAuth marker.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
       [
@@ -1243,6 +1253,12 @@ describe('one source for the signed one-liner and keywords', () => {
     const pkg = inputs();
     pkg.manifest.description = old;
     expect(oneSource(pkg)).toEqual(["package.json's description differs from listing.json's one-liner"]);
+    // The one-liner alone, without the receipt-check sentences (CD-09), or with them changed.
+    for (const description of [oneLiner, `${oneLiner} ${RECEIPT_CHECK.replace('no key', 'a key')}`]) {
+      const short = inputs();
+      short.manifest.description = description;
+      expect(oneSource(short)).toEqual(["package.json's description differs from listing.json's one-liner"]);
+    }
     // Generated artifacts edited after generation: each one names its file.
     const i = inputs();
     let files = generate(i);

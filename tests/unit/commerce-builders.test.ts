@@ -39,11 +39,13 @@ describe('the five builders', () => {
     ['receipt', receipt, 'Your receipt', ['continue:Continue:continue']],
     ['quote', quote, 'Accept this quote?', ['decline:Decline:reject', 'accept:Accept:approve']],
     ['refund', refund, 'Approve the refund?', ['decline:Decline:reject', 'approve:Approve:approve']],
+    // Changed expectation (Sess L-385, founder 2026-12-02 17:29Z B.7): an order with nothing to
+    // change has two buttons, Decline and Approve; it was Decline, Request changes, Approve.
     [
       'purchaseOrder',
       purchaseOrder,
       'Approve the order?',
-      ['decline:Decline:reject', 'change:Request changes:request_change', 'approve:Approve:approve'],
+      ['decline:Decline:reject', 'approve:Approve:approve'],
     ],
   ] as const)(
     '%s: an interaction Sess accepts, with its title, actions and exact totals',
@@ -272,13 +274,30 @@ describe('editable quantities need a way to send the edit (request_change)', () 
     expect(runtimeSurfaceFailure(interaction)).toBeNull();
   });
 
-  it('any builder with a quantity adds Request changes; without one, only purchaseOrder offers it', () => {
-    for (const build of [invoice, quote, receipt, refund]) {
+  // Retitled (Sess L-385, founder 2026-12-02 17:29Z B.7): was "…; without one, only purchaseOrder
+  // offers it". The order helper offers Request changes only when a quantity can be changed.
+  it('any builder with a quantity adds Request changes; without one, none offers it, purchaseOrder included: an order with nothing to change has two buttons, Decline and Approve', () => {
+    for (const build of [invoice, quote, receipt, refund, purchaseOrder]) {
       const interaction = build(order);
       expect(interaction.actions.filter((a) => a.intent === 'request_change')).toHaveLength(1);
       expect(runtimeSurfaceFailure(interaction)).toBeNull();
     }
-    expect(invoice(BILL).actions.some((a) => a.intent === 'request_change')).toBe(false);
+    for (const build of [invoice, purchaseOrder])
+      expect(build(BILL).actions.some((a) => a.intent === 'request_change')).toBe(false);
+    // A quantity stated, not editable (editable: false): nothing to change, two buttons.
+    const stated = purchaseOrder({
+      currency: 'USD',
+      editable: false,
+      rows: [{ name: 'Printer paper', quantity: { value: 10, unit: 'boxes' }, price: 499 }],
+    });
+    expect(actionsOf(stated)).toEqual(['decline:Decline:reject', 'approve:Approve:approve']);
+    expect(runtimeSurfaceFailure(stated)).toBeNull();
+    // With a quantity the person can change: Decline, Request changes, Approve.
+    expect(actionsOf(purchaseOrder(order))).toEqual([
+      'decline:Decline:reject',
+      'change:Request changes:request_change',
+      'approve:Approve:approve',
+    ]);
   });
 
   it('replacing the actions without a change request is refused as Sess refuses it', () => {
