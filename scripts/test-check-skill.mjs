@@ -39,9 +39,11 @@ test('the copy in the repository is the generated file', async () => {
   const bytes = await readFile(SKILL_PATH);
   assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
   // Changed expectation (Sess L-489, the recipe car): the file is regenerated with the recipe
-  // car's lines (signed by the founder 2026-12-01 18:44Z and 19:09Z) and DA-A4; this is the
-  // sha256 of the Sess site build's skill at Sess docs/recipe-car, as its index.json states it.
-  assert.equal(digestOf(bytes), 'sha256:7b5755a43f1abc6552361e911630a9929fe2841025e87122e585a0c12ac2e269');
+  // car's lines (signed by the founder 2026-12-01 18:44Z and 19:09Z; A5, A2's turn-end sentence
+  // and the link line replaced and the intent line added, signed 2026-12-03 19:58Z items 1 to 4)
+  // and DA-A4; this is the sha256 of the Sess site build's skill at Sess docs/recipe-car, as its
+  // index.json states it.
+  assert.equal(digestOf(bytes), 'sha256:e13315134419bd72d7b61c4a5ed40644998a7b55a523abcf8bd8919f4753720f');
 });
 
 test('before production publishes the skill, both 404s skip with a message', async () => {

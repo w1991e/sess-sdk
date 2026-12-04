@@ -46,9 +46,9 @@ For more, a person can create a free Sess account at https://app.sess.si/app/sig
 
 2. Show `human_url` to the person. They open it on any device and answer. Send it only to them. Never open or answer it yourself.
 
-On a terminal, print the link as a QR code so the person can open it on a phone.
+Show the link whole, on a line of its own. Where the person cannot tap it, such as a terminal, add a QR code if you can draw one without installing anything.
 
-3. Read the Session until `status` is `"responded"`: every few seconds for the first two minutes, then about once a minute. Reading never changes the Session, so polling is safe. While the link is open, never report that there was no answer, and do not ask the same question again. If your turn must end first, tell the person the link stays open until `action_expires_at`, and read again when you next run or when they say they have answered. If `link_state` is `"expired"`, the link closed with no answer: say so.
+3. Read the Session until `status` is `"responded"`: every few seconds for the first two minutes, then about once a minute. Reading never changes the Session, so polling is safe. While the link is open, never report that there was no answer, and do not ask the same question again. If your turn must end first, tell the person how long the link stays open, and read again when you next run or when they say they have answered. Say a length of time, not a clock time: `action_expires_at` is in UTC. If `link_state` is `"expired"`, the link closed with no answer: say so.
 
 ```http
 GET https://api.sess.si/v1/trial/sessions/{id}
@@ -84,7 +84,9 @@ A field's `schema` decides what the person sees:
 - a rating: `{"type": "integer", "minimum": 1, "maximum": 5}`, with `"rating": {}` on the field
 - to propose a value the person can correct, add `"value"` to the field
 
-A yes or no is two buttons, not a field: send two actions, such as Yes and No, with a `text` component that says what is being decided. The person taps one, and `responses[0].action_id` says which.
+A decision with a few answers, such as yes or no, approve or decline, OK or cancel, is buttons, not a field: send one action for each answer, with a `text` component that says what is being decided. The person taps one, and `responses[0].action_id` says which.
+
+Give every button an `intent` that says what it means: `approve`, `submit` or `continue` if it goes ahead, `reject` if it refuses, `request_change` if it asks for a change. The page makes the button that goes ahead the main one by its intent, never by its label, and the receipt signs the intent.
 
 For anything with prices, send an `items` component, not a table or text: see [Commerce](https://docs.sess.si/commerce/index.html.md).
 
