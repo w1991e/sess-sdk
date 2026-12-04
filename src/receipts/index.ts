@@ -1,4 +1,26 @@
 export { verifyDecisionReceipt, verifyRendererIdentities } from './verify.js';
+export { checkClosingAuthenticity, checkReceiptAuthenticity } from './authenticity.js';
+export type {
+  CheckClosingAuthenticityInput,
+  CheckClosingAuthenticityOptions,
+  CheckReceiptAuthenticityOptions,
+  ClosingAuthenticityCheck,
+  ClosingAuthenticityRejection,
+  ReceiptAuthenticityCheck,
+  ReceiptAuthenticityRejection,
+} from './authenticity.js';
+export { KEY_STANDING_REJECTIONS } from './key-history.js';
+export type {
+  KeyStandingRejection,
+  ReceiptKeyHistory,
+  ReceiptKeyHistoryEntry,
+  ReceiptKeyHistoryJwk,
+  ReceiptKeyHistoryOption,
+  ReceiptKeyMaterial,
+  ReceiptKeyStatus,
+  ReceiptKeyUse,
+  ReceiptSigningKey,
+} from './key-history.js';
 export { BUNDLED_RENDERER_IDENTITIES, BUNDLED_RENDERER_LIST, newerRendererList } from './renderers.js';
 export type { RendererIdentitiesDocument, RendererIdentity, RendererList } from './renderers.js';
 export type {

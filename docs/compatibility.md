@@ -1,6 +1,6 @@
 # Compatibility and evidence
 
-SDK version: 0.7.0, published on npm as `latest` with provenance, and pinned in release/sdk-candidate.json. `sess verify` checks a receipt, a closing receipt, a kept file or a Sess receipt PDF from the published keys, and an items row may state a price with its quantity. **0.6.0** remains published. Reading a Session's Events returns its closing receipt, and `receipts.verifyClosing()` verifies it, but it has no `sess verify` command and an items row takes no price. **0.5.0** remains published. It checks Sess's tighter text limits, but it does not read or verify a closing receipt; handed one in place of an answer's receipt, it refuses it as a newer format. **0.4.0** remains published and verifies every receipt as before, but it allows longer texts than Sess now accepts: an agent on 0.4.0 that sends a title over 60 characters gets Sess's refusal instead of the SDK's.
+SDK version: 0.8.0, published on npm as `latest` with provenance, and pinned in release/sdk-candidate.json. It adds `checkReceiptAuthenticity` and `checkClosingAuthenticity`, which ask whether a record is genuine, before or after a receipt's expiry, and can check the signing key against Sess's key history. `purchaseOrder()` offers Request changes once a quantity is changed.
 **0.3.0** remains published: receipt v2 and bundle-v2 verification, with receipt
 v1 and bundle-v1 verified as before; it cannot read an issued receipt v2.
 **0.2.0** remains published: the rating field and respondents (the

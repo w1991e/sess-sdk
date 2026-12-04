@@ -1,6 +1,6 @@
 {
   "name": "@sess.si/sdk",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Ask a person from your server and continue with their verified answer. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. Sess API client with receipt and webhook verification.",
   "type": "module",
   "license": "Apache-2.0",
@@ -93,7 +93,7 @@
   },
   "overrides": {
     "@redocly/openapi-core": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.9"
     }
   }
 }

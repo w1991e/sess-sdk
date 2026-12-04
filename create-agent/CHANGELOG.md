@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2
+
+- The agent it writes depends exactly on `@sess.si/sdk` `0.8.0` (0.3.1 wrote `0.7.0`). It
+  verifies the receipts Sess issues. The SDK's [changelog](../CHANGELOG.md) lists what 0.8.0
+  changes.
+- The agent names itself to Sess as User-Agent `sess-create-agent/0.3.2`.
+
 ## 0.3.1
 
 - The agent it writes depends exactly on `@sess.si/sdk` `0.7.0` (0.3.0 wrote `0.5.0`). It

@@ -14,16 +14,21 @@ import { parseArgs } from 'node:util';
 import { SessError } from '../errors.js';
 import {
   CLOCK_TOLERANCE_S,
-  verifyDecisionBundle,
-  type DecisionBundleVerification,
+  verifyDecisionBundleWith,
+  type BundleCheckWithHistory,
   type ExpectedBundleContext,
 } from '../receipts/bundle.js';
-import { verifyClosingReceipt, type ClosingReceiptClaims } from '../receipts/closing.js';
+import { verifyClosingReceiptWith, type ClosingReceiptClaims } from '../receipts/closing.js';
 import { SDK_VERSION } from '../internal/version.js';
 import { BUNDLED_RENDERER_IDENTITIES } from '../receipts/renderers.js';
 import { validateKeySet, verifyRendererIdentities, type ReceiptKeySet } from '../receipts/verify.js';
 import { extractReceiptPdfRecord, type ReceiptPdfRejection } from '../receipts/pdf-extract.js';
 import { RECEIPT_PDF_BOUNDS } from '../receipts/pdf-profile.js';
+import {
+  keyHistoryLoader,
+  type KeyStandingRejection,
+  type ReceiptKeyHistory,
+} from '../receipts/key-history.js';
 import { isKeptFile, MAX_KEPT_FILE_BYTES, readKeptFile, type KeptRound } from './kept.js';
 import { fetchPublishedKeys, keySetUrl, type FetchKeys } from './keys.js';
 
@@ -60,6 +65,13 @@ export interface CliIo {
   fetch?: FetchKeys;
   /** The current time in milliseconds (tests); defaults to Date.now. */
   clock?: () => number;
+  /**
+   * The issuer's receipt key history, for the SDK's key-standing check of each
+   * receipt. Programmatic only: no flag sets it until its help line is signed. A refusal it causes
+   * is reported by its code alone (`key_window`, `key_compromised`, `key_trust_unavailable`,
+   * `key_withdrawn`), with no sentence.
+   */
+  keyHistory?: ReceiptKeyHistory;
 }
 
 /**
@@ -166,7 +178,7 @@ function safe(text: string): string {
  * Reads a whole file into one buffer of its size, refusing it above `max` before reading. No
  * chunks are concatenated: the bytes are held once, and a file that changes size while it is read
  * is refused. With `pdf`, a file that starts `%PDF-` is held to the receipt PDF profile's own
- * bound instead (Sess L-196): only its first bytes are read to know it, and past
+ * bound instead: only its first bytes are read to know it, and past
  * that bound it is refused before the rest is read or any buffer of its size is allocated.
  */
 async function readBounded(
@@ -292,6 +304,8 @@ interface Parsed {
   /** This computer's clock, read once when the command starts (milliseconds). */
   clockMs: number;
   json: boolean;
+  /** CliIo.keyHistory: never from the command line. */
+  keyHistory?: ReceiptKeyHistory;
 }
 
 function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
@@ -406,9 +420,18 @@ export const REASON_TEXT: Readonly<Record<string, string>> = Object.freeze({
     'An answer in this file names another issuer, workspace or Session than the closing receipt.',
 });
 
+/**
+ * The "Unverified." line for a reason: its signed sentence, or for a reason with none yet signed
+ * (the key history's four) the line alone, the code standing in the Reason row.
+ */
+function unverifiedLine(reason: string | null | undefined): string {
+  const text = REASON_TEXT[reason ?? ''];
+  return text === undefined ? 'Unverified.' : `Unverified. ${text}`;
+}
+
 const NEWER_FILE = `This file is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
 const NEWER_BUNDLE = `This bundle is newer than @sess.si/sdk ${SDK_VERSION}. Update @sess.si/sdk to check it.`;
-// Why a PDF was not checked (Sess L-196, signed 2026-11-28 18:41Z): one line for anything the
+// Why a PDF was not checked (signed 2026-11-28 18:41Z): one line for anything the
 // Sess profile's extractor (./pdf-extract.ts) cannot read, a PDF with no receipt or more than one
 // included (exactly one is the rule), and one for a PDF past the profile's size bounds.
 const PDF_UNREADABLE = "this PDF can't be read as a Sess receipt, so it was not checked";
@@ -475,7 +498,7 @@ function rowWriter(lines: string[]) {
   return (label: string, value: string) => lines.push(`  ${label.padEnd(11)} ${value}`);
 }
 
-function contextText(c: DecisionBundleVerification['context']): string {
+function contextText(c: BundleCheckWithHistory['context']): string {
   return c.status === 'mismatch'
     ? `mismatch: ${c.mismatches.join(', ')}`
     : c.status === 'unchecked'
@@ -496,7 +519,7 @@ interface RendererCheck {
 }
 
 interface BundleOutcome {
-  result: DecisionBundleVerification;
+  result: BundleCheckWithHistory;
   renderer: RendererCheck | undefined;
   /** Whether it was judged at its own signing time (no --now, not dated in the future). */
   atSigning: boolean;
@@ -511,17 +534,16 @@ async function checkBundle(
 ): Promise<BundleOutcome> {
   const receipt = (bundle as { receipt?: unknown } | null | undefined)?.receipt;
   const { at, atSigning } = judgedAt(receipt, parsed);
-  let result: DecisionBundleVerification;
+  let result: BundleCheckWithHistory;
   try {
     // A file that is not JSON is not a bundle: the same facade reports it as malformed. A receipt
     // dated in the future is judged at this computer's time, where the facade itself refuses it
     // as `not_yet_valid` beyond its clock-skew allowance.
-    result = await verifyDecisionBundle(bundle, {
-      issuer: parsed.issuer,
-      trustedKeys: keys,
-      ...(context ? { expectedContext: context } : {}),
-      now: at,
-    });
+    result = await verifyDecisionBundleWith(
+      bundle,
+      { issuer: parsed.issuer, trustedKeys: keys, ...(context ? { expectedContext: context } : {}), now: at },
+      keyHistoryLoader(parsed.keyHistory),
+    );
   } catch {
     throw new UsageError('invalid verification options');
   }
@@ -539,7 +561,7 @@ async function checkBundle(
                 : 'unlisted',
           };
     if (renderer.status === 'unlisted')
-      result = { ...result, valid: false, reason: 'renderer' as DecisionBundleVerification['reason'] };
+      result = { ...result, valid: false, reason: 'renderer' as BundleCheckWithHistory['reason'] };
   }
   return { result, renderer, atSigning };
 }
@@ -563,7 +585,7 @@ function bundleSummary({ result: r, renderer, atSigning }: BundleOutcome, source
     // A later bundle version, receipt type or revision envelope: newer, never a damaged file.
     lines.push(NEWER_BUNDLE);
   } else {
-    lines.push(`Unverified. ${REASON_TEXT[r.reason ?? ''] ?? ''}`);
+    lines.push(unverifiedLine(r.reason));
     row('Reason', r.reason ?? '');
     row('Content', r.content);
     row('Context', contextText(r.context));
@@ -574,7 +596,7 @@ function bundleSummary({ result: r, renderer, atSigning }: BundleOutcome, source
   return `${lines.join('\n')}\n`;
 }
 
-const bundleExit = (r: DecisionBundleVerification) =>
+const bundleExit = (r: BundleCheckWithHistory) =>
   r.valid ? EXIT.valid : r.reason === 'unsupported_version' ? EXIT.newer : EXIT.invalid;
 
 // ------------------------------------------------------------------------------------------------
@@ -596,7 +618,9 @@ type ClosingReason =
   | 'rounds'
   | 'round_context'
   | 'not_yet_valid'
-  | 'newer';
+  | 'newer'
+  /** With a key history only (CliIo.keyHistory): reported by the code alone. */
+  | KeyStandingRejection;
 
 /** verifyClosingReceipt's codes, as this command reports them. */
 const CLOSING_CODES: Record<string, ClosingReason> = {
@@ -616,6 +640,10 @@ const CLOSING_CODES: Record<string, ClosingReason> = {
   INVALID_VERIFICATION_INPUT: 'rounds',
   VERIFICATION_CONTEXT_MISSING: 'receipt_malformed',
   RECEIPT_NEWER: 'newer',
+  KEY_WINDOW: 'key_window',
+  KEY_COMPROMISED: 'key_compromised',
+  KEY_TRUST_UNAVAILABLE: 'key_trust_unavailable',
+  KEY_WITHDRAWN: 'key_withdrawn',
 };
 
 interface ClosingOutcome {
@@ -656,14 +684,20 @@ async function checkClosing(
   });
   let claims: ClosingReceiptClaims;
   try {
-    claims = (await verifyClosingReceipt({
-      receipt,
-      issuer: parsed.issuer,
-      audience,
-      keys,
-      ...(c.sessionId !== undefined ? { expected: { sessionId: c.sessionId } } : {}),
-      ...(rounds !== undefined ? { rounds } : {}),
-    })) as ClosingReceiptClaims;
+    claims = (
+      await verifyClosingReceiptWith(
+        {
+          receipt,
+          issuer: parsed.issuer,
+          audience,
+          keys,
+          ...(c.sessionId !== undefined ? { expected: { sessionId: c.sessionId } } : {}),
+          ...(rounds !== undefined ? { rounds } : {}),
+        },
+        {},
+        keyHistoryLoader(parsed.keyHistory),
+      )
+    ).claims as ClosingReceiptClaims;
   } catch (e) {
     if (!(e instanceof SessError)) return fail('receipt_malformed');
     return fail(CLOSING_CODES[e.code ?? ''] ?? 'receipt_malformed');
@@ -704,7 +738,7 @@ function closingSummary(r: ClosingOutcome, source: KeysSource, checkedAt: string
   } else if (r.reason === 'newer') {
     lines.push(NEWER_FILE);
   } else {
-    lines.push(`Unverified. ${REASON_TEXT[r.reason ?? ''] ?? ''}`);
+    lines.push(unverifiedLine(r.reason));
     row('Reason', r.reason ?? '');
     row('Context', closingContextText(r.context));
   }
@@ -729,7 +763,7 @@ interface KeptOutcome {
   rounds: {
     answer: number;
     status: RoundStatus;
-    result: DecisionBundleVerification | null;
+    result: BundleCheckWithHistory | null;
     renderer?: RendererCheck;
   }[];
   closing:
@@ -830,10 +864,12 @@ function keptSummary(k: KeptOutcome, source: KeysSource): string {
     );
   else {
     const failed = k.rounds.find((r) => r.status === 'unverified');
+    // A reason with no signed sentence yet (the key history's four) is given by its code alone.
+    const failedReason = failed?.result?.reason ?? '';
     lines.push(
       failed
-        ? `Unverified. Answer ${failed.answer} of ${n}: ${REASON_TEXT[failed.result?.reason ?? ''] ?? ''}`
-        : `Unverified. ${REASON_TEXT[k.closing.status !== 'none' ? (k.closing.reason ?? '') : ''] ?? ''}`,
+        ? `Unverified. Answer ${failed.answer} of ${n}: ${REASON_TEXT[failedReason] ?? failedReason}`
+        : unverifiedLine(k.closing.status !== 'none' ? k.closing.reason : null),
     );
   }
   for (const r of k.rounds) {
@@ -901,7 +937,7 @@ type FileKind =
 
 /** What the file is, from its bytes; a refusal is a usage error (exit 2). */
 function classify(bytes: Buffer): FileKind {
-  // A receipt PDF (Sess L-196): the kept file it carries, read by the Sess profile's own bounded
+  // A receipt PDF: the kept file it carries, read by the Sess profile's own bounded
   // extractor (never the visible pages), is checked exactly as that file on its own would be.
   if (bytes.subarray(0, PDF_MAGIC.length).toString('latin1') === PDF_MAGIC) {
     const extracted = extractReceiptPdfRecord(bytes);
@@ -955,11 +991,12 @@ async function trustedKeysFrom(parsed: Parsed, io: CliIo): Promise<Trusted> {
 /** Runs `sess <argv>`; resolves to the exit code. Never throws. */
 export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
   try {
-    const parsed = parse(argv, (io.clock ?? Date.now)());
-    if (parsed === 'help') {
+    const read = parse(argv, (io.clock ?? Date.now)());
+    if (read === 'help') {
       io.stdout(USAGE);
       return EXIT.valid;
     }
+    const parsed: Parsed = io.keyHistory ? { ...read, keyHistory: io.keyHistory } : read;
     // The file first: a file this command refuses, or cannot read, never causes a fetch.
     const file = classify(
       await readBounded(parsed.file, MAX_KEPT_FILE_BYTES, 'the file', {

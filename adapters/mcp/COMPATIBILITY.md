@@ -7,20 +7,22 @@ version.
 
 ## This release
 
-- `@sess.si/mcp@0.7.0`, tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.7.0`, is on npm
-  `latest` since 2026-11-29 (tag `mcp-v0.7.0`, release run 46311169475, read back from the
-  registry). It replaced `0.6.0` (on `@sess.si/sdk@0.6.0`, `latest` since 2026-11-24T01:00:55Z),
-  which replaced `0.5.0` (on `@sess.si/sdk@0.5.0`, `latest` since 2026-11-22T01:26:29Z), which
-  replaced `0.4.0` (tool schema `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since
+- `@sess.si/mcp@0.8.0`, tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.8.0`, is on npm
+  `latest` since 2026-12-04 (tag `mcp-v0.8.0`, release run 47240962068, read back from the
+  registry). It replaced `0.7.0` (on `@sess.si/sdk@0.7.0`, `latest` since 2026-11-29T21:23:26Z),
+  which replaced `0.6.0` (on `@sess.si/sdk@0.6.0`, `latest` since 2026-11-24T01:00:55Z), which
+  replaced `0.5.0` (on `@sess.si/sdk@0.5.0`, `latest` since 2026-11-22T01:26:29Z), which replaced
+  `0.4.0` (tool schema `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since
   2026-11-19T19:25:40Z). `next` stays at `0.1.0-rc.4`. No version is prepared.
   `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
 - The MCP Registry still lists `si.sess/sess` 0.3.0 as its latest (read 2026-11-23). Submitting
   `server.json` is the owner's step and has not happened yet.
-- `compatibility.json` in this repository records 0.7.0's publication readback
-  (`release.published`, with 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The
-  copy packed in the 0.7.0 tarball is the snapshot dated at the artifact's preparation
-  (2026-11-29), which records 0.7.0 as prepared and not yet published; it stays true of that moment.
-- The README names `@sess.si/mcp@0.7.0` in every install line; the line is bumped on each release.
+- `compatibility.json` in this repository records 0.8.0's publication readback
+  (`release.published`, with 0.7.0, 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0 and 0.1.1 in
+  `release.earlier`). The copy packed in the 0.8.0 tarball is the snapshot dated at the artifact's
+  preparation (2026-12-03), which records 0.8.0 as prepared and not yet published; it stays true of
+  that moment.
+- The README names `@sess.si/mcp@0.8.0` in every install line; the line is bumped on each release.
 
 ## Node
 

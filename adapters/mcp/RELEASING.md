@@ -7,15 +7,16 @@ tarball only after a maintainer approves the protected environment, and nothing 
 until a maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`) go to
 `next`, never to `latest`; a stable version (no `-rc.N`) goes to `latest`.
 
-The current release, `0.7.0`, is published on `latest` (tag `mcp-v0.7.0`, on `@sess.si/sdk`
-0.7.0, tool schemas `sess-mcp-tools/6`, since 2026-11-29; release run 46311169475), replacing
-`0.6.0`. Its contents are the `0.7.0` entry in [CHANGELOG.md](CHANGELOG.md), and
-[release/v0.7.0-packet.md](release/v0.7.0-packet.md) is its published record. `0.6.0`
-([release/v0.6.0-packet.md](release/v0.6.0-packet.md), on `@sess.si/sdk` 0.6.0, since
-2026-11-24T01:00:55Z), `0.5.0` ([release/v0.5.0-packet.md](release/v0.5.0-packet.md), on
-`@sess.si/sdk` 0.5.0, since 2026-11-22T01:26:29Z), `0.4.0`
-([release/v0.4.0-packet.md](release/v0.4.0-packet.md), on `@sess.si/sdk` 0.4.0, since
-2026-11-19T19:25:40Z), `0.3.0`
+The current release, `0.8.0`, is published on `latest` (tag `mcp-v0.8.0`, on `@sess.si/sdk`
+0.8.0, tool schemas `sess-mcp-tools/6`, since 2026-12-04; release run 47240962068), replacing
+`0.7.0`. Its contents are the `0.8.0` entry in [CHANGELOG.md](CHANGELOG.md), and
+[release/v0.8.0-packet.md](release/v0.8.0-packet.md) is its published record. `0.7.0`
+([release/v0.7.0-packet.md](release/v0.7.0-packet.md), on `@sess.si/sdk` 0.7.0, since
+2026-11-29T21:23:26Z), `0.6.0` ([release/v0.6.0-packet.md](release/v0.6.0-packet.md), on
+`@sess.si/sdk` 0.6.0, since 2026-11-24T01:00:55Z), `0.5.0`
+([release/v0.5.0-packet.md](release/v0.5.0-packet.md), on `@sess.si/sdk` 0.5.0, since
+2026-11-22T01:26:29Z), `0.4.0` ([release/v0.4.0-packet.md](release/v0.4.0-packet.md), on
+`@sess.si/sdk` 0.4.0, since 2026-11-19T19:25:40Z), `0.3.0`
 ([release/v0.3.0-packet.md](release/v0.3.0-packet.md), on `@sess.si/sdk` 0.3.0, since
 2026-11-10T22:12:00Z), `0.2.0` ([release/v0.2.0-packet.md](release/v0.2.0-packet.md)) and `0.1.1`
 ([release/v0.1.1-packet.md](release/v0.1.1-packet.md)) were `latest` before it. `next` stays at

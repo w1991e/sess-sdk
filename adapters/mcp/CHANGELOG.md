@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+Tool schemas stay `sess-mcp-tools/6`; the five tool names are unchanged.
+
+- This release depends on `@sess.si/sdk` 0.8.0, up from 0.7.0, installed from the npm registry. The SDK package's SHA-256 is `02f7ba8884d116da76d87a281105b80f2c0ec0967073717be4d0f8c3e3b9879b`. The adapter uses the SDK to verify the receipts Sess issues.
+
 ## 0.7.0
 
 Tool schemas stay `sess-mcp-tools/6`; the five tool names are unchanged.

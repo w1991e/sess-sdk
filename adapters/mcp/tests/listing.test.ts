@@ -151,7 +151,7 @@ describe('listing.json artifacts', () => {
     expect(text).toMatch(/Docker: OAuth through Docker's Toolkit is untested/);
     // Production serves the icon URLs, so that is no blocker. Cline's 400x400 is served at a
     // read-back URL, so it is no blocker either.
-    // Changed expectation (0.7.0 published 2026-11-29 from the tag mcp-v0.7.0, read back the same
+    // Changed expectation (0.8.0 published 2026-12-04 from the tag mcp-v0.8.0, read back the same
     // day, mcpName si.sess/sess): package.json's version is on npm latest, and the listing's npm
     // readback names it, so neither npm blocker stands (the unpublished blocker keeps its own test
     // below, with stdio.status forced back). The Registry's own latest (0.3.0) is the owner's
@@ -462,8 +462,8 @@ describe('listing.json artifacts', () => {
     expect(claude().status).toBe('qualified');
     expect(cursor().entries.map((e: any) => [e.transport, e.status])).toEqual([
       ['streamable-http', 'qualified'],
-      // The round used the remote link. Changed expectation (0.7.0 published 2026-11-29): the stdio
-      // link names 0.7.0, now on npm latest, so it is published.
+      // The round used the remote link. Changed expectation (0.8.0 published 2026-12-04): the stdio
+      // link names 0.8.0, now on npm latest, so it is published.
       ['stdio', 'published'],
     ]);
     // Cursor's evidence is the founder's round, and it claims no outside user.
@@ -552,9 +552,9 @@ describe('listing.json artifacts', () => {
     expect(issue).toContain('https://mcp.sess.si/mcp');
     expect(issue).toContain('https://sess.si');
     expect(issue).toContain('https://www.npmjs.com/package/@sess.si/mcp');
-    // package.json's version. 0.7.0 is on npm latest (published 2026-11-29 from the tag
-    // mcp-v0.7.0; was 0.6.0); the issue is a draft.
-    expect(issue).toContain('/@sess.si/mcp, version 0.7.0 (stdio;');
+    // package.json's version. 0.8.0 is on npm latest (published 2026-12-04 from the tag
+    // mcp-v0.8.0; was 0.7.0); the issue is a draft.
+    expect(issue).toContain('/@sess.si/mcp, version 0.8.0 (stdio;');
   });
 
   it('the mcp.so draft fills the Remote Server form, quotes only signed copy and marks owner steps', () => {
@@ -650,9 +650,9 @@ describe('listing.json artifacts', () => {
     );
     expect(draft('punkpeye/awesome-mcp-servers')).not.toContain('badges/score.svg');
     expect(draft('punkpeye/awesome-mcp-servers')).not.toMatch(/^OWNER: .*(markers|🎖️)/m);
-    // The draft names package.json's version (was 0.6.0); "on npm" holds: 0.7.0 is on npm latest
-    // (published 2026-11-29 from the tag mcp-v0.7.0).
-    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.7.0 on npm');
+    // The draft names package.json's version (was 0.7.0); "on npm" holds: 0.8.0 is on npm latest
+    // (published 2026-12-04 from the tag mcp-v0.8.0).
+    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.8.0 on npm');
     // The remote list: three lines, homepage link, endpoint, connector badge, OAuth marker.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
       [
