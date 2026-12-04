@@ -44,3 +44,5 @@ if (process.argv.includes('--write')) await writeFile('src/generated/openapi.ts'
 else if (generated !== (await readFile('src/generated/openapi.ts', 'utf8')))
   throw new Error('Generated wire types drift; run npm run generate after reviewing the contract.');
 console.log(`Contract verified: sha256:${digest}; openapi-typescript ${version}.`);
+// Every Surface text limit the code and its documents state equals this snapshot.
+await import('./check-limits.mjs');

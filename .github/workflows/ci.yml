@@ -34,6 +34,8 @@ jobs:
         env:
           GITLEAKS_BIN: ${{ runner.temp }}/sess-gitleaks-8.30.1/gitleaks
         run: node --test scripts/test-source-scan.mjs
+      - name: Limits check self-test (synthetic copies, no network)
+        run: node --test scripts/test-check-limits.mjs
       - name: Scan complete tracked source and all retained refs/history
         env:
           GITLEAKS_BIN: ${{ runner.temp }}/sess-gitleaks-8.30.1/gitleaks
