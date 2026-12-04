@@ -2,12 +2,9 @@
 
 ## 0.3.2
 
-Prepared, not yet published.
-
-<!-- The dependency line ("The agent it writes depends exactly on `@sess.si/sdk` `0.8.0` …") is
-     written at the SDK 0.8.0 registry transition, when `npm run pin:update` moves the template's
-     pin to the published 0.8.0 (founder 2026-12-03 00:38Z item 1). -->
-
+- The agent it writes depends exactly on `@sess.si/sdk` `0.8.0` (0.3.1 wrote `0.7.0`). It
+  verifies the receipts Sess issues. The SDK's [changelog](../CHANGELOG.md) lists what 0.8.0
+  changes.
 - The agent names itself to Sess as User-Agent `sess-create-agent/0.3.2`.
 
 ## 0.3.1
