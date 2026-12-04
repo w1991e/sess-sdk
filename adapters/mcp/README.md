@@ -280,9 +280,6 @@ next, so the person's page shows that the agent has their answer. Until then the
 for the next step. Only to show a follow-up does the agent call `sess_publish` instead. The server
 instructions and both tool descriptions say this.
 
-<!-- Proposed wording, not yet signed. The first three sentences are Sess copy RES-D-b and RES-D-c;
-     the rest is proposed. -->
-
 When you complete a Session, you can send one short result. The person sees it on their finished
 page, under "From the agent". Start with a title. Add a text or rows when they help. In
 `sess_complete` it is the optional `result`: a `title`, and if you wish a `text`, `rows` or both,

@@ -5,9 +5,6 @@
 Tool schemas are `sess-mcp-tools/7` (was `sess-mcp-tools/6`); the five tool names are unchanged.
 
 - This release depends on `@sess.si/sdk` 0.9.0, up from 0.8.0, installed from the npm registry. The SDK package's SHA-256 is `d358d619a5a344156dcc507c87fe8e76bae53affbe1f84a34f97ae63f708e2ea`. The adapter uses the SDK to verify the receipts Sess issues.
-
-<!-- Proposed wording, not yet signed. -->
-
 - `sess_complete` takes an optional `result`: one short result the person sees on their finished
   page, under "From the agent". A title, and if you wish a text, rows or both, within Sess's
   limits; a value over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the
