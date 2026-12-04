@@ -1,4 +1,11 @@
-import { ASK_LIMITS, LIMITS, RATING, RESPONDENTS_FLOOR, TEXT_LIMITS as L } from './validate.js';
+import {
+  AGENT_RESULT_LIMITS,
+  ASK_LIMITS,
+  LIMITS,
+  RATING,
+  RESPONDENTS_FLOOR,
+  TEXT_LIMITS as L,
+} from './validate.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -19,8 +26,10 @@ const RATING_LINE = [
  * `interaction.ask` and the state `closed`.
  * sess-mcp-tools/6: Sess's tighter length limits (title 60, description 200, heading 40, labels
  * 40, help 120, options 30, button 16, record key 24); every other limit is unchanged.
+ * sess-mcp-tools/7: sess_complete's optional `result` (Sess Decision 0019 rule 6): a title, and
+ * optionally a text, rows or both, within Sess's limits; every other tool is unchanged.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/6';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/7';
 export const TOOL_NAMES = [
   'sess_request',
   'sess_response',
@@ -158,6 +167,60 @@ const eventId = {
   type: 'string',
   pattern: '^evt_[0-9A-HJKMNP-TV-Z]{26}$',
   description: 'interaction.response.eventId from the verified answer.',
+};
+/** A result string as Sess's contract takes it: at least one character that is not white space. */
+const resultText = (max: number, description: string) => ({
+  type: 'string',
+  minLength: 1,
+  maxLength: max,
+  pattern: '\\S',
+  description,
+});
+const R = AGENT_RESULT_LIMITS;
+/**
+ * sess_complete's optional `result` (Sess Decision 0019 rule 6): the contract's
+ * CompleteSessionRequest `result`, its limits and Sess's signed descriptions (copy RES-3 to RES-8).
+ */
+export const resultInputSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['title'],
+  description:
+    'Optional. One short result, shown to the person on the finished page under "From the agent": a title, and if you wish a text, rows or both. Plain text. Sess does not check it and never puts it in a receipt. Stored with the completion; it never changes.',
+  properties: {
+    title: {
+      ...resultText(
+        R.title,
+        `What happened, in a few words: "Order placed". The first line of the result's card on the person's finished page, in bold; at most ${R.title}. The page shows its spaces and line breaks as sent.`,
+      ),
+      examples: ['Order placed'],
+    },
+    text: resultText(
+      R.text,
+      `Optional. The detail under the title, one or two sentences; at most ${R.text}. Drawn a little dimmer than the title. The page shows its spaces and line breaks as sent.`,
+    ),
+    rows: {
+      type: 'array',
+      minItems: 1,
+      maxItems: R.rows,
+      description: `Optional. Up to ${R.rows} label-and-value rows under the title and the text, in order: the facts, such as an order number, a date or a total.`,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['label', 'value'],
+        properties: {
+          label: resultText(
+            R.rowLabel,
+            `A row's name, shown verbatim: a word or two; at most ${R.rowLabel}. The page shows its spaces and line breaks as sent.`,
+          ),
+          value: resultText(
+            R.rowValue,
+            `A row's value, shown verbatim; at most ${R.rowValue}. The page shows its spaces and line breaks as sent.`,
+          ),
+        },
+      },
+    },
+  },
 };
 const primitive = { type: ['string', 'number', 'boolean', 'null'] };
 /**
@@ -616,7 +679,12 @@ export const TOOLS = [
       type: 'object',
       additionalProperties: false,
       required: ['handle', 'expected_revision', 'response_event_id'],
-      properties: { handle, expected_revision: revision, response_event_id: eventId },
+      properties: {
+        handle,
+        expected_revision: revision,
+        response_event_id: eventId,
+        result: resultInputSchema,
+      },
     },
     outputSchema: resultSchema,
     // Destructive in the MCP sense: completion is a terminal, non-additive change. The person's link

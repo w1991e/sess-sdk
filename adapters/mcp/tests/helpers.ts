@@ -42,6 +42,8 @@ export interface Call {
   ifMatch?: string | null;
   idempotencyKey?: string | null;
   authorization?: string | null;
+  /** The request body as sent, when there is one. */
+  body?: string;
 }
 
 /**
@@ -172,6 +174,7 @@ export class FakeSess {
       ifMatch: headers.get('if-match'),
       idempotencyKey: headers.get('idempotency-key'),
       authorization: headers.get('authorization'),
+      ...(init.body !== undefined && init.body !== null ? { body: String(init.body) } : {}),
     };
     this.calls.push(call);
     if (init.signal?.aborted) throw init.signal.reason ?? new DOMException('aborted', 'AbortError');
@@ -275,8 +278,15 @@ export class FakeSess {
         return this.#json(412, {
           error: { code: 'SESSION_REVISION_CONFLICT', request_id: 'req_4', message: 'x' },
         });
-      if (method === 'POST') s.status = 'completed';
-      else {
+      if (method === 'POST') {
+        s.status = 'completed';
+        // Sess Decision 0019 rule 6: the agent's result is stored with the completion and read
+        // back on the completed Session, exactly as sent; no body completes with none.
+        if (init.body !== undefined && init.body !== null) {
+          const body = JSON.parse(String(init.body)) as Json;
+          if (body.result !== undefined) s.result = body.result;
+        }
+      } else {
         const body = JSON.parse(String(init.body)) as Json;
         s.revision += 1;
         s.status = 'active';

@@ -2,9 +2,15 @@
 
 ## 0.9.0
 
-Prepared, not yet published. Tool schemas stay `sess-mcp-tools/6`; the five tool names are
-unchanged.
+Prepared, not yet published. Tool schemas are `sess-mcp-tools/7` (was `sess-mcp-tools/6`); the
+five tool names are unchanged.
 
+<!-- Proposed wording, not yet signed. -->
+
+- `sess_complete` takes an optional `result`: one short result the person sees on their finished
+  page, under "From the agent". A title, and if you wish a text, rows or both, within Sess's
+  limits; a value over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the
+  limit. Without it, `sess_complete` works as before.
 - The `sess_response` description and the package description say that any agent can check a
   Sess receipt, and how to check one without Sess.
 

@@ -25,7 +25,7 @@ owner's and has not happened yet: the Registry's latest `si.sess/sess` is still 
 2026-11-23).
 
 `0.9.0` is prepared, not published (tag `mcp-v0.9.0`, on `@sess.si/sdk` 0.9.0, tool schemas
-`sess-mcp-tools/6`). Its contents are the `0.9.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships
+`sess-mcp-tools/7`). Its contents are the `0.9.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships
 only on `@sess.si/sdk` 0.9.0: its packet, `release/v0.9.0-packet.md`, is written in the SDK's
 registry transition PR, once `@sess.si/sdk` 0.9.0 is published and the tarball can be computed.
 `0.8.0` stays on `latest` until it is published. `@sess.si/mcp` 0.9.0 must never ship on
