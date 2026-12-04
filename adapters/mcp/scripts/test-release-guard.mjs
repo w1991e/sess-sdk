@@ -136,8 +136,8 @@ test('sdk requirement: mcp 0.8.0 is refused on sdk 0.7.0 in the manifest, the lo
   const ref = 'refs/tags/mcp-v0.8.0';
   const repository = 'w1991e/sess-sdk';
   const ready = consistentRecords('0.8.0', '0.8.0');
-  // 0.8.0's release entry: release.prepared while it is prepared, release.published once its
-  // publication is recorded. The guard reads either.
+  // 0.8.0's release entry: release.prepared while it was prepared, release.published since its
+  // publication was recorded (2026-12-04). The guard reads either.
   const entryOf = (records) =>
     [records.compatibility.release.prepared, records.compatibility.release.published].find(
       (entry) => entry?.version === '0.8.0',
