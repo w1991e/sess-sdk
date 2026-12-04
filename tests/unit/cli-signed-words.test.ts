@@ -157,9 +157,11 @@ describe('sess verify prints exactly the signed rows', () => {
     );
   });
 
-  it('the package description is CD-08 placed as (a), all three sentences (item 4)', () => {
+  // Changed expectation (0.9.0): R21-I2, signed 2026-11-30 19:42Z item 3, follows CD-08 in the
+  // description with the next release (was CD-08 alone after the first sentence).
+  it('the package description is CD-08 placed as (a), then R21-I2, four sentences (item 4)', () => {
     expect(JSON.parse(read('package.json')).description).toBe(
-      'Ask a person from your server and continue with their verified answer. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. Sess API client with receipt and webhook verification.',
+      'Ask a person from your server and continue with their verified answer. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`. Sess API client with receipt and webhook verification.',
     );
   });
 });

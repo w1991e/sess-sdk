@@ -134,6 +134,15 @@ const NOT_FOR_THE_CHAT =
   'Not for clarifying what they just asked, or for anything you can work out yourself.';
 const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answered.';
 
+/**
+ * Sess copy CD-07 with its short form R21-I2, signed, at the end of the sess_response description:
+ * any agent can check a receipt, and how to check one without Sess. The same two sentences are the
+ * package description's (CD-09).
+ */
+export const RECEIPT_CHECK =
+  'Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ' +
+  'It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.';
+
 const titleSchema = shown(L.title, TEXT_DOCS.title);
 const buttonSchema = shown(L.actionLabel, TEXT_DOCS.actionLabel);
 const labelSchema = shown(L.label, TEXT_DOCS.fieldLabel);
@@ -546,7 +555,8 @@ export const TOOLS = [
       'state "expired" means the link closed with no answer: it is final; create a new form if you still need one. ' +
       `${REWAIT_RULE} ` +
       `${COMPLETE_RULE} ` +
-      ASK_READ_RULE,
+      `${ASK_READ_RULE} ` +
+      RECEIPT_CHECK,
     inputSchema: {
       type: 'object',
       additionalProperties: false,

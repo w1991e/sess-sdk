@@ -1,6 +1,25 @@
 # Changelog
 
-## 0.8.0 — unreleased
+## 0.9.0 — unreleased
+
+<!-- Proposed wording, not yet signed. -->
+
+- The agent's result: when you complete a Session, you can send one short result, which the person
+  sees on their finished page under "From the agent". `sessions.complete(id, { ifMatch, result })`
+  sends it as `{ result }`: a `title`, and if you wish a `text`, up to 8 `rows`, or both. Sess
+  checks it: a value over its limit is refused with `400 INVALID_SCHEMA`, naming the field and the
+  limit, and nothing is completed. Completing with no `result` sends no body, as before.
+- `sess.ask()`: `answer({ result })` takes a function that receives the verified answer, does your
+  work, and returns the result the completion sends. It runs once for the answer; a replay sends
+  the same result. Without it, `answer()` completes as before.
+- The completed Session and its `session.completed` Event carry the result back as `result`. New
+  types `AgentResult`, `CompleteOptions` and `CompleteSessionRequest`. A `409 ACTION_NOT_ALLOWED`
+  is now a definite refusal (`outcome: "rejected"`). Needs a Sess runtime with the agent's result
+  (the contract is re-pinned for it).
+- The package description says a receipt can also be checked without Sess, with
+  `npx @sess.si/sdk verify`.
+
+## 0.8.0 — 2026-12-03
 
 - Receipts: `checkReceiptAuthenticity` (a decision bundle) and `checkClosingAuthenticity` (a
   closing receipt), in `@sess.si/sdk/receipts`, ask whether a record is genuine, before or after a

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "package": "@sess.si/openclaw",
-  "version": "0.3.0",
-  "status": "0.3.0 published on npm dist-tag latest on 2026-11-22, on @sess.si/sdk 0.5.0 (publication, read back 2026-11-22). Before it, 0.2.0 (on @sess.si/sdk 0.4.0, from 2026-11-19T21:47:12Z) and 0.1.0 (on @sess.si/sdk 0.1.0, from 2026-11-01T03:50:21Z) were latest; 0.1.0-rc.5 (2026-10-27), 0.1.0-rc.4 (2026-10-27), 0.1.0-rc.3 (2026-10-23), 0.1.0-rc.2 (2026-10-19) and 0.1.0-rc.1 (2026-10-17) published on npm dist-tag next (earlierPublications); next is at 0.1.0-rc.5, on @sess.si/sdk 0.1.0-rc.8; G0/G1 qualification as recorded below; not independently verified. Recorded 2026-11-22; the npm registry is the live record.",
+  "version": "0.4.0",
+  "status": "At this artifact's preparation (2026-12-04), 0.4.0 was prepared for npm dist-tag latest on @sess.si/sdk 0.9.0, not yet published (the SDK dependency stays 0.8.0 until the SDK 0.9.0 registry transition); latest was then 0.3.0 (on @sess.si/sdk 0.5.0, on latest since 2026-11-22T01:31:40Z; publication, read back 2026-11-22). Before it, 0.2.0 (on @sess.si/sdk 0.4.0, from 2026-11-19T21:47:12Z) and 0.1.0 (on @sess.si/sdk 0.1.0, from 2026-11-01T03:50:21Z) had been latest; 0.1.0-rc.5 (2026-10-27), 0.1.0-rc.4 (2026-10-27), 0.1.0-rc.3 (2026-10-23), 0.1.0-rc.2 (2026-10-19) and 0.1.0-rc.1 (2026-10-17) published on npm dist-tag next (earlierPublications); next was then at 0.1.0-rc.5, on @sess.si/sdk 0.1.0-rc.8; G0/G1 qualification as recorded below; not independently verified. This is a snapshot taken when the artifact was prepared; the npm registry is the live record.",
   "publication": {
     "version": "0.3.0",
     "distTag": "latest",

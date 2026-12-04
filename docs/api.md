@@ -69,8 +69,19 @@ in-process retries only. Explicit keys must be primitive strings matching
 `^[A-Za-z0-9_.:-]{1,128}$`: letters, digits, underscore, period, colon and hyphen only. Whitespace,
 controls, other punctuation, overlength values, null, explicit undefined, boxed strings, arrays,
 objects and accessors are rejected before credential resolution or dispatch. Valid key bytes
-are preserved exactly. Completion has no request body. Register/verify/rotate/redeliver are
-explicit operations and never run automatically.
+are preserved exactly. Register/verify/rotate/redeliver are explicit operations and never run
+automatically.
+
+<!-- Proposed wording, not yet signed (the agent's result, 0.9.0); it replaces
+     "Completion has no request body." -->
+
+`sessions.complete(id, { ifMatch, result? })` sends no body without `result`. With it, the body is
+`{ result }`, your agent's one short result: a `title`, and if you wish a `text`, `rows` or both.
+The person sees it on the finished page under "From the agent". Sess does not check it, and no
+receipt holds it. The result is part of the replay identity: replay an uncertain completion with the
+same result. Sess checks the limits: a value over its limit is a 400 `INVALID_SCHEMA` with `field`,
+`limit` and `length`, and nothing is completed. The completed Session and its `session.completed`
+Event carry it back as `result`.
 
 `sessions.waitForResponse(id, {revision, timeoutMs?, intervalMs?, ...options})` returns
 `{session, response, meta}`. It is a read-only helper with exact-revision and historical-answer
@@ -281,7 +292,10 @@ the definitions at runtime before they are returned; the type is never an unchec
 receipt audience for this question. Creation is attempted once; an uncertain create fails with
 `unknown_outcome` and is never retried (see [Errors and retries](../README.md#errors-and-retries)).
 
-`answer({ timeoutMs?, intervalMs?, signal? })`, in order:
+<!-- Proposed wording, not yet signed (the agent's result, 0.9.0): `result?` in the
+     call, step 5 and the result in step 6. -->
+
+`answer({ timeoutMs?, intervalMs?, signal?, result? })`, in order:
 
 1. waits for the accepted response to exactly `revision`, as `sessions.waitForResponse` does;
 2. verifies it with `receipts.verifyResponse` (trusted workspace context; exact Session, revision,
@@ -289,10 +303,14 @@ receipt audience for this question. Creation is attempted once; an uncertain cre
 3. checks the values against the fields (`protocol`, code `INVALID_RESPONSE`, if they do not match);
 4. reads the Session again and continues only if it is still at that revision, retains that event
    and is `responded`, or already `completed` there;
-5. completes the Session with the If-Match from that read and a generated Idempotency-Key, both kept
+5. with `result`, calls your function with the typed answer once and keeps what it returns, your
+   agent's result (`undefined` for none). If it throws, nothing is completed and a later call runs
+   it again;
+6. completes the Session, with that result, with the If-Match from that read and a generated Idempotency-Key, both kept
    by the handle and replayed after any uncertain outcome. Success requires the completed Session
-   at that revision with that event; a `409 SESSION_COMPLETED` is confirmed only by reading it back;
-6. returns frozen typed values. Later calls return the same result without network access.
+   at that revision with that event (and that result); a `409 SESSION_COMPLETED` is confirmed only
+   by reading it back;
+7. returns frozen typed values. Later calls return the same result without network access.
 
 | Error                                                         | Meaning                                    |
 | ------------------------------------------------------------- | ------------------------------------------ |

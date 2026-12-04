@@ -868,13 +868,15 @@ export function checkPackets(listing, text) {
 
 /**
  * One source for the signed one-liner and keywords (founder 2026-11-10 20:18Z item 3). The README's
- * first line, package.json's description and every generated one-liner equal copy.oneLiner; the
- * README carries copy.recoveryLine; and package.json's keywords and every provider keyword list in
- * the generated files contain each of copy.keywords. README.md and package.json are written by
- * hand, so this compares them; it generates nothing.
+ * first line and every generated one-liner equal copy.oneLiner; package.json's description (the npm
+ * package page) is the one-liner followed by the signed receipt-check sentences that also end the
+ * sess_response description (Sess copy CD-09 with R21-I2, founder 2026-11-24 18:37Z item 6 and
+ * 2026-11-30 19:42Z item 3); the README carries copy.recoveryLine; and package.json's keywords and
+ * every provider keyword list in the generated files contain each of copy.keywords. README.md and
+ * package.json are written by hand, so this compares them; it generates nothing.
  * @returns {string[]} errors
  */
-export function checkOneSource({ listing, manifest }, files, readme) {
+export function checkOneSource({ listing, manifest, receiptCheck }, files, readme) {
   const { oneLiner, keywords, recoveryLine } = listing.copy;
   const p = listing.providers;
   const errors = [];
@@ -889,7 +891,8 @@ export function checkOneSource({ listing, manifest }, files, readme) {
     if (value !== oneLiner) errors.push(`${where} differs from listing.json's one-liner`);
   };
   same('README.md first line', readme.split('\n')[2]);
-  same("package.json's description", manifest.description);
+  if (typeof receiptCheck !== 'string' || manifest.description !== `${oneLiner} ${receiptCheck}`)
+    errors.push("package.json's description differs from listing.json's one-liner");
   same('listing.json copy.registry', listing.copy.registry);
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
   same(`${PLUGIN_DIR}/plugin.json description`, json(`${PLUGIN_DIR}/plugin.json`).description);
@@ -1330,7 +1333,7 @@ function walk(dir) {
 async function loadInputs() {
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'tools.js'))) throw new Error('dist/ is missing: run npm run build first');
-  const { TOOLS, TOOL_NAMES } = await import(pathToFileURL(join(dist, 'tools.js')).href);
+  const { TOOLS, TOOL_NAMES, RECEIPT_CHECK } = await import(pathToFileURL(join(dist, 'tools.js')).href);
   const { ENV } = await import(pathToFileURL(join(dist, 'config.js')).href);
   const { ASK_LIMITS } = await import(pathToFileURL(join(dist, 'validate.js')).href);
   return {
@@ -1340,6 +1343,7 @@ async function loadInputs() {
     toolNames: [...TOOL_NAMES],
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     askFieldLimit: ASK_LIMITS.fields,
+    receiptCheck: RECEIPT_CHECK,
   };
 }
 

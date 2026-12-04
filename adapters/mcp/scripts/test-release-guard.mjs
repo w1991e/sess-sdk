@@ -132,42 +132,42 @@ const serverFor = (other) => {
   return s;
 };
 
-test('sdk requirement: mcp 0.8.0 is refused on sdk 0.7.0 in the manifest, the lock or compatibility (ASTRA-SDK-81-1)', () => {
-  const ref = 'refs/tags/mcp-v0.8.0';
+test('sdk requirement: mcp 0.9.0 is refused on sdk 0.8.0 in the manifest, the lock or compatibility (ASTRA-SDK-81-1)', () => {
+  const ref = 'refs/tags/mcp-v0.9.0';
   const repository = 'w1991e/sess-sdk';
-  const ready = consistentRecords('0.8.0', '0.8.0');
-  // 0.8.0's release entry: release.prepared while it was prepared, release.published since its
-  // publication was recorded (2026-12-04). The guard reads either.
+  const ready = consistentRecords('0.9.0', '0.9.0');
+  // 0.9.0's release entry: release.prepared while it is prepared (2026-12-04), release.published once
+  // its publication is recorded. The guard reads either.
   const entryOf = (records) =>
     [records.compatibility.release.prepared, records.compatibility.release.published].find(
-      (entry) => entry?.version === '0.8.0',
+      (entry) => entry?.version === '0.9.0',
     );
-  assert.equal(entryOf(ready).sessSdkVersion, '0.8.0');
-  // The consistent future state: 0.8.0 on the published SDK 0.8.0 in every record passes.
-  const all = (records) => ({ ...records, server: serverFor('0.8.0'), ref, repository });
-  assert.deepEqual(checkPrepare(all(ready)), { version: '0.8.0', distTag: 'latest' });
-  assert.equal(checkSdkRequirement(ready), '0.8.0');
+  assert.equal(entryOf(ready).sessSdkVersion, '0.9.0');
+  // The consistent future state: 0.9.0 on the published SDK 0.9.0 in every record passes.
+  const all = (records) => ({ ...records, server: serverFor('0.9.0'), ref, repository });
+  assert.deepEqual(checkPrepare(all(ready)), { version: '0.9.0', distTag: 'latest' });
+  assert.equal(checkSdkRequirement(ready), '0.9.0');
   assert.deepEqual(releaseStatus({ ...ready, sdkMode: 'registry' }), { releasable: true });
   const held =
-    /@sess\.si\/mcp@0\.8\.0 ships only on @sess\.si\/sdk 0\.8\.0, but the .* is 0\.7\.0; it is held/;
+    /@sess\.si\/mcp@0\.9\.0 ships only on @sess\.si\/sdk 0\.9\.0, but the .* is 0\.8\.0; it is held/;
   const onOld = (records, which) => {
     const r = clone(records);
-    if (which.includes('manifest')) r.manifest.dependencies['@sess.si/sdk'] = '0.7.0';
+    if (which.includes('manifest')) r.manifest.dependencies['@sess.si/sdk'] = '0.8.0';
     if (which.includes('lock')) {
-      r.lock.packages[SDK_KEY].version = '0.7.0';
-      r.lock.packages[SDK_KEY].resolved = sdkTarball('0.7.0');
+      r.lock.packages[SDK_KEY].version = '0.8.0';
+      r.lock.packages[SDK_KEY].resolved = sdkTarball('0.8.0');
     }
-    if (which.includes('compatibility')) r.compatibility.sessSdk.version = '0.7.0';
+    if (which.includes('compatibility')) r.compatibility.sessSdk.version = '0.8.0';
     return r;
   };
-  // ASTRA's reproduction: every record still on 0.7.0. All three checks and prepare refuse, and
+  // ASTRA's reproduction: every record still on 0.8.0. All three checks and prepare refuse, and
   // the packed artifact's record says it is not releasable.
   const astra = onOld(ready, ['manifest', 'lock', 'compatibility']);
   refuses(
     () =>
       checkIdentity({
         manifest: astra.manifest,
-        server: serverFor('0.8.0'),
+        server: serverFor('0.9.0'),
         ref,
         repository,
         compatibility: astra.compatibility,
@@ -180,14 +180,14 @@ test('sdk requirement: mcp 0.8.0 is refused on sdk 0.7.0 in the manifest, the lo
   const status = releaseStatus({ ...astra, sdkMode: 'registry' });
   assert.equal(status.releasable, false);
   assert.match(status.releaseHold, held);
-  // Any one record on 0.7.0 is refused by prepare and every check that reads it.
+  // Any one record on 0.8.0 is refused by prepare and every check that reads it.
   for (const which of ['manifest', 'compatibility']) {
     const r = onOld(ready, [which]);
     refuses(
       () =>
         checkIdentity({
           manifest: r.manifest,
-          server: serverFor('0.8.0'),
+          server: serverFor('0.9.0'),
           ref,
           repository,
           compatibility: r.compatibility,
@@ -208,11 +208,11 @@ test('sdk requirement: mcp 0.8.0 is refused on sdk 0.7.0 in the manifest, the lo
   delete entryOf(unnamed).sessSdkVersion;
   refuses(() => checkPrepare(all(unnamed)), /must name sessSdkVersion/);
   const ranged = clone(ready);
-  entryOf(ranged).sessSdkVersion = '^0.8.0';
+  entryOf(ranged).sessSdkVersion = '^0.9.0';
   refuses(() => checkPrepare(all(ranged)), /must name sessSdkVersion/);
   const missing = clone(ready);
   entryOf(missing).version = '0.7.9';
-  refuses(() => checkPrepare(all(missing)), /no release.prepared or release.published entry for 0.8.0/);
+  refuses(() => checkPrepare(all(missing)), /no release.prepared or release.published entry for 0.9.0/);
   refuses(() => checkIdentity({ ...all(ready), compatibility: undefined }), /compatibility.json is missing/);
   // The candidate SDK is never releasable, even when the versions agree.
   assert.equal(releaseStatus({ ...ready, sdkMode: 'candidate' }).releasable, false);
@@ -246,7 +246,7 @@ test('sdk requirement: the committed records are held exactly when they disagree
 // The prepare command end to end, as the workflow runs it, from a copy of the guard beside fixture
 // records. Held records refuse before Git is consulted; the consistent state passes on a clean
 // commit of a master history.
-test('prepare: the command refuses mcp 0.8.0 on sdk 0.7.0 and passes it on sdk 0.8.0', () => {
+test('prepare: the command refuses mcp 0.9.0 on sdk 0.8.0 and passes it on sdk 0.9.0', () => {
   const runPrepare = (records, { git = false } = {}) => {
     // The real path: the guard runs its command only when invoked as itself (macOS's tmpdir is a
     // symlink, which would make the command a silent no-op).
@@ -272,7 +272,7 @@ test('prepare: the command refuses mcp 0.8.0 on sdk 0.7.0 and passes it on sdk 0
       }
       const env = {
         ...process.env,
-        GITHUB_REF: 'refs/tags/mcp-v0.8.0',
+        GITHUB_REF: 'refs/tags/mcp-v0.9.0',
         GITHUB_REPOSITORY: 'w1991e/sess-sdk',
       };
       delete env.GITHUB_OUTPUT;
@@ -284,24 +284,24 @@ test('prepare: the command refuses mcp 0.8.0 on sdk 0.7.0 and passes it on sdk 0
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  const ready = consistentRecords('0.8.0', '0.8.0');
+  const ready = consistentRecords('0.9.0', '0.9.0');
   const stale = clone(ready);
-  stale.manifest.dependencies['@sess.si/sdk'] = '0.7.0';
-  stale.compatibility.sessSdk.version = '0.7.0';
-  stale.lock.packages[SDK_KEY].version = '0.7.0';
-  stale.lock.packages[SDK_KEY].resolved = sdkTarball('0.7.0');
+  stale.manifest.dependencies['@sess.si/sdk'] = '0.8.0';
+  stale.compatibility.sessSdk.version = '0.8.0';
+  stale.lock.packages[SDK_KEY].version = '0.8.0';
+  stale.lock.packages[SDK_KEY].resolved = sdkTarball('0.8.0');
   const refused = runPrepare(stale, { git: hasGit });
   assert.equal(refused.status, 1);
   assert.match(
     refused.stderr,
-    /release-guard: REFUSED: @sess\.si\/mcp@0\.8\.0 ships only on @sess\.si\/sdk 0\.8\.0, but the package\.json dependency is 0\.7\.0/,
+    /release-guard: REFUSED: @sess\.si\/mcp@0\.9\.0 ships only on @sess\.si\/sdk 0\.9\.0, but the package\.json dependency is 0\.8\.0/,
   );
   if (!hasGit) return;
   const passed = runPrepare(ready, { git: true });
   assert.equal(passed.status, 0, passed.stderr);
   assert.match(
     passed.stdout,
-    /release-guard: @sess\.si\/mcp@0\.8\.0 \(latest\) at [0-9a-f]{40} passes the guards/,
+    /release-guard: @sess\.si\/mcp@0\.9\.0 \(latest\) at [0-9a-f]{40} passes the guards/,
   );
 });
 
