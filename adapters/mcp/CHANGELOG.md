@@ -5,8 +5,6 @@
 Prepared, not yet published. Tool schemas stay `sess-mcp-tools/6`; the five tool names are
 unchanged.
 
-<!-- Proposed wording, not yet signed. -->
-
 - The `sess_response` description and the package description say that any agent can check a
   Sess receipt, and how to check one without Sess.
 

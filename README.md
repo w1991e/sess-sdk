@@ -79,9 +79,6 @@ try {
 
 <!-- /example:ask-error -->
 
-<!-- Proposed placement, not yet signed. The heading and every sentence but the last are the
-     docs' signed Quickstart lines; the last sentence and the example's strings are proposed. -->
-
 ## Tell the person what came of it
 
 When you complete a Session, you can send one short result. The person sees it on their finished
@@ -148,10 +145,6 @@ async function askShort(question: string) {
   }
 }
 ```
-
-<!-- Proposed wording, not yet signed: the first two sentences (0.9.0); the rest is
-     0.8.0's signed paragraph, its "It adds" dropped (Fable message 500 item 1: the paragraph says
-     what the current release does; the changelog says when each thing arrived). -->
 
 **Release status:** `0.9.0` is the current release, served under the `latest` dist-tag. When you
 complete a Session, you can send one short result, which the person sees on their finished page.

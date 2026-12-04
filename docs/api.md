@@ -72,9 +72,6 @@ objects and accessors are rejected before credential resolution or dispatch. Val
 are preserved exactly. Register/verify/rotate/redeliver are explicit operations and never run
 automatically.
 
-<!-- Proposed wording, not yet signed (the agent's result, 0.9.0); it replaces
-     "Completion has no request body." -->
-
 `sessions.complete(id, { ifMatch, result? })` sends no body without `result`. With it, the body is
 `{ result }`, your agent's one short result: a `title`, and if you wish a `text`, `rows` or both.
 The person sees it on the finished page under "From the agent". Sess does not check it, and no
@@ -291,9 +288,6 @@ the definitions at runtime before they are returned; the type is never an unchec
 `options` accepts the request options of the single create plus `expectedWorkspaceId`, the trusted
 receipt audience for this question. Creation is attempted once; an uncertain create fails with
 `unknown_outcome` and is never retried (see [Errors and retries](../README.md#errors-and-retries)).
-
-<!-- Proposed wording, not yet signed (the agent's result, 0.9.0): `result?` in the
-     call, step 5 and the result in step 6. -->
 
 `answer({ timeoutMs?, intervalMs?, signal?, result? })`, in order:
 
