@@ -189,6 +189,35 @@ describe('sessions.complete(id, { result })', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('a result never changes how the replay identity is checked or read (ASTRA-SDK-99-1)', async () => {
+    // A getter identity is refused, with or without a result, and the getter never runs.
+    for (const extra of [{}, { result: ORDER }, { result: undefined }]) {
+      const { sess, fetch } = recorder(() => json(completed(), 200, { etag: '"done"' }));
+      const getter = vi.fn(() => 'from-a-getter');
+      const options = { ifMatch: '"one"', ...extra } as { ifMatch: string; result?: AgentResult };
+      Object.defineProperty(options, 'idempotencyKey', { enumerable: true, get: getter });
+      await expect(sess.sessions.complete(SESSION_ID, options)).rejects.toMatchObject({
+        kind: 'configuration',
+        outcome: 'not_sent',
+      });
+      expect(getter).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    }
+    // A non-enumerable own key is the caller's key, with a result, with none and with undefined.
+    for (const extra of [{}, { result: ORDER }, { result: undefined }]) {
+      const { sess, calls } = recorder(() =>
+        json(completed('result' in extra && extra.result ? { result: ORDER } : {}), 200, { etag: '"done"' }),
+      );
+      const options = { ifMatch: '"one"', ...extra } as { ifMatch: string; result?: AgentResult };
+      Object.defineProperty(options, 'idempotencyKey', { enumerable: false, value: 'durable-id' });
+      await sess.sessions.complete(SESSION_ID, options);
+      expect(calls[0]!.headers.get('idempotency-key')).toBe('durable-id');
+      expect(calls[0]!.body === undefined ? undefined : JSON.parse(calls[0]!.body)).toEqual(
+        'result' in extra && extra.result ? { result: ORDER } : undefined,
+      );
+    }
+  });
+
   it('sends what it is given: the limits are Sess’s to check (no client-side limit)', async () => {
     const long = { title: 'x'.repeat(61) };
     const { sess, calls } = recorder(() =>
