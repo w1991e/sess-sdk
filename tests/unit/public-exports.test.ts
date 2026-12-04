@@ -145,6 +145,10 @@ const ADDED = {
     'RevisionEnvelopeFull',
     // Decision 0016 (unreleased): the closing receipt beside a Session's Events, a type only.
     'SessionClosing',
+    // Sess Decision 0019 (unreleased): the agent's result on completion, types only.
+    'AgentResult',
+    'CompleteOptions',
+    'CompleteSessionRequest',
     'invoice',
     'items',
     'lintText',

@@ -131,6 +131,9 @@ export function lengthMessage(field: string, limit: number, length: number): str
   // `sess.ask()` question) has its own.
   if (field === '/interaction/title' || field === '/question')
     return `The title can be at most ${limit} characters. Keep it to a short heading, about 40.`;
+  // The agent's result on completion: its rows are counted (Sess's own sentence for them).
+  if (field === '/result/rows')
+    return `${field} has ${length} rows; the limit is ${limit}. Send at most ${limit}.`;
   // Commerce: an items component's rows and totals lines are counted, never truncated.
   if (/\/rows$/.test(field))
     return `${field} has ${length} rows; the limit is ${limit}. Send at most ${limit}, in more than one items component if you need more.`;

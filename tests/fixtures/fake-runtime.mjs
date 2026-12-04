@@ -30,8 +30,38 @@ function reply(body, status = 200, headers = {}) {
     headers: { 'content-type': 'application/json', ...headers },
   });
 }
-function failure(status, code) {
-  return reply({ error: { code, message: 'synthetic failure', request_id: 'request-synthetic' } }, status);
+function failure(status, code, extra = {}) {
+  return reply(
+    { error: { code, message: 'synthetic failure', request_id: 'request-synthetic', ...extra } },
+    status,
+  );
+}
+
+/**
+ * The completion body's result as Sess checks it (Decision 0019; Sess core checkAgentResult): the
+ * first value over its limit, as a 400 INVALID_SCHEMA's field, limit and length, or an empty rows
+ * array; undefined when the body is acceptable.
+ */
+const RESULT_LIMITS = { title: 60, text: 280, rows: 8, label: 24, value: 200 };
+function resultProblem(result) {
+  const over = (field, limit, length) => (length > limit ? { field, limit, length } : undefined);
+  const size = (value) => [...value].length;
+  return (
+    over('/result/title', RESULT_LIMITS.title, size(result.title)) ??
+    (result.text === undefined ? undefined : over('/result/text', RESULT_LIMITS.text, size(result.text))) ??
+    (result.rows === undefined
+      ? undefined
+      : result.rows.length === 0
+        ? { field: '/result/rows' }
+        : (over('/result/rows', RESULT_LIMITS.rows, result.rows.length) ??
+          result.rows
+            .map(
+              (row, i) =>
+                over(`/result/rows/${i}/label`, RESULT_LIMITS.label, size(row.label)) ??
+                over(`/result/rows/${i}/value`, RESULT_LIMITS.value, size(row.value)),
+            )
+            .find(Boolean)))
+  );
 }
 
 /**
@@ -222,8 +252,10 @@ export function createFakeRuntime(options = {}) {
     version++;
     store(interaction);
   }
-  function completeNow() {
+  /** Completes the Session, with the agent's result when one is given (stored exactly as sent). */
+  function completeNow(result) {
     session.status = 'completed';
+    if (result !== undefined) session.result = clone(result);
     version++;
   }
 
@@ -378,13 +410,21 @@ export function createFakeRuntime(options = {}) {
       counts.complete++;
       const given = new Headers(init.headers);
       const key = given.get('idempotency-key');
+      // The body is part of the request's identity: a key reused with another body is refused.
+      const bodyText = init.body === undefined || init.body === null ? '' : String(init.body);
       const replayed = completions.get(key);
+      if (replayed && replayed.request !== bodyText) return failure(409, 'IDEMPOTENCY_CONFLICT');
       if (replayed) return reply(clone(replayed.body), 200, replayed.headers);
+      const body = bodyText === '' ? {} : JSON.parse(bodyText);
+      if (body.result !== undefined) {
+        const problem = resultProblem(body.result);
+        if (problem) return failure(400, 'INVALID_SCHEMA', problem);
+      }
       if (session.status === 'completed') return failure(409, 'SESSION_COMPLETED');
       if (given.get('if-match') !== etag()) return failure(412, 'SESSION_REVISION_CONFLICT');
       if (session.status !== 'responded') return failure(409, 'SESSION_REVISION_CONFLICT');
-      completeNow();
-      const saved = { body: clone(session), headers: headers() };
+      completeNow(body.result);
+      const saved = { request: bodyText, body: clone(session), headers: headers() };
       completions.set(key, saved);
       return reply(clone(saved.body), 200, saved.headers);
     }
@@ -401,6 +441,7 @@ export function createFakeRuntime(options = {}) {
       path,
       ifMatch: given.get('if-match') ?? undefined,
       idempotencyKey: given.get('idempotency-key') ?? undefined,
+      body: init.body === undefined || init.body === null ? undefined : String(init.body),
     });
     if (hook) {
       const result = await hook({ method, path, url, init, route });

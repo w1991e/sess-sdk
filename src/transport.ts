@@ -38,6 +38,9 @@ const rejections: Record<number, readonly string[]> = {
     'SESSION_COMPLETED',
     'WEBHOOK_NOT_CONFIGURED',
     'RESPONSE_LIMIT_REACHED',
+    // A completion Sess does not allow here (a display Session, or a result sent for a Session of
+    // an Ask): nothing is completed.
+    'ACTION_NOT_ALLOWED',
   ],
   412: ['SESSION_REVISION_CONFLICT'],
   413: ['PAYLOAD_TOO_LARGE'],

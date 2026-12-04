@@ -70,6 +70,13 @@ description = "Once-returned SESS webhook signing secret"
 regex = '''whsec_[A-Za-z0-9+/]{43}='''
 keywords = ["whsec_"]
 
+[[rules.allowlists]]
+description = "The single pinned public OpenAPI webhook signing secret example, never an issued secret"
+condition = "AND"
+paths = ['''(?:^|/)contract/openapi\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"secret": "whsec_(?:SYNTHETICxEXAMPLExNOTxAxSIGNINGxSECRETxxxxx=)",?\s*$''']
+
 [[rules]]
 id = "sess-human-capability"
 description = "Private hosted human capability URL"

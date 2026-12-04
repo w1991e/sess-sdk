@@ -12,6 +12,8 @@ import { boundedNumber } from './internal/time.js';
 import { waitForResponse } from './polling.js';
 import type {
   ApiResult,
+  CompleteOptions,
+  CompleteSessionRequest,
   CreateSessionRequest,
   CreateSessionResponse,
   Deliveries,
@@ -53,6 +55,25 @@ function mutationIdentity(options: MutationOptions): {
   }
   const { ifMatch, idempotencyKey, ...requestOptions } = source;
   return { ifMatch, idempotencyKey, requestOptions };
+}
+
+/**
+ * The completion's body: `{ result }` when a result is given, otherwise none. The result is part
+ * of the replay identity, so it is read like the identity fields: an own data property, never an
+ * accessor or an inherited value. An explicit `undefined` is no result. Its contents are Sess's to
+ * check (a value over its limit is a 400 INVALID_SCHEMA naming the field).
+ */
+function completion(options: CompleteOptions): { body?: CompleteSessionRequest; options: MutationOptions } {
+  if (options === null || typeof options !== 'object' || Array.isArray(options)) return { options };
+  const descriptor = Object.getOwnPropertyDescriptor(options, 'result');
+  if (('result' in options && !descriptor) || (descriptor && !('value' in descriptor)))
+    throw new SessError('configuration', 'Request must contain ordinary JSON values without coercion.', {
+      code: 'INVALID_JSON',
+      outcome: 'not_sent',
+    });
+  if (!descriptor) return { options };
+  const { result, ...rest } = options;
+  return { options: rest, ...(result !== undefined ? { body: { result } } : {}) };
 }
 
 export class Sessions {
@@ -141,13 +162,19 @@ export class Sessions {
       requestOptions,
     ) as Promise<VersionedResult<InteractiveSession>>;
   }
-  async complete(id: string, options: MutationOptions): Promise<VersionedResult<InteractiveSession>> {
-    const { ifMatch, idempotencyKey, requestOptions } = mutationIdentity(options);
+  /**
+   * Completes the Session: it takes no more answers or revisions. With `result`, the agent's one
+   * short result is the body and part of the replay identity; without it no body is sent.
+   */
+  async complete(id: string, options: CompleteOptions): Promise<VersionedResult<InteractiveSession>> {
+    const { body, options: mutation } = completion(options);
+    const { ifMatch, idempotencyKey, requestOptions } = mutationIdentity(mutation);
     return this.#transport.request(
       {
         name: 'sessions.complete',
         method: 'POST',
         path: `/v1/sessions/${pathSegment(id)}/complete`,
+        ...(body !== undefined ? { body } : {}),
         ifMatch,
         idempotencyKey,
         status: 200,

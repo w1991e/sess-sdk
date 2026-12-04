@@ -357,6 +357,24 @@ export interface MutationOptions extends RequestOptions {
   /** Persist with the original body/If-Match. Primitive string matching ^[A-Za-z0-9_.:-]{1,128}$. */
   idempotencyKey?: string;
 }
+/** The body of `POST /v1/sessions/{id}/complete`: none, or one `result`. */
+export type CompleteSessionRequest = Schemas['CompleteSessionRequest'];
+/**
+ * The agent's one short result, given when it completes a Session: a `title`, and optionally a
+ * `text`, up to 8 `rows`, or both. Plain text. Sess shows it to the person on the finished page and
+ * does not check it; no receipt holds it. Read it back as `result` on the completed Session and on
+ * its `session.completed` Event.
+ */
+export type AgentResult = NonNullable<CompleteSessionRequest['result']>;
+export interface CompleteOptions extends MutationOptions {
+  /**
+   * Optional: the agent's result, sent as the completion's body and part of its replay identity:
+   * replay an uncertain completion with the same result. Without it the completion sends no body,
+   * as before. Sess checks it: a value over its limit is a 400 `INVALID_SCHEMA` naming the field,
+   * its limit and its length, and nothing is completed.
+   */
+  result?: AgentResult;
+}
 export interface WaitOptions extends Omit<RequestOptions, 'timeoutMs'> {
   revision: number;
   /** Total human wait, default ten minutes. */

@@ -247,6 +247,32 @@ function linkTiming(v: Record<string, unknown>): void {
   if (v.extensions_used !== undefined && integer(v.extensions_used, 0) > 10) protocol();
   if (v.extensions !== undefined) linkExtensions(v.extensions);
 }
+/**
+ * The agent's result's limits, in code points, as the public contract states them
+ * (CompleteSessionRequest `result`; a test holds them to contract/openapi.json). Only what is read
+ * back is checked here: what is sent is Sess's to check.
+ */
+export const AGENT_RESULT_LIMITS = Object.freeze({
+  title: 60,
+  text: 280,
+  rows: 8,
+  rowLabel: 24,
+  rowValue: 200,
+});
+/** The agent's result read back: a title, and optionally a text and 1 to 8 label-and-value rows. */
+function agentResult(value: unknown): void {
+  const v = object(value);
+  string(v.title, undefined, AGENT_RESULT_LIMITS.title);
+  if (v.text !== undefined) string(v.text, undefined, AGENT_RESULT_LIMITS.text);
+  if (v.rows === undefined) return;
+  const rows = array(v.rows);
+  if (!rows.length || rows.length > AGENT_RESULT_LIMITS.rows) protocol();
+  for (const item of rows) {
+    const row = object(item);
+    string(row.label, undefined, AGENT_RESULT_LIMITS.rowLabel);
+    string(row.value, undefined, AGENT_RESULT_LIMITS.rowValue);
+  }
+}
 export function decodeSession(value: unknown, expectedId: string): Session {
   const v = object(value);
   if (string(v.id, sessionPattern) !== expectedId) protocol();
@@ -282,6 +308,11 @@ export function decodeSession(value: unknown, expectedId: string): Session {
   }
   if (v.status === 'responded' && !revisions.has(rev)) protocol();
   if (v.status === 'active' && revisions.has(rev)) protocol();
+  // Decision 0019: the agent's result, given with the completion, only on a completed Session.
+  if (v.result !== undefined) {
+    if (v.status !== 'completed') protocol();
+    agentResult(v.result);
+  }
   return value as InteractiveSession;
 }
 export function decodeSurface(value: unknown, expectedId: string, revision: number): SurfaceRevision {
@@ -319,6 +350,11 @@ export function decodeEvents(value: unknown, expectedId: string): SessionEvents 
       receipt(e.receipt);
       revisionEnvelope(e);
     } else if (actor !== 'owner' || e.revision_envelope !== undefined) protocol();
+    // Decision 0019: the agent's result, on the session.completed Event only.
+    if (e.result !== undefined) {
+      if (e.type !== 'session.completed') protocol();
+      agentResult(e.result);
+    }
   }
   // Decision 0009 Amendment 10: the link's extensions are listed beside the Events (never as an
   // Event type), only where the deployment enables them.
