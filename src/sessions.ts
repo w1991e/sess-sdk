@@ -63,7 +63,7 @@ function mutationIdentity(options: MutationOptions): {
  * accessor or an inherited value. An explicit `undefined` is no result. Its contents are Sess's to
  * check (a value over its limit is a 400 INVALID_SCHEMA naming the field). The identity is taken
  * from the caller's own options, by mutationIdentity, before anything is copied: a result never
- * changes how `ifMatch` and `idempotencyKey` are checked or read (ASTRA-SDK-99-1).
+ * changes how `ifMatch` and `idempotencyKey` are checked or read.
  */
 function completion(options: CompleteOptions): {
   body?: CompleteSessionRequest;

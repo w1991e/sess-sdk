@@ -150,11 +150,12 @@ async function askShort(question: string) {
 ```
 
 <!-- Proposed wording, not yet signed: the first two sentences (0.9.0); the rest is
-     0.8.0's signed paragraph, with "It adds" replaced by "Since 0.8.0,". -->
+     0.8.0's signed paragraph, its "It adds" dropped (Fable message 500 item 1: the paragraph says
+     what the current release does; the changelog says when each thing arrived). -->
 
 **Release status:** `0.9.0` is the current release, served under the `latest` dist-tag. When you
 complete a Session, you can send one short result, which the person sees on their finished page.
-Since 0.8.0, `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
+`checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
 `sess verify` checks a receipt PDF, a kept file, a bundle or a closing receipt against Sess's
 published keys. A receipt newer than this release is reported as newer, never as a failed check.
