@@ -7,7 +7,7 @@ version.
 
 ## This release
 
-- `@sess.si/mcp@0.9.0`, tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.9.0`, is prepared and
+- `@sess.si/mcp@0.9.0`, tool schema `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, is prepared and
   not yet published. It ships only on `@sess.si/sdk@0.9.0`, itself prepared and not yet published;
   until the SDK's registry transition its dependency stays `0.8.0`. Until it is published, npm
   `latest` is `0.8.0`.

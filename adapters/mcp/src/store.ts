@@ -160,20 +160,23 @@ export interface PendingMutation {
   credentialGeneration: string;
   expectedRevision: number;
   responseEventId: string;
-  /** Exact publish body; replay sends these bytes' JSON value unchanged. */
+  /**
+   * Exact publish body, or a complete's body when it carries the agent's result; replay sends
+   * this JSON value unchanged.
+   */
   body?: JsonObject;
 }
 
 /**
  * A confirmed publish or complete, keyed by the accepted event it consumed. Exact replays of the
- * same call are recognized only when operation, expected revision and (for publish) the canonical
- * body digest all match.
+ * same call are recognized only when operation, expected revision and the canonical body digest
+ * (a publish's body; a complete's when it carried a result) all match.
  */
 export interface ProcessedTransition {
   eventId: string;
   operation: 'publish' | 'complete';
   expectedRevision: number;
-  /** SHA-256 of the canonical publish body; absent for complete. */
+  /** SHA-256 of the canonical publish body, or of a complete's body with a result; else absent. */
   bodyDigest?: string;
 }
 
@@ -271,7 +274,9 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
       (t.operation !== 'publish' && t.operation !== 'complete') ||
       !Number.isSafeInteger(t.expectedRevision) ||
       (t.expectedRevision as number) < 1 ||
-      (t.operation === 'publish' ? !str(t.bodyDigest, /^[0-9a-f]{64}$/) : t.bodyDigest !== undefined)
+      (t.operation === 'publish'
+        ? !str(t.bodyDigest, /^[0-9a-f]{64}$/)
+        : t.bodyDigest !== undefined && !str(t.bodyDigest, /^[0-9a-f]{64}$/))
     )
       corrupt();
     seen.add(t.eventId);
@@ -332,7 +337,12 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
     )
       corrupt();
     if (p.operation === 'publish') obj(p.body);
-    else if (p.body !== undefined) corrupt();
+    // A complete carries no body, or one with only the agent's result (Sess Decision 0019 rule 6).
+    else if (p.body !== undefined) {
+      const body = obj(p.body);
+      if (Object.keys(body).length !== 1 || !('result' in body)) corrupt();
+      obj(body.result);
+    }
   }
   // A pending mutation is required while pending, kept as evidence when blocked, otherwise absent.
   if ((state === 'publish_pending' || state === 'complete_pending') && r.pending === undefined) corrupt();
