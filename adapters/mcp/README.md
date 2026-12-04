@@ -264,14 +264,14 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/6`)
+## Tools (`sess-mcp-tools/7`)
 
 | Tool            | Input                                                                                                 | Result `interaction.state`                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `sess_request`  | `interaction`, optional `expires_in`                                                                  | `waiting`, with `humanUrl` and `expiresAt`                                                      |
 | `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                    | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
 | `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                     | `waiting` at the next revision                                                                  |
-| `sess_complete` | `handle`, `expected_revision`, `response_event_id`                                                    | `completed`                                                                                     |
+| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                 | `completed`                                                                                     |
 | `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents` | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
@@ -279,6 +279,11 @@ After an answer, `sess_complete` is the rule, not an option: when `sess_response
 next, so the person's page shows that the agent has their answer. Until then the page keeps waiting
 for the next step. Only to show a follow-up does the agent call `sess_publish` instead. The server
 instructions and both tool descriptions say this.
+
+When you complete a Session, you can send one short result. The person sees it on their finished
+page, under "From the agent". Start with a title. Add a text or rows when they help. In
+`sess_complete` it is the optional `result`: a `title`, and if you wish a `text`, `rows` or both,
+within Sess's limits. Repeat the identical call, result included, if the outcome is unknown.
 
 While there is no answer yet, the host calls `sess_response` again, up to three times after its
 first call (about two minutes more at the 45-second ceiling), then asks the person to say continue. The

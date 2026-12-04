@@ -508,6 +508,54 @@ export interface CompleteArgs {
   handle: string;
   expectedRevision: number;
   responseEventId: string;
+  /** sess_complete only: the agent's one short result, checked against Sess's limits. */
+  result?: JsonObject;
+}
+
+/**
+ * Sess's limits for the agent's result on completion (Sess Decision 0019 rule 6; the contract's
+ * CompleteSessionRequest), in Unicode code points. Sess checks the same numbers and never
+ * truncates; it refuses nothing else in the strings (spaces and line breaks are shown as sent).
+ */
+export const AGENT_RESULT_LIMITS = Object.freeze({
+  title: 60,
+  text: 280,
+  rows: 8,
+  rowLabel: 24,
+  rowValue: 200,
+});
+
+/** One result string: a string with a character that is not white space, within its limit. */
+function resultText(value: JsonValue | undefined, path: string, max: number): string {
+  if (typeof value !== 'string') return invalid(path, 'must be a string');
+  const length = codePoints(value);
+  if (length > max) tooLong(path, max, length);
+  if (!/\S/.test(value)) invalid(path, 'must not be blank');
+  return value;
+}
+
+/** The result as Sess's contract takes it: a title, and optionally a text, rows or both. */
+function agentResult(value: JsonValue | undefined): JsonObject {
+  const r = object(value, 'result');
+  closed(r, 'result', ['title', 'text', 'rows'], ['title']);
+  const L = AGENT_RESULT_LIMITS;
+  const out: JsonObject = { title: resultText(r.title, 'result.title', L.title) };
+  if (r.text !== undefined) out.text = resultText(r.text, 'result.text', L.text);
+  if (r.rows !== undefined) {
+    if (!Array.isArray(r.rows)) invalid('result.rows', 'must be an array');
+    const rows = r.rows as JsonValue[];
+    if (rows.length > L.rows) tooLong('result.rows', L.rows, rows.length);
+    if (rows.length === 0) invalid('result.rows', 'must have at least 1 row; leave rows out instead');
+    out.rows = rows.map((item, i) => {
+      const row = object(item, `result.rows[${i}]`);
+      closed(row, `result.rows[${i}]`, ['label', 'value'], ['label', 'value']);
+      return {
+        label: resultText(row.label, `result.rows[${i}].label`, L.rowLabel),
+        value: resultText(row.value, `result.rows[${i}].value`, L.rowValue),
+      };
+    });
+  }
+  return out;
 }
 
 export function parseRequestArgs(raw: unknown): RequestArgs {
@@ -538,13 +586,14 @@ export function parsePublishArgs(raw: unknown): PublishArgs {
 export function parseCompleteArgs(raw: unknown): CompleteArgs {
   const a = args(
     raw,
-    ['handle', 'expected_revision', 'response_event_id'],
+    ['handle', 'expected_revision', 'response_event_id', 'result'],
     ['handle', 'expected_revision', 'response_event_id'],
   );
   return {
     handle: pattern(a.handle, 'handle', HANDLE_PATTERN),
     expectedRevision: integer(a.expected_revision, 'expected_revision', 1, LIMITS.maxRevision),
     responseEventId: pattern(a.response_event_id, 'response_event_id', EVENT_ID_PATTERN),
+    ...(a.result !== undefined ? { result: agentResult(a.result) } : {}),
   };
 }
 

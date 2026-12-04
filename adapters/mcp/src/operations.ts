@@ -3,6 +3,7 @@ import {
   Sess,
   SessError,
   type AcceptedResponse,
+  type AgentResult,
   type AskField,
   type AskRespondents,
   type AskRespondentsInput,
@@ -75,7 +76,7 @@ export interface AskOperations {
 }
 
 /**
- * The adapter's client from the SDK (@sess.si/sdk 0.8.0): the Ask is `sess.ask` with
+ * The adapter's client from the SDK (@sess.si/sdk 0.9.0): the Ask is `sess.ask` with
  * `respondents`, read with `sess.asks.retrieve`. A client without `respondents` (a test double)
  * refuses sess_ask with respondents before anything is sent.
  */
@@ -1174,10 +1175,12 @@ export class SessMcpAdapter {
       const pendingState = operation === 'publish' ? 'publish_pending' : 'complete_pending';
       if (record.state === pendingState) {
         const p = record.pending!;
+        // The body is compared whether or not one is given: a pending complete with a result is
+        // not reconciled by a call without one, nor the other way round.
         if (
           p.expectedRevision !== args.expectedRevision ||
           p.responseEventId !== args.responseEventId ||
-          (body !== undefined && canonicalJson(p.body!) !== canonicalJson(body))
+          canonicalJson(p.body ?? null) !== canonicalJson(body ?? null)
         )
           throw new AdapterError(
             'PENDING_MUTATION_DIFFERS',
@@ -1191,7 +1194,7 @@ export class SessMcpAdapter {
         const exact =
           used.operation === operation &&
           used.expectedRevision === args.expectedRevision &&
-          (operation === 'complete' || used.bodyDigest === digest(body!));
+          used.bodyDigest === (body === undefined ? undefined : digest(body));
         if (!exact)
           throw new AdapterError(
             'PENDING_MUTATION_DIFFERS',
@@ -1294,28 +1297,42 @@ export class SessMcpAdapter {
 
   async complete(args: CompleteArgs): Promise<AdapterResult> {
     const { store, client } = await this.#ctx();
-    const prepared = await this.#prepare('complete', args);
+    const prepared = await this.#prepare(
+      'complete',
+      args,
+      args.result !== undefined ? { result: args.result } : undefined,
+    );
     if ('done' in prepared) return prepared.done;
     const { record, pending } = prepared;
+    // The result sent with the completion, if any: Sess returns it on the completed Session, so a
+    // completion is confirmed only when the Session carries exactly that result (or none, if none
+    // was sent). A Session completed with another result was not completed by this call.
+    const sent = pending.body?.result;
+    const sameResult = (data: object) =>
+      canonicalJson(('result' in data ? data.result : undefined) ?? null) === canonicalJson(sent ?? null);
     let confirmed = false;
     try {
       const result = await client.sessions.complete(pending.sessionId, {
         ifMatch: pending.ifMatch,
         idempotencyKey: pending.idempotencyKey,
+        ...(sent !== undefined ? { result: sent as unknown as AgentResult } : {}),
       });
       confirmed =
         result.data.id === pending.sessionId &&
         result.data.status === 'completed' &&
-        result.data.revision === pending.expectedRevision;
+        result.data.revision === pending.expectedRevision &&
+        sameResult(result.data);
     } catch (error) {
       if (error instanceof SessError && error.code === 'SESSION_COMPLETED') {
         try {
           const current = await client.sessions.retrieve(pending.sessionId);
-          // Already completed: confirmed only if completed at the expected revision.
+          // Already completed: confirmed only if completed at the expected revision, with the
+          // result this call sends.
           confirmed =
             'status' in current.data &&
             current.data.status === 'completed' &&
-            current.data.revision === pending.expectedRevision;
+            current.data.revision === pending.expectedRevision &&
+            sameResult(current.data);
         } catch (readError) {
           // The read-back failed: the completion stays pending and the same call reconciles later.
           this.#options.diagnostics('complete_readback_failed', { code: sessCode(readError) });
@@ -1342,6 +1359,9 @@ export class SessMcpAdapter {
           eventId: pending.responseEventId,
           operation: 'complete',
           expectedRevision: pending.expectedRevision,
+          // A complete with a result records its body's digest, so only the identical call is
+          // answered from this transition; a complete without one records none, as before.
+          ...(pending.body !== undefined ? { bodyDigest: digest(pending.body) } : {}),
         },
       ];
       current.answer = { ...current.answer!, data: {} };

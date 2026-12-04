@@ -43,11 +43,13 @@ export interface LengthDetail {
 
 /**
  * Sess's own sentences for a length error (`field` is a JSON pointer); the title (sess_ask's
- * question) has its own.
+ * question) and the result's rows (Sess copy RES-2) have their own.
  */
 export function lengthMessage(field: string, limit: number, length: number): string {
   if (field === '/interaction/title' || field === '/question')
     return `The title can be at most ${limit} characters. Keep it to a short heading, about 40.`;
+  if (field === '/result/rows')
+    return `${field} has ${length} rows; the limit is ${limit}. Send at most ${limit}.`;
   return `${field} is ${length} characters; the limit is ${limit}. Shorten it to at most ${limit} characters.`;
 }
 

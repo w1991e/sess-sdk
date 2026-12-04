@@ -2,8 +2,6 @@
 
 ## 0.4.0
 
-Prepared, not yet published.
-
 - Depends on `@sess.si/sdk` 0.9.0 (was 0.5.0), resolved from the registry. It verifies the
   receipts Sess issues. The SDK's changelog lists what changed since 0.5.0.
 - The development dependencies the tests use are updated (no change to what is installed with the

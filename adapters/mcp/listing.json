@@ -90,7 +90,7 @@
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
     "status": "unpublished",
-    "note": "@sess.si/mcp@0.9.0 (package.json's version) is prepared, not on npm: it is staged by the tag mcp-v0.9.0 and approved by the owner, after @sess.si/sdk 0.9.0 is published. 0.8.0 stays on latest until then (published 2026-12-04T01:26:44Z from the tag mcp-v0.8.0, release run 47240962068; a read-only npm view on 2026-12-04 read dist-tags latest 0.8.0, next 0.1.0-rc.4, and mcpName si.sess/sess), and the MCP Registry entry si.sess/sess still lists 0.3.0 (the Registry's public API read on 2026-11-23 at 23:39Z: isLatest true, packages [@sess.si/mcp 0.3.0]); the entry takes a newer version only when the owner submits server.json, after the hosted server runs it and Fable has checked the listings. Published is not host qualification.",
+    "note": "@sess.si/mcp@0.9.0 (package.json's version) is prepared, not on npm: it is staged by the tag mcp-v0.9.0 and approved by the owner, now that @sess.si/sdk 0.9.0 is published (2026-12-04). 0.8.0 stays on latest until then (published 2026-12-04T01:26:44Z from the tag mcp-v0.8.0, release run 47240962068; a read-only npm view on 2026-12-04 read dist-tags latest 0.8.0, next 0.1.0-rc.4, and mcpName si.sess/sess), and the MCP Registry entry si.sess/sess still lists 0.3.0 (the Registry's public API read on 2026-11-23 at 23:39Z: isLatest true, packages [@sess.si/mcp 0.3.0]); the entry takes a newer version only when the owner submits server.json, after the hosted server runs it and Fable has checked the listings. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {
