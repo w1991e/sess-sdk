@@ -38,7 +38,9 @@ const notFound = [404, '<!doctype html><title>Not found</title>'];
 test('the copy in the repository is the generated file', async () => {
   const bytes = await readFile(SKILL_PATH);
   assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
-  assert.equal(digestOf(bytes), 'sha256:0fb8c6c9ca9cb9ffc0dc9e2121a383ffbc0a08b57eb40b90583610c660e39e2b');
+  // Changed (Sess deploy 33, L-186): the served skill gained R21's claim and its run line; this is
+  // the digest production serves and its discovery index lists.
+  assert.equal(digestOf(bytes), 'sha256:1055bf4e2a392c9f64c713ca4415d2be00112880ab7fbea8b60f578e6dfc3d16');
 });
 
 test('before production publishes the skill, both 404s skip with a message', async () => {
