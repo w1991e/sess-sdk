@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.8.0
+npm install --save-exact @sess.si/sdk@0.9.0
 ```
 
 ## Ask a person
@@ -79,6 +79,32 @@ try {
 
 <!-- /example:ask-error -->
 
+<!-- Proposed placement, not yet signed. The heading and every sentence but the last are the
+     docs' signed Quickstart lines; the last sentence and the example's strings are proposed. -->
+
+## Tell the person what came of it
+
+When you complete a Session, you can send one short result. The person sees it on their finished
+page, under "From the agent". Start with a title. Add a text or rows when they help.
+
+<!-- example:ask-result -->
+
+```js
+const { approved, amount } = await question.answer({
+  result: async ({ approved, amount }) => {
+    if (!approved) return { title: 'Refund declined' };
+    await sendRefund(amount); // your work, with the verified answer
+    return { title: 'Refund sent', rows: [{ label: 'Amount', value: amount.toFixed(2) }] };
+  },
+});
+```
+
+<!-- /example:ask-result -->
+
+Sess shows your result and does not check it. It is never in a receipt. Your function runs once,
+after the answer is verified and before the Session completes
+([API reference](docs/api.md#ask-one-question)).
+
 ## Keep it short
 
 A person reads the page on a phone, so Sess keeps every piece of it short. Lengths count
@@ -123,8 +149,13 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.8.0` is the current release, served under the `latest` dist-tag. It adds
-`checkReceiptAuthenticity` and `checkClosingAuthenticity`, which ask whether a record is genuine,
+<!-- Proposed wording, not yet signed: the first two sentences (0.9.0); the rest is
+     0.8.0's signed paragraph, its "It adds" dropped (Fable message 500 item 1: the paragraph says
+     what the current release does; the changelog says when each thing arrived). -->
+
+**Release status:** `0.9.0` is the current release, served under the `latest` dist-tag. When you
+complete a Session, you can send one short result, which the person sees on their finished page.
+`checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
 `sess verify` checks a receipt PDF, a kept file, a bundle or a closing receipt against Sess's
 published keys. A receipt newer than this release is reported as newer, never as a failed check.
@@ -251,9 +282,9 @@ kept file (`.json`), a decision bundle (one answer and its content) or a closing
 inside the file are never trusted.
 
 ```sh
-npx @sess.si/sdk@0.8.0 verify receipt.pdf
-npx @sess.si/sdk@0.8.0 verify kept-conversation.json
-npx @sess.si/sdk@0.8.0 verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.9.0 verify receipt.pdf
+npx @sess.si/sdk@0.9.0 verify kept-conversation.json
+npx @sess.si/sdk@0.9.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

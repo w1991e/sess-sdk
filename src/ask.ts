@@ -6,8 +6,10 @@ import type { ReceiptResource } from './receipts/resource.js';
 import type { Sessions } from './sessions.js';
 import { ASK_RESPONDENTS_FLOOR, type AskReadOptions, type Asks } from './asks.js';
 import { isInteractiveSession } from './types.js';
+import { snapshotJson } from './internal/json.js';
 import type {
   AcceptedResponse,
+  AgentResult,
   ApiResult,
   AskCounts,
   AskRespondentRecord,
@@ -236,13 +238,25 @@ export interface AskOptions extends RequestOptions {
   /** Trusted expected receipt audience for this question; defaults to the client configuration. */
   expectedWorkspaceId?: string;
 }
-export interface AskAnswerOptions {
+export interface AskAnswerOptions<T = unknown> {
   /** Total local wait for the person, default ten minutes. Ending it never closes the Session. */
   timeoutMs?: number;
   /** Polling interval, default 1,500 ms plus jitter, minimum 1,000 ms. */
   intervalMs?: number;
   /** Ends the local wait of this call only. */
   signal?: AbortSignal;
+  /**
+   * Optional: your work with the answer, and the result the person sees. It receives the verified,
+   * typed answer before the Session is completed, does the work, and returns the agent's result
+   * (`{ title, text?, rows? }`) that the completion sends; return `undefined` to complete with no
+   * result. It runs at most once for the answer once it has returned: its result is kept and sent
+   * again on every replay of the completion. If it throws, nothing is completed, `answer()` throws
+   * its error, and a later `answer()` runs it again. If Sess refuses the result (`api`,
+   * `outcome: "rejected"`, a value over its limit named in `field`), the Session stays open; complete
+   * it with `sessions.complete()`. Without it, the Session completes as soon as the answer is
+   * verified, as before.
+   */
+  result?: (answer: T) => AgentResult | undefined | Promise<AgentResult | undefined>;
 }
 /** One question: its private link now, its verified answer later. */
 export interface AskHandle<T> {
@@ -262,9 +276,11 @@ export interface AskHandle<T> {
   readonly expiresAt: string | null;
   /**
    * Waits for the answer, verifies its signed receipt and exact bindings, checks that it is still
-   * the current step, completes (closes) the Session, then returns the typed answer.
+   * the current step, completes (closes) the Session, then returns the typed answer. With
+   * `result`, your function does its work with the verified answer first, and the completion
+   * carries the result it returns.
    */
-  answer(options?: AskAnswerOptions): Promise<T>;
+  answer(options?: AskAnswerOptions<T>): Promise<T>;
 }
 
 /** The runtime byte limit for one stored interaction. */
@@ -711,6 +727,8 @@ interface Completion {
   ifMatch: string;
   idempotencyKey: string;
   uncertain: boolean;
+  /** The agent's result the completion carries, when a result function gave one. */
+  result?: AgentResult;
 }
 
 class Handle<T> implements AskHandle<T> {
@@ -726,6 +744,8 @@ class Handle<T> implements AskHandle<T> {
   #result: { value: T } | undefined;
   #settling: Promise<T> | undefined;
   #completion: Completion | undefined;
+  /** What a result function returned for the answer: kept, so the work never runs twice. */
+  #given: { result: AgentResult | undefined } | undefined;
 
   constructor(context: {
     sessionId: string;
@@ -755,10 +775,14 @@ class Handle<T> implements AskHandle<T> {
     return this.#link;
   }
 
-  async answer(options: AskAnswerOptions = {}): Promise<T> {
+  async answer(options: AskAnswerOptions<T> = {}): Promise<T> {
     if (!options || typeof options !== 'object')
       throw new SessError('configuration', 'answer options must be an object.', { outcome: 'not_sent' });
-    const { timeoutMs, intervalMs, signal } = options;
+    const { timeoutMs, intervalMs, signal, result: resultFor } = options;
+    if (resultFor !== undefined && typeof resultFor !== 'function')
+      throw new SessError('configuration', 'answer options result must be a function.', {
+        outcome: 'not_sent',
+      });
     if (this.#result) return this.#result.value;
     const waited = await this.#sessions.waitForResponse(this.sessionId, {
       revision: this.revision,
@@ -771,7 +795,7 @@ class Handle<T> implements AskHandle<T> {
     if (settled) return settled.value;
     // One logical settlement per handle, shared by concurrent callers. It is not bound to the
     // signal of any caller: an abort ends only that local wait.
-    this.#settling ??= this.#settle(waited.response).finally(() => {
+    this.#settling ??= this.#settle(waited.response, resultFor).finally(() => {
       this.#settling = undefined;
     });
     if (!signal) return this.#settling;
@@ -787,7 +811,7 @@ class Handle<T> implements AskHandle<T> {
     }
   }
 
-  async #settle(accepted: AcceptedResponse): Promise<T> {
+  async #settle(accepted: AcceptedResponse, resultFor: AskAnswerOptions<T>['result']): Promise<T> {
     const verified = await this.#receipts.verifyResponse({
       sessionId: this.sessionId,
       response: accepted,
@@ -806,21 +830,39 @@ class Handle<T> implements AskHandle<T> {
         code: 'RECORD_BINDING_MISMATCH',
       });
     const value = checkAnswer(this.#fields, response.data) as T;
-    await this.#complete(response.event_id);
+    await this.#complete(response.event_id, value, resultFor);
     this.#result = { value };
     return value;
   }
 
-  /** Completed at exactly this revision and still retaining exactly this accepted event. */
+  /**
+   * Completed at exactly this revision, still retaining exactly this accepted event, and, once a
+   * result function has given its result, holding exactly that result (none when it gave none).
+   * Without a result function nothing about the result is checked, as before.
+   */
   #completedHere(session: InteractiveSession, eventId: string): boolean {
     return (
       session.status === 'completed' &&
       session.revision === this.revision &&
-      session.responses.some((r) => r.event_id === eventId && r.revision === this.revision)
+      session.responses.some((r) => r.event_id === eventId && r.revision === this.revision) &&
+      (this.#given === undefined ||
+        canonicalJson(session.result ?? null) === canonicalJson(this.#given.result ?? null))
     );
   }
 
-  async #complete(eventId: string): Promise<void> {
+  #notConfirmed(outcome?: 'unknown'): SessError {
+    return new SessError('protocol', 'Completion was not confirmed at the answered revision.', {
+      code: 'INVALID_RESPONSE',
+      operation: 'sessions.complete',
+      ...(outcome ? { outcome } : {}),
+    });
+  }
+
+  async #complete(
+    eventId: string,
+    value: T,
+    resultFor: AskAnswerOptions<T>['result'] | undefined,
+  ): Promise<void> {
     if (this.#completion && this.#completion.eventId !== eventId)
       throw new SessError('receipt_verification', 'A different answer was already used for this question.', {
         code: 'RECORD_BINDING_MISMATCH',
@@ -830,16 +872,32 @@ class Handle<T> implements AskHandle<T> {
     const session = current.data;
     if (!isInteractiveSession(session))
       throw this.#ended('NOT_INTERACTIVE', 'A display Session has no accepted human responses.');
-    if (this.#completedHere(session, eventId)) return;
+    if (this.#completedHere(session, eventId)) {
+      // Completed elsewhere before a result function ran: its work and result were never part of
+      // this completion, so it is not confirmed.
+      if (this.#given === undefined && resultFor !== undefined && !this.#completion)
+        throw this.#notConfirmed();
+      return;
+    }
     const retained = session.responses.some((r) => r.event_id === eventId && r.revision === this.revision);
     if (!retained || session.revision !== this.revision || session.status !== 'responded')
       throw this.#ended('REVISION_SUPERSEDED', 'The answered revision is no longer the current step.');
+    // The work runs once the answer is verified and still the current step, before the first
+    // completion is sent, and at most once: its result is kept and every replay sends it again.
+    if (this.#given === undefined && !this.#completion && resultFor !== undefined) {
+      const returned = await resultFor(value);
+      this.#given = {
+        result: returned === undefined ? undefined : (snapshotJson(returned) as AgentResult),
+      };
+    }
+    const given = this.#given?.result;
     // Saved before the first dispatch and replayed after any uncertainty: never a fresh identity.
     this.#completion ??= {
       eventId,
       ifMatch: current.meta.etag,
       idempotencyKey: `sess-ask:${randomUUID()}`,
       uncertain: false,
+      ...(given !== undefined ? { result: given } : {}),
     };
     const pending = this.#completion;
     let result: VersionedResult<InteractiveSession>;
@@ -847,10 +905,12 @@ class Handle<T> implements AskHandle<T> {
       result = await this.#sessions.complete(this.sessionId, {
         ifMatch: pending.ifMatch,
         idempotencyKey: pending.idempotencyKey,
+        ...(pending.result !== undefined ? { result: pending.result } : {}),
       });
     } catch (error) {
       if (error instanceof SessError && error.code === 'SESSION_COMPLETED') {
-        // Already completed: confirmed only by reading it back at this revision with this event.
+        // Already completed: confirmed only by reading it back at this revision with this event
+        // (and the result given).
         const readback = await this.#sessions.retrieve(this.sessionId);
         if (isInteractiveSession(readback.data) && this.#completedHere(readback.data, eventId)) return;
         throw error;
@@ -864,11 +924,7 @@ class Handle<T> implements AskHandle<T> {
     }
     if (!this.#completedHere(result.data, eventId)) {
       pending.uncertain = true;
-      throw new SessError('protocol', 'Completion was not confirmed at the answered revision.', {
-        code: 'INVALID_RESPONSE',
-        operation: 'sessions.complete',
-        outcome: 'unknown',
-      });
+      throw this.#notConfirmed('unknown');
     }
   }
 

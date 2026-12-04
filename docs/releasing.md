@@ -56,7 +56,9 @@ at that tag and publishes only those bytes.
 
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
-published pin until the registry transition. No version is prepared now. The last published
+published pin until the registry transition. `0.9.0` is prepared now, with `@sess.si/mcp` 0.9.0,
+`@sess.si/create-agent` 0.3.3 and `@sess.si/openclaw` 0.4.0 to follow it; consumers stay on 0.8.0
+until its registry transition. The last published
 version's packet is [`release/v0.8.0-packet.md`](../release/v0.8.0-packet.md).
 
 ## Selected publishing mode

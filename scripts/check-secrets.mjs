@@ -16,8 +16,14 @@ const forbidden = [
   /https?:\/\/[^\s"'<>]+\/n\/[A-Za-z0-9_-]{22,}/,
   /(?:from\s*|import\s*(?:\(\s*)?|require\s*\(\s*)['"]@sess\/(?:core|db|renderer|security)(?:\/[^'"]*)?['"]/,
 ];
-// Only the exact pinned public-contract example may match the SESS rule.
-const publicContractExample = 'e965759b8e4ca58c60d152b31ab2fd27985c053ef7c818c7459e7dc260dd812d';
+// Only the exact pinned public-contract examples may match a rule, and only in the contract: the
+// management credential example (the SESS rule) and the webhook signing secret example, whose
+// value spells "SYNTHETIC EXAMPLE NOT A SIGNING SECRET" (the whsec_ rule). The generated wire
+// types leave the contract's examples out (scripts/check-contract.mjs).
+const publicContractExamples = new Set([
+  'e965759b8e4ca58c60d152b31ab2fd27985c053ef7c818c7459e7dc260dd812d',
+  '9d7734da43dfe1f78cdfd3b9fb38db999e76fc320433e48184df130ad7639d9f',
+]);
 const root = process.cwd();
 let files;
 try {
@@ -43,7 +49,7 @@ for (const file of files) {
     for (const [match] of text.matchAll(new RegExp(pattern.source, 'g'))) {
       const reviewedExample =
         file === 'contract/openapi.json' &&
-        createHash('sha256').update(match).digest('hex') === publicContractExample;
+        publicContractExamples.has(createHash('sha256').update(match).digest('hex'));
       if (!reviewedExample) throw new Error(`Potential secret/private dependency requires review: ${file}`);
     }
   }
