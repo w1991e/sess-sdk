@@ -137,7 +137,7 @@ yours. OpenClaw uses the Sess plugin, `@sess.si/openclaw`, rather than this serv
    is published on npm with a signed build. Answer `y`.
 
    ```sh
-   openclaw plugins install npm:@sess.si/openclaw@0.3.0 --no-enable
+   openclaw plugins install npm:@sess.si/openclaw@0.4.0 --no-enable
    openclaw sess setup --yes
    ```
 
