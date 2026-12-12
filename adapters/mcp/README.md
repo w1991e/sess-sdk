@@ -264,7 +264,7 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/7`)
+## Tools (`sess-mcp-tools/8`)
 
 | Tool            | Input                                                                                                 | Result `interaction.state`                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -273,6 +273,15 @@ line breaks are kept in multiline fields.
 | `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                     | `waiting` at the next revision                                                                  |
 | `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                 | `completed`                                                                                     |
 | `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents` | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
+
+An inbox is a permanent address that asks one question and keeps what people send until you read
+it. `sess_inbox` takes `action` and `name`: `create` (with `question`, `fields`, optional `details`,
+`submit_label` and `shared`), `share`, `pause`, `retire` (for good) or `mark_read` (with
+`event_ids`, 1 to 100). It returns the `inbox`, or for `mark_read` what was `marked` and what was
+`unavailable`. `sess_response` reads one instead of a handle: `inbox` with its name (optional `view`
+`unread` or `all`, and `cursor`) returns one page of `answers`, each verified before it is released;
+`list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5) returns whether each name
+is free. Reading marks nothing. The inbox needs an `@sess.si/sdk` release with `sess.inbox`.
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
 `answered` and the agent has no follow-up question for the person, it must call `sess_complete`

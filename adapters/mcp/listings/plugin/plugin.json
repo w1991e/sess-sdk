@@ -23,7 +23,8 @@
           "Read the person’s Sess answer",
           "Show the next Sess step",
           "Finish the Sess interaction",
-          "Ask a short question through Sess"
+          "Ask a short question through Sess",
+          "Manage your Sess inboxes"
         ],
         "websiteURL": "https://sess.si",
         "supportURL": "https://docs.sess.si/support/",

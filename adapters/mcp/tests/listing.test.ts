@@ -55,8 +55,8 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/7', () => {
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/7');
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/8', () => {
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/8');
     // The hints; annotations.title is pinned in server.test.ts.
     const table = Object.fromEntries(
       TOOLS.map(({ name, annotations: { title: _title, ...hints } }) => [name, hints]),
@@ -91,6 +91,13 @@ describe('tool annotation audit', () => {
     });
     // The same create as sess_request.
     expect(table.sess_ask).toEqual(table.sess_request);
+    // Creates and changes inboxes: retire is terminal, and a repeated create is not the same call.
+    expect(table.sess_inbox).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
     for (const tool of TOOLS) expect(tool.title.length).toBeGreaterThan(0);
   });
 });

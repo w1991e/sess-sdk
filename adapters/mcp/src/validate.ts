@@ -570,6 +570,126 @@ export function parseResponseArgs(raw: unknown): ResponseArgs {
     ...(a.wait_ms !== undefined ? { waitMs: integer(a.wait_ms, 'wait_ms', 0, LIMITS.maxWaitMs) } : {}),
   };
 }
+
+/** An inbox's ID (`tgt_…`) or its name: Sess judges the name; one path segment, nothing else. */
+export const INBOX_SELECTOR_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/** One name to check: printable, without a space or a comma (Sess separates names with commas). */
+export const CHECKED_NAME_PATTERN = /^[\x21-\x2b\x2d-\x7e]{1,64}$/;
+/** The inbox's limits on the connector (Sess Decision 0012 Amendment 5; the API's own bounds). */
+export const INBOX_LIMITS = Object.freeze({ checkNames: 5, eventIds: 100, name: 64 });
+
+/** sess_response's inbox selector: one inbox's answers, the workspace's inboxes, or a name check. */
+export type InboxQueryArgs =
+  | { kind: 'inbox'; inbox: string; view: 'unread' | 'all'; cursor?: string }
+  | { kind: 'list'; cursor?: string }
+  | { kind: 'names'; names: string[] };
+
+const CURSOR_PATTERN = /^[\x21-\x7e]{1,200}$/;
+
+/**
+ * sess_response's arguments: a handle and revision (as before), or exactly one inbox selector:
+ * `inbox` (with `view` and `cursor`), `list_inboxes` (with `cursor`) or `check_names`. Never both.
+ */
+export function parseResponseQuery(raw: unknown): ResponseArgs | InboxQueryArgs {
+  const a = args(
+    raw,
+    ['handle', 'revision', 'wait_ms', 'inbox', 'list_inboxes', 'view', 'cursor', 'check_names'],
+    [],
+  );
+  const selectors = ['inbox', 'list_inboxes', 'check_names'].filter((k) => a[k] !== undefined);
+  if (selectors.length === 0) {
+    if (a.view !== undefined || a.cursor !== undefined)
+      invalid('arguments', 'view and cursor go with inbox or list_inboxes');
+    return parseResponseArgs(a);
+  }
+  if (selectors.length > 1) invalid('arguments', `pass one of ${selectors.join(', ')}, not both`);
+  for (const key of ['handle', 'revision', 'wait_ms'])
+    if (a[key] !== undefined) invalid('arguments', `leave out ${key} with ${selectors[0]}`);
+  const cursor = a.cursor === undefined ? {} : { cursor: pattern(a.cursor, 'cursor', CURSOR_PATTERN) };
+  if (a.inbox !== undefined) {
+    const view = a.view === undefined ? 'unread' : a.view;
+    if (view !== 'unread' && view !== 'all') invalid('view', 'must be unread or all');
+    return {
+      kind: 'inbox',
+      inbox: pattern(a.inbox, 'inbox', INBOX_SELECTOR_PATTERN),
+      view: view as 'unread' | 'all',
+      ...cursor,
+    };
+  }
+  if (a.view !== undefined) invalid('view', 'goes with inbox');
+  if (a.list_inboxes !== undefined) {
+    if (a.list_inboxes !== true) invalid('list_inboxes', 'must be true');
+    return { kind: 'list', ...cursor };
+  }
+  if (a.cursor !== undefined) invalid('cursor', 'goes with inbox or list_inboxes');
+  const names = a.check_names;
+  if (!Array.isArray(names) || names.length < 1 || names.length > INBOX_LIMITS.checkNames)
+    invalid('check_names', `must hold 1 to ${INBOX_LIMITS.checkNames} names`);
+  return {
+    kind: 'names',
+    names: names.map((n, i) => pattern(n, `check_names[${i}]`, CHECKED_NAME_PATTERN)),
+  };
+}
+
+/** sess_inbox: one action on one inbox, named by its ID or its name. */
+export type InboxArgs =
+  | {
+      action: 'create';
+      name: string;
+      /** The question in sess_ask's shape, checked as sess_ask checks it; the SDK takes it as is. */
+      input: JsonObject;
+      /** The interaction it compiles to: the inbox's one immutable question. */
+      interaction: JsonObject;
+      shared?: boolean;
+    }
+  | { action: 'share' | 'pause' | 'retire'; name: string }
+  | { action: 'mark_read'; name: string; eventIds: string[] };
+
+export const INBOX_ACTIONS = ['create', 'share', 'pause', 'retire', 'mark_read'] as const;
+const QUESTION_KEYS = ['question', 'details', 'fields', 'submit_label'];
+
+/** sess_inbox's arguments: each action takes only its own fields; create's question as sess_ask's. */
+export function parseInboxArgs(raw: unknown): InboxArgs {
+  const a = args(raw, ['action', 'name', 'shared', 'event_ids', ...QUESTION_KEYS], ['action', 'name']);
+  const action = a.action;
+  if (typeof action !== 'string' || !(INBOX_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${INBOX_ACTIONS.join(', ')}`);
+  const name = pattern(a.name, 'name', INBOX_SELECTOR_PATTERN);
+  const only = (allowed: readonly string[]) => {
+    for (const key of Object.keys(a))
+      if (key !== 'action' && key !== 'name' && !allowed.includes(key))
+        invalid(key, `does not go with ${String(action)}`);
+  };
+  if (action === 'create') {
+    only([...QUESTION_KEYS, 'shared']);
+    if (a.shared !== undefined && typeof a.shared !== 'boolean') invalid('shared', 'must be a boolean');
+    for (const key of ['question', 'fields'])
+      if (a[key] === undefined) invalid('arguments', `missing required property "${key}" for create`);
+    const question: JsonObject = {};
+    for (const key of QUESTION_KEYS) if (a[key] !== undefined) question[key] = a[key];
+    // Exactly sess_ask's checks and limits; its empty options are dropped on `question` itself.
+    const checked = parseAskArgs(question);
+    return {
+      action: 'create',
+      name,
+      input: question,
+      interaction: checked.interaction,
+      ...(a.shared !== undefined ? { shared: a.shared as boolean } : {}),
+    };
+  }
+  if (action === 'mark_read') {
+    only(['event_ids']);
+    const ids = a.event_ids;
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > INBOX_LIMITS.eventIds)
+      invalid('event_ids', `must hold 1 to ${INBOX_LIMITS.eventIds} event IDs`);
+    const eventIds = ids.map((id, i) => pattern(id, `event_ids[${i}]`, EVENT_ID_PATTERN));
+    if (new Set(eventIds).size !== eventIds.length) invalid('event_ids', 'names one event ID twice');
+    return { action: 'mark_read', name, eventIds };
+  }
+  only([]);
+  return { action: action as 'share' | 'pause' | 'retire', name };
+}
+
 export function parsePublishArgs(raw: unknown): PublishArgs {
   const a = args(
     raw,

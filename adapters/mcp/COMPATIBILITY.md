@@ -24,6 +24,10 @@ version.
   preparation (2026-12-04), which records 0.9.0 as prepared and not yet published; it stays true of
   that moment.
 - The README names `@sess.si/mcp@0.9.0` in every install line; the line is bumped on each release.
+- Unreleased on master: tool schema `sess-mcp-tools/8` (the inbox: `sess_inbox`, and
+  `sess_response`'s inbox selector). It is in no published version. It needs an `@sess.si/sdk`
+  release with `sess.inbox`, and ships no earlier than the Sess release of the inbox itself; until
+  then the published 0.9.0 above is `sess-mcp-tools/7`.
 
 ## Node
 

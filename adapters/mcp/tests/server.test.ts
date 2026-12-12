@@ -36,7 +36,7 @@ async function connect(fake: FakeSess, options: { verify?: boolean; lines?: stri
 }
 
 describe('MCP server', () => {
-  it('lists exactly five tools (four operations plus sess_ask) with closed, versioned schemas and no owner-only inputs', async () => {
+  it('lists exactly six tools (four operations, sess_ask and sess_inbox) with closed, versioned schemas and no owner-only inputs', async () => {
     const { client } = await connect(new FakeSess());
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name)).toEqual([
@@ -45,10 +45,11 @@ describe('MCP server', () => {
       'sess_publish',
       'sess_complete',
       'sess_ask',
+      'sess_inbox',
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/7');
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/8');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -238,6 +239,10 @@ describe('MCP server', () => {
     // Renewed for sess-mcp-tools/7: sess_complete takes the optional `result` (Sess Decision 0019
     // rule 6); the other four change only by the version their meta names (with /6 in its place
     // they hash to their /6 pins, checked below).
+    // Renewed for sess-mcp-tools/8: the inbox (Sess Decision 0012 Amendment 5 §6). sess_inbox is
+    // new and sess_response takes the inbox selector and returns its results; sess_request,
+    // sess_publish, sess_complete and sess_ask change only by the version their meta names (with
+    // /7 in its place they hash to their /7 pins, checked below).
     const hashes = (version: string) =>
       Object.fromEntries(
         TOOLS.map(({ name, description: _, ...rest }) => {
@@ -251,23 +256,31 @@ describe('MCP server', () => {
         }),
       );
     const contract = hashes(TOOL_SCHEMA_VERSION);
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/7');
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/8');
     expect(contract).toEqual({
+      sess_request: 'a5f9d21f2dbf0f6301a66e33eb25297070f87f4af1752cb8e3663fca06b97d50',
+      sess_response: '43c3eedfd3a06f23b21daf467f2369c0bfc495a5aede7402b1077747e59357c4',
+      sess_publish: 'f63d2c3fbf3529628ae9b7399ee4e3af6fd544280fce25a64f09d086e06c5351',
+      sess_complete: '4bc753394847d0398b830a3b7b27ebe9c766148418102e2698d4c04e0c268ebf',
+      sess_ask: '91c7142b44d8064082a5e8aec083d09f73b9fc1b2464843092174515541a600a',
+      sess_inbox: 'a017617bcac07bae3b56c9682407596c279db604cbd010c1bbdb8958403f622e',
+    });
+    // The /7 pins: every tool but sess_response (and the new sess_inbox) is unchanged apart from its meta.
+    const { sess_response: _response, sess_inbox: _inbox, ...unchanged } = hashes('sess-mcp-tools/7');
+    expect(unchanged).toEqual({
       sess_request: '2e881172bb5353c86e5519e91b250fad955edd49aa87d1e040161fe35f97cff8',
-      sess_response: 'e7011bb90577dbefc2a0073b4d4946d0310204239350c2e7cd62b18c35274714',
       sess_publish: 'b9e55657e93c82b3ee6e5cc4845382ccf88bce639b30588b52826df88a0c5ca4',
       sess_complete: '7de1e5ba570324939ee81e69de0d97b762cf91336d09b684ac5d001093c6ec9e',
       sess_ask: 'b32a4df202d21c92f15dc4b8b84626669af0dce1d76e0b674730abb72205441a',
     });
-    // The /6 pins: every tool but sess_complete is unchanged apart from its meta.
-    const { sess_complete: _complete, ...unchanged } = hashes('sess-mcp-tools/6');
-    expect(unchanged).toEqual({
-      sess_request: '37ce75bd52c791cb4b56b56547d0929d48ca755941d98bd74511dc1c0c26c35b',
-      sess_response: 'cbacd482846d0d5dc1ba90c218265b76c0482d5e1d972c29e67254ad1181932b',
-      sess_publish: '03f2a208eb7e2c79c1dc2f686bf5a77c3920134c49d68ca56a010be622492044',
-      sess_ask: '8e317f9b946f06e71c227e958b20c6cd12a015c02e395c1d721abe70c7a4adaf',
+    expect(_response).not.toBe('e7011bb90577dbefc2a0073b4d4946d0310204239350c2e7cd62b18c35274714');
+    expect(TOOLS.find((t) => t.name === 'sess_inbox')!.annotations).toEqual({
+      title: 'Manage your Sess inboxes',
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
     });
-    expect(_complete).not.toBe('06442ad25cd67664b9280d88776221d958622e998cac86ffe97263fc00d5ade5');
     expect(TOOLS.find((t) => t.name === 'sess_response')!.annotations).toEqual({
       title: 'Read the person’s Sess answer',
       readOnlyHint: true,

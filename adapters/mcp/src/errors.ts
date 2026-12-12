@@ -3,7 +3,10 @@ import { VERSION } from './version.js';
 /**
  * Adapter errors are reported to the MCP client as tool execution errors (`isError: true`) with a
  * stable code and a fixed, secret-free message. They never carry SESS response bodies, request
- * secrets, human URLs or local storage paths.
+ * secrets, human URLs or local storage paths. The one exception is the inbox (sess_inbox and
+ * sess_response's inbox selector): there a refusal relays Sess's own message for an agent, which
+ * the SDK passes on only as plain text with no link, credential or token, and which is checked
+ * again here (relayedMessage in operations.ts).
  */
 export const ADAPTER_ERROR_CODES = [
   'INVALID_ARGUMENTS',
@@ -28,6 +31,15 @@ export const ADAPTER_ERROR_CODES = [
   'SESS_PROTOCOL_ERROR',
   'STATE_STORE_ERROR',
   'STATE_STORE_FULL',
+  // The inbox (sess-mcp-tools/8): Sess refused it, nothing changed.
+  /** The connection may not use inboxes, the inbox is retired, or the account is not one that may. */
+  'NOT_ALLOWED',
+  /** This workspace has no inbox with that ID or name. */
+  'NOT_FOUND',
+  /** The name, or one that reads like it, is already in use. */
+  'NAME_TAKEN',
+  /** Too many calls of this kind for now; the same call may succeed after a wait. */
+  'RATE_LIMITED',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
@@ -143,6 +155,9 @@ export const DIAGNOSTIC_EVENTS = [
   'http_auth_error',
   'http_principal_invalid',
   'http_internal_error',
+  // The inbox: a create Sess confirmed, and a change Sess refused. Never the inbox's name or address.
+  'inbox_created',
+  'inbox_refused',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 
@@ -190,6 +205,7 @@ export const SESS_ERROR_CODES = [
   'PRECONDITION_REQUIRED',
   'RATE_LIMITED',
   'RECEIPT_NEWER',
+  'RECEIPT_PDF_UNAVAILABLE',
   'RECORD_BINDING_MISMATCH',
   'REDIRECT_REFUSED',
   'RESPONSE_LIMIT_REACHED',
@@ -214,6 +230,7 @@ export const SESS_ERROR_CODES = [
   'WEBHOOK_INVALID_URL',
   'WEBHOOK_NOT_CONFIGURED',
   'WEBHOOK_VERIFICATION_FAILED',
+  'WORKSPACE_SUSPENDED',
 ] as const;
 
 /** The adapter's own reasons for blocking a handle (operations.ts #block), besides Sess codes. */
