@@ -361,7 +361,7 @@ console.log(JSON.stringify({ id: entry.id, tools, cli, opened, attempts, reads }
     assert(/network: not contacted/.test(doctor), 'doctor output');
     // Retained + bounded plugin state open in the real host's CLI process (redacted counts).
     assert(
-      /active interactions .*: empty/.test(doctor) && /archive .*: empty/.test(doctor),
+      /active exchanges .*: empty/.test(doctor) && /archive .*: empty/.test(doctor),
       'doctor state counts',
     );
     // Consent-driven setup through the real host CLI: preview writes nothing, --yes is additive
