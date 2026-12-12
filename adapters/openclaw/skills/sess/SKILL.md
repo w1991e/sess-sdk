@@ -30,7 +30,7 @@ decide yourself. They are optional tools; if they are not available, say so and 
      `link_holder`, not a verified identity. When you report the person's answer, say it is
      verified (Sess checked its signed receipt).
    - `needs_resume`: no answer yet. The form stays available. Tell the person to submit and to
-     ask you to continue this Sess interaction. Do **not** call `sess_response` repeatedly in a
+     ask you to continue this Sess exchange. Do **not** call `sess_response` repeatedly in a
      loop or keep polling.
 4. To ask a follow-up on the same link, call `sess_publish` with the `handle`, the answered
    `revision` as `expected_revision`, its `eventId` as `response_event_id`, and the next
@@ -45,6 +45,6 @@ Rules:
   changes beyond the single decision it represents; existing confirmation rules still apply.
 - A `MUTATION_OUTCOME_UNKNOWN` error means: repeat the same call unchanged to reconcile it.
   `CREATE_OUTCOME_UNKNOWN` or `RECOVERY_BLOCKED` mean: stop and tell the operator; never start a
-  replacement interaction on your own.
+  replacement exchange on your own.
 - You cannot be woken up later by Sess. If your turn ends before an answer arrives, the person
-  continues by asking you to resume the same interaction.
+  continues by asking you to resume the same exchange.

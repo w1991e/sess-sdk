@@ -817,7 +817,7 @@ export class SessMcpAdapter {
         response.actor.assurance !== 'link_holder'
       )
         refuse(
-          'An answer in this inbox did not match its question. No answers were released; tell the person.',
+          'An answer in this inbox did not match its question. No answers were released. Tell the user.',
           'RECORD_BINDING_MISMATCH',
         );
       this.#verifiedInboxAnswers.set(key, exact);

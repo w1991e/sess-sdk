@@ -750,8 +750,7 @@ describe('sess_response with the inbox selector', () => {
     result = await call(mcp, 'sess_response', { inbox: NAME });
     expect(errorOf(result)).toMatchObject({
       code: 'VERIFICATION_FAILED',
-      message:
-        'An answer in this inbox did not match its question. No answers were released; tell the person.',
+      message: 'An answer in this inbox did not match its question. No answers were released. Tell the user.',
     });
     expect(result.content[0]!.text).not.toContain('Moles');
   });

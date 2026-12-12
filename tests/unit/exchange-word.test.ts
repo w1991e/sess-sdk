@@ -61,6 +61,8 @@ const BANNED: readonly { what: string; re: RegExp }[] = [
         // Rows 118, 135; row 102.
         String.raw`\bFirst interaction\b`,
         String.raw`\bthe form with the next interaction\b`,
+        // Lines the inventory missed (Fable message 773 A item 2): the OpenClaw skill and the guide.
+        String.raw`\breplacement interaction\b|\bresume the same interaction\b|\bbefore and after the interaction\b`,
       ].join('|'),
       'i',
     ),
@@ -73,13 +75,26 @@ const BANNED: readonly { what: string; re: RegExp }[] = [
  * The only exceptions: a file, the text on the line, and the row or class it belongs to.
  * Nothing else may carry a banned phrase.
  */
-const EXCEPTIONS: readonly { file: string; text: string; why: string }[] = [
-  {
-    file: 'adapters/openclaw/skills/sess/SKILL.md',
-    text: 'ask you to continue this Sess interaction.',
-    why: 'Not in the inventory (it was there at 0d53d87 and not listed); sent to Fable with L-892, and changed only on her mark',
-  },
-];
+const EXCEPTIONS: readonly { file: string; text: string; why: string }[] = [];
+
+/**
+ * The one class of exception (Fable message 773 A item 2): a verbatim copy of Sess's DOCS/spec,
+ * recorded in docs/spec/source.json and held to its digest by `npm run check:spec`. A copy changes
+ * only at its source, so its words (docs/spec/receipt-v2.md line 144, "kept conversation") stay as
+ * Sess wrote them until Sess changes them and the copy is taken again.
+ */
+const COPY_CLASS = {
+  why: "A copy of Sess's DOCS/spec: a copy changes only at its source",
+  files: new Set(
+    (
+      JSON.parse(readFileSync(path.join(ROOT, 'docs/spec/source.json'), 'utf8')) as {
+        files: { path: string; source: string }[];
+      }
+    ).files
+      .filter((f) => f.source.startsWith('DOCS/spec/'))
+      .map((f) => f.path),
+  ),
+};
 
 /** Comment lines in script sources are not shipped words. */
 const isComment = (file: string, line: string) =>
@@ -127,6 +142,7 @@ function scan(): { hits: Hit[]; used: Set<number>; scanned: Set<string> } {
             if (!b.re.test(text)) continue;
             const ex = EXCEPTIONS.findIndex((e) => e.file === file && text.includes(e.text));
             if (ex >= 0) used.add(ex);
+            else if (COPY_CLASS.files.has(file)) continue;
             else hits.push({ file, line: i + 1, what: b.what, text: text.trim().slice(0, 160) });
           }
         });
@@ -151,6 +167,9 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
       'adapters/mcp/server.json',
     ])
       expect(scanned, file).toContain(file);
+    // The copy class names the line Fable kept, and that file is in the scope it excepts.
+    expect([...COPY_CLASS.files], COPY_CLASS.why).toContain('docs/spec/receipt-v2.md');
+    expect(scanned).toContain('docs/spec/receipt-v2.md');
     expect(hits.map((h) => `${h.file}:${h.line} ${h.what}: ${h.text}`)).toEqual([]);
     // An exception nothing needs any more is removed, so the list stays the kept rows only.
     expect(EXCEPTIONS.filter((_, i) => !used.has(i)).map((e) => `${e.file}: ${e.why}`)).toEqual([]);
@@ -205,6 +224,11 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
       '# Integrating a human interaction',
       '## Design the human interaction',
       '| Human capability URL | Access to the linked human interaction; possession conveys `link_holder` assurance |',
+      // Fable message 773 A item 2: the lines the inventory missed.
+      'ask you to continue this Sess interaction. Do **not** call `sess_response` repeatedly in a',
+      'replacement interaction on your own.',
+      'continues by asking you to resume the same interaction.',
+      'one revision and event. Your application owns what happens before and after the interaction.',
     ])
       expect(
         BANNED.some((b) => b.re.test(line)),
@@ -221,6 +245,11 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
       'interaction.response.eventId from the verified answer.',
       'Publish is a complete next interaction, not JSON merge patch.',
       'A Surface revision is the immutable interaction presented for that step.',
+      'immutable `interaction` presented for that step.',
+      'For a single question with simple fields, `sess.ask()` creates the Session with the whole',
+      '(`text`, `number`, `integer`, `boolean`, `choice`, `multi_choice`, `rating`) into an ordinary `interaction`,',
+      '`prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5',
+      'the next `interaction`. The person may need to reload the same link.',
       'Quote request_id when you contact support.',
     ])
       expect(

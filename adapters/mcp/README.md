@@ -300,7 +300,7 @@ server instructions, the `sess_response` description and the text of a `waiting`
 result say this. The server keeps no count; the host does.
 
 `sess_ask` is a shortcut for `sess_request`: it turns a question and up to 12 simple fields
-(`text`, `number`, `integer`, `boolean`, `choice`, `multi_choice`, `rating`) into an ordinary interaction,
+(`text`, `number`, `integer`, `boolean`, `choice`, `multi_choice`, `rating`) into an ordinary `interaction`,
 checks it with the same rules and limits, and runs the same request operation. It creates exactly
 one Session, returns the link and handle at once, never waits and never returns an answer. Continue
 with `sess_response`, `sess_publish` and `sess_complete` as usual.
@@ -323,7 +323,7 @@ counts, and each person's verified answer so far. Its state is `waiting` while a
 come and `closed` once none can. `sess_publish` and `sess_complete` refuse an Ask's handle.
 
 Input schemas are closed: unknown properties, unsafe keys (`__proto__`, `constructor`,
-`prototype`), more than 8 levels of nesting, an interaction over 32 KiB, more than 24 fields or 5
+`prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5
 actions are rejected, never truncated. `interaction` is the Sess interactive Surface used by
 `@sess.si/sdk` (`heading`, `text`, `record` and `field` components). Tools never accept an API
 origin, key, workspace, Session ID or callback URL.
