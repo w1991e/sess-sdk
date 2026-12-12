@@ -61,8 +61,8 @@ async function modernCall(url: URL, token: string, name: string, args: unknown) 
   return (await rpcBody(response)).result;
 }
 
-describe('stateless HTTP: declared revisions and the five tools', () => {
-  it('serves a modern 2026-07-28 client with the five tools, byte-identical schemas and a full verified round', async () => {
+describe('stateless HTTP: declared revisions and the six tools', () => {
+  it('serves a modern 2026-07-28 client with the six tools, byte-identical schemas and a full verified round', async () => {
     const h = await start();
     const client = await modernClient(h.url, 'mcp-token-alice');
     closers.push(() => client.close());
@@ -124,7 +124,7 @@ describe('stateless HTTP: declared revisions and the five tools', () => {
     closers.push(() => v1.close());
     expect(transport.protocolVersion).toBe('2025-11-25');
     expect(transport.sessionId).toBeUndefined();
-    expect((await v1.listTools()).tools).toHaveLength(5);
+    expect((await v1.listTools()).tools).toHaveLength(TOOLS.length);
     const created = await v1.callTool({ name: 'sess_request', arguments: { interaction: ROUND_1 } });
     const handle = (created.structuredContent as any).interaction.handle;
     expect(handle).toMatch(/^sh_/);
