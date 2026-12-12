@@ -81,15 +81,21 @@ describe('the 0.10.0 release versions', () => {
     expect(lines).toEqual([`npm install --save-exact @sess.si/sdk@${sdk}`]);
   });
 
-  it('the openclaw README installs and names its package version, on the SDK it depends on', () => {
+  // ASTRA-SDK-105-1: the README installs and names the published release (the record's
+  // `publication`), never a version that is only prepared; at publication the record and the
+  // README move together to the package version.
+  it('the openclaw README installs and names its published release, on the SDK it depends on', () => {
     const manifest = json('adapters/openclaw/package.json');
-    const openclaw = manifest.version as string;
+    const compatibility = json('adapters/openclaw/compatibility.json');
+    const published = compatibility.publication.version as string;
+    if (published !== manifest.version)
+      expect(compatibility.status).toContain(`${manifest.version} was prepared for npm dist-tag latest`);
     const readme = text('adapters/openclaw/README.md');
     const installs = [...readme.matchAll(/npm:@sess\.si\/openclaw@(\S+)/g)].map((m) => m[1]);
     expect(installs.length).toBeGreaterThan(0);
-    for (const version of installs) expect(version).toBe(openclaw);
+    for (const version of installs) expect(version).toBe(published);
     const status = readme.split('\n').find((line) => line.startsWith('> **Status:**'))!;
-    expect(status).toContain(`\`${openclaw}\` is the current release`);
+    expect(status).toContain(`\`${published}\` is the current release`);
     expect(status).toContain(`It depends on \`@sess.si/sdk@${manifest.dependencies['@sess.si/sdk']}\`.`);
   });
 
