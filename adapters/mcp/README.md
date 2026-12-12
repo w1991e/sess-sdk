@@ -280,8 +280,8 @@ it. `sess_inbox` takes `action` and `name`: `create` (with `question`, `fields`,
 `event_ids`, 1 to 100). It returns the `inbox`, or for `mark_read` what was `marked` and what was
 `unavailable`. `sess_response` reads one instead of a handle: `inbox` with its name (optional `view`
 `unread` or `all`, and `cursor`) returns one page of `answers`, each verified before it is released;
-`list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5) returns whether each name
-is free. Reading marks nothing. The inbox needs an `@sess.si/sdk` release with `sess.inbox`.
+`list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
+free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
 `answered` and the agent has no follow-up question for the person, it must call `sess_complete`

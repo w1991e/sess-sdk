@@ -6,8 +6,8 @@ Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth t
 the other five tool names are unchanged. The inbox needs an `@sess.si/sdk` release with `sess.inbox`;
 on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before anything is sent.
 
-- An inbox (Sess Decision 0012 Amendment 5): a permanent address that asks one question and keeps
-  what people send until you read it. `sess_inbox` creates one (`name`, and the question as in
+- An inbox: a permanent address that asks one question and keeps what people send until you read
+  it. `sess_inbox` creates one (`name`, and the question as in
   `sess_ask`: `question`, `details`, `fields`, `submit_label`; `shared` to open it at once), and
   shares, pauses or retires it. Retiring is for good. `mark_read` marks answers read by their exact
   event IDs, 1 to 100; nothing is deleted.
@@ -20,6 +20,8 @@ on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before any
   `NOT_FOUND`, `NAME_TAKEN` and `RATE_LIMITED`). A create Sess did not confirm is
   `CREATE_OUTCOME_UNKNOWN`, never a success.
 - `sess_request`, `sess_ask`, `sess_publish` and `sess_complete` are unchanged.
+- An answer with fields named `constructor` or `prototype` is now returned instead of refused, in
+  `sess_response` for one person, an Ask and an inbox.
 
 ## 0.9.0
 
