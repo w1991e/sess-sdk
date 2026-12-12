@@ -877,7 +877,7 @@ export const TOOLS = [
     name: 'sess_publish',
     title: 'Show the next Sess step',
     description:
-      'Replace the form with the next interaction after a verified answer, keeping the same private link. ' +
+      'Replace the form with the next step after a verified answer, keeping the same private link. ' +
       'Requires the verified answer for expected_revision. If the outcome is unknown, repeat the identical call.',
     inputSchema: {
       type: 'object',
@@ -902,7 +902,7 @@ export const TOOLS = [
   },
   {
     name: 'sess_complete',
-    title: 'Finish the Sess interaction',
+    title: 'Finish the Sess exchange',
     description:
       'Required once you are done with the person’s answer: until you call it, their page keeps waiting for your next step. ' +
       'It closes the page to new answers and does not delete what was given. ' +
@@ -923,7 +923,7 @@ export const TOOLS = [
     // Destructive in the MCP sense: completion is a terminal, non-additive change. The person's link
     // stops accepting answers and the interaction never reopens. Nothing is deleted on SESS.
     annotations: {
-      title: 'Finish the Sess interaction',
+      title: 'Finish the Sess exchange',
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,

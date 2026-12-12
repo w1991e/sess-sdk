@@ -121,7 +121,7 @@ export function assertBindingAccess(record: Binding, expected: Binding): void {
     )
       throw new AdapterError(
         'BINDING_MISMATCH',
-        'This interaction belongs to a different Sess profile, API origin or credential. It was not accessed.',
+        'This exchange belongs to a different Sess profile, API origin or credential. It was not accessed.',
       );
     return;
   }
@@ -134,14 +134,14 @@ export function assertBindingAccess(record: Binding, expected: Binding): void {
     record.clientId !== expected.clientId ||
     record.grantId !== expected.grantId
   )
-    throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown interaction handle.');
+    throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown exchange handle.');
   if (
     record.grantGeneration !== expected.grantGeneration ||
     record.credentialGeneration !== expected.credentialGeneration
   )
     throw new AdapterError(
       'BINDING_MISMATCH',
-      'This interaction belongs to an earlier authorization of this agent host. It was not accessed.',
+      'This exchange belongs to an earlier authorization of this agent host. It was not accessed.',
     );
 }
 
@@ -227,7 +227,7 @@ const MAX_RECORD_BYTES = 256 * 1024;
 function corrupt(): never {
   throw new AdapterError(
     'STATE_STORE_ERROR',
-    'A saved interaction record is unreadable or inconsistent. It was left unchanged for manual inspection.',
+    'A saved exchange record is unreadable or inconsistent. It was left unchanged for manual inspection.',
   );
 }
 function str(value: unknown, regex?: RegExp): value is string {
@@ -244,7 +244,7 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
   if (r.schema !== RECORD_SCHEMA)
     throw new AdapterError(
       'STATE_STORE_ERROR',
-      'A saved interaction record uses an unsupported format version. It was left unchanged and nothing was sent.',
+      'A saved exchange record uses an unsupported format version. It was left unchanged and nothing was sent.',
     );
   if (r.handle !== expectedHandle || !str(r.handle, HANDLE_PATTERN)) corrupt();
   const b = obj(r.binding);
@@ -468,8 +468,7 @@ export class ProfileHandleStore implements HandleStore {
   }
 
   #path(handle: string): string {
-    if (!HANDLE_PATTERN.test(handle))
-      throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown interaction handle.');
+    if (!HANDLE_PATTERN.test(handle)) throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown exchange handle.');
     return join(this.#handles, `${handle}.json`);
   }
 
@@ -481,8 +480,8 @@ export class ProfileHandleStore implements HandleStore {
     } catch (error) {
       if (error instanceof AdapterError) throw error;
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-        throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown interaction handle for this Sess MCP profile.');
-      throw new AdapterError('STATE_STORE_ERROR', 'The saved interaction could not be read.', true);
+        throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown exchange handle for this Sess MCP profile.');
+      throw new AdapterError('STATE_STORE_ERROR', 'The saved exchange could not be read.', true);
     }
     let parsed: unknown;
     try {
@@ -499,11 +498,11 @@ export class ProfileHandleStore implements HandleStore {
     const snapshot = decodeRecord(JSON.parse(JSON.stringify(record)), record.handle);
     const content = JSON.stringify(snapshot);
     if (Buffer.byteLength(content) > MAX_RECORD_BYTES)
-      throw new AdapterError('STATE_STORE_ERROR', 'The interaction record exceeds the local size limit.');
+      throw new AdapterError('STATE_STORE_ERROR', 'The exchange record exceeds the local size limit.');
     try {
       await atomicWrite(this.#path(record.handle), this.#handles, content);
     } catch {
-      throw new AdapterError('STATE_STORE_ERROR', 'The interaction state could not be saved durably.', true);
+      throw new AdapterError('STATE_STORE_ERROR', 'The exchange state could not be saved durably.', true);
     }
   }
 
@@ -534,7 +533,7 @@ export class ProfileHandleStore implements HandleStore {
     if (active >= MAX_ACTIVE_RECORDS)
       throw new AdapterError(
         'STATE_STORE_FULL',
-        `At most ${MAX_ACTIVE_RECORDS} unfinished interactions are kept per profile. Complete or resolve one first.`,
+        `At most ${MAX_ACTIVE_RECORDS} unfinished exchanges are kept per profile. Complete or resolve one first.`,
       );
   }
 

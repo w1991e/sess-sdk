@@ -74,7 +74,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
     'Read, or wait a bounded time for, the verified answer to one exact revision. A needs_resume result is normal: the form stays available; ask the person to submit, then call again. Never loop.',
   sess_publish:
     'Publish the next revision on the same Sess link after a verified answer (same handle). Requires the answer eventId and its revision.',
-  sess_complete: 'Complete the interaction after its final verified answer and confirm the terminal state.',
+  sess_complete: 'Complete the exchange after its final verified answer and confirm the terminal state.',
 };
 
 type Runner = (deps: InvocationDeps, raw: unknown) => Promise<ToolOutcome>;
@@ -236,10 +236,10 @@ export default definePluginEntry({
         root
           .command('retire')
           .description(
-            'Dry-run by default: list how many waiting/needs_resume/answered interactions have been idle for at least --older-than-days. With --apply, mark them blocked (operator_retired) and archive them; claims are kept, pending or ambiguous records are never touched',
+            'Dry-run by default: list how many waiting/needs_resume/answered exchanges have been idle for at least --older-than-days. With --apply, mark them blocked (operator_retired) and archive them; claims are kept, pending or ambiguous records are never touched',
           )
           .requiredOption('--older-than-days <days>', 'minimum idle age in days (at least 1)')
-          .option('--apply', 'retire the listed interactions (requires this explicit flag)')
+          .option('--apply', 'retire the listed exchanges (requires this explicit flag)')
           .action(async (options: { olderThanDays: string; apply?: boolean }) => {
             const days = Number(options.olderThanDays);
             if (!Number.isSafeInteger(days) || days < 1)

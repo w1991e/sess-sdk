@@ -406,7 +406,7 @@ describe('prune and redacted diagnostics', () => {
   it('counts are redacted: kinds and states only', async () => {
     const { host } = await profile();
     const text = formatCounts(await countStates(stores(host)));
-    expect(text).toMatch(/active interactions.*waiting=1/);
+    expect(text).toMatch(/active exchanges.*waiting=1/);
     expect(text).toMatch(/archive.*blocked=1/);
     expect(text).not.toMatch(/ih_|ses_|https?:|\/[sn]\/|c:/);
   });

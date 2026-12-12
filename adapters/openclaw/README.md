@@ -101,7 +101,7 @@ or later.
 The package exports no TypeScript declarations: its only export is the plugin entry that OpenClaw
 loads, and it has no programmatic API.
 
-## First interaction
+## First exchange
 
 **Qualification status.** See [Support status](#support-status): the whole flow is qualified for
 direct invoke on OpenClaw 2026.10.3; on 2026.10.7 one model-driven turn passed steps 1 and 2 on
@@ -122,15 +122,15 @@ so I can edit it, approve it or stop."_
    Once you have approved (with or without edits) or stopped, it returns `answered` with
    `verified: true` and `actorAssurance: "link_holder"`. The agent continues only on that verified
    answer: it uses the reply exactly as you approved it, or goes no further if you stopped.
-3. `sess_complete` closes the interaction.
+3. `sess_complete` closes the exchange.
 
 The plugin ships no sample message; the message is always yours. It and the draft become part of
-that Sess interaction. For illustration only, a synthetic sample: the message _"Hi! Can we move
+that Sess exchange. For illustration only, a synthetic sample: the message _"Hi! Can we move
 Thursday's call to Friday at 10?"_ and the draft _"Friday at 10 works for me. I'll send an updated
 invite."_
 
 If the wait ends first the result is `needs_resume`: the form stays open. Answer it, then ask the
-agent to continue the same Sess interaction. The agent is not woken up automatically.
+agent to continue the same Sess exchange. The agent is not woken up automatically.
 
 ## What you can rely on
 
@@ -143,7 +143,7 @@ agent to continue the same Sess interaction. The agent is not woken up automatic
   lifecycle revision that tools cannot see changes), and the old handle was still accepted after
   `/new`. A reset does not isolate pending Sess work; treat it as the same conversation.
 - Every request re-checks the host's live invocation authority before it is sent, including
-  retries. Interaction state is kept in OpenClaw's durable plugin state before any write.
+  retries. Exchange state is kept in OpenClaw's durable plugin state before any write.
 - A lost create is never retried automatically; a lost publish/complete is replayed only with
   its saved request, `If-Match` and idempotency key.
 - The Sess link is a bearer capability: anyone holding it can answer. It is not logged.
@@ -157,15 +157,15 @@ one class of the shared adapter contract:
 | Code                       | Class                 | Meaning                                                                |
 | -------------------------- | --------------------- | ---------------------------------------------------------------------- |
 | `INVALID_ARGUMENTS`        | `invalid_arguments`   | Arguments failed validation; nothing was sent                          |
-| `NOT_FOUND`                | `not_found`           | No interaction with this handle belongs to this conversation           |
+| `NOT_FOUND`                | `not_found`           | No exchange with this handle belongs to this conversation              |
 | `STATE_CONFLICT`           | `conflict`            | Wrong revision/answer, a pending or different mutation, or a lost race |
 | `CREATE_REJECTED`          | `create_rejected`     | No Session was created; do not retry unchanged                         |
 | `PLAN_LIMIT_REACHED`       | `create_rejected`     | No Session was created: the workspace reached a limit of its plan      |
 | `CREATE_OUTCOME_UNKNOWN`   | `create_unknown`      | A Session may exist; never created again automatically                 |
 | `CREATED_NOT_SAVED`        | `created_not_saved`   | A Session was created but not saved locally; do not repeat the request |
 | `MUTATION_OUTCOME_UNKNOWN` | `outcome_unknown`     | Retryable: repeat the same call to replay the saved request            |
-| `MUTATION_REJECTED`        | `mutation_rejected`   | Sess rejected the saved publish/complete; the interaction is blocked   |
-| `VERIFICATION_FAILED`      | `verification_failed` | The answer failed receipt verification; the interaction is blocked     |
+| `MUTATION_REJECTED`        | `mutation_rejected`   | Sess rejected the saved publish/complete; the exchange is blocked      |
+| `VERIFICATION_FAILED`      | `verification_failed` | The answer failed receipt verification; the exchange is blocked        |
 | `RECOVERY_BLOCKED`         | `blocked`             | Needs explicit operator resolution                                     |
 | `UNAVAILABLE`              | `unavailable`         | Retryable: Sess or receipt keys unreachable; nothing changed           |
 | `CANCELLED`                | `unavailable`         | The local wait was cancelled; nothing was cancelled in Sess            |
@@ -176,7 +176,7 @@ one class of the shared adapter contract:
 | `CREDENTIAL_MISSING`       | `configuration`       | The API key variable is not set in the Gateway process                 |
 | `HOST_CAPABILITY_MISSING`  | `configuration`       | The OpenClaw host lacks a required capability                          |
 | `HOST_BINDING_UNAVAILABLE` | `configuration`       | No admitted agent conversation identity was supplied                   |
-| `STORE_FULL`               | `store`               | The bounded interaction store is full; nothing was dropped             |
+| `STORE_FULL`               | `store`               | The bounded exchange store is full; nothing was dropped                |
 | `STORE_UNAVAILABLE`        | `store`               | Durable plugin state failed; nothing further was sent                  |
 
 Lengths follow Sess, in Unicode code points, and are never truncated: title 60 (about 40 is the
@@ -198,11 +198,11 @@ Session. For the other tools, retry in a new admitted call.
 
 ## Stored state, capacity and upgrade
 
-Interaction state lives in OpenClaw's plugin state, in three namespaces:
+Exchange state lives in OpenClaw's plugin state, in three namespaces:
 
-- `active-v2` (bounded, 2,200 entries, never evicting): interactions that can still change and
+- `active-v2` (bounded, 2,200 entries, never evicting): exchanges that can still change and
   their create claims. When it is full, new requests are refused; nothing is dropped.
-- `archive-v2` (retained): completed and blocked interactions and their create claims. A claim is
+- `archive-v2` (retained): completed and blocked exchanges and their create claims. A claim is
   the replay tombstone of one host tool call and is never deleted, so a late redelivery of that call
   returns its stored result instead of creating another Session. Archived entries do not count
   against active admission.
@@ -220,21 +220,21 @@ and a redelivered terminal call still reports its terminal result.
 
 ## Known limitations (planned for the next increment)
 
-- One outstanding request per conversation is not enforced; each new `sess_request` call may
+- One open exchange per conversation is not enforced; each new `sess_request` call may
   create a new Session. Repeated delivery of the same host tool call is deduplicated.
-- Abandoned interactions that never finish (`waiting`, `needs_resume`, `answered`,
+- Abandoned exchanges that never finish (`waiting`, `needs_resume`, `answered`,
   `create_unknown`, pending publish/complete) stay in the active namespace and are never evicted.
   About 1,100 of them fill it, after which new requests fail with `STORE_FULL`. Remedy:
   `openclaw sess retire --older-than-days <n>` lists idle `waiting`/`needs_resume`/`answered`
-  interactions (dry run); `--apply` marks them blocked (`operator_retired`), drops their link and
+  exchanges (dry run); `--apply` marks them blocked (`operator_retired`), drops their link and
   archives them with their claim, so a redelivered call still reports blocked and never creates
-  again. Retiring an `answered` interaction discards a verified answer that the agent has not
+  again. Retiring an `answered` exchange discards a verified answer that the agent has not
   used yet: it can no longer be published on or completed through the plugin. `create_unknown`
   and pending publish/complete records are never retired automatically; they need individual
   operator resolution.
-- The retained archive grows with every completed or blocked interaction (claims are replay
+- The retained archive grows with every completed or blocked exchange (claims are replay
   tombstones and are never deleted). `prune --apply` compacts their payload only.
-- Uninstall/reinstall effects on stored interactions are not qualified.
+- Uninstall/reinstall effects on stored exchanges are not qualified.
 - A receipt signed with a key the SDK cannot find (`UNKNOWN_KEY_ID`) fails closed: during a
   signing-key rotation inside the SDK's key-refresh cooldown, a valid answer can block and needs
   operator review.

@@ -57,18 +57,18 @@ async function owned(deps: InvocationDeps, handle: string): Promise<RecoveryReco
   const record = await deps.store.read(handle);
   // Another agent, conversation, or reset incarnation sees the same answer as a missing handle.
   if (!record || !sameBinding(record.binding, deps.lease.binding))
-    fail('NOT_FOUND', 'No Sess interaction with this handle belongs to this conversation.');
+    fail('NOT_FOUND', 'No Sess exchange with this handle belongs to this conversation.');
   if (record.origin !== deps.config.baseUrl || record.credentialGeneration !== deps.credential.generation)
     fail(
       'RECOVERY_BLOCKED',
-      'The Sess origin or credential changed since this interaction began; it was not replayed.',
+      'The Sess origin or credential changed since this exchange began; it was not replayed.',
     );
   if (record.state === 'blocked' && record.blockedReason === 'create_not_created')
     fail('CREATE_REJECTED', 'No Session was created for this request; it is closed and nothing was sent.');
   if (record.state === 'blocked' && record.blockedReason === 'plan_limit_reached')
     fail('PLAN_LIMIT_REACHED', PLAN_LIMIT_MESSAGE);
   if (record.state === 'blocked')
-    fail('RECOVERY_BLOCKED', 'This interaction is blocked and needs explicit operator resolution.');
+    fail('RECOVERY_BLOCKED', 'This exchange is blocked and needs explicit operator resolution.');
   if (record.state === 'create_intent' || record.state === 'create_unknown')
     fail(
       'CREATE_OUTCOME_UNKNOWN',
@@ -227,7 +227,7 @@ function priorOutcome(deps: InvocationDeps, prior: RecoveryRecord): ToolOutcome 
       result: {
         interaction: { handle: prior.handle, revision: prior.revision as number, state: 'completed' },
       },
-      note: 'This interaction is already completed.',
+      note: 'This exchange is already completed.',
     };
   if (prior.state === 'waiting' && prior.humanUrl)
     return { result: waitingResult(prior, true), note: LINK_NOTE };
@@ -379,11 +379,11 @@ export async function sessResponse(deps: InvocationDeps, args: ResponseArgs): Pr
   if (record.state === 'publish_pending' || record.state === 'complete_pending')
     fail('STATE_CONFLICT', 'A publish or complete is pending; repeat that same call to reconcile it first.');
   if (args.revision !== record.revision)
-    fail('STATE_CONFLICT', `Revision ${args.revision} is not this interaction's current revision.`);
+    fail('STATE_CONFLICT', `Revision ${args.revision} is not this exchange's current revision.`);
   if (record.state === 'completed')
     return {
       result: { interaction: { handle: record.handle, revision: record.revision, state: 'completed' } },
-      note: 'This interaction is completed.',
+      note: 'This exchange is completed.',
     };
   const waitMs = Math.min(args.wait_ms ?? deps.config.waitBudgetMs, deps.config.waitBudgetMs);
   let response: AcceptedResponse | undefined;
@@ -473,7 +473,7 @@ export async function sessResponse(deps: InvocationDeps, args: ResponseArgs): Pr
   // this stale observation is reported as a conflict and releases nothing.
   const latest = await deps.store.read(record.handle);
   if (!latest || latest.generation !== record.generation || latest.state !== 'answered')
-    fail('STATE_CONFLICT', 'This interaction changed concurrently; read it again before continuing.');
+    fail('STATE_CONFLICT', 'This exchange changed concurrently; read it again before continuing.');
   // Release human data only while this invocation is still admitted.
   deps.lease.assertCurrent();
   return {
@@ -684,7 +684,7 @@ export async function sessPublish(deps: InvocationDeps, args: PublishArgs): Prom
     )
       fail(
         'STATE_CONFLICT',
-        'This publish was confirmed earlier and the interaction has moved on; nothing was sent.',
+        'This publish was confirmed earlier and the exchange has moved on; nothing was sent.',
       );
     deps.lease.assertCurrent();
     return {
@@ -729,7 +729,7 @@ export async function sessComplete(deps: InvocationDeps, args: CompleteArgs): Pr
   const record = await owned(deps, args.handle);
   if (record.state === 'completed') {
     if (record.revision !== args.expected_revision || record.answered?.eventId !== args.response_event_id)
-      fail('STATE_CONFLICT', 'This interaction was completed with a different answer.');
+      fail('STATE_CONFLICT', 'This exchange was completed with a different answer.');
     return {
       result: { interaction: { handle: record.handle, revision: record.revision, state: 'completed' } },
       note: 'Already completed.',

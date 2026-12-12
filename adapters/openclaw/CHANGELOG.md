@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+Prepared, not yet published.
+
+- Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
+  are unchanged.
+
 ## 0.4.0
 
 - Depends on `@sess.si/sdk` 0.9.0 (was 0.5.0), resolved from the registry. It verifies the

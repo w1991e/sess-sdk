@@ -47,14 +47,14 @@
         },
         {
           "name": "SESS_MCP_PROFILE",
-          "description": "Local profile name that interaction handles are bound to.",
+          "description": "Local profile name that exchange handles are bound to.",
           "isRequired": false,
           "isSecret": false,
           "default": "default"
         },
         {
           "name": "SESS_MCP_STATE_DIR",
-          "description": "Absolute path of the folder for durable interaction records.",
+          "description": "Absolute path of the folder for durable exchange records.",
           "isRequired": false,
           "isSecret": false,
           "format": "filepath"

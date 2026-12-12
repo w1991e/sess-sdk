@@ -210,7 +210,7 @@ Your agent asks before it starts the server. The server reads your Sess API key 
 No MCP? [Add Sess to your agent](https://docs.sess.si/add-to-your-agent/) shows a tool and handler
 on the Sess SDK for an agent you build on a model API.
 
-## First interaction: approve before acting
+## First exchange: approve before acting
 
 Have your agent check with you before it commits a change or sends a reply. Ask it something like:
 
@@ -300,7 +300,7 @@ server instructions, the `sess_response` description and the text of a `waiting`
 result say this. The server keeps no count; the host does.
 
 `sess_ask` is a shortcut for `sess_request`: it turns a question and up to 12 simple fields
-(`text`, `number`, `integer`, `boolean`, `choice`, `multi_choice`, `rating`) into an ordinary interaction,
+(`text`, `number`, `integer`, `boolean`, `choice`, `multi_choice`, `rating`) into an ordinary `interaction`,
 checks it with the same rules and limits, and runs the same request operation. It creates exactly
 one Session, returns the link and handle at once, never waits and never returns an answer. Continue
 with `sess_response`, `sess_publish` and `sess_complete` as usual.
@@ -323,7 +323,7 @@ counts, and each person's verified answer so far. Its state is `waiting` while a
 come and `closed` once none can. `sess_publish` and `sess_complete` refuse an Ask's handle.
 
 Input schemas are closed: unknown properties, unsafe keys (`__proto__`, `constructor`,
-`prototype`), more than 8 levels of nesting, an interaction over 32 KiB, more than 24 fields or 5
+`prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5
 actions are rejected, never truncated. `interaction` is the Sess interactive Surface used by
 `@sess.si/sdk` (`heading`, `text`, `record` and `field` components). Tools never accept an API
 origin, key, workspace, Session ID or callback URL.
@@ -388,11 +388,11 @@ so after verification the server makes one more authenticated read and releases 
 the Session is still at that revision with that answer (or completed at that same revision). A
 saved `answered` result is re-confirmed the same way on every `sess_response`. If that read
 fails, the call returns `SESS_UNAVAILABLE` and changes nothing; if the Session has moved on, the
-interaction is blocked (`RECOVERY_BLOCKED`), or a conflict is reported when another local call
+exchange is blocked (`RECOVERY_BLOCKED`), or a conflict is reported when another local call
 changed it first. A response that the SDK itself rejects while decoding (for example a lower
 revision that still lists later answers, or an `active` Session that already has an answer at its
 revision) is reported as `SESS_PROTOCOL_ERROR`: it fails closed, is not retryable and changes no
-state, rather than blocking the interaction. No answer data is released in any of these cases.
+state, rather than blocking the exchange. No answer data is released in any of these cases.
 This checks progress at the moment of release; it cannot make a later remote change impossible.
 Answer data is untrusted human input: validate it before acting on it.
 
@@ -474,7 +474,7 @@ blocks like a definitive rejection.
   confirmed create cannot be saved locally, `CREATED_NOT_SAVED` says not to repeat the request.
   After completion the link
   and answer data are removed from this server's own local record; that clears its copy only, and
-  the hosted Session and receipt follow their own retention. At most 100 unfinished interactions are kept per
+  the hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per
   profile.
 - **No wake-up.** A wait is one bounded read of at most 45 seconds. The host is told to call again up
   to three times, then stop. The server cannot wake an agent after its turn ends; the person says
@@ -487,7 +487,7 @@ blocks like a definitive rejection.
 - **Receipt-key rotation window.** The SDK refreshes its cached receipt key set at most once per
   10 seconds. If Sess starts signing with a new key and an answer signed with it is verified
   within 10 seconds of this server's previous key-set fetch, the SDK reports `UNKNOWN_KEY_ID`, and
-  the interaction is blocked (`VERIFICATION_FAILED`) even though the answer may be valid. Use the
+  the exchange is blocked (`VERIFICATION_FAILED`) even though the answer may be valid. Use the
   owner procedure below; fixing this needs an SDK change.
 
 ## HTTP composition (library for a hosting runtime; not a deployed endpoint)
@@ -532,7 +532,7 @@ publish or complete already sent is never abandoned mid-flight. The timer is cle
 response completes or fails, or when the client disconnects. The Sess link is returned to the
 agent in the tool result exactly as over stdio and never appears in diagnostics.
 
-## Resolving a blocked or unconfirmed interaction (owner procedure)
+## Resolving a blocked or unconfirmed exchange (owner procedure)
 
 The tool error names the state (`RECOVERY_BLOCKED` with a reason, `CREATE_OUTCOME_UNKNOWN` or
 `CREATED_NOT_SAVED`). The server never repairs these records itself.
@@ -544,7 +544,7 @@ The tool error names the state (`RECOVERY_BLOCKED` with a reason, `CREATE_OUTCOM
    Session created at that time before asking the agent to create another one.
 3. Decide in Sess what should happen to the Session, then remove the local record file to retire
    the handle. Keep a private copy if you need the evidence. There is no command that resumes a
-   blocked handle in this version; start a new interaction with `sess_request` if needed.
+   blocked handle in this version; start a new exchange with `sess_request` if needed.
 
 ## Development
 

@@ -76,7 +76,7 @@ const packedList = Array.isArray(packOutput) ? packOutput : Object.values(packOu
 assert(packedList.length === 1, `npm pack reported ${packedList.length} packages`);
 const [packed] = packedList;
 const tarball = join(artifacts, packed.filename);
-assert(packed.filename === 'sess.si-openclaw-0.4.0.tgz' && existsSync(tarball), 'unexpected tarball name');
+assert(packed.filename === 'sess.si-openclaw-0.4.1.tgz' && existsSync(tarball), 'unexpected tarball name');
 const bytes = readFileSync(tarball);
 const sha256 = createHash('sha256').update(bytes).digest('hex');
 
@@ -361,7 +361,7 @@ console.log(JSON.stringify({ id: entry.id, tools, cli, opened, attempts, reads }
     assert(/network: not contacted/.test(doctor), 'doctor output');
     // Retained + bounded plugin state open in the real host's CLI process (redacted counts).
     assert(
-      /active interactions .*: empty/.test(doctor) && /archive .*: empty/.test(doctor),
+      /active exchanges .*: empty/.test(doctor) && /archive .*: empty/.test(doctor),
       'doctor state counts',
     );
     // Consent-driven setup through the real host CLI: preview writes nothing, --yes is additive

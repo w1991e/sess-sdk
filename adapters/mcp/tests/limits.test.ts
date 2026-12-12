@@ -317,7 +317,7 @@ describe('a length error from Sess reaches the model', () => {
     expect((error as AdapterError).toJSON()).toEqual({
       code: 'CREATE_REJECTED',
       message:
-        'Sess did not create the interaction: The title can be at most 60 characters. Keep it to a short heading, about 40.',
+        'Sess did not create the exchange: The title can be at most 60 characters. Keep it to a short heading, about 40.',
       retryable: false,
       field: '/interaction/title',
       limit: 60,

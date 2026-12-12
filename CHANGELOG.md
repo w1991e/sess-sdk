@@ -2,6 +2,8 @@
 
 ## 0.10.0 — unreleased
 
+- Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
+  are unchanged. sess_complete is now titled "Finish the Sess exchange".
 - An inbox: a permanent address that asks one question and keeps what people send until you read
   it. `sess.inbox({ name, question, fields })` creates one, in the shape of `sess.ask`, and
   returns it with its address; `shared: true` opens it at once. `sess.inbox.read(inbox)` reads a

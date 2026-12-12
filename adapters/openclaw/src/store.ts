@@ -203,10 +203,7 @@ function storeError(error: unknown): never {
   if (error instanceof SessAdapterError) throw error;
   const code = (error as { code?: unknown } | null)?.code;
   if (typeof code === 'string' && /LIMIT|FULL|QUOTA|CAPACITY/i.test(code))
-    fail(
-      'STORE_FULL',
-      'The Sess plugin has reached its active-interaction limit; no interaction was dropped.',
-    );
+    fail('STORE_FULL', 'The Sess plugin has reached its active-exchange limit; no exchange was dropped.');
   fail(
     'STORE_UNAVAILABLE',
     'Durable plugin state refused or failed this operation; nothing further was sent.',
@@ -539,7 +536,7 @@ export class RecoveryStore {
     }
     if (!found) return undefined;
     if (!isRecordShape(found.value, 2) || found.value.handle !== handle)
-      fail('RECOVERY_BLOCKED', 'This interaction record has an unsupported format and was left unchanged.');
+      fail('RECOVERY_BLOCKED', 'This exchange record has an unsupported format and was left unchanged.');
     this.#location.set(handle, found.where);
     if (found.where === 'active' && TERMINAL_STATES.has(found.value.state)) {
       // An earlier archival failed after the terminal state was saved: retry it now (best effort).
@@ -571,14 +568,14 @@ export class RecoveryStore {
     try {
       const observed = await store.observe(key);
       if (!isRecordShape(observed.value, 2) || observed.value.generation !== current.generation)
-        fail('STATE_CONFLICT', 'This interaction changed concurrently; read it again before continuing.');
+        fail('STATE_CONFLICT', 'This exchange changed concurrently; read it again before continuing.');
       const result = await store.compareAndApply(key, observed.comparison, {
         operation: 'update',
         action: 'set',
         value: updated,
       });
       if (result.status === 'conflict')
-        fail('STATE_CONFLICT', 'This interaction changed concurrently; read it again before continuing.');
+        fail('STATE_CONFLICT', 'This exchange changed concurrently; read it again before continuing.');
     } catch (error) {
       return storeError(error);
     }

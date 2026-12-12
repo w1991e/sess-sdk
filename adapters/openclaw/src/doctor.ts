@@ -3,7 +3,7 @@ import { SessAdapterError } from './errors.js';
 import { TOOL_NAMES } from './setup.js';
 import type { PruneReport, RetireReport, StateCounts } from './store.js';
 
-export const PLUGIN_VERSION = '0.4.0';
+export const PLUGIN_VERSION = '0.4.1';
 /**
  * Host versions declared in peerDependencies; doctor warns on any other. 2026.10.3 is qualified;
  * 2026.10.7 ran the agent-turn round trip on the preview and awaits production qualification.
@@ -88,7 +88,7 @@ const line = (label: string, counts: Record<string, number>) =>
 /** Redacted state counts: kinds and states only. */
 export function formatCounts(counts: StateCounts): string {
   return [
-    line('active interactions (admission-limited)', counts.active),
+    line('active exchanges (admission-limited)', counts.active),
     line('archive (terminal records and replay tombstones)', counts.archive),
     line('legacy layout', counts.legacy),
   ].join('\n');
@@ -105,7 +105,7 @@ export function formatRetire(report: RetireReport, days: number, applied: boolea
     .map(([state, n]) => `${state}=${n}`)
     .join(', ');
   const head = applied
-    ? `retire: retired ${report.retired} of ${report.eligible} interactions idle >= ${days} days (archived ${report.archived}); conflicts ${report.conflicts}`
-    : `retire (dry run): ${report.eligible} waiting/needs_resume/answered interactions idle >= ${days} days; rerun with --apply to retire them`;
+    ? `retire: retired ${report.retired} of ${report.eligible} exchanges idle >= ${days} days (archived ${report.archived}); conflicts ${report.conflicts}`
+    : `retire (dry run): ${report.eligible} waiting/needs_resume/answered exchanges idle >= ${days} days; rerun with --apply to retire them`;
   return `${head}\nnever retired (pending or ambiguous): ${skipped || 'none'}`;
 }

@@ -19,9 +19,11 @@ on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before any
 - When Sess refuses an inbox call, the error carries Sess's own message (new codes `NOT_ALLOWED`,
   `NOT_FOUND`, `NAME_TAKEN` and `RATE_LIMITED`). A create Sess did not confirm is
   `CREATE_OUTCOME_UNKNOWN`, never a success.
-- `sess_request`, `sess_ask`, `sess_publish` and `sess_complete` are unchanged.
+- `sess_request`, `sess_ask`, `sess_publish` and `sess_complete` keep their names, inputs and results.
 - An answer with fields named `constructor` or `prototype` is now returned instead of refused, in
   `sess_response` for one person, an Ask and an inbox.
+- Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results are
+  unchanged. sess_complete is now titled "Finish the Sess exchange".
 
 ## 0.9.0
 

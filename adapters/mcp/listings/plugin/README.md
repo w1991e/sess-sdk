@@ -17,7 +17,7 @@ Anyone with the link can answer, so share it only with the people you mean. The 
 - `sess_request`: Ask a person through Sess (writes)
 - `sess_response`: Read the person’s Sess answer (read-only, safe to repeat)
 - `sess_publish`: Show the next Sess step (writes, safe to repeat)
-- `sess_complete`: Finish the Sess interaction (writes, cannot be undone, safe to repeat)
+- `sess_complete`: Finish the Sess exchange (writes, cannot be undone, safe to repeat)
 - `sess_inbox`: Manage your Sess inboxes (writes, cannot be undone)
 
 ## Help
