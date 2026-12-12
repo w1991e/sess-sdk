@@ -446,6 +446,12 @@ export const INBOX_PERMISSION_LINE =
 export const INBOX_RETIRED_LINE =
   'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
 /** A retire Sess answered without the inbox retired (signed 12 Dec): unconfirmed, safe to repeat. */
+/**
+ * Proposed, not signed: a read of an inbox whose question Sess no longer holds (retired, its
+ * question removed) and that still has answers. Nothing is released.
+ */
+export const INBOX_QUESTION_UNAVAILABLE_LINE =
+  'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released; tell the person.';
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
   'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the person.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
@@ -626,8 +632,15 @@ export class SessMcpAdapter {
     return { interaction: { handle: record.handle, revision: record.revision, state, ...extra } };
   }
 
+  /**
+   * Every release of a Session's saved answer passes here: the first read, a repeated read and a
+   * read after a restart. The store keeps the answer as JSON, so it reloads as an ordinary object;
+   * the released data is copied again with no prototype (answerData), so fields named
+   * `constructor`, `prototype` or `__proto__` stay ordinary own keys on every read.
+   */
   #answered(record: HandleRecord): AdapterResult {
     const answer = record.answer!;
+    const data = answerData(answer.data) as JsonObject;
     return {
       interaction: {
         handle: record.handle,
@@ -636,7 +649,7 @@ export class SessMcpAdapter {
         response: {
           eventId: answer.eventId,
           actionId: answer.actionId,
-          data: answer.data,
+          data,
           verified: true,
           actorAssurance: 'link_holder',
         },
@@ -723,6 +736,12 @@ export class SessMcpAdapter {
       this.#options.diagnostics('verification_failed', { code });
       throw new AdapterError('VERIFICATION_FAILED', message);
     };
+    // Without the inbox's question there is nothing to bind an answer to: a retained answer with a
+    // valid receipt for another Session of the workspace could not be told apart. Sess returns no
+    // retained question or digest for a retired inbox (Inbox.interaction is null once removed), so
+    // nothing is released, cached or not.
+    if (inbox.interaction === null || typeof inbox.interaction !== 'object')
+      refuse(INBOX_QUESTION_UNAVAILABLE_LINE, 'RECORD_BINDING_MISMATCH');
     const known = this.#verifiedInboxAnswers.get(key);
     // An accepted answer never changes: a different record for one already released is refused.
     if (known !== undefined && known !== exact)
@@ -792,10 +811,9 @@ export class SessMcpAdapter {
         surface.revision !== 1 ||
         surface.id !== sessionId ||
         !actions.some((a) => a.id === response.action_id) ||
-        // Bound to this inbox's one question while Sess still holds it: another Session of the
-        // workspace is never released as this inbox's answer.
-        (inbox.interaction !== null &&
-          digest(surface.interaction as unknown as JsonObject) !== digest(inbox.interaction as JsonObject)) ||
+        // Bound to this inbox's one question (required above): another Session of the workspace is
+        // never released as this inbox's answer.
+        digest(surface.interaction as unknown as JsonObject) !== digest(inbox.interaction as JsonObject) ||
         response.actor.assurance !== 'link_holder'
       )
         refuse(

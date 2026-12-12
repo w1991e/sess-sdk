@@ -6,6 +6,7 @@ import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import {
   INBOX_PERMISSION_LINE,
   INBOX_RETIRED_LINE,
+  INBOX_QUESTION_UNAVAILABLE_LINE,
   INBOX_RETIRE_UNCONFIRMED_LINE,
   SessMcpAdapter,
   sdkClient,
@@ -753,6 +754,53 @@ describe('sess_response with the inbox selector', () => {
         'An answer in this inbox did not match its question. No answers were released; tell the person.',
     });
     expect(result.content[0]!.text).not.toContain('Moles');
+  });
+
+  it('a retired inbox whose question Sess no longer holds (interaction null) releases no answer, cached or not', async () => {
+    const refused = {
+      code: 'VERIFICATION_FAILED',
+      message:
+        'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released; tell the person.',
+      retryable: false,
+    };
+    expect(INBOX_QUESTION_UNAVAILABLE_LINE).toBe(refused.message);
+    const retire = (inboxes: FakeInboxes) => {
+      inboxes.inbox.status = 'retired';
+      inboxes.inbox.retired_at = '2026-12-12T11:00:00.000Z';
+      inboxes.inbox.interaction = null;
+    };
+    // An answer whose valid receipt is for another Session of the workspace: with no question to
+    // compare, it is never released as this inbox's answer.
+    const other = new FakeInboxes();
+    other.answer(1, { topic: 'Moles' });
+    other.sessions.get(ses(1))!.interaction = { ...STORED, title: 'Another question' };
+    retire(other);
+    const verified: string[] = [];
+    let { mcp } = await connect(clientOver(other, verified));
+    let result = await call(mcp, 'sess_response', { inbox: NAME });
+    expect(result.isError).toBe(true);
+    expect(errorOf(result)).toMatchObject(refused);
+    expect(result.content[0]!.text).not.toContain('Moles');
+    // Refused before any Session read or receipt check.
+    expect(verified).toEqual([]);
+
+    // An answer verified while the question was held is not released once it is gone.
+    const cached = new FakeInboxes();
+    cached.answer(1, { topic: 'Moles' });
+    ({ mcp } = await connect(clientOver(cached)));
+    expect((await call(mcp, 'sess_response', { inbox: NAME })).isError).toBeFalsy();
+    retire(cached);
+    result = await call(mcp, 'sess_response', { inbox: NAME, view: 'all' });
+    expect(errorOf(result)).toMatchObject(refused);
+    expect(result.content[0]!.text).not.toContain('Moles');
+
+    // With nothing to release, the retired inbox still reads: an empty page, and its list entry.
+    const empty = new FakeInboxes();
+    retire(empty);
+    ({ mcp } = await connect(clientOver(empty)));
+    const page = await call(mcp, 'sess_response', { inbox: NAME });
+    expect(page.isError).toBeFalsy();
+    expect(page.structuredContent).toMatchObject({ inbox: { status: 'retired', title: null }, answers: [] });
   });
 
   it('an answer that changes after it was verified releases nothing', async () => {

@@ -3,7 +3,7 @@
 ## 0.10.0
 
 Prepared, not yet published. Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;
-the other five tool names are unchanged. The inbox needs an `@sess.si/sdk` release with `sess.inbox`;
+the other five tool names are unchanged. The inbox needs `@sess.si/sdk` 0.10.0 or later;
 on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before anything is sent.
 
 - An inbox: a permanent address that asks one question and keeps what people send until you read
