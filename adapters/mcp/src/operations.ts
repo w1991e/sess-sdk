@@ -451,9 +451,9 @@ export const INBOX_RETIRED_LINE =
  * question removed) and that still has answers. Nothing is released.
  */
 export const INBOX_QUESTION_UNAVAILABLE_LINE =
-  'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released; tell the person.';
+  'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released. Tell the user.';
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
-  'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the person.';
+  'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
@@ -746,7 +746,7 @@ export class SessMcpAdapter {
     // An accepted answer never changes: a different record for one already released is refused.
     if (known !== undefined && known !== exact)
       refuse(
-        'An answer in this inbox changed after it was verified. No answers were released; tell the person.',
+        'An answer in this inbox changed after it was verified. No answers were released. Tell the user.',
         'RECORD_BINDING_MISMATCH',
       );
     if (known === undefined) {
@@ -770,7 +770,7 @@ export class SessMcpAdapter {
           } as unknown as JsonObject) !== exact
         )
           refuse(
-            'An answer in this inbox did not match its Session. No answers were released; tell the person.',
+            'An answer in this inbox did not match its Session. No answers were released. Tell the user.',
             'RECORD_BINDING_MISMATCH',
           );
         verified = await client.receipts.verifyResponse(
@@ -797,7 +797,7 @@ export class SessMcpAdapter {
         }
         if (verification === 'genuine')
           refuse(
-            'An answer in this inbox has a Sess receipt that did not verify. No answers were released; tell the person.',
+            'An answer in this inbox has a Sess receipt that did not verify. No answers were released. Tell the user.',
             sessCode(error),
           );
         throw unavailable(error);
