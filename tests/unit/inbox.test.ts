@@ -512,7 +512,7 @@ describe('sess.inbox.checkNames', () => {
 describe('relaying Sess’s message', () => {
   it('relays only plain text: never a link, a token, a credential or a control character', async () => {
     const unsafe = [
-      'Open https://sess.si/s/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA to fix it.',
+      `Open https://sess.si/s/${'A'.repeat(43)} to fix it.`,
       'See www.example.com.',
       'Your page is /a/chemistry-4b.',
       'Token AAAAAAAAAAAAAAAAAAAAAAAAAAAA leaked.',
