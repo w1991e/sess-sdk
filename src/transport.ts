@@ -19,13 +19,51 @@ export interface Operation<T> {
   versioned?: boolean;
   retry: 'safe' | 'mutation' | 'never';
   ifMatch?: string;
+  /**
+   * With `retry: 'mutation'`, the replay identity beside `If-Match`. With `retry: 'safe'` on a
+   * write (an inbox create), sent alone: every attempt carries the same key, so a retried attempt
+   * replays the first one's result and never makes a second resource.
+   */
   idempotencyKey?: string;
   authenticated?: boolean;
+  /**
+   * Relay Sess's own `error.message` (`SessError.apiMessage`, and the error's `message`) when it is
+   * plain text with no link, credential or token. Only for routes whose messages are Sess's signed
+   * lines for an agent (the inbox operations and the name check); every other route keeps the
+   * fixed message.
+   */
+  relayMessage?: boolean;
+  /** This route's further definite refusals, by status: never retried, and `rejected` on a write. */
+  rejects?: Readonly<Record<number, readonly string[]>>;
 }
-/** Creations, attempted once: an uncertain outcome is `unknown_outcome` and is never retried here. */
-const CREATES = new Set(['sessions.create', 'asks.create']);
+/**
+ * Creations: an uncertain outcome is `unknown_outcome`. Sessions and Asks are attempted once; an
+ * inbox create carries an Idempotency-Key, so it is retried with the same key.
+ */
+const CREATES = new Set(['sessions.create', 'asks.create', 'inboxes.create']);
 const ASK_CREATE_UNKNOWN =
   'Ask creation may have succeeded. It was not retried automatically; an unused Ask reserves nothing, so you may create it again.';
+const INBOX_CREATE_UNKNOWN =
+  'Inbox creation may have succeeded. Send it again with the same idempotencyKey and body: you get the inbox it created, not a second one.';
+const createUnknownMessage = (name: string, fallback: string) =>
+  name === 'asks.create' ? ASK_CREATE_UNKNOWN : name === 'inboxes.create' ? INBOX_CREATE_UNKNOWN : fallback;
+/** The shape of an Idempotency-Key Sess accepts. */
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
+/**
+ * A message Sess wrote for an agent: one line of plain text (no controls or bidirectional
+ * overrides), at most 400 characters, with no link, capability path, credential or token run.
+ */
+const RELAYABLE = /^[\x20-\x7e -ÿ‐-‧‰-⁞]{1,400}$/;
+function relayable(value: unknown, key: string | undefined): string | undefined {
+  if (
+    typeof value !== 'string' ||
+    !RELAYABLE.test(value) ||
+    /:\/\/|www\.|\/[sna]\/|sess_(?:sk|mg|tk|mk)_|whsec_|eyJ|[A-Za-z0-9_-]{22,}/i.test(value) ||
+    (key !== undefined && value.includes(key))
+  )
+    return undefined;
+  return value;
+}
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const rejections: Record<number, readonly string[]> = {
   400: ['INVALID_SCHEMA', 'UNKNOWN_COMPONENT', 'WEBHOOK_INVALID_URL'],
@@ -355,6 +393,15 @@ export class Transport {
         );
       headers['If-Match'] = op.ifMatch;
       headers['Idempotency-Key'] = idempotencyKey;
+    } else if (op.idempotencyKey !== undefined) {
+      if (typeof op.idempotencyKey !== 'string' || !IDEMPOTENCY_KEY.test(op.idempotencyKey) || !isWrite)
+        throw new SessError(
+          'configuration',
+          'idempotencyKey must contain 1–128 characters using only letters, digits, underscore, period, colon, or hyphen.',
+          { outcome: isWrite ? 'not_sent' : undefined },
+        );
+      idempotencyKey = op.idempotencyKey;
+      headers['Idempotency-Key'] = idempotencyKey;
     }
     const started = performance.now();
     const expires = started + totalMs;
@@ -447,20 +494,25 @@ export class Transport {
             const code = safeText(remote.code, /^[A-Z][A-Z0-9_]{0,95}$/, key);
             const reason = safeText(remote.reason, /^[a-z_]{1,40}$/, key);
             const remoteId = safeText(remote.request_id, /^[A-Za-z0-9._:-]{1,128}$/, key, true) ?? requestId;
-            const rejected = code !== undefined && rejections[response.status]?.includes(code);
+            const rejected =
+              code !== undefined &&
+              (rejections[response.status]?.includes(code) ||
+                op.rejects?.[response.status]?.includes(code) === true);
             // A definite coded refusal is final: repeating it cannot succeed, so it is never retried.
             retryable = transientStatuses.has(response.status) && !rejected;
             const length = lengthDetail(remote, code, key);
+            const apiMessage = op.relayMessage ? relayable(remote.message, key) : undefined;
             const message =
               length.field !== undefined
                 ? lengthMessage(length.field, length.limit!, length.length!)
                 : response.status === 401 && code === 'UNAUTHORIZED'
                   ? UNAUTHORIZED_MESSAGE
-                  : 'The Sess API returned an error. See the status and code fields.';
+                  : (apiMessage ?? 'The Sess API returned an error. See the status and code fields.');
             throw new SessError('api', message, {
               code,
               reason,
               ...length,
+              apiMessage,
               status: response.status,
               requestId: remoteId,
               retryAfterMs,
@@ -533,6 +585,7 @@ export class Transport {
             code: error.code,
             reason: error.reason,
             ...lengthFields(error),
+            apiMessage: error.apiMessage,
             status: error.status ?? response?.status,
             requestId: error.requestId,
             retryAfterMs: error.retryAfterMs,
@@ -545,9 +598,10 @@ export class Transport {
           error = new SessError(
             uncertainCreate ? 'unknown_outcome' : error.kind,
             uncertainCreate
-              ? op.name === 'asks.create'
-                ? ASK_CREATE_UNKNOWN
-                : 'Session creation may have succeeded. Do not automatically create again; inspect recovery information if available.'
+              ? createUnknownMessage(
+                  op.name,
+                  'Session creation may have succeeded. Do not automatically create again; inspect recovery information if available.',
+                )
               : error.message,
             details,
           );
@@ -574,14 +628,16 @@ export class Transport {
       throw new SessError(
         CREATES.has(op.name) && dispatched ? 'unknown_outcome' : e.kind,
         CREATES.has(op.name) && dispatched
-          ? op.name === 'asks.create'
-            ? ASK_CREATE_UNKNOWN
-            : 'Session creation may have succeeded. Do not automatically create again.'
+          ? createUnknownMessage(
+              op.name,
+              'Session creation may have succeeded. Do not automatically create again.',
+            )
           : e.message,
         {
           code: e.code,
           reason: e.reason,
           ...lengthFields(e),
+          apiMessage: e.apiMessage,
           operation: op.name,
           attempts,
           outcome: isWrite ? (dispatched ? 'unknown' : 'not_sent') : undefined,
