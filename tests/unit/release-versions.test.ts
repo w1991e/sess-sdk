@@ -1,6 +1,7 @@
 // The 0.10.0 release's versions (Sess Decision 0012 Amendment 5 §6, the inbox; L-588 car 2): the
 // SDK 0.10.0; @sess.si/mcp bumped in the same release (0.10.0, which ships only on the SDK 0.10.0).
-// @sess.si/create-agent (0.3.3) and the openclaw adapter (0.4.0) are not bumped in this release.
+// @sess.si/create-agent (0.3.3) is not bumped in this release. The openclaw adapter is prepared as
+// 0.4.1 (Sess L-892, the word "exchange"), on the published SDK pin, and not yet published.
 // Consumers install only published SDK versions, so the template's and the adapters' dependency
 // stays on the published pin (release/sdk-candidate.json) while 0.10.0 is a prepared successor
 // (release/sdk-next-candidate.json), and moves to 0.10.0 at the registry transition
@@ -57,10 +58,10 @@ describe('the 0.10.0 release versions', () => {
     );
   });
 
-  // The openclaw adapter is not bumped in this release; its dependency is the published pin.
-  it('@sess.si/openclaw is not bumped in this release (0.4.0), and depends exactly on the published pin', () => {
+  // The openclaw adapter is prepared as 0.4.1 (Sess L-892); its dependency is the published pin.
+  it('@sess.si/openclaw is 0.4.1 in every record, and depends exactly on the published pin', () => {
     const openclaw = json('adapters/openclaw/package.json');
-    expect(openclaw.version).toBe('0.4.0');
+    expect(openclaw.version).toBe('0.4.1');
     expect(json('adapters/openclaw/openclaw.plugin.json').version).toBe(openclaw.version);
     expect(json('adapters/openclaw/compatibility.json').version).toBe(openclaw.version);
     expect(text('adapters/openclaw/src/doctor.ts')).toContain(
