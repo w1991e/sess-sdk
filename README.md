@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.9.0
+npm install --save-exact @sess.si/sdk@0.10.0
 ```
 
 ## Ask a person
@@ -170,8 +170,12 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.9.0` is the current release, served under the `latest` dist-tag. When you
-complete a Session, you can send one short result, which the person sees on their finished page.
+<!-- Proposed wording, not yet signed: the first two sentences (0.10.0); the rest is 0.9.0's
+     paragraph as it stood. -->
+
+**Release status:** `0.10.0` is the current release, served under the `latest` dist-tag. An inbox
+is a permanent address that asks one question and keeps what people send until you read it. When
+you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
 `sess verify` checks a receipt PDF, a kept file, a bundle or a closing receipt against Sess's
@@ -299,9 +303,9 @@ kept file (`.json`), a decision bundle (one answer and its content) or a closing
 inside the file are never trusted.
 
 ```sh
-npx @sess.si/sdk@0.9.0 verify receipt.pdf
-npx @sess.si/sdk@0.9.0 verify kept-conversation.json
-npx @sess.si/sdk@0.9.0 verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.10.0 verify receipt.pdf
+npx @sess.si/sdk@0.10.0 verify kept-conversation.json
+npx @sess.si/sdk@0.10.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

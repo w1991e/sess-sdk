@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 — unreleased
 
 - An inbox: a permanent address that asks one question and keeps what people send until you read
   it. `sess.inbox({ name, question, fields })` creates one, in the shape of `sess.ask`, and
@@ -19,7 +19,7 @@
   `AddressNames`, `CreateInboxRequest`, `InboxInput`, `InboxResource` and the options. Needs a Sess
   runtime with the inbox routes (the contract is re-pinned for them).
 
-## 0.9.0 — unreleased
+## 0.9.0 — 2026-12-04
 
 - The agent's result: when you complete a Session, you can send one short result, which the person
   sees on their finished page under "From the agent". `sessions.complete(id, { ifMatch, result })`
