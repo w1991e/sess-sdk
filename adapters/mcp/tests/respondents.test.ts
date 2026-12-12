@@ -314,6 +314,23 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     expect(lines.join('')).not.toContain(asks.link);
   });
 
+  it('releases a respondent’s answer with fields named constructor and prototype intact, and pollutes nothing', async () => {
+    const asks = new FakeAsks();
+    const { client } = await connect(asks, verifierFor(asks));
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+      .structuredContent.interaction;
+    const data = { understood: 'Yes', constructor: 'Moles', prototype: ['a', 'b'] };
+    const before = Object.getOwnPropertyNames(Object.prototype);
+    asks.answer(asks.start(), data);
+    const read = await call(client, 'sess_response', { handle, revision: 1 });
+    expect(read.isError).toBeFalsy();
+    const [respondent] = read.structuredContent.interaction.ask.respondents;
+    expect(respondent.response).toMatchObject({ verified: true });
+    expect(JSON.parse(JSON.stringify(respondent.response.data))).toEqual(data);
+    expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before);
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
+  });
+
   it('sess_response reads the Ask at once: counts, each respondent in Start order, each answer verified', async () => {
     const asks = new FakeAsks();
     const verified: string[] = [];

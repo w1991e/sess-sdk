@@ -207,6 +207,26 @@ describe('sess_response', () => {
     expect(await adapter.response({ handle: interaction.handle, revision: 1 })).toEqual(result);
   });
 
+  it('releases an answer with fields named constructor and prototype intact, and pollutes nothing', async () => {
+    const fake = new FakeSess();
+    const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+    const { interaction } = await adapter.request(request());
+    const data = { ...ANSWER_1.data, constructor: 'Moles', prototype: ['a', 'b'] };
+    const before = Object.getOwnPropertyNames(Object.prototype);
+    const eventId = fake.answer(data);
+    const result = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
+    expect(result.interaction.state).toBe('answered');
+    expect(result.interaction.response).toMatchObject({ eventId, verified: true });
+    const released = result.interaction.response!.data as Record<string, unknown>;
+    expect(JSON.parse(JSON.stringify(released))).toEqual(data);
+    expect(Object.getOwnPropertyDescriptor(released, 'constructor')?.value).toBe('Moles');
+    expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before);
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
+    // The repeated read, from the saved record, returns the same answer.
+    const again = await adapter.response({ handle: interaction.handle, revision: 1 });
+    expect(JSON.parse(JSON.stringify(again.interaction.response!.data))).toEqual(data);
+  });
+
   it('a bounded wait timeout yields needs_resume; a later call resumes the same handle', async () => {
     const fake = new FakeSess();
     const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
