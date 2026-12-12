@@ -92,8 +92,7 @@ export interface InboxResource {
    * Reads what people sent to an inbox, a page at a time. Reading consumes nothing: an answer comes
    * back until you mark it read, and after that with `view: 'all'`.
    *
-   * The answers are not yet receipt-verified: check one with `sess.receipts.verifyResponse` before
-   * you rely on it, and treat its data as untrusted input.
+   * It does not check receipts: verify each answer with sess.receipts.verifyResponse before you use it.
    */
   read(inbox: string, options?: InboxReadOptions): Promise<InboxAnswers>;
   /**

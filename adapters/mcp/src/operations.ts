@@ -445,6 +445,9 @@ export const INBOX_PERMISSION_LINE =
 /** (e), the signed line of 7 Dec, standing on 12 Dec: share on a retired inbox (reason `inbox_retired`). */
 export const INBOX_RETIRED_LINE =
   'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
+/** A retire Sess answered without the inbox retired (signed 12 Dec): unconfirmed, safe to repeat. */
+export const INBOX_RETIRE_UNCONFIRMED_LINE =
+  'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the person.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
@@ -647,7 +650,7 @@ export class SessMcpAdapter {
     if (!client.inboxes)
       throw new AdapterError(
         'NOT_CONFIGURED',
-        'This Sess MCP server cannot use inboxes yet: its Sess SDK has none. Nothing was changed.',
+        'This Sess MCP server cannot use inboxes: its Sess SDK is too old. Update @sess.si/mcp, then call again. Nothing was changed.',
       );
     return { inboxes: client.inboxes, client };
   }
@@ -724,7 +727,7 @@ export class SessMcpAdapter {
     // An accepted answer never changes: a different record for one already released is refused.
     if (known !== undefined && known !== exact)
       refuse(
-        'An answer in this inbox changed after it was verified. No answers were released; ask the owner to review the inbox.',
+        'An answer in this inbox changed after it was verified. No answers were released; tell the person.',
         'RECORD_BINDING_MISMATCH',
       );
     if (known === undefined) {
@@ -748,7 +751,7 @@ export class SessMcpAdapter {
           } as unknown as JsonObject) !== exact
         )
           refuse(
-            'An answer in this inbox did not match its Session. No answers were released; ask the owner to review the inbox.',
+            'An answer in this inbox did not match its Session. No answers were released; tell the person.',
             'RECORD_BINDING_MISMATCH',
           );
         verified = await client.receipts.verifyResponse(
@@ -761,13 +764,13 @@ export class SessMcpAdapter {
         if (verification === 'transient')
           throw new AdapterError(
             'SESS_UNAVAILABLE',
-            'An answer arrived, but Sess receipt keys could not be loaded right now. Nothing was released or changed; call sess_response again shortly.',
+            "Sess's receipt keys could not be loaded, so no answers were released. Call sess_response again shortly.",
             true,
           );
         if (verification === 'configuration')
           throw new AdapterError(
             'NOT_CONFIGURED',
-            'The answers cannot be verified because no trusted workspace is known. Set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.',
+            "No answers can be verified: no trusted workspace is known. Set SESS_EXPECTED_WORKSPACE_ID in the MCP server's environment, then call sess_response again. Nothing was released.",
           );
         if (verification === 'newer') {
           this.#options.diagnostics('receipt_newer', { code: sessCode(error) });
@@ -775,7 +778,7 @@ export class SessMcpAdapter {
         }
         if (verification === 'genuine')
           refuse(
-            'An answer in this inbox arrived but its Sess receipt did not verify. No answers were released; ask the owner to review the inbox.',
+            'An answer in this inbox has a Sess receipt that did not verify. No answers were released; tell the person.',
             sessCode(error),
           );
         throw unavailable(error);
@@ -796,7 +799,7 @@ export class SessMcpAdapter {
         response.actor.assurance !== 'link_holder'
       )
         refuse(
-          'An answer in this inbox did not match its question. No answers were released; ask the owner to review the inbox.',
+          'An answer in this inbox did not match its question. No answers were released; tell the person.',
           'RECORD_BINDING_MISMATCH',
         );
       this.#verifiedInboxAnswers.set(key, exact);
@@ -834,8 +837,16 @@ export class SessMcpAdapter {
         case 'pause':
           return { inbox: inboxView(await inboxes.pause(args.name)) };
         case 'retire': {
-          const retired = await inboxes.retire(args.name);
-          if (retired.status !== 'retired') throw new SessError('protocol', 'The inbox was not retired.');
+          // A retire that does not come back retired is an outcome Sess did not confirm, never a
+          // refusal: the SDK reports it as a protocol error (INVALID_RESPONSE), an older one may not.
+          let retired: InboxRecord | undefined;
+          try {
+            retired = await inboxes.retire(args.name);
+          } catch (error) {
+            if (!(error instanceof SessError && error.kind === 'protocol')) throw error;
+          }
+          if (retired?.status !== 'retired')
+            throw new AdapterError('OUTCOME_UNKNOWN', INBOX_RETIRE_UNCONFIRMED_LINE, true);
           return { inbox: inboxView(retired) };
         }
         case 'mark_read': {
@@ -866,7 +877,7 @@ export class SessMcpAdapter {
           this.#options.diagnostics('create_unknown', { code: sessCode(error) });
           throw new AdapterError(
             'CREATE_OUTCOME_UNKNOWN',
-            'Sess may have created the inbox but did not confirm it. Call sess_response with list_inboxes: if the inbox is there, it was created; if not, make the same call again.',
+            'Sess may have created the inbox but did not confirm it. Call sess_response with list_inboxes. If the inbox is listed, it was created; if not, make the same call again.',
           );
         }
         throw new AdapterError(

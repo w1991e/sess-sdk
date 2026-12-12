@@ -11,7 +11,8 @@
   to five address names and claims nothing. An inbox is named by its ID or its name.
 - An inbox create carries an `Idempotency-Key`, one per call unless you pass `idempotencyKey`, and
   is retried with it, so a retry never makes a second inbox; an outcome the SDK could not confirm
-  is `unknown_outcome` with that key. The answers a read returns are not yet receipt-verified.
+  is `unknown_outcome` with that key. `read` does not check receipts: verify each answer with
+  `sess.receipts.verifyResponse` before you use it.
 - On the inbox operations and the name check, a refusal carries Sess's own message in `message`
   and `apiMessage` when it is plain text with no link or token; every other route keeps the fixed
   message. New types `Inbox`, `InboxList`, `InboxAnswers`, `InboxAnswer`, `InboxAckResponse`,
