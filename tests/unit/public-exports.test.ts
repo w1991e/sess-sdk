@@ -149,6 +149,19 @@ const ADDED = {
     'AgentResult',
     'CompleteOptions',
     'CompleteSessionRequest',
+    // Sess Decision 0012 Amendment 5 (unreleased): the inbox, `sess.inbox`, types only.
+    'AddressNames',
+    'CreateInboxRequest',
+    'Inbox',
+    'InboxAckResponse',
+    'InboxAnswer',
+    'InboxAnswers',
+    'InboxCreateOptions',
+    'InboxInput',
+    'InboxList',
+    'InboxListOptions',
+    'InboxReadOptions',
+    'InboxResource',
     'invoice',
     'items',
     'lintText',
@@ -309,10 +322,23 @@ describe('public exports', () => {
     expect(Object.keys(qrHelper).sort()).toEqual(['QR_HEADING', 'QR_TITLE', 'printQr', 'qr']);
   });
 
-  it('keep every existing client resource and add only the ask method and the Ask read/close', () => {
+  it('keep every existing client resource and add only the ask method, the Ask read/close and the inbox', () => {
     const sess = new Sess({ apiKey: API_KEY, fetch: () => Promise.reject(new Error('no network')) });
     // Sess Decision 0011: `asks` reads and closes an Ask by ID; it has no create (one verb: ask).
-    expect(Object.keys(sess)).toEqual(['sessions', 'webhooks', 'receipts', 'asks']);
+    // Sess Decision 0012 Amendment 5 §6: `inbox` creates one when called, and manages and reads it.
+    expect(Object.keys(sess)).toEqual(['sessions', 'webhooks', 'receipts', 'asks', 'inbox']);
+    expect(typeof sess.inbox).toBe('function');
+    expect(Object.keys(sess.inbox).sort()).toEqual([
+      'ack',
+      'checkNames',
+      'list',
+      'pause',
+      'read',
+      'retire',
+      'retrieve',
+      'share',
+    ]);
+    expect(Object.isFrozen(sess.inbox)).toBe(true);
     expect(Object.getOwnPropertyNames(Object.getPrototypeOf(sess.asks)).sort()).toEqual([
       'close',
       'constructor',

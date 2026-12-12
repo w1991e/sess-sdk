@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.9.0
+npm install --save-exact @sess.si/sdk@0.10.0
 ```
 
 ## Ask a person
@@ -102,6 +102,30 @@ Sess shows your result and does not check it. It is never in a receipt. Your fun
 after the answer is verified and before the Session completes
 ([API reference](docs/api.md#ask-one-question)).
 
+## An inbox
+
+An inbox is a permanent address that asks one question and keeps what people send until your agent
+reads it. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
+exchange with its own signed receipt. Free has one address; paid plans have more.
+
+<!-- example:inbox -->
+
+```ts
+import { Sess } from '@sess.si/sdk';
+const sess = new Sess({ apiKey: process.env.SESS_API_KEY });
+const fields = [{ name: 'topic', label: 'Topic', type: 'text' }] as const;
+const question = 'What should we go over on Friday?';
+const inbox = await sess.inbox({ name: 'chemistry-4b', question, fields, shared: true });
+console.log(`Share this address: ${inbox.address}`);
+const { submissions } = await sess.inbox.read('chemistry-4b');
+const answers = submissions.flatMap((s) => (s.response ? [s.response] : []));
+for (const answer of answers) console.log(answer.data.topic);
+const read = answers.map((a) => a.event_id);
+if (read.length) await sess.inbox.ack('chemistry-4b', read);
+```
+
+<!-- /example:inbox -->
+
 ## Keep it short
 
 A person reads the page on a phone, so Sess keeps every piece of it short. Lengths count
@@ -146,8 +170,12 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.9.0` is the current release, served under the `latest` dist-tag. When you
-complete a Session, you can send one short result, which the person sees on their finished page.
+<!-- Proposed wording, not yet signed: the first two sentences (0.10.0); the rest is 0.9.0's
+     paragraph as it stood. -->
+
+**Release status:** `0.10.0` is the current release, served under the `latest` dist-tag. An inbox
+is a permanent address that asks one question and keeps what people send until you read it. When
+you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
 `sess verify` checks a receipt PDF, a kept file, a bundle or a closing receipt against Sess's
@@ -275,9 +303,9 @@ kept file (`.json`), a decision bundle (one answer and its content) or a closing
 inside the file are never trusted.
 
 ```sh
-npx @sess.si/sdk@0.9.0 verify receipt.pdf
-npx @sess.si/sdk@0.9.0 verify kept-conversation.json
-npx @sess.si/sdk@0.9.0 verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.10.0 verify receipt.pdf
+npx @sess.si/sdk@0.10.0 verify kept-conversation.json
+npx @sess.si/sdk@0.10.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

@@ -190,7 +190,14 @@ process.env = env;
     tools = (await session.client.listTools()).tools;
     assert(
       JSON.stringify(tools.map((t) => t.name)) ===
-        JSON.stringify(['sess_request', 'sess_response', 'sess_publish', 'sess_complete', 'sess_ask']),
+        JSON.stringify([
+          'sess_request',
+          'sess_response',
+          'sess_publish',
+          'sess_complete',
+          'sess_ask',
+          'sess_inbox',
+        ]),
       'tool list drift',
     );
     for (const tool of tools) {

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.10.0
+
+Prepared, not yet published. Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;
+the other five tool names are unchanged. The inbox needs `@sess.si/sdk` 0.10.0 or later;
+on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before anything is sent.
+
+- An inbox: a permanent address that asks one question and keeps what people send until you read
+  it. `sess_inbox` creates one (`name`, and the question as in
+  `sess_ask`: `question`, `details`, `fields`, `submit_label`; `shared` to open it at once), and
+  shares, pauses or retires it. Retiring is for good. `mark_read` marks answers read by their exact
+  event IDs, 1 to 100; nothing is deleted.
+- `sess_response` reads an inbox instead of a handle: `inbox` with its name gives the answers not
+  yet marked read, a page at a time (`view: "all"` reads them all again, `cursor` the next page).
+  Each answer is released only after its receipt verifies, and reading marks nothing.
+  `list_inboxes` lists the workspace's inboxes; `check_names` checks up to five names before a
+  create. `sess_response` stays read-only and safe to repeat.
+- When Sess refuses an inbox call, the error carries Sess's own message (new codes `NOT_ALLOWED`,
+  `NOT_FOUND`, `NAME_TAKEN` and `RATE_LIMITED`). A create Sess did not confirm is
+  `CREATE_OUTCOME_UNKNOWN`, never a success.
+- `sess_request`, `sess_ask`, `sess_publish` and `sess_complete` are unchanged.
+- An answer with fields named `constructor` or `prototype` is now returned instead of refused, in
+  `sess_response` for one person, an Ask and an inbox.
+
 ## 0.9.0
 
 Tool schemas are `sess-mcp-tools/7` (was `sess-mcp-tools/6`); the five tool names are unchanged.

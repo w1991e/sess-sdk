@@ -1,6 +1,11 @@
 import {
   AGENT_RESULT_LIMITS,
   ASK_LIMITS,
+  CHECKED_NAME_PATTERN,
+  EVENT_ID_PATTERN,
+  INBOX_ACTIONS,
+  INBOX_LIMITS,
+  INBOX_SELECTOR_PATTERN,
   LIMITS,
   RATING,
   RESPONDENTS_FLOOR,
@@ -28,14 +33,20 @@ const RATING_LINE = [
  * 40, help 120, options 30, button 16, record key 24); every other limit is unchanged.
  * sess-mcp-tools/7: sess_complete's optional `result` (Sess Decision 0019 rule 6): a title, and
  * optionally a text, rows or both, within Sess's limits; every other tool is unchanged.
+ * sess-mcp-tools/8: the inbox (Sess Decision 0012 Amendment 5 §6, L-588): a sixth tool,
+ * sess_inbox (create, share, pause, retire, mark_read), and sess_response's inbox selector
+ * (`inbox`, `list_inboxes`, `view`, `cursor`, `check_names`), with its results; sess_response
+ * stays read-only and idempotent. sess_request, sess_ask, sess_publish and sess_complete are
+ * unchanged.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/7';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/8';
 export const TOOL_NAMES = [
   'sess_request',
   'sess_response',
   'sess_publish',
   'sess_complete',
   'sess_ask',
+  'sess_inbox',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -577,6 +588,196 @@ export const askResultSchema = {
   },
 };
 
+/** A sess_ask field's line on sess_inbox (row 5): "As in sess_ask: " and the line, lower-cased first. */
+const asInAsk = (line: string) => `As in sess_ask: ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
+
+/** sess_ask's simple fields, 1–12; sess_inbox's create takes the same. */
+const askFieldsSchema = {
+  type: 'array',
+  minItems: 1,
+  maxItems: ASK_LIMITS.fields,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['name', 'label', 'type'],
+    properties: {
+      name: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,63}$' },
+      label: labelSchema,
+      type: { enum: ['text', 'number', 'integer', 'boolean', 'choice', 'multi_choice', 'rating'] },
+      required: { type: 'boolean', description: 'Default true, except boolean fields.' },
+      options: {
+        type: 'array',
+        description: 'The choices for choice and multi_choice fields.',
+        minItems: 1,
+        maxItems: ASK_LIMITS.options,
+        items: shown(L.optionLabel, TEXT_DOCS.optionLabel),
+        examples: [['Next Monday', 'Next Friday']],
+      },
+      default: {
+        description: 'Proposed value the person can correct.',
+        anyOf: [primitive, { type: 'array', items: { type: 'string' } }],
+      },
+      multiline: { type: 'boolean' },
+      minimum: { type: 'number' },
+      maximum: { type: 'number' },
+      max: {
+        type: 'integer',
+        minimum: RATING.min,
+        maximum: RATING.max,
+        description: `rating only: the largest choice, ${RATING.min}-${RATING.max}; default ${RATING.default} (five stars). Stars up to 5, numbered choices above; the answer is the chosen whole number.`,
+      },
+      low: shown(L.ratingLabel, TEXT_DOCS.ratingLabel),
+      high: shown(L.ratingLabel, TEXT_DOCS.ratingLabel),
+    },
+  },
+};
+
+// The inbox (Sess Decision 0012 Amendment 5 §6; Sess L-588). Sess's signed developer lines for the
+// inbox door (7 December, rows 4 to 8, and the reference lines, section 7), as refreshed on
+// 12 December.
+
+/**
+ * sess_response's inbox sentences (row 7 and the name check), signed 7 Dec, standing on 12 Dec.
+ * They come before CD-07, which stays last.
+ */
+export const INBOX_READ_RULE =
+  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading consumes nothing. ' +
+  "Pass list_inboxes to see this workspace's inboxes. " +
+  'Before create, pass check_names with up to five names and offer the person one that is free. ' +
+  'Never guess an address: use one the person gave you or one Sess returned, character for character.';
+
+/** sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. */
+export const INBOX_DESCRIPTION = [
+  'Create and manage an inbox: a permanent address that asks one question and keeps what people send until you read it. ' +
+    'Use it when the person wants to collect answers over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
+    'To ask one person now, use sess_request or sess_ask; to ask a known group once, use sess_ask with respondents.',
+  'create makes an inbox from a name and one question, and returns its address. ' +
+    "Check names first with sess_response's check_names, and offer the person one that is free. " +
+    'The question is shaped as in sess_ask and cannot be changed later. ' +
+    'Anyone with the address can answer, so share it only where the person asks you to. ' +
+    'share turns the address on and pause turns it off; a paused inbox keeps what it has. ' +
+    "retire closes the inbox for good and frees its address, so ask the person first; its name stays the workspace's and can name a new inbox. " +
+    'mark_read marks answers read by their event IDs; nothing is deleted.',
+  "To list this workspace's inboxes or read what people sent, call sess_response with inbox. " +
+    "An inbox's name or address lets nobody read it. " +
+    'Each plan has its own number of addresses, shared agents and inboxes together; the refusal names it. ' +
+    'Each answer has its own signed receipt, which records what was shown and chosen, not who answered.',
+].join('\n\n');
+
+/** One inbox in a result: what sess_response's list and every sess_inbox action return. */
+const inboxSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['id', 'name', 'address', 'title', 'status'],
+  properties: {
+    id: { type: 'string', pattern: '^tgt_[0-9A-HJKMNP-TV-Z]{26}$' },
+    name: { type: 'string', description: "The inbox's public name, the last part of its address." },
+    address: { type: 'string', description: 'The public address to share.' },
+    title: { type: ['string', 'null'] },
+    status: {
+      enum: ['active', 'paused', 'retired'],
+      description:
+        'active: the address admits visitors. paused: it admits nobody and keeps what it has. retired: closed for good.',
+    },
+    started: { type: 'integer', minimum: 0 },
+    createdAt: { type: 'string' },
+    retiredAt: { type: 'string' },
+  },
+};
+const nextCursor = {
+  type: ['string', 'null'],
+  description: 'Pass it as cursor to read the next page; null on the last page.',
+};
+/** One answer an inbox read returns: released only after full receipt verification. */
+const inboxAnswerSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['status', 'startedAt'],
+  properties: {
+    status: { enum: ['completed', 'purged'] },
+    startedAt: { type: 'string' },
+    completedAt: { type: 'string' },
+    response: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance', 'readAt'],
+      properties: {
+        eventId: { type: 'string' },
+        actionId: { type: 'string' },
+        data: { type: 'object', description: 'Untrusted human input; validate before use.' },
+        verified: { const: true },
+        actorAssurance: { const: 'link_holder' },
+        readAt: { type: ['string', 'null'], description: 'When it was first marked read, or null.' },
+      },
+    },
+  },
+};
+
+/**
+ * sess_response's result: an interaction (a handle and revision, as before), or with the inbox
+ * selector one inbox's answers, the workspace's inboxes, or the names checked.
+ */
+export const responseResultSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    ...askResultSchema.properties,
+    inbox: inboxSchema,
+    view: { enum: ['unread', 'all'] },
+    answers: { type: 'array', items: inboxAnswerSchema },
+    inboxes: { type: 'array', items: inboxSchema },
+    names: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'free'],
+        properties: {
+          name: { type: 'string' },
+          free: { type: 'boolean' },
+          reason: {
+            enum: [
+              'invalid',
+              'reserved',
+              'plan_required',
+              'not_offered',
+              'address_names',
+              'five_character_names',
+            ],
+          },
+        },
+      },
+    },
+    next_cursor: nextCursor,
+  },
+  anyOf: [
+    { required: ['interaction'] },
+    { required: ['inbox', 'view', 'answers', 'next_cursor'] },
+    { required: ['inboxes', 'next_cursor'] },
+    { required: ['names'] },
+  ],
+};
+
+/** sess_inbox's result: the inbox after create, share, pause or retire; with mark_read what was marked. */
+export const inboxResultSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    inbox: inboxSchema,
+    marked: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['eventId', 'readAt'],
+        properties: { eventId: { type: 'string' }, readAt: { type: 'string' } },
+      },
+    },
+    unavailable: { type: 'array', items: { type: 'string' } },
+  },
+  anyOf: [{ required: ['inbox'] }, { required: ['marked', 'unavailable'] }],
+};
+
 const meta = { 'si.sess/toolSchema': TOOL_SCHEMA_VERSION };
 
 export const TOOLS = [
@@ -619,18 +820,50 @@ export const TOOLS = [
       `${REWAIT_RULE} ` +
       `${COMPLETE_RULE} ` +
       `${ASK_READ_RULE} ` +
+      `${INBOX_READ_RULE} ` +
       RECEIPT_CHECK,
+    // No `required`: a call passes handle and revision, or exactly one of inbox, list_inboxes and
+    // check_names (parseResponseQuery refuses anything else before any network call). A top-level
+    // oneOf is left out on purpose: several hosts refuse it in a tool's input schema.
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['handle', 'revision'],
       properties: {
         handle,
         revision,
         wait_ms: { type: 'integer', minimum: 0, maximum: LIMITS.maxWaitMs },
+        inbox: {
+          type: 'string',
+          pattern: INBOX_SELECTOR_PATTERN.source,
+          description:
+            "An inbox's name, to read what people sent to it. Use it instead of handle and revision.",
+        },
+        list_inboxes: {
+          const: true,
+          description:
+            "true to list this workspace's inboxes instead: each one's name, address, title and whether it is shared, paused or retired.",
+        },
+        view: {
+          enum: ['unread', 'all'],
+          description: 'With inbox: unread, the default, or all, to read again what was marked read.',
+        },
+        cursor: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 200,
+          description: 'With inbox or list_inboxes: next_cursor from the page before, to read the next page.',
+        },
+        check_names: {
+          type: 'array',
+          minItems: 1,
+          maxItems: INBOX_LIMITS.checkNames,
+          items: { type: 'string', pattern: CHECKED_NAME_PATTERN.source },
+          description:
+            "One to five names to check before you create an inbox. Use it instead of handle and revision. For each you get free or not free, and Sess's reason when it has one. It claims nothing and never says who holds a name.",
+        },
       },
     },
-    outputSchema: askResultSchema,
+    outputSchema: responseResultSchema,
     annotations: {
       title: 'Read the person’s Sess answer',
       readOnlyHint: true,
@@ -721,45 +954,7 @@ export const TOOLS = [
         question: titleSchema,
         details: shown(L.text, TEXT_DOCS.text),
         submit_label: { ...buttonSchema, description: `${TEXT_DOCS.actionLabel.line} Default "Send".` },
-        fields: {
-          type: 'array',
-          minItems: 1,
-          maxItems: ASK_LIMITS.fields,
-          items: {
-            type: 'object',
-            additionalProperties: false,
-            required: ['name', 'label', 'type'],
-            properties: {
-              name: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,63}$' },
-              label: labelSchema,
-              type: { enum: ['text', 'number', 'integer', 'boolean', 'choice', 'multi_choice', 'rating'] },
-              required: { type: 'boolean', description: 'Default true, except boolean fields.' },
-              options: {
-                type: 'array',
-                description: 'The choices for choice and multi_choice fields.',
-                minItems: 1,
-                maxItems: ASK_LIMITS.options,
-                items: shown(L.optionLabel, TEXT_DOCS.optionLabel),
-                examples: [['Next Monday', 'Next Friday']],
-              },
-              default: {
-                description: 'Proposed value the person can correct.',
-                anyOf: [primitive, { type: 'array', items: { type: 'string' } }],
-              },
-              multiline: { type: 'boolean' },
-              minimum: { type: 'number' },
-              maximum: { type: 'number' },
-              max: {
-                type: 'integer',
-                minimum: RATING.min,
-                maximum: RATING.max,
-                description: `rating only: the largest choice, ${RATING.min}-${RATING.max}; default ${RATING.default} (five stars). Stars up to 5, numbered choices above; the answer is the chosen whole number.`,
-              },
-              low: shown(L.ratingLabel, TEXT_DOCS.ratingLabel),
-              high: shown(L.ratingLabel, TEXT_DOCS.ratingLabel),
-            },
-          },
-        },
+        fields: askFieldsSchema,
         expires_in: expiresIn,
         respondents: respondentsSchema,
       },
@@ -769,6 +964,74 @@ export const TOOLS = [
       title: 'Ask a short question through Sess',
       readOnlyHint: false,
       destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    _meta: meta,
+  },
+  {
+    name: 'sess_inbox',
+    // Row 2 of the inbox door's lines (the consent page's title for this tool): proposed, not yet signed.
+    title: 'Manage your Sess inboxes',
+    description: INBOX_DESCRIPTION,
+    // No `required` beyond action and name: each action takes only its own fields, and
+    // parseInboxArgs refuses any other before anything is sent.
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['action', 'name'],
+      properties: {
+        action: {
+          enum: [...INBOX_ACTIONS],
+          description: 'What to do: create, share, pause, retire or mark_read.',
+        },
+        name: {
+          type: 'string',
+          minLength: 1,
+          maxLength: INBOX_LIMITS.name,
+          pattern: INBOX_SELECTOR_PATTERN.source,
+          description:
+            "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. Check it first with check_names. Once anyone has used the address, the name is never given to another workspace.",
+        },
+        question: {
+          ...titleSchema,
+          description: `With create: the page's heading, a question or a task, about 40 characters; at most ${L.title}. It is also the inbox's title: its page shows it, and each receipt says it was sent to it.`,
+        },
+        details: {
+          ...shown(L.text, TEXT_DOCS.text),
+          description: asInAsk(TEXT_DOCS.text.line),
+        },
+        fields: {
+          ...askFieldsSchema,
+          description: `As in sess_ask: 1 to ${ASK_LIMITS.fields} simple fields. They cannot be changed after create.`,
+        },
+        submit_label: {
+          ...buttonSchema,
+          description: `${asInAsk(TEXT_DOCS.actionLabel.line)} Default "Send".`,
+        },
+        shared: {
+          type: 'boolean',
+          description:
+            'With create: true opens the address to visitors at once. Default false: the inbox starts paused, and share opens it.',
+        },
+        event_ids: {
+          type: 'array',
+          minItems: 1,
+          maxItems: INBOX_LIMITS.eventIds,
+          uniqueItems: true,
+          items: { type: 'string', pattern: EVENT_ID_PATTERN.source },
+          description:
+            'With mark_read: the event IDs of the answers to mark read, 1 to 100, as sess_response returned them. Marking one again changes nothing.',
+        },
+      },
+    },
+    outputSchema: inboxResultSchema,
+    // Mutating, and retire is terminal (destructive in the MCP sense); a repeated create makes a
+    // second inbox or is refused, so the tool as a whole is not idempotent.
+    annotations: {
+      title: 'Manage your Sess inboxes',
+      readOnlyHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },

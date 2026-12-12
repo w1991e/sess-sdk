@@ -24,7 +24,17 @@ replacing `0.8.0`. Its contents are the `0.9.0` entry in [CHANGELOG.md](CHANGELO
 ([release/v0.1.1-packet.md](release/v0.1.1-packet.md)) were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's and has not happened yet: the Registry's latest `si.sess/sess` is still 0.3.0 (read
-2026-11-23). No version is prepared.
+2026-11-23).
+
+`0.10.0` is prepared, not published (tag `mcp-v0.10.0`, on `@sess.si/sdk` 0.10.0, tool schemas
+`sess-mcp-tools/8`). Its contents are the `0.10.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships
+only on `@sess.si/sdk` 0.10.0, and not before the inbox is switched on in Sess production: its
+packet, `release/v0.10.0-packet.md`, is written in the SDK's registry transition PR, once
+`@sess.si/sdk` 0.10.0 is published and the tarball can be computed. `0.9.0` stays on `latest` until
+it is published. `@sess.si/mcp` 0.10.0 must never ship on `@sess.si/sdk` 0.9.0, and the release
+guard refuses it: `compatibility.json` names 0.10.0 as the SDK it ships on
+(`release.prepared.sessSdkVersion`), so the tag `mcp-v0.10.0` is refused until the registry
+transition moves the dependency, the lock and `sessSdk` to the published 0.10.0.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in [release/rc4-packet.md](release/rc4-packet.md) and `compatibility.json`). `0.1.0-rc.3` ([release/rc3-packet.md](release/rc3-packet.md)), `0.1.0-rc.2`

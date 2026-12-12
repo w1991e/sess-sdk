@@ -36,6 +36,11 @@ export interface SessErrorDetails {
   limit?: number;
   /** With a length error: the value's actual length, in Unicode code points. */
   length?: number;
+  /**
+   * Sess's own message for this refusal, relayed only by the operations that ask for it (the inbox
+   * operations and the name check), and only when it is plain text with no link, credential or token.
+   */
+  apiMessage?: string;
 }
 const recovery = new WeakMap<SessError, Readonly<CreateSessionResponse>>();
 
@@ -67,6 +72,11 @@ export class SessError extends Error {
   declare readonly limit?: number;
   /** With `field`: the value's actual length, in Unicode code points. */
   declare readonly length?: number;
+  /**
+   * Sess's own message for this refusal (what happened and what to do), on the inbox operations
+   * and the name check only; `message` is the same text there. Decide by `code` and `reason`.
+   */
+  declare readonly apiMessage?: string;
 
   constructor(kind: SessErrorKind, message: string, details: SessErrorDetails = {}) {
     super(message);
@@ -98,6 +108,7 @@ export class SessError extends Error {
       field,
       limit,
       length,
+      apiMessage,
     } = this;
     const fields: Record<string, unknown> = {
       name,
@@ -115,6 +126,7 @@ export class SessError extends Error {
       field,
       limit,
       length,
+      apiMessage,
     };
     return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
   }

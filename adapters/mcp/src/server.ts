@@ -19,9 +19,10 @@ import { COMPLETE_RULE, NO_ANSWER_LINE, REWAIT_RULE, TOOLS, TOOL_NAMES, type Too
 import {
   parseAskArgs,
   parseCompleteArgs,
+  parseInboxArgs,
   parsePublishArgs,
   parseRequestArgs,
-  parseResponseArgs,
+  parseResponseQuery,
 } from './validate.js';
 import { VERSION } from './version.js';
 
@@ -62,6 +63,11 @@ export function shareAskLinkLines(link: string): string {
 }
 
 function success(result: AdapterResult): CallToolResult {
+  return structured(result);
+}
+
+/** Any tool result: the JSON text, and the same value as structured content. */
+function structured(result: object): CallToolResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(result) }],
     structuredContent: result as unknown as Record<string, unknown>,
@@ -160,8 +166,14 @@ export function buildToolServer({ adapter, diagnostics, shutdown, flagged }: Too
         case 'sess_ask':
           // Same request operation and lifecycle; only the input shape differs.
           return created(await adapter.request(parseAskArgs(raw)));
-        case 'sess_response':
-          return read(await adapter.response(parseResponseArgs(raw), signal));
+        case 'sess_response': {
+          const query = parseResponseQuery(raw);
+          // The inbox selector: one read-only, bounded page, returned as it is.
+          if ('kind' in query) return structured(await adapter.inboxQuery(query, signal));
+          return read(await adapter.response(query, signal));
+        }
+        case 'sess_inbox':
+          return structured(await adapter.inbox(parseInboxArgs(raw)));
         case 'sess_publish':
           return success(await adapter.publish(parsePublishArgs(raw)));
         case 'sess_complete':

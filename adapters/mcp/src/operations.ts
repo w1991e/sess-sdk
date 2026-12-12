@@ -15,6 +15,7 @@ import {
   AdapterError,
   lengthMessage,
   receiptNewerMessage,
+  redact,
   type Diagnostics,
   type LengthDetail,
 } from './errors.js';
@@ -29,8 +30,10 @@ import {
 import { bodyDigest, canonicalJson, classifyVerification } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import {
-  plainJson,
+  answerData,
   type CompleteArgs,
+  type InboxArgs,
+  type InboxQueryArgs,
   type JsonObject,
   type PublishArgs,
   type RequestArgs,
@@ -43,6 +46,80 @@ export interface SessClient {
   receipts: Pick<Sess['receipts'], 'verifyResponse'>;
   /** The Ask (sess_ask with respondents); `sdkClient` always wires it. */
   respondents?: AskOperations;
+  /**
+   * The inbox (sess_inbox and sess_response's inbox selector): `sess.inbox` of an SDK that has it.
+   * Without it both refuse before anything is sent.
+   */
+  inboxes?: InboxOperations;
+}
+
+/** One inbox as the SDK returns it (`Inbox`, `GET /v1/inboxes/{id}`). */
+export interface InboxRecord {
+  id: string;
+  name: string;
+  address: string;
+  status: 'active' | 'paused' | 'retired';
+  /** The immutable question; null once removed after retirement. */
+  interaction: Record<string, unknown> | null;
+  started: number;
+  created_at: string;
+  retired_at: string | null;
+}
+/** One answer of an inbox read: an ordinary accepted response, with when it was first marked read. */
+export interface InboxAnswerRecord {
+  session_id: string;
+  status: 'completed' | 'purged';
+  started_at: string;
+  completed_at: string | null;
+  response: (AcceptedResponse & { acknowledged_at: string | null }) | null;
+}
+/**
+ * What the inbox needs from the SDK: `sess.inbox(...)` and its methods. Every response is bound by
+ * the SDK to the inbox it names; reads are bounded pages and consume nothing.
+ */
+export interface InboxOperations {
+  /** Retried by the SDK with this one Idempotency-Key, so a retry never makes a second inbox. */
+  create(input: JsonObject, options: { idempotencyKey: string }): Promise<InboxRecord>;
+  list(options: { cursor?: string; signal?: AbortSignal }): Promise<{
+    inboxes: InboxRecord[];
+    next_cursor: string | null;
+  }>;
+  retrieve(inbox: string, options: { signal?: AbortSignal }): Promise<InboxRecord>;
+  read(
+    inbox: string,
+    options: { view: 'unacknowledged' | 'all'; cursor?: string; limit: number; signal?: AbortSignal },
+  ): Promise<{ inbox_id: string; submissions: InboxAnswerRecord[]; next_cursor: string | null }>;
+  /** Exact event IDs only. */
+  ack(
+    inbox: string,
+    eventIds: string[],
+  ): Promise<{ acknowledged: { event_id: string; acknowledged_at: string }[]; unavailable: string[] }>;
+  share(inbox: string): Promise<InboxRecord>;
+  pause(inbox: string): Promise<InboxRecord>;
+  retire(inbox: string): Promise<InboxRecord>;
+  checkNames(
+    names: string[],
+    options: { signal?: AbortSignal },
+  ): Promise<{ names: { name: string; free: boolean; reason?: string }[] }>;
+}
+
+/** `sess.inbox` as an SDK after 0.9.0 has it: callable to create, with its methods. */
+type SdkInbox = ((input: JsonObject, options: { idempotencyKey: string }) => Promise<InboxRecord>) &
+  Omit<InboxOperations, 'create'>;
+
+/** The inbox operations over the SDK's `sess.inbox`. */
+export function inboxOperations(inbox: SdkInbox): InboxOperations {
+  return {
+    create: (input, options) => inbox(input, options),
+    list: (options) => inbox.list(options),
+    retrieve: (id, options) => inbox.retrieve(id, options),
+    read: (id, options) => inbox.read(id, options),
+    ack: (id, eventIds) => inbox.ack(id, eventIds),
+    share: (id) => inbox.share(id),
+    pause: (id) => inbox.pause(id),
+    retire: (id) => inbox.retire(id),
+    checkNames: (names, options) => inbox.checkNames(names, options),
+  };
 }
 
 /** One respondent as the Ask read lists them (`GET /v1/asks/{id}`). */
@@ -81,9 +158,12 @@ export interface AskOperations {
  * refuses sess_ask with respondents before anything is sent.
  */
 export function sdkClient(sess: Sess): SessClient {
+  // The inbox is in the SDK after 0.9.0: probed until the pinned SDK has it, then typed.
+  const inbox = (sess as unknown as { inbox?: unknown }).inbox;
   return {
     sessions: sess.sessions,
     receipts: sess.receipts,
+    ...(typeof inbox === 'function' ? { inboxes: inboxOperations(inbox as SdkInbox) } : {}),
     respondents: {
       async create(input) {
         // Checked by parseAskArgs; the SDK compiles and checks it again before anything is sent.
@@ -354,6 +434,139 @@ function unavailable(error: unknown): AdapterError {
   );
 }
 
+// ---- The inbox (sess-mcp-tools/8; Sess Decision 0012 Amendment 5 §6, L-588) -------------------
+
+/**
+ * (a), the signed line of 7 Dec, standing on 12 Dec: the connection has no permission for inboxes, or
+ * it was removed (403 ACTION_NOT_ALLOWED, reason `inbox_permission_required`).
+ */
+export const INBOX_PERMISSION_LINE =
+  "This connection is not allowed to use inboxes. Tell your person to connect Sess again in their agent's settings and allow inboxes on the page that opens. Then call again.";
+/** (e), the signed line of 7 Dec, standing on 12 Dec: share on a retired inbox (reason `inbox_retired`). */
+export const INBOX_RETIRED_LINE =
+  'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
+/** A retire Sess answered without the inbox retired (signed 12 Dec): unconfirmed, safe to repeat. */
+/**
+ * Proposed, not signed: a read of an inbox whose question Sess no longer holds (retired, its
+ * question removed) and that still has answers. Nothing is released.
+ */
+export const INBOX_QUESTION_UNAVAILABLE_LINE =
+  'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released; tell the person.';
+export const INBOX_RETIRE_UNCONFIRMED_LINE =
+  'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the person.';
+/** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
+export const INBOX_PAGE = 10;
+
+/**
+ * Sess's own message for an inbox refusal, as the SDK relays it (`SessError.apiMessage`, after
+ * @sess.si/sdk 0.9.0), checked again here: one line of plain text, at most 400 characters, with no
+ * link, capability path, credential or token run, that redact() leaves unchanged. Anything else is
+ * dropped and the adapter's own line is used.
+ */
+function relayedMessage(error: unknown): string | undefined {
+  const message: unknown =
+    error instanceof SessError ? (error as { apiMessage?: unknown }).apiMessage : undefined;
+  return typeof message === 'string' &&
+    message.length > 0 &&
+    message.length <= 400 &&
+    !/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/.test(message) &&
+    // As the SDK's own check: no link, human or capability path, token or long opaque run.
+    !/:\/\/|www\.|\/[sna]\/|eyJ|[A-Za-z0-9_-]{22,}/i.test(message) &&
+    redact(message) === message
+    ? message
+    : undefined;
+}
+
+/** A refusal Sess gave and the SDK reported as definite, or a read Sess refused (4xx). */
+function definite(error: SessError): boolean {
+  return (
+    error.kind === 'api' &&
+    typeof error.status === 'number' &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    (error.outcome === 'rejected' || error.outcome === undefined)
+  );
+}
+
+/**
+ * The adapter's error for an inbox operation Sess refused, with Sess's own message (the inbox
+ * door's lines, row 6: the tool relays the API's message and adds a line only where the API has none), or
+ * undefined when the error is not a definite refusal.
+ */
+function inboxRefusal(error: unknown, operation: 'create' | 'change' | 'read'): AdapterError | undefined {
+  if (!(error instanceof SessError) || !definite(error)) return undefined;
+  const relayed = relayedMessage(error);
+  const code = safeCode(error);
+  const own = (fallback: string) => relayed ?? fallback;
+  const refused = `Sess refused this${code ? ` (${code})` : ''}. Nothing was changed.`;
+  if (error.code === 'ACTION_NOT_ALLOWED' && error.reason === 'inbox_permission_required')
+    return new AdapterError('NOT_ALLOWED', INBOX_PERMISSION_LINE);
+  if (error.code === 'ACTION_NOT_ALLOWED' && error.reason === 'inbox_retired')
+    return new AdapterError('NOT_ALLOWED', INBOX_RETIRED_LINE);
+  if (error.code === 'ACTION_NOT_ALLOWED') return new AdapterError('NOT_ALLOWED', own(refused));
+  if (error.code === 'NOT_FOUND') return new AdapterError('NOT_FOUND', own(refused));
+  if (error.code === 'TARGET_NAME_TAKEN') return new AdapterError('NAME_TAKEN', own(refused));
+  if (error.code === 'PLAN_LIMIT_REACHED') return new AdapterError('PLAN_LIMIT_REACHED', own(refused));
+  if (error.code === 'RATE_LIMITED') return new AdapterError('RATE_LIMITED', own(refused), true);
+  const tooLong = sessLength(error);
+  if (tooLong)
+    return new AdapterError(
+      operation === 'create' ? 'CREATE_REJECTED' : 'INVALID_ARGUMENTS',
+      lengthMessage(tooLong.field, tooLong.limit, tooLong.length),
+      false,
+      tooLong,
+    );
+  if (error.status === 401 || error.status === 429) return undefined;
+  return new AdapterError(
+    operation === 'create'
+      ? 'CREATE_REJECTED'
+      : operation === 'change'
+        ? 'MUTATION_REJECTED'
+        : 'INVALID_ARGUMENTS',
+    own(refused),
+  );
+}
+
+/** One inbox in a tool result. Its address is public: anyone with it can answer, nobody can read. */
+export interface InboxView {
+  id: string;
+  name: string;
+  address: string;
+  title: string | null;
+  status: InboxRecord['status'];
+  started: number;
+  createdAt: string;
+  retiredAt?: string;
+}
+function inboxView(inbox: InboxRecord): InboxView {
+  const title = inbox.interaction?.title;
+  return {
+    id: inbox.id,
+    name: inbox.name,
+    address: inbox.address,
+    title: typeof title === 'string' ? title : null,
+    status: inbox.status,
+    started: inbox.started,
+    createdAt: inbox.created_at,
+    ...(inbox.retired_at !== null ? { retiredAt: inbox.retired_at } : {}),
+  };
+}
+/** One answer in a sess_response inbox read: released only after full receipt verification. */
+export interface InboxAnswerView {
+  status: 'completed' | 'purged';
+  startedAt: string;
+  completedAt?: string;
+  response?: VerifiedResponseResult & { readAt: string | null };
+}
+/** sess_response with the inbox selector. */
+export type InboxQueryResult =
+  | { inbox: InboxView; view: 'unread' | 'all'; answers: InboxAnswerView[]; next_cursor: string | null }
+  | { inboxes: InboxView[]; next_cursor: string | null }
+  | { names: { name: string; free: boolean; reason?: string }[] };
+/** sess_inbox. */
+export type InboxResult =
+  { inbox: InboxView } | { marked: { eventId: string; readAt: string }[]; unavailable: string[] };
+
 export class SessMcpAdapter {
   #options: AdapterOptions;
   #context?: Promise<OperationContext>;
@@ -366,6 +579,8 @@ export class SessMcpAdapter {
   #unplacedSince = new Map<string, { at: number; resolutionMs: number; server: boolean }>();
   /** Respondents' answers already verified, by Ask, Session and event, with the exact record. */
   #verifiedRespondents = new Map<string, { record: string }>();
+  /** Inbox answers already verified, by inbox, Session and event, with the exact record. */
+  #verifiedInboxAnswers = new Map<string, string>();
 
   constructor(options: AdapterOptions) {
     this.#options = options;
@@ -417,8 +632,15 @@ export class SessMcpAdapter {
     return { interaction: { handle: record.handle, revision: record.revision, state, ...extra } };
   }
 
+  /**
+   * Every release of a Session's saved answer passes here: the first read, a repeated read and a
+   * read after a restart. The store keeps the answer as JSON, so it reloads as an ordinary object;
+   * the released data is copied again with no prototype (answerData), so fields named
+   * `constructor`, `prototype` or `__proto__` stay ordinary own keys on every read.
+   */
   #answered(record: HandleRecord): AdapterResult {
     const answer = record.answer!;
+    const data = answerData(answer.data) as JsonObject;
     return {
       interaction: {
         handle: record.handle,
@@ -427,12 +649,263 @@ export class SessMcpAdapter {
         response: {
           eventId: answer.eventId,
           actionId: answer.actionId,
-          data: answer.data,
+          data,
           verified: true,
           actorAssurance: 'link_holder',
         },
       },
     };
+  }
+
+  /** The inbox operations of this call's client, or a refusal before anything is sent. */
+  async #inboxes(): Promise<{ inboxes: InboxOperations; client: SessClient }> {
+    const { client } = await this.#ctx();
+    if (!client.inboxes)
+      throw new AdapterError(
+        'NOT_CONFIGURED',
+        'This Sess MCP server cannot use inboxes: its Sess SDK is too old. Update @sess.si/mcp, then call again. Nothing was changed.',
+      );
+    return { inboxes: client.inboxes, client };
+  }
+
+  /**
+   * sess_response with the inbox selector: read-only, bounded and non-consuming. One inbox's page
+   * of answers (each fully verified before it is released), one page of the workspace's inboxes,
+   * or the name check. Nothing is written locally or on Sess.
+   */
+  async inboxQuery(args: InboxQueryArgs, signal?: AbortSignal): Promise<InboxQueryResult> {
+    const { inboxes } = await this.#inboxes();
+    const options = signal ? { signal } : {};
+    try {
+      if (args.kind === 'names') return { names: (await inboxes.checkNames(args.names, options)).names };
+      if (args.kind === 'list') {
+        const page = await inboxes.list({
+          ...options,
+          ...(args.cursor !== undefined ? { cursor: args.cursor } : {}),
+        });
+        return { inboxes: page.inboxes.map(inboxView), next_cursor: page.next_cursor };
+      }
+      // By the inbox's ID from here on: the page is bound to exactly the inbox that was read.
+      const inbox = await inboxes.retrieve(args.inbox, options);
+      const page = await inboxes.read(inbox.id, {
+        ...options,
+        view: args.view === 'unread' ? 'unacknowledged' : 'all',
+        limit: INBOX_PAGE,
+        ...(args.cursor !== undefined ? { cursor: args.cursor } : {}),
+      });
+      const answers: InboxAnswerView[] = [];
+      for (const s of page.submissions)
+        answers.push({
+          status: s.status,
+          startedAt: s.started_at,
+          ...(s.completed_at !== null ? { completedAt: s.completed_at } : {}),
+          ...(s.response !== null && s.status === 'completed'
+            ? { response: await this.#verifyInboxAnswer(inbox, s.session_id, s.response, signal) }
+            : {}),
+        });
+      return { inbox: inboxView(inbox), view: args.view, answers, next_cursor: page.next_cursor };
+    } catch (error) {
+      if (error instanceof AdapterError) throw error;
+      throw inboxRefusal(error, 'read') ?? unavailable(error);
+    }
+  }
+
+  /**
+   * One inbox answer, released only after full receipt verification (cached per adapter), bound to
+   * the inbox's one question: the Session's own record of the answer, the same as the inbox read
+   * showed, verified by its receipt for round one of that Session, whose page is the inbox's
+   * question.
+   */
+  async #verifyInboxAnswer(
+    inbox: InboxRecord,
+    sessionId: string,
+    shown: NonNullable<InboxAnswerRecord['response']>,
+    signal?: AbortSignal,
+  ): Promise<VerifiedResponseResult & { readAt: string | null }> {
+    const { client } = await this.#ctx();
+    const { acknowledged_at: readAt, ...accepted } = shown;
+    const key = `${inbox.id}:${sessionId}:${accepted.event_id}`;
+    const exact = canonicalJson({
+      event_id: accepted.event_id,
+      revision: accepted.revision,
+      action_id: accepted.action_id,
+      data: accepted.data,
+      receipt: accepted.receipt,
+    } as unknown as JsonObject);
+    const refuse = (message: string, code: string): never => {
+      this.#options.diagnostics('verification_failed', { code });
+      throw new AdapterError('VERIFICATION_FAILED', message);
+    };
+    // Without the inbox's question there is nothing to bind an answer to: a retained answer with a
+    // valid receipt for another Session of the workspace could not be told apart. Sess returns no
+    // retained question or digest for a retired inbox (Inbox.interaction is null once removed), so
+    // nothing is released, cached or not.
+    if (inbox.interaction === null || typeof inbox.interaction !== 'object')
+      refuse(INBOX_QUESTION_UNAVAILABLE_LINE, 'RECORD_BINDING_MISMATCH');
+    const known = this.#verifiedInboxAnswers.get(key);
+    // An accepted answer never changes: a different record for one already released is refused.
+    if (known !== undefined && known !== exact)
+      refuse(
+        'An answer in this inbox changed after it was verified. No answers were released; tell the person.',
+        'RECORD_BINDING_MISMATCH',
+      );
+    if (known === undefined) {
+      let verified;
+      try {
+        // The Session's own record (the inbox read carries no revision envelope), the same answer.
+        const current = await client.sessions.retrieve(sessionId, signal ? { signal } : {});
+        const session = current.data;
+        const own =
+          'responses' in session
+            ? session.responses.find((r) => r.event_id === accepted.event_id)
+            : undefined;
+        if (
+          own === undefined ||
+          canonicalJson({
+            event_id: own.event_id,
+            revision: own.revision,
+            action_id: own.action_id,
+            data: own.data,
+            receipt: own.receipt,
+          } as unknown as JsonObject) !== exact
+        )
+          refuse(
+            'An answer in this inbox did not match its Session. No answers were released; tell the person.',
+            'RECORD_BINDING_MISMATCH',
+          );
+        verified = await client.receipts.verifyResponse(
+          { sessionId, response: own! },
+          signal ? { signal } : {},
+        );
+      } catch (error) {
+        if (error instanceof AdapterError) throw error;
+        const verification = classifyVerification(error);
+        if (verification === 'transient')
+          throw new AdapterError(
+            'SESS_UNAVAILABLE',
+            "Sess's receipt keys could not be loaded, so no answers were released. Call sess_response again shortly.",
+            true,
+          );
+        if (verification === 'configuration')
+          throw new AdapterError(
+            'NOT_CONFIGURED',
+            "No answers can be verified: no trusted workspace is known. Set SESS_EXPECTED_WORKSPACE_ID in the MCP server's environment, then call sess_response again. Nothing was released.",
+          );
+        if (verification === 'newer') {
+          this.#options.diagnostics('receipt_newer', { code: sessCode(error) });
+          throw receiptNewer();
+        }
+        if (verification === 'genuine')
+          refuse(
+            'An answer in this inbox has a Sess receipt that did not verify. No answers were released; tell the person.',
+            sessCode(error),
+          );
+        throw unavailable(error);
+      }
+      const response = verified.response;
+      const surface = verified.surface;
+      const actions: readonly { readonly id: string }[] = surface.interaction.actions;
+      if (
+        response.event_id !== accepted.event_id ||
+        response.revision !== 1 ||
+        surface.revision !== 1 ||
+        surface.id !== sessionId ||
+        !actions.some((a) => a.id === response.action_id) ||
+        // Bound to this inbox's one question (required above): another Session of the workspace is
+        // never released as this inbox's answer.
+        digest(surface.interaction as unknown as JsonObject) !== digest(inbox.interaction as JsonObject) ||
+        response.actor.assurance !== 'link_holder'
+      )
+        refuse(
+          'An answer in this inbox did not match its question. No answers were released; tell the person.',
+          'RECORD_BINDING_MISMATCH',
+        );
+      this.#verifiedInboxAnswers.set(key, exact);
+    }
+    return {
+      eventId: accepted.event_id,
+      actionId: accepted.action_id,
+      data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
+      verified: true,
+      actorAssurance: 'link_holder',
+      readAt,
+    };
+  }
+
+  /**
+   * sess_inbox: one action on one inbox. A create carries one Idempotency-Key that every SDK retry
+   * repeats; share, pause, retire and mark_read are safe to repeat. An outcome Sess did not confirm
+   * is never reported as done.
+   */
+  async inbox(args: InboxArgs): Promise<InboxResult> {
+    const { inboxes } = await this.#inboxes();
+    const operation = args.action === 'create' ? 'create' : 'change';
+    try {
+      switch (args.action) {
+        case 'create': {
+          const created = await inboxes.create(
+            { name: args.name, ...args.input, ...(args.shared !== undefined ? { shared: args.shared } : {}) },
+            { idempotencyKey: randomUUID() },
+          );
+          this.#options.diagnostics('inbox_created');
+          return { inbox: inboxView(created) };
+        }
+        case 'share':
+          return { inbox: inboxView(await inboxes.share(args.name)) };
+        case 'pause':
+          return { inbox: inboxView(await inboxes.pause(args.name)) };
+        case 'retire': {
+          // A retire that does not come back retired is an outcome Sess did not confirm, never a
+          // refusal: the SDK reports it as a protocol error (INVALID_RESPONSE), an older one may not.
+          let retired: InboxRecord | undefined;
+          try {
+            retired = await inboxes.retire(args.name);
+          } catch (error) {
+            if (!(error instanceof SessError && error.kind === 'protocol')) throw error;
+          }
+          if (retired?.status !== 'retired')
+            throw new AdapterError('OUTCOME_UNKNOWN', INBOX_RETIRE_UNCONFIRMED_LINE, true);
+          return { inbox: inboxView(retired) };
+        }
+        case 'mark_read': {
+          const done = await inboxes.ack(args.name, args.eventIds);
+          return {
+            marked: done.acknowledged.map((a) => ({ eventId: a.event_id, readAt: a.acknowledged_at })),
+            unavailable: done.unavailable,
+          };
+        }
+      }
+    } catch (error) {
+      if (error instanceof AdapterError) throw error;
+      const refused = inboxRefusal(error, operation);
+      if (refused) {
+        this.#options.diagnostics(operation === 'create' ? 'create_rejected' : 'inbox_refused', {
+          code: sessCode(error),
+        });
+        throw refused;
+      }
+      if (
+        error instanceof SessError &&
+        (error.kind === 'unknown_outcome' ||
+          error.outcome === 'unknown' ||
+          error.kind === 'timeout' ||
+          error.kind === 'transport')
+      ) {
+        if (operation === 'create') {
+          this.#options.diagnostics('create_unknown', { code: sessCode(error) });
+          throw new AdapterError(
+            'CREATE_OUTCOME_UNKNOWN',
+            'Sess may have created the inbox but did not confirm it. Call sess_response with list_inboxes. If the inbox is listed, it was created; if not, make the same call again.',
+          );
+        }
+        throw new AdapterError(
+          'OUTCOME_UNKNOWN',
+          'Sess did not confirm this change. It is safe to repeat: make the same call again.',
+          true,
+        );
+      }
+      throw unavailable(error);
+    }
   }
 
   /** request: persist intent, create exactly once, persist, then return URL and handle immediately. */
@@ -774,7 +1247,7 @@ export class SessMcpAdapter {
     return {
       eventId: accepted.event_id,
       actionId: accepted.action_id,
-      data: plainJson(JSON.parse(JSON.stringify(accepted.data)), 'data') as JsonObject,
+      data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
       verified: true,
       actorAssurance: 'link_holder',
     };
@@ -933,7 +1406,7 @@ export class SessMcpAdapter {
     const fresh = await this.#confirmCurrent(sessionId, args.revision, response.event_id, signal);
     if (fresh.kind === 'aborted') return await this.#transition(record, 'needs_resume');
     if (fresh.kind === 'progress') return await this.#block(record, fresh.reason);
-    const data = plainJson(JSON.parse(JSON.stringify(response.data)), 'data') as JsonObject;
+    const data = answerData(JSON.parse(JSON.stringify(response.data))) as JsonObject;
     return store.withLock(record.handle, async () => {
       const current = await this.#load(store, record.handle);
       // Same accepted event already saved by a concurrent call; this call made its own fresh read.

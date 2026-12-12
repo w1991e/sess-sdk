@@ -207,6 +207,41 @@ describe('sess_response', () => {
     expect(await adapter.response({ handle: interaction.handle, revision: 1 })).toEqual(result);
   });
 
+  it('releases an answer with fields named constructor and prototype intact, on every read and after a restart, and pollutes nothing', async () => {
+    const fake = new FakeSess();
+    const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+    const { interaction } = await adapter.request(request());
+    // Parsed from JSON, as an answer arrives: `__proto__` is an own key here, never a prototype.
+    const data = JSON.parse(
+      JSON.stringify(ANSWER_1.data).replace(
+        /}$/,
+        ',"constructor":"Moles","prototype":["a","b"],"__proto__":{"polluted":true}}',
+      ),
+    );
+    const before = Object.getOwnPropertyNames(Object.prototype);
+    const eventId = fake.answer(data);
+    // Each release: no prototype, and constructor, prototype and __proto__ are own data keys.
+    const released = (result: Awaited<ReturnType<SessMcpAdapter['response']>>) => {
+      expect(result.interaction.state).toBe('answered');
+      expect(result.interaction.response).toMatchObject({ eventId, verified: true });
+      const value = result.interaction.response!.data as Record<string, unknown>;
+      expect(Object.getPrototypeOf(value)).toBeNull();
+      expect(Object.getOwnPropertyDescriptor(value, 'constructor')?.value).toBe('Moles');
+      expect(Object.getOwnPropertyDescriptor(value, 'prototype')?.value).toEqual(['a', 'b']);
+      expect(Object.getOwnPropertyDescriptor(value, '__proto__')?.value).toEqual({ polluted: true });
+      expect(JSON.parse(JSON.stringify(value))).toEqual(data);
+      expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before);
+      expect(({} as Record<string, unknown>).constructor).toBe(Object);
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    };
+    released(await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
+    // The repeated read releases the saved record, which the store reloads from JSON.
+    released(await adapter.response({ handle: interaction.handle, revision: 1 }));
+    // After a restart: a new adapter over the same state directory.
+    const restarted = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+    released(await restarted.response({ handle: interaction.handle, revision: 1 }));
+  });
+
   it('a bounded wait timeout yields needs_resume; a later call resumes the same handle', async () => {
     const fake = new FakeSess();
     const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });

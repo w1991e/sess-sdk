@@ -1,6 +1,11 @@
 import { SessError } from '../errors.js';
 import type {
   AcceptedResponse,
+  AddressNames,
+  Inbox,
+  InboxAckResponse,
+  InboxAnswers,
+  InboxList,
   AskCloseResponse,
   AskResponse,
   CreateAskResponse,
@@ -218,6 +223,142 @@ export function decodeAsk(value: unknown, expectedId: string): AskResponse {
   }
   if (v.next_cursor !== null) string(v.next_cursor, undefined, 200);
   return value as AskResponse;
+}
+
+// The inbox (Sess Decision 0012 Amendment 5).
+export const inboxPattern = new RegExp(`^tgt_${ulid}$`);
+const inboxNamePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** What two spellings of one address share (Sess N-2): capitals and hyphens make no difference. */
+export const addressNameKey = (name: string): string => name.toLowerCase().replaceAll('-', '');
+/**
+ * The inbox a selector named: by its ID exactly, or by its name as Sess opens an address. Another
+ * inbox in a response is a protocol error, never a silent substitute.
+ */
+function selected(v: Record<string, unknown>, selector: string | undefined): void {
+  if (selector === undefined) return;
+  if (
+    inboxPattern.test(selector)
+      ? v.id !== selector
+      : addressNameKey(String(v.name)) !== addressNameKey(selector)
+  )
+    protocol();
+}
+/** One inbox: its public address is `/a/{name}` on an HTTPS origin, its question an interaction or null. */
+export function decodeInbox(value: unknown, selector?: string, allowInsecureLocalhost = false): Inbox {
+  const v = object(value);
+  string(v.id, inboxPattern);
+  if (v.type !== 'inbox') protocol();
+  string(v.ask_id, askPattern);
+  const name = string(v.name, inboxNamePattern, 64);
+  humanLink(v.address, allowInsecureLocalhost);
+  if (new URL(v.address as string).pathname !== `/a/${name}`) protocol();
+  oneOf(v.status, ['active', 'paused', 'retired']);
+  if (v.interaction !== null) interaction(v.interaction, 'interactive');
+  integer(v.started, 0);
+  const limits = object(v.limits);
+  integer(limits.daily_starts);
+  integer(limits.active_children);
+  date(v.created_at);
+  // Retired is terminal, and only a retired inbox has its retirement time.
+  if ((v.status === 'retired') !== (v.retired_at !== null)) protocol();
+  nullableDate(v.retired_at);
+  selected(v, selector);
+  return value as Inbox;
+}
+/** `GET /v1/inboxes`: one page, each inbox once. */
+export function decodeInboxList(value: unknown, allowInsecureLocalhost = false): InboxList {
+  const v = object(value);
+  const seen = new Set<string>();
+  for (const item of array(v.inboxes)) {
+    const id = decodeInbox(item, undefined, allowInsecureLocalhost).id;
+    if (seen.has(id)) protocol();
+    seen.add(id);
+  }
+  if (v.next_cursor !== null) string(v.next_cursor, undefined, 200);
+  return value as InboxList;
+}
+/**
+ * `GET /v1/inboxes/{id}/submissions`: one page of the inbox the selector named, in the view asked
+ * for. Each answer is an ordinary accepted response with the time it was first marked read; a
+ * purged one holds no answer. Not receipt-verified here.
+ */
+export function decodeInboxAnswers(
+  value: unknown,
+  selector: string,
+  view: 'unacknowledged' | 'all',
+): InboxAnswers {
+  const v = object(value);
+  const id = string(v.inbox_id, inboxPattern);
+  if (inboxPattern.test(selector) && id !== selector) protocol();
+  if (v.view !== view) protocol();
+  const sessions = new Set<string>();
+  const events = new Set<string>();
+  for (const item of array(v.submissions)) {
+    const s = object(item);
+    const session = string(s.session_id, sessionPattern);
+    if (sessions.has(session)) protocol();
+    sessions.add(session);
+    oneOf(s.status, ['completed', 'purged']);
+    date(s.started_at);
+    nullableDate(s.completed_at);
+    if (s.response === null) continue;
+    if (s.status === 'purged') protocol();
+    const r = decodeAccepted(s.response);
+    if (events.has(r.event_id)) protocol();
+    events.add(r.event_id);
+    const acknowledged = (r as { acknowledged_at?: unknown }).acknowledged_at;
+    nullableDate(acknowledged);
+    // The unread view holds only answers not yet marked read.
+    if (view === 'unacknowledged' && acknowledged !== null) protocol();
+  }
+  if (v.next_cursor !== null) string(v.next_cursor, undefined, 200);
+  return value as InboxAnswers;
+}
+/**
+ * `POST /v1/inboxes/{id}/acknowledgments`: every event ID sent is either marked (with when it was
+ * first marked) or unavailable, once; nothing else.
+ */
+export function decodeInboxAck(value: unknown, eventIds: readonly string[]): InboxAckResponse {
+  const v = object(value);
+  const asked = new Set(eventIds);
+  const answered = new Set<string>();
+  const once = (id: string) => {
+    if (!asked.has(id) || answered.has(id)) protocol();
+    answered.add(id);
+  };
+  for (const item of array(v.acknowledged)) {
+    const a = object(item);
+    once(string(a.event_id, eventPattern));
+    date(a.acknowledged_at);
+  }
+  for (const item of array(v.unavailable)) once(string(item, eventPattern));
+  if (answered.size !== asked.size) protocol();
+  return value as InboxAckResponse;
+}
+const ADDRESS_NAME_REASONS = [
+  'invalid',
+  'reserved',
+  'plan_required',
+  'not_offered',
+  'address_names',
+  'five_character_names',
+] as const;
+/** `GET /v1/address-names`: one answer per name asked, in order; a free name carries no reason. */
+export function decodeAddressNames(value: unknown, asked: readonly string[]): AddressNames {
+  const v = object(value);
+  const names = array(v.names);
+  if (names.length !== asked.length) protocol();
+  names.forEach((item, i) => {
+    const n = object(item);
+    // The name as Sess reads it: its ASCII capitals in lower case, otherwise the name as asked.
+    if (string(n.name, undefined, 64) !== asked[i]!.replace(/[A-Z]+/g, (s) => s.toLowerCase())) protocol();
+    if (typeof n.free !== 'boolean') protocol();
+    if (n.reason !== undefined) {
+      if (n.free) protocol();
+      oneOf(n.reason, ADDRESS_NAME_REASONS);
+    }
+  });
+  return value as AddressNames;
 }
 export function isLoopback(host: string): boolean {
   return host === 'localhost' || host === '[::1]' || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(host);

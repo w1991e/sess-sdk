@@ -59,6 +59,14 @@
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true
+    },
+    {
+      "name": "sess_inbox",
+      "title": "Manage your Sess inboxes",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   ]
 }
