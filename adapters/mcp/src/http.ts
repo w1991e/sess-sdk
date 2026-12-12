@@ -230,7 +230,7 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
     if (!store || typeof store !== 'object' || !sameBinding(store.binding, scope.binding))
       throw new AdapterError(
         'STATE_STORE_ERROR',
-        'The hosted interaction store is not bound to this authorization. Nothing was changed.',
+        'The hosted exchange store is not bound to this authorization. Nothing was changed.',
       );
     const client = createClient({
       apiKey: scope.principal.credential,

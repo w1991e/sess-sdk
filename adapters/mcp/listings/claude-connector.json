@@ -46,7 +46,7 @@
     },
     {
       "name": "sess_complete",
-      "title": "Finish the Sess interaction",
+      "title": "Finish the Sess exchange",
       "readOnlyHint": false,
       "destructiveHint": true,
       "idempotentHint": true,

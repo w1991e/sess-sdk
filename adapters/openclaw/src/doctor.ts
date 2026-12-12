@@ -88,7 +88,7 @@ const line = (label: string, counts: Record<string, number>) =>
 /** Redacted state counts: kinds and states only. */
 export function formatCounts(counts: StateCounts): string {
   return [
-    line('active interactions (admission-limited)', counts.active),
+    line('active exchanges (admission-limited)', counts.active),
     line('archive (terminal records and replay tombstones)', counts.archive),
     line('legacy layout', counts.legacy),
   ].join('\n');
@@ -105,7 +105,7 @@ export function formatRetire(report: RetireReport, days: number, applied: boolea
     .map(([state, n]) => `${state}=${n}`)
     .join(', ');
   const head = applied
-    ? `retire: retired ${report.retired} of ${report.eligible} interactions idle >= ${days} days (archived ${report.archived}); conflicts ${report.conflicts}`
-    : `retire (dry run): ${report.eligible} waiting/needs_resume/answered interactions idle >= ${days} days; rerun with --apply to retire them`;
+    ? `retire: retired ${report.retired} of ${report.eligible} exchanges idle >= ${days} days (archived ${report.archived}); conflicts ${report.conflicts}`
+    : `retire (dry run): ${report.eligible} waiting/needs_resume/answered exchanges idle >= ${days} days; rerun with --apply to retire them`;
   return `${head}\nnever retired (pending or ambiguous): ${skipped || 'none'}`;
 }

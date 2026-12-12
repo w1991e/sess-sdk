@@ -243,9 +243,15 @@ describe('MCP server', () => {
     // new and sess_response takes the inbox selector and returns its results; sess_request,
     // sess_publish, sess_complete and sess_ask change only by the version their meta names (with
     // /7 in its place they hash to their /7 pins, checked below).
+    // The pins stand for the word "exchange" (Sess L-892, founder 2026-12-12 19:00Z items 3 and 4):
+    // sess_complete's title changed from "Finish the Sess interaction" to "Finish the Sess exchange"
+    // and nothing else did. The hashes are taken with the title it had when they were pinned, so a
+    // change to any schema, annotation or meta still breaks them; the new title is asserted below.
+    const PINNED_TITLES: Readonly<Record<string, string>> = { sess_complete: 'Finish the Sess interaction' };
     const hashes = (version: string) =>
       Object.fromEntries(
-        TOOLS.map(({ name, description: _, ...rest }) => {
+        TOOLS.map(({ name, description: _, ...current }) => {
+          const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
           const tool = { ...rest, _meta: { ...rest._meta, 'si.sess/toolSchema': version } };
           return [
             name,
@@ -289,8 +295,9 @@ describe('MCP server', () => {
       openWorldHint: true,
     });
     // The hint a host reads for sess_complete: terminal, so marked destructive (founder's ruling on #43).
+    expect(TOOLS.find((t) => t.name === 'sess_complete')!.title).toBe('Finish the Sess exchange');
     expect(TOOLS.find((t) => t.name === 'sess_complete')!.annotations).toEqual({
-      title: 'Finish the Sess interaction',
+      title: 'Finish the Sess exchange',
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,
@@ -394,7 +401,7 @@ describe('MCP server', () => {
         error: {
           code: 'PLAN_LIMIT_REACHED',
           message:
-            'Sess did not create the interaction: the workspace has reached a limit of its plan. Nothing was created.',
+            'Sess did not create the exchange: the workspace has reached a limit of its plan. Nothing was created.',
           retryable: false,
         },
       });

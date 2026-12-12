@@ -111,7 +111,7 @@ describe('sess_request', () => {
     expect(error.toJSON()).toEqual({
       code: 'PLAN_LIMIT_REACHED',
       message:
-        'Sess did not create the interaction: the workspace has reached a limit of its plan. Nothing was created.',
+        'Sess did not create the exchange: the workspace has reached a limit of its plan. Nothing was created.',
       retryable: false,
     });
     expect(fake.calls.filter((c) => c.method === 'POST')).toHaveLength(1);

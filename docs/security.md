@@ -7,12 +7,12 @@ business authorization, durable workflow state, or external side effects.
 
 ## Credentials have different purposes
 
-| Material                | What it permits or establishes                                                     |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| Developer/owner API key | Authorized access to the supported owner API                                       |
-| Human capability URL    | Access to the linked human interaction; possession conveys `link_holder` assurance |
-| Webhook signing secret  | Authentication of delivery to a particular workspace receiver                      |
-| Decision receipt        | Signed evidence of Sess's accepted semantic record and its bindings                |
+| Material                | What it permits or establishes                                            |
+| ----------------------- | ------------------------------------------------------------------------- |
+| Developer/owner API key | Authorized access to the supported owner API                              |
+| Human capability URL    | Access to the linked exchange; possession conveys `link_holder` assurance |
+| Webhook signing secret  | Authentication of delivery to a particular workspace receiver             |
+| Decision receipt        | Signed evidence of Sess's accepted semantic record and its bindings       |
 
 A person's account sign-in, link possession, receipt verification, and permission to
 execute a consequential business operation are separate decisions. A valid receipt

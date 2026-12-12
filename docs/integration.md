@@ -1,10 +1,10 @@
-# Integrating a human interaction
+# Add an exchange to your agent
 
 A Session is the durable runtime resource and its private human URL. A Surface revision is the
 immutable interaction presented for that step. An accepted response is a typed answer bound to
 one revision and event. Your application owns what happens before and after the interaction.
 
-## Design the human interaction
+## Design the exchange
 
 Use ordinary typed objects, as in [quickstart.ts](../examples/quickstart.ts). Display the relevant
 context in heading, text and read-only record components. Ask for changes using labeled fields;

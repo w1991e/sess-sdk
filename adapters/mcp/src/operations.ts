@@ -367,7 +367,7 @@ function sessLength(error: unknown): LengthDetail | undefined {
 
 /** The fixed text of a plan refusal; Sess's own message (owner wording and a URL) is never relayed. */
 const PLAN_LIMIT_MESSAGE =
-  'Sess did not create the interaction: the workspace has reached a limit of its plan. Nothing was created.';
+  'Sess did not create the exchange: the workspace has reached a limit of its plan. Nothing was created.';
 
 /**
  * A create that Sess refused with 429 PLAN_LIMIT_REACHED: a definite refusal, nothing created.
@@ -404,7 +404,7 @@ function receiptNewer(): AdapterError {
 function createdNotSaved(): AdapterError {
   return new AdapterError(
     'CREATED_NOT_SAVED',
-    'Sess created the interaction, but it could not be saved locally. Do not call sess_request again for this question; ask the owner to check the local state directory and Sess.',
+    'Sess created the exchange, but it could not be saved locally. Do not call sess_request again for this question; ask the owner to check the local state directory and Sess.',
   );
 }
 
@@ -950,11 +950,11 @@ export class SessMcpAdapter {
         if (tooLong)
           throw new AdapterError(
             'CREATE_REJECTED',
-            `Sess did not create the interaction: ${lengthMessage(tooLong.field, tooLong.limit, tooLong.length)}`,
+            `Sess did not create the exchange: ${lengthMessage(tooLong.field, tooLong.limit, tooLong.length)}`,
             false,
             tooLong,
           );
-        throw new AdapterError('CREATE_REJECTED', `Sess did not create the interaction${detail}.`);
+        throw new AdapterError('CREATE_REJECTED', `Sess did not create the exchange${detail}.`);
       }
       const recovered = error instanceof SessError ? error.getRecoveryResult() : undefined;
       if (recovered) {
@@ -986,7 +986,7 @@ export class SessMcpAdapter {
       this.#options.diagnostics('create_unknown', { code: sessCode(error) });
       throw new AdapterError(
         'CREATE_OUTCOME_UNKNOWN',
-        'The create outcome is unknown; a Session may exist. It was not retried automatically. Ask the owner to check Sess before creating another interaction.',
+        'The create outcome is unknown; a Session may exist. It was not retried automatically. Ask the owner to check Sess before creating another exchange.',
       );
     }
     this.#secrets.push(created.data.human_url);
@@ -1380,7 +1380,7 @@ export class SessMcpAdapter {
         await this.#block(record, 'VERIFICATION_FAILED', false);
         throw new AdapterError(
           'VERIFICATION_FAILED',
-          'An answer arrived but its Sess receipt did not verify. It was not accepted; the interaction is blocked for owner review.',
+          'An answer arrived but its Sess receipt did not verify. It was not accepted; the exchange is blocked for owner review.',
         );
       }
       if (error instanceof SessError && error.kind === 'aborted')
@@ -1424,7 +1424,7 @@ export class SessMcpAdapter {
         this.#settledWithoutAnswer(current, args.revision);
         throw new AdapterError(
           'INVALID_STATE',
-          'The interaction changed while waiting. Call sess_response again.',
+          'The exchange changed while waiting. Call sess_response again.',
         );
       }
       Object.assign(current, {
@@ -1446,7 +1446,7 @@ export class SessMcpAdapter {
       case 'create_unknown':
         throw new AdapterError(
           'CREATE_OUTCOME_UNKNOWN',
-          'This interaction was never confirmed as created. It needs owner resolution and is not retried.',
+          'This exchange was never confirmed as created. It needs owner resolution and is not retried.',
         );
       case 'blocked':
         if (record.blockedReason === LINK_EXPIRED) {
@@ -1455,7 +1455,7 @@ export class SessMcpAdapter {
         }
         throw new AdapterError(
           'RECOVERY_BLOCKED',
-          `This interaction is blocked (${record.blockedReason ?? 'unknown'}) and needs owner review.`,
+          `This exchange is blocked (${record.blockedReason ?? 'unknown'}) and needs owner review.`,
         );
       case 'completed':
         if (revision !== record.revision) throw this.#revisionMismatch(record);
@@ -1465,7 +1465,7 @@ export class SessMcpAdapter {
         const operation = record.pending!.operation;
         throw new AdapterError(
           'MUTATION_PENDING',
-          `A ${operation} for this interaction is pending. Repeat that exact sess_${operation} call to reconcile it before reading again.`,
+          `A ${operation} for this exchange is pending. Repeat that exact sess_${operation} call to reconcile it before reading again.`,
         );
       }
       case 'answered':
@@ -1473,7 +1473,7 @@ export class SessMcpAdapter {
         // current-revision read. Fail closed rather than release cached data.
         throw new AdapterError(
           'INVALID_STATE',
-          'The interaction changed while this call was running. Call sess_response again.',
+          'The exchange changed while this call was running. Call sess_response again.',
         );
       case 'waiting':
       case 'needs_resume':
@@ -1490,7 +1490,7 @@ export class SessMcpAdapter {
     if (record.state === 'answered')
       throw new AdapterError(
         'INVALID_STATE',
-        'The interaction changed while this call was running. Call sess_response again.',
+        'The exchange changed while this call was running. Call sess_response again.',
       );
     return this.#settled(record, revision);
   }
@@ -1552,7 +1552,7 @@ export class SessMcpAdapter {
         this.#settledWithoutAnswer(current, revision);
         throw new AdapterError(
           'INVALID_STATE',
-          'The interaction changed while this call was running. Call sess_response again.',
+          'The exchange changed while this call was running. Call sess_response again.',
         );
       }
       return this.#answered(current);
@@ -1571,7 +1571,7 @@ export class SessMcpAdapter {
   }
 
   #revisionMismatch(record: HandleRecord): AdapterError {
-    return new AdapterError('REVISION_MISMATCH', `This interaction is at revision ${record.revision}.`);
+    return new AdapterError('REVISION_MISMATCH', `This exchange is at revision ${record.revision}.`);
   }
 
   async #transition(record: HandleRecord, state: 'waiting' | 'needs_resume'): Promise<AdapterResult> {
@@ -1620,15 +1620,12 @@ export class SessMcpAdapter {
       this.#options.diagnostics('block_skipped_stale', { reason: safe });
       throw new AdapterError(
         'INVALID_STATE',
-        'The interaction changed while this call was running. Call sess_response for the current revision.',
+        'The exchange changed while this call was running. Call sess_response for the current revision.',
       );
     }
     this.#options.diagnostics('blocked', { reason: safe });
     if (!raise) return undefined as never;
-    throw new AdapterError(
-      'RECOVERY_BLOCKED',
-      `This interaction is blocked (${safe}) and needs owner review.`,
-    );
+    throw new AdapterError('RECOVERY_BLOCKED', `This exchange is blocked (${safe}) and needs owner review.`);
   }
 
   /** Shared publish/complete preparation: require the matching verified answer, persist the exact intent. */
@@ -1657,7 +1654,7 @@ export class SessMcpAdapter {
         )
           throw new AdapterError(
             'PENDING_MUTATION_DIFFERS',
-            `A ${operation} for this interaction is already pending with different arguments. Repeat the original call to reconcile it.`,
+            `A ${operation} for this exchange is already pending with different arguments. Repeat the original call to reconcile it.`,
           );
         return { record, pending: p };
       }
@@ -1683,14 +1680,11 @@ export class SessMcpAdapter {
           return { done: this.#result(record, 'waiting') };
         throw new AdapterError(
           'RESPONSE_MISMATCH',
-          'This answer was already used and the interaction has advanced since. Nothing was sent.',
+          'This answer was already used and the exchange has advanced since. Nothing was sent.',
         );
       }
       if (operation === 'complete' && record.state === 'completed')
-        throw new AdapterError(
-          'RESPONSE_MISMATCH',
-          'This interaction was completed from a different answer.',
-        );
+        throw new AdapterError('RESPONSE_MISMATCH', 'This exchange was completed from a different answer.');
       if (record.state !== 'answered') {
         if (
           record.state === 'blocked' ||
@@ -1700,7 +1694,7 @@ export class SessMcpAdapter {
           this.#settledWithoutAnswer(record, args.expectedRevision);
         throw new AdapterError(
           'INVALID_STATE',
-          `This interaction has no verified, unused answer to ${operation} from. Call sess_response first.`,
+          `This exchange has no verified, unused answer to ${operation} from. Call sess_response first.`,
         );
       }
       const answer = record.answer!;
@@ -1750,7 +1744,7 @@ export class SessMcpAdapter {
       await this.#block(record, reason, false);
       throw new AdapterError(
         'MUTATION_REJECTED',
-        `The Sess client refused to send the saved ${operation} (${reason}). The interaction is blocked for owner review.`,
+        `The Sess client refused to send the saved ${operation} (${reason}). The exchange is blocked for owner review.`,
       );
     }
     if (error instanceof SessError && error.outcome === 'rejected') {
@@ -1758,7 +1752,7 @@ export class SessMcpAdapter {
       await this.#block(record, reason, false);
       throw new AdapterError(
         'MUTATION_REJECTED',
-        `Sess rejected the ${operation} (${reason}). The interaction is blocked for owner review.`,
+        `Sess rejected the ${operation} (${reason}). The exchange is blocked for owner review.`,
       );
     }
     throw new AdapterError(
@@ -1811,7 +1805,7 @@ export class SessMcpAdapter {
           this.#options.diagnostics('complete_readback_failed', { code: sessCode(readError) });
           throw new AdapterError(
             'OUTCOME_UNKNOWN',
-            'Sess reports the interaction completed, but it could not be read back to confirm. Repeat the same sess_complete call later.',
+            'Sess reports the exchange completed, but it could not be read back to confirm. Repeat the same sess_complete call later.',
             true,
           );
         }
@@ -1824,7 +1818,7 @@ export class SessMcpAdapter {
       const current = await this.#load(store, record.handle);
       if (current.state === 'completed') return this.#result(current, 'completed');
       if (current.state !== 'complete_pending')
-        throw new AdapterError('INVALID_STATE', 'The interaction changed.');
+        throw new AdapterError('INVALID_STATE', 'The exchange changed.');
       current.state = 'completed';
       current.processed = [
         ...current.processed,
@@ -1874,7 +1868,7 @@ export class SessMcpAdapter {
       if (current.state !== 'publish_pending') {
         if (current.state === 'waiting' && current.revision === nextRevision)
           return this.#result(current, 'waiting');
-        throw new AdapterError('INVALID_STATE', 'The interaction changed.');
+        throw new AdapterError('INVALID_STATE', 'The exchange changed.');
       }
       current.state = 'waiting';
       current.revision = nextRevision;

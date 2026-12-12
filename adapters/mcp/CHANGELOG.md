@@ -22,6 +22,8 @@ on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before any
 - `sess_request`, `sess_ask`, `sess_publish` and `sess_complete` are unchanged.
 - An answer with fields named `constructor` or `prototype` is now returned instead of refused, in
   `sess_response` for one person, an Ask and an inbox.
+- Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results are
+  unchanged. sess_complete is now titled "Finish the Sess exchange".
 
 ## 0.9.0
 
