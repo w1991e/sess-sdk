@@ -30,7 +30,7 @@ import {
 import { bodyDigest, canonicalJson, classifyVerification } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import {
-  plainJson,
+  answerData,
   type CompleteArgs,
   type InboxArgs,
   type InboxQueryArgs,
@@ -807,7 +807,7 @@ export class SessMcpAdapter {
     return {
       eventId: accepted.event_id,
       actionId: accepted.action_id,
-      data: plainJson(JSON.parse(JSON.stringify(accepted.data)), 'data') as JsonObject,
+      data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
       verified: true,
       actorAssurance: 'link_holder',
       readAt,
@@ -1229,7 +1229,7 @@ export class SessMcpAdapter {
     return {
       eventId: accepted.event_id,
       actionId: accepted.action_id,
-      data: plainJson(JSON.parse(JSON.stringify(accepted.data)), 'data') as JsonObject,
+      data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
       verified: true,
       actorAssurance: 'link_holder',
     };
@@ -1388,7 +1388,7 @@ export class SessMcpAdapter {
     const fresh = await this.#confirmCurrent(sessionId, args.revision, response.event_id, signal);
     if (fresh.kind === 'aborted') return await this.#transition(record, 'needs_resume');
     if (fresh.kind === 'progress') return await this.#block(record, fresh.reason);
-    const data = plainJson(JSON.parse(JSON.stringify(response.data)), 'data') as JsonObject;
+    const data = answerData(JSON.parse(JSON.stringify(response.data))) as JsonObject;
     return store.withLock(record.handle, async () => {
       const current = await this.#load(store, record.handle);
       // Same accepted event already saved by a concurrent call; this call made its own fresh read.

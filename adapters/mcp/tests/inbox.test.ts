@@ -7,6 +7,7 @@ import {
   INBOX_PERMISSION_LINE,
   INBOX_RETIRED_LINE,
   INBOX_RETIRE_UNCONFIRMED_LINE,
+  SessMcpAdapter,
   sdkClient,
   type InboxAnswerRecord,
   type InboxOperations,
@@ -684,6 +685,33 @@ describe('sess_response with the inbox selector', () => {
     expect(inboxes.calls.some((c) => c.op === 'ack')).toBe(false);
     // A verified answer is cached: no second verification.
     expect(verified).toEqual([ses(1), ses(2)]);
+  });
+
+  it('releases an answer with fields named constructor and prototype intact, and pollutes nothing', async () => {
+    const inboxes = new FakeInboxes();
+    // Parsed from JSON, as an answer arrives: `__proto__` is an own key here, never a prototype.
+    const data = JSON.parse(
+      '{"topic":"Moles","constructor":"c","prototype":["a"],"__proto__":{"polluted":true}}',
+    );
+    inboxes.answer(1, data);
+    const before = Object.getOwnPropertyNames(Object.prototype);
+    const adapter = new SessMcpAdapter({
+      env: env(dir.path),
+      diagnostics: () => {},
+      createClient: () => clientOver(inboxes),
+    });
+    const page = await adapter.inboxQuery({ kind: 'inbox', inbox: NAME, view: 'unread' });
+    if (!('answers' in page)) throw new Error('expected answers');
+    const released = page.answers[0]!.response!.data as Record<string, unknown>;
+    expect(Object.getPrototypeOf(released)).toBeNull();
+    expect(Object.keys(released)).toEqual(['topic', 'constructor', 'prototype', '__proto__']);
+    expect(released.constructor).toBe('c');
+    expect(released.prototype).toEqual(['a']);
+    expect(Object.getOwnPropertyDescriptor(released, '__proto__')?.value).toEqual({ polluted: true });
+    expect(JSON.parse(JSON.stringify(released))).toEqual(data);
+    expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
   });
 
   it('view all reads again what was marked read, with when; the cursor is passed through', async () => {

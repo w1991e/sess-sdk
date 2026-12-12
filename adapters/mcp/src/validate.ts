@@ -121,6 +121,48 @@ export function plainJson(value: unknown, path: string, depth = 0): JsonValue {
   return Object.assign({}, out) as JsonObject;
 }
 
+/**
+ * A detached copy of answer data, as plainJson checks it (plain values, finite numbers, bounded
+ * depth) but without refusing any key: a person's answer keys are the question's field names, and
+ * Sess allows `constructor` and `prototype`. Every object of the copy has no prototype, and each
+ * key is defined as an own data property, so `__proto__`, `constructor` or `prototype` stay
+ * ordinary keys: no prototype is ever set or reached, and nothing is polluted.
+ */
+export function answerData(value: unknown, path = 'data', depth = 0): JsonValue {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) invalid(path, 'numbers must be finite');
+    return value;
+  }
+  if (typeof value !== 'object') return invalid(path, 'only JSON values are accepted');
+  if (depth >= LIMITS.depth) invalid(path, `nesting exceeds ${LIMITS.depth} levels`);
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) invalid(path, 'unsupported array');
+    const out: JsonValue[] = [];
+    for (let i = 0; i < value.length; i++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, i);
+      if (!descriptor || !('value' in descriptor)) invalid(`${path}[${i}]`, 'sparse or accessor element');
+      out.push(answerData(descriptor.value, `${path}[${i}]`, depth + 1));
+    }
+    return out;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) invalid(path, 'only plain objects are accepted');
+  if (Object.getOwnPropertySymbols(value).length) invalid(path, 'symbol keys are not accepted');
+  const out = Object.create(null) as JsonObject;
+  for (const key of Object.getOwnPropertyNames(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+    if (!('value' in descriptor) || !descriptor.enumerable) invalid(path, 'accessor or hidden property');
+    Object.defineProperty(out, key, {
+      value: answerData(descriptor.value, `${path}.${label(key)}`, depth + 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
 function bytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), 'utf8');
 }
