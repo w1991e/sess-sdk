@@ -314,6 +314,24 @@ export interface AskResponse extends AskCloseResponse {
   next_cursor: string | null;
 }
 
+// The inbox (Sess Decision 0012 Amendment 5): a permanent address that asks one question and keeps
+// what people send until it is read. Aliases of the reviewed contract's schemas.
+
+/** `POST /v1/inboxes`: the inbox's public name and its one immutable question. */
+export type CreateInboxRequest = Schemas['InboxCreateRequest'];
+/** One inbox: its address, its question (null once removed after retirement), status and limits. */
+export type Inbox = Schemas['InboxResponse'];
+/** `GET /v1/inboxes`: one page of this workspace's inboxes. */
+export type InboxList = Schemas['InboxListResponse'];
+/** `GET /v1/inboxes/{id}/submissions`: one page of the answers people sent, not yet verified. */
+export type InboxAnswers = Schemas['InboxSubmissionsResponse'];
+/** One answer of a page: its Session, its times and the accepted answer (null once purged). */
+export type InboxAnswer = InboxAnswers['submissions'][number];
+/** `POST /v1/inboxes/{id}/acknowledgments`: the answers marked read, and the IDs not held. */
+export type InboxAckResponse = Schemas['InboxAckResponse'];
+/** `GET /v1/address-names`: for each name asked, in order, free or not free with Sess's reason. */
+export type AddressNames = Schemas['AddressNamesResponse'];
+
 export interface ResponseMeta {
   status: number;
   requestId?: string;

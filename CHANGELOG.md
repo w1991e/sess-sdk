@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- An inbox: a permanent address that asks one question and keeps what people send until you read
+  it. `sess.inbox({ name, question, fields })` creates one, in the shape of `sess.ask`, and
+  returns it with its address; `shared: true` opens it at once. `sess.inbox.read(inbox)` reads a
+  page of answers without consuming them (`view: 'all'` includes those marked read), and
+  `sess.inbox.ack(inbox, eventIds)` marks exact answers read, safe to repeat. `list`, `retrieve`,
+  `share`, `pause` and `retire` manage inboxes; `retire` is for good. `checkNames(names)` checks one
+  to five address names and claims nothing. An inbox is named by its ID or its name.
+- An inbox create carries an `Idempotency-Key`, one per call unless you pass `idempotencyKey`, and
+  is retried with it, so a retry never makes a second inbox; an outcome the SDK could not confirm
+  is `unknown_outcome` with that key. The answers a read returns are not yet receipt-verified.
+- On the inbox operations and the name check, a refusal carries Sess's own message in `message`
+  and `apiMessage` when it is plain text with no link or token; every other route keeps the fixed
+  message. New types `Inbox`, `InboxList`, `InboxAnswers`, `InboxAnswer`, `InboxAckResponse`,
+  `AddressNames`, `CreateInboxRequest`, `InboxInput`, `InboxResource` and the options. Needs a Sess
+  runtime with the inbox routes (the contract is re-pinned for them).
+
 ## 0.9.0 — unreleased
 
 - The agent's result: when you complete a Session, you can send one short result, which the person

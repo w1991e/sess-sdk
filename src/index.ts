@@ -12,6 +12,13 @@ export type {
   AskRespondentsInput,
 } from './ask.js';
 export type { AskReadOptions, Asks } from './asks.js';
+export type {
+  InboxCreateOptions,
+  InboxInput,
+  InboxListOptions,
+  InboxReadOptions,
+  InboxResource,
+} from './inboxes.js';
 export * from './types.js';
 export { ITEMS_DEFAULT_LABELS, ITEMS_LIMITS, items, money } from './commerce/items.js';
 export type {

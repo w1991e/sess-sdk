@@ -2,6 +2,7 @@ import type { SessOptions } from './types.js';
 import { Transport } from './transport.js';
 import { Sessions } from './sessions.js';
 import { Asks, createAsk } from './asks.js';
+import { createInboxResource, type InboxResource } from './inboxes.js';
 import { WebhookResource } from './webhook-resource.js';
 import { createReceiptResource } from './receipts/resource.js';
 import {
@@ -25,12 +26,19 @@ export class Sess {
   readonly receipts: ReturnType<typeof createReceiptResource>;
   /** Advanced: read or close an Ask by its ID. Create one with `sess.ask({ ..., respondents })`. */
   readonly asks: Asks;
+  /**
+   * An inbox: a permanent address that asks one question and keeps what people send until you
+   * read it. `sess.inbox({ name, question, fields })` creates one; `sess.inbox.read` and
+   * `sess.inbox.ack` read and mark its answers.
+   */
+  readonly inbox: InboxResource;
   #ask: AskContext;
 
   constructor(options: SessOptions) {
     const transport = new Transport(options);
     this.sessions = new Sessions(transport);
     this.asks = new Asks(transport);
+    this.inbox = createInboxResource(transport);
     this.webhooks = new WebhookResource(transport);
     this.receipts = createReceiptResource({
       baseUrl: transport.baseUrl,

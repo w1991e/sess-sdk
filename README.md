@@ -102,6 +102,30 @@ Sess shows your result and does not check it. It is never in a receipt. Your fun
 after the answer is verified and before the Session completes
 ([API reference](docs/api.md#ask-one-question)).
 
+## An inbox
+
+An inbox is a permanent address that asks one question and keeps what people send until your agent
+reads it. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
+exchange with its own signed receipt. Free has one address; paid plans have more.
+
+<!-- example:inbox -->
+
+```ts
+import { Sess } from '@sess.si/sdk';
+const sess = new Sess({ apiKey: process.env.SESS_API_KEY });
+const fields = [{ name: 'topic', label: 'Topic', type: 'text' }] as const;
+const question = 'What should we go over on Friday?';
+const inbox = await sess.inbox({ name: 'chemistry-4b', question, fields, shared: true });
+console.log(`Share this address: ${inbox.address}`);
+const { submissions } = await sess.inbox.read('chemistry-4b');
+const answers = submissions.flatMap((s) => (s.response ? [s.response] : []));
+for (const answer of answers) console.log(answer.data.topic);
+const read = answers.map((a) => a.event_id);
+if (read.length) await sess.inbox.ack('chemistry-4b', read);
+```
+
+<!-- /example:inbox -->
+
 ## Keep it short
 
 A person reads the page on a phone, so Sess keeps every piece of it short. Lengths count
