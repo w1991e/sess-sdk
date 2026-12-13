@@ -14,7 +14,8 @@ export interface Operation<T> {
   /** Query parameters, encoded here; the path itself never carries a query. */
   query?: Readonly<Record<string, string>>;
   status: number;
-  parse?: (value: unknown) => T;
+  /** Decodes the parsed JSON body; `text` is the body exactly as received (a kept file is saved as is). */
+  parse?: (value: unknown, text: string) => T;
   body?: unknown;
   versioned?: boolean;
   retry: 'safe' | 'mutation' | 'never';
@@ -35,6 +36,16 @@ export interface Operation<T> {
   relayMessage?: boolean;
   /** This route's further definite refusals, by status: never retried, and `rejected` on a write. */
   rejects?: Readonly<Record<number, readonly string[]>>;
+  /**
+   * A Sess link's routes: a 400 INVALID_SCHEMA or 422 VALIDATION_FAILED names the value it refused
+   * by its JSON pointer into the request body (`SessError.field`, e.g. `/data/amount`).
+   */
+  pointer?: boolean;
+  /**
+   * A Sess link's read: a success that is a page (`text/html`), not JSON, is this definite refusal
+   * (the link is answered on its page), never a protocol fault.
+   */
+  pageRefusal?: { code: string; message: string };
 }
 /**
  * Creations: an uncertain outcome is `unknown_outcome`. Sessions and Asks are attempted once; an
@@ -45,8 +56,22 @@ const ASK_CREATE_UNKNOWN =
   'Ask creation may have succeeded. It was not retried automatically; an unused Ask reserves nothing, so you may create it again.';
 const INBOX_CREATE_UNKNOWN =
   'Inbox creation may have succeeded. Send it again with the same idempotencyKey and body: you get the inbox it created, not a second one.';
+/**
+ * A Sess link's answer whose outcome is uncertain is `unknown_outcome`, as a creation's is: an exact
+ * resend (the same answer with the same grant) returns the first send's acknowledgment, never a
+ * second answer.
+ */
+const LINK_ANSWER_UNKNOWN =
+  'The answer may have been accepted. Send it again with the same grant and the same answer: Sess returns the same acknowledgment, never a second answer.';
+const UNCERTAIN = new Set([...CREATES, 'links.answer']);
 const createUnknownMessage = (name: string, fallback: string) =>
-  name === 'asks.create' ? ASK_CREATE_UNKNOWN : name === 'inboxes.create' ? INBOX_CREATE_UNKNOWN : fallback;
+  name === 'asks.create'
+    ? ASK_CREATE_UNKNOWN
+    : name === 'inboxes.create'
+      ? INBOX_CREATE_UNKNOWN
+      : name === 'links.answer'
+        ? LINK_ANSWER_UNKNOWN
+        : fallback;
 /** The shape of an Idempotency-Key Sess accepts. */
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
 /**
@@ -501,6 +526,13 @@ export class Transport {
             // A definite coded refusal is final: repeating it cannot succeed, so it is never retried.
             retryable = transientStatuses.has(response.status) && !rejected;
             const length = lengthDetail(remote, code, key);
+            const pointed =
+              op.pointer === true &&
+              length.field === undefined &&
+              ((response.status === 400 && code === 'INVALID_SCHEMA') ||
+                (response.status === 422 && code === 'VALIDATION_FAILED'))
+                ? safeText(remote.field, POINTER, key)
+                : undefined;
             const apiMessage = op.relayMessage ? relayable(remote.message, key) : undefined;
             const message =
               length.field !== undefined
@@ -512,6 +544,7 @@ export class Transport {
               code,
               reason,
               ...length,
+              ...(pointed !== undefined ? { field: pointed } : {}),
               apiMessage,
               status: response.status,
               requestId: remoteId,
@@ -526,6 +559,12 @@ export class Transport {
             });
           let data: T;
           if (op.parse) {
+            if (op.pageRefusal && mediaType === 'text/html')
+              throw new SessError('api', op.pageRefusal.message, {
+                code: op.pageRefusal.code,
+                status: response.status,
+                requestId,
+              });
             if (mediaType !== 'application/json')
               throw new SessError('protocol', 'Expected an application/json response.', {
                 code: 'INVALID_RESPONSE',
@@ -536,7 +575,7 @@ export class Transport {
             } catch {
               throw new SessError('protocol', 'Response is not valid JSON.', { code: 'INVALID_RESPONSE' });
             }
-            data = op.parse(parsed);
+            data = op.parse(parsed, text);
             if (op.name === 'sessions.create') recoveryBody = data as CreateSessionResponse;
           } else {
             if (text.length !== 0)
@@ -594,7 +633,7 @@ export class Transport {
             outcome,
             idempotencyKey,
           };
-          const uncertainCreate = CREATES.has(op.name) && outcome === 'unknown';
+          const uncertainCreate = UNCERTAIN.has(op.name) && outcome === 'unknown';
           error = new SessError(
             uncertainCreate ? 'unknown_outcome' : error.kind,
             uncertainCreate
@@ -626,8 +665,8 @@ export class Transport {
         });
       if (e.operation) throw e;
       throw new SessError(
-        CREATES.has(op.name) && dispatched ? 'unknown_outcome' : e.kind,
-        CREATES.has(op.name) && dispatched
+        UNCERTAIN.has(op.name) && dispatched ? 'unknown_outcome' : e.kind,
+        UNCERTAIN.has(op.name) && dispatched
           ? createUnknownMessage(
               op.name,
               'Session creation may have succeeded. Do not automatically create again.',

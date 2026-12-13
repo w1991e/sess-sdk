@@ -162,6 +162,28 @@ const ADDED = {
     'InboxListOptions',
     'InboxReadOptions',
     'InboxResource',
+    // Sess Decision 0022 car d (unreleased): reading and answering a person's private link.
+    'LinkAnswerAcknowledgment',
+    'LinkAnswerInput',
+    'LinkGrant',
+    'LinkHelp',
+    'LinkKeptFile',
+    'LinkOptions',
+    'LinkRead',
+    'LinkReadState',
+    'LinkStatus',
+    'WaitLinkOptions',
+    'AnswerInput',
+    'AnswerOptions',
+    'AnswerResult',
+    'answer',
+    'answerLink',
+    'keepLink',
+    'linkGrant',
+    'linkStatus',
+    'newLinkGrant',
+    'readLink',
+    'waitLink',
     'invoice',
     'items',
     'lintText',
@@ -280,24 +302,33 @@ describe('public exports', () => {
       expect(actual[entry]).toEqual([...BEFORE[entry], ...ADDED[entry]].sort());
   });
 
-  it('add no runtime value exports beyond the Commerce builders', () => {
-    // Commerce B adds only its pure builders and their constants (no client or network).
+  it('add no runtime value exports beyond the Commerce builders and the link operations', () => {
+    // Commerce B adds only its pure builders and their constants (no client or network). Sess
+    // Decision 0022 car d adds the link functions: they hold no key and send none.
     expect(Object.keys(root).sort()).toEqual([
       'COMMERCE_DEFAULTS',
       'ITEMS_DEFAULT_LABELS',
       'ITEMS_LIMITS',
       'Sess',
       'SessError',
+      'answer',
+      'answerLink',
       'invoice',
       'isInteractiveSession',
       'isInteractiveSurface',
       'items',
+      'keepLink',
+      'linkGrant',
+      'linkStatus',
       'lintText',
       'money',
+      'newLinkGrant',
       'purchaseOrder',
       'quote',
+      'readLink',
       'receipt',
       'refund',
+      'waitLink',
     ]);
     expect(Object.keys(receipts).sort()).toEqual([
       'BUNDLED_RENDERER_IDENTITIES',

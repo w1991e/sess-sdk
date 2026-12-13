@@ -65,7 +65,9 @@ export class SessError extends Error {
   /**
    * Set only when a value is too long (a 400 INVALID_SCHEMA from Sess, or INVALID_QUESTION from
    * `ask`): a JSON pointer to it, e.g. `/interaction/title`. Nothing is ever truncated: shorten
-   * the value to at most `limit` characters and send again.
+   * the value to at most `limit` characters and send again. On a link's answer (`answerLink`), a
+   * 400 INVALID_SCHEMA or 422 VALIDATION_FAILED names the refused value the same way, e.g.
+   * `/data/amount`, with no `limit`.
    */
   declare readonly field?: string;
   /** With `field`: the most the value may have, in Unicode code points (e.g. title 60). */
