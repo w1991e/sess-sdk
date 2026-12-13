@@ -274,11 +274,10 @@ describe('listing.json artifacts', () => {
     expect(
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
     ).toBe(signed);
-    // Changed expectation (founder 2026-12-13 04:08Z item 15): the plugin README carries the signed
-    // runsLine after the long's first paragraph; the long's three paragraphs are otherwise as signed.
-    const [first, ...rest] = signed.split('\n\n');
+    // The plugin README keeps the long's three paragraphs together, then the signed runsLine as its
+    // own paragraph just before Connect (founder 2026-12-13 04:08Z item 15; 04:30Z item 1).
     expect(read('listings/plugin/README.md')).toContain(
-      `\n\n${first}\n\n${listing.copy.runsLine}\n\n${rest.join('\n\n')}\n\n## Connect\n`,
+      `\n\n${signed}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
     );
     expect(listing.copy.registry).toBe(oneLiner);
     expect(listing.copy.oneLiner).toBe(oneLiner);
@@ -315,8 +314,8 @@ describe('listing.json artifacts', () => {
     expect(listed).toEqual(['sess_ask', ...TOOL_NAMES.filter((n) => n !== 'sess_ask')]);
   });
 
-  it('the plugin README says what it runs, in the signed words, after its first paragraph and before the tools', () => {
-    // Founder 2026-12-13 04:08Z item 15, signed.
+  it('the plugin README says what it runs, in the signed words, after the long and just before Connect', () => {
+    // Founder 2026-12-13 04:08Z item 15, signed; its place, 04:30Z item 1.
     const sentence =
       'This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.';
     const i = inputs();
@@ -325,11 +324,10 @@ describe('listing.json artifacts', () => {
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
-    const firstParagraph = i.listing.copy.long.split('\n\n')[0];
-    expect(readme.startsWith(`# Sess\n\n${firstParagraph}\n\n${sentence}\n\n`)).toBe(true);
+    expect(readme.startsWith(`# Sess\n\n${i.listing.copy.long}\n\n${sentence}\n\n## Connect\n`)).toBe(true);
     expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
     expect(scanText(path, readme)).toEqual([]);
-    const message = `${path} must carry listing.json's runsLine after its first paragraph, before the tool list`;
+    const message = `${path} must carry listing.json's runsLine after the long, just before Connect`;
     expect(check(i).errors).not.toContain(message);
     const dropped = new Map(generate(i)).set(path, readme.replace(`${sentence}\n\n`, ''));
     expect(check(i, dropped).errors).toEqual([message]);

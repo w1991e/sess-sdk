@@ -115,7 +115,7 @@ one-liner and keywords, the primary icon, the privacy policy URL and its own inl
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
 server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
 `mcp.json` (exactly one server: the remote endpoint, `streamable-http`, for the OpenAI and Cursor
-manifests), a `README.md` (its sentence after the first paragraph, `copy.runsLine`, says the plugin
+manifests), a `README.md` (its paragraph just before Connect, `copy.runsLine`, says the plugin
 runs nothing on your computer), one skill stub, `skills/ask-a-person/SKILL.md`, and the icons in `assets/`. No ZIP is
 checked in; build one when submitting.
 
