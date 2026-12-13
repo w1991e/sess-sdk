@@ -20,8 +20,9 @@ version.
   2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema `sess-mcp-tools/5`, on
   `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at `0.1.0-rc.4`.
   `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
-- The MCP Registry still lists `si.sess/sess` 0.3.0 as its latest (read 2026-11-23). Submitting
-  `server.json` is the owner's step and has not happened yet.
+- The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the founder submitted it on
+  2026-12-09; read 2026-12-13). Submitting `server.json` 0.10.0 is the owner's step, after it is
+  published.
 - `compatibility.json` in this repository records 0.9.0's publication readback
   (`release.published`, with 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0 and 0.1.1 in
   `release.earlier`). The copy packed in the 0.9.0 tarball is the snapshot dated at the artifact's
