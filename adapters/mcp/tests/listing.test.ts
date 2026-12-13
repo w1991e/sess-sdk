@@ -281,7 +281,12 @@ describe('listing.json artifacts', () => {
     expect(
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
     ).toBe(signed);
-    expect(read('listings/plugin/README.md')).toContain(`\n\n${signed}\n\n## Connect\n`);
+    // Changed expectation (founder 2026-12-13 04:08Z item 15): the plugin README carries the signed
+    // runsLine after the long's first paragraph; the long's three paragraphs are otherwise as signed.
+    const [first, ...rest] = signed.split('\n\n');
+    expect(read('listings/plugin/README.md')).toContain(
+      `\n\n${first}\n\n${listing.copy.runsLine}\n\n${rest.join('\n\n')}\n\n## Connect\n`,
+    );
     expect(listing.copy.registry).toBe(oneLiner);
     expect(listing.copy.oneLiner).toBe(oneLiner);
     expect(listing.copy.keywords).toEqual([
@@ -315,6 +320,26 @@ describe('listing.json artifacts', () => {
     expect(readme.match(/sign in/gi)).toHaveLength(1);
     const listed = [...readme.matchAll(/^- `(sess_[a-z]+)`/gm)].map((m) => m[1]);
     expect(listed).toEqual(['sess_ask', ...TOOL_NAMES.filter((n) => n !== 'sess_ask')]);
+  });
+
+  it('the plugin README says what it runs, in the signed words, after its first paragraph and before the tools', () => {
+    // Founder 2026-12-13 04:08Z item 15, signed.
+    const sentence =
+      'This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.';
+    const i = inputs();
+    expect(i.listing.copy.runsLine).toBe(sentence);
+    expect(i.listing.copy.note).toContain('founder 2026-12-13 04:08Z item 15');
+    const path = 'listings/plugin/README.md';
+    const readme = generate(i).get(path)!;
+    expect(read(path)).toBe(readme);
+    const firstParagraph = i.listing.copy.long.split('\n\n')[0];
+    expect(readme.startsWith(`# Sess\n\n${firstParagraph}\n\n${sentence}\n\n`)).toBe(true);
+    expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
+    expect(scanText(path, readme)).toEqual([]);
+    const message = `${path} must carry listing.json's runsLine after its first paragraph, before the tool list`;
+    expect(check(i).errors).not.toContain(message);
+    const dropped = new Map(generate(i)).set(path, readme.replace(`${sentence}\n\n`, ''));
+    expect(check(i, dropped).errors).toEqual([message]);
   });
 
   it('the Cursor manifest is the file submitted in w1991e/sess-cursor-plugin, but for the version and the signed copy', () => {
@@ -392,6 +417,7 @@ describe('listing.json artifacts', () => {
     const expected = [
       '{',
       '  "name": "sess",',
+      '  "displayName": "Sess",',
       `  "version": "${version}",`,
       '  "description": "Let your agent ask people for answers and approvals by link, with signed receipts.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
@@ -401,7 +427,7 @@ describe('listing.json artifacts', () => {
       '  "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],',
       '  "icon": "./assets/icon-512.png",',
       '  "privacyPolicyUrl": "https://sess.si/privacy/",',
-      '  "mcpServers": "./mcp.json"',
+      '  "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }',
       '}',
       '',
     ].join('\n');
@@ -414,7 +440,13 @@ describe('listing.json artifacts', () => {
     expect(manifest.keywords).toEqual(listing.copy.keywords);
     expect(manifest.repository).toBe(listing.repository.url);
     expect(manifest.privacyPolicyUrl).toBe(listing.urls.privacy.value);
-    // The one MCP server it declares is the remote endpoint, through the bundle's mcp.json.
+    // Founder 2026-12-13 04:08Z item 15 (findings 1 and 2): the manifest names itself with listing.json's
+    // displayName, and declares its own one server inline, the remote endpoint with the type http
+    // that Anthropic's pre-submission checklist asks of a remote server.
+    expect(manifest.displayName).toBe(listing.displayName);
+    expect(listing.providers.claudePlugin.serverType).toBe('http');
+    expect(manifest.mcpServers).toEqual({ sess: { type: 'http', url: listing.remote.url } });
+    // mcp.json, which the OpenAI and Cursor manifests read, keeps streamable-http.
     expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
       { type: 'streamable-http', url: 'https://mcp.sess.si/mcp' },
     ]);
@@ -427,15 +459,36 @@ describe('listing.json artifacts', () => {
       c.version = '0.1.0';
       c.repository = 'https://github.com/w1991e/sess-cursor-plugin';
       c.privacyPolicyUrl = 'http://sess.si/privacy/';
-      c.mcpServers = './other.json';
+      c.mcpServers = './mcp.json';
       c.icon = './assets/icon-192.png';
     });
     expect(check(i, files).errors).toEqual([
       "Claude plugin.json must name this server at package.json's version",
       "Claude plugin.json repository must be listing.json's HTTPS GitHub repository",
       "Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL",
-      'Claude plugin.json mcpServers must name the bundle’s mcp.json',
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
       'Claude plugin.json icon must name the primary committed icon',
+    ]);
+    // Finding 1: a server type other than http (the streamable-http mcp.json keeps) fails, in the
+    // manifest or in its source.
+    const streamable = edit(generate(i), path, (c) => {
+      c.mcpServers.sess.type = 'streamable-http';
+    });
+    expect(check(i, streamable).errors).toEqual([
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+    ]);
+    const sourced = inputs();
+    sourced.listing.providers.claudePlugin.serverType = 'streamable-http';
+    expect(check(sourced).errors).toEqual([
+      'providers.claudePlugin.serverType must be http',
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+    ]);
+    // Finding 2: the display name is listing.json's.
+    const renamed = edit(generate(i), path, (c) => {
+      c.displayName = 'Sess MCP';
+    });
+    expect(check(i, renamed).errors).toEqual([
+      "Claude plugin.json displayName must be listing.json's displayName",
     ]);
     const moved = inputs();
     moved.listing.providers.claudePlugin.output = 'listings/plugin/claude.json';

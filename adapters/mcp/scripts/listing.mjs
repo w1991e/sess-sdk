@@ -301,12 +301,15 @@ function cursorPluginJson({ listing, manifest }) {
 }
 
 // Claude Code's plugin manifest (.claude-plugin/plugin.json) for Anthropic's plugin directory, in the
-// same bundle and the same flat layout as Cursor's. Only listing.json's words: the signed one-liner
-// and keywords. The MCP server is the bundle's mcp.json (Claude Code reads its streamable-http entry
-// as an http server); skills/ is found by convention and needs no key.
+// same bundle and the same flat layout as Cursor's. Only listing.json's words: the display name, the
+// signed one-liner and keywords. It declares its own server inline: the remote URL with the type
+// providers.claudePlugin.serverType (http; Anthropic's pre-submission checklist asks a remote server
+// for http, sse or ws, founder 2026-12-13 04:08Z item 15). mcp.json keeps streamable-http for the
+// OpenAI and Cursor manifests. skills/ is found by convention and needs no key.
 function claudePluginJson({ listing, manifest }) {
   return {
     name: listing.name,
+    displayName: listing.displayName,
     version: manifest.version,
     description: listing.copy.registry,
     author: { name: listing.publisher.name, url: listing.publisher.url },
@@ -316,7 +319,9 @@ function claudePluginJson({ listing, manifest }) {
     keywords: listing.copy.keywords,
     icon: bundlePath(primaryIcon(listing)),
     privacyPolicyUrl: url(listing.urls.privacy),
-    mcpServers: './mcp.json',
+    mcpServers: {
+      [listing.name]: { type: listing.providers.claudePlugin.serverType, url: listing.remote.url },
+    },
   };
 }
 
@@ -341,7 +346,11 @@ function pluginReadme({ listing, tools }) {
   return [
     `# ${listing.displayName}`,
     '',
-    ...listing.copy.long.split('\n\n').flatMap((p) => [p, '']),
+    // What the plugin runs, after the first paragraph and before the tool list (founder 2026-12-13
+    // 04:08Z item 15).
+    ...listing.copy.long
+      .split('\n\n')
+      .flatMap((p, i) => (i === 0 ? [p, '', listing.copy.runsLine, ''] : [p, ''])),
     '## Connect',
     '',
     `- Server URL: \`${listing.remote.url}\` (Streamable HTTP).`,
@@ -1116,8 +1125,38 @@ export function validate(inputs, files, schemaTexts) {
     !httpsUrl(claudeManifest.privacyPolicyUrl ?? '')
   )
     errors.push("Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL");
-  if (claudeManifest.mcpServers !== './mcp.json' || !files.has(`${PLUGIN_DIR}/mcp.json`))
-    errors.push('Claude plugin.json mcpServers must name the bundle’s mcp.json');
+  if (claudeManifest.displayName !== listing.displayName)
+    errors.push("Claude plugin.json displayName must be listing.json's displayName");
+  // Its own server, inline: Anthropic's pre-submission checklist asks a remote server for the type
+  // http, sse or ws; Sess's is http (founder 2026-12-13 04:08Z item 15). mcp.json is not Claude's.
+  if (claudePlugin.serverType !== 'http') errors.push('providers.claudePlugin.serverType must be http');
+  const claudeServers =
+    claudeManifest.mcpServers && typeof claudeManifest.mcpServers === 'object'
+      ? Object.entries(claudeManifest.mcpServers)
+      : [];
+  const [claudeKey, claudeServer] = claudeServers[0] ?? [];
+  if (
+    claudeServers.length !== 1 ||
+    claudeKey !== listing.name ||
+    claudeServer?.type !== 'http' ||
+    claudeServer?.url !== listing.remote.url ||
+    !httpsUrl(claudeServer?.url ?? '') ||
+    Object.keys(claudeServer ?? {}).some((k) => k !== 'type' && k !== 'url')
+  )
+    errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
+  // The plugin README says what the plugin runs, after its first paragraph and before the tool list
+  // (founder 2026-12-13 04:08Z item 15).
+  const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
+  const firstParagraph = listing.copy.long.split('\n\n')[0];
+  if (
+    typeof listing.copy.runsLine !== 'string' ||
+    !listing.copy.runsLine ||
+    !pluginReadmeText.includes(`\n\n${firstParagraph}\n\n${listing.copy.runsLine}\n\n`) ||
+    pluginReadmeText.indexOf(listing.copy.runsLine) > pluginReadmeText.indexOf('\n## Tools\n')
+  )
+    errors.push(
+      `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after its first paragraph, before the tool list`,
+    );
   if (!claudeManifest.icon || claudeManifest.icon !== bundlePath(primaryIcon(listing)))
     errors.push('Claude plugin.json icon must name the primary committed icon');
   const openai = plugin.extensions['com.openai'];
