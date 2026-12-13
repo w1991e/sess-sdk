@@ -111,7 +111,8 @@ https://modelcontextprotocol.io/registry/authentication.
 
 The plugin bundle holds `plugin.json`, Cursor's `.cursor-plugin/plugin.json` (see [Cursor](#cursor)),
 Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, the signed
-one-liner and keywords, the primary icon, the privacy policy URL and its own inline server, the
+one-liner and keywords, the icon at `.claude-plugin/icon.png`, a copy of the 512 icon, founder
+2026-12-13 04:46Z item 2, the privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
 server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
 `mcp.json` (exactly one server: the remote endpoint, `streamable-http`, for the OpenAI and Cursor

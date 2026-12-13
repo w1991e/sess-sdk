@@ -423,7 +423,9 @@ describe('listing.json artifacts', () => {
       '  "repository": "https://github.com/w1991e/sess-sdk",',
       '  "license": "Apache-2.0",',
       '  "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],',
-      '  "icon": "./assets/icon-512.png",',
+      // Changed expectation (founder 2026-12-13 04:46Z item 2): the directory looks for the icon at
+      // .claude-plugin/icon.png, a copy of the 512 (was ./assets/icon-512.png).
+      '  "icon": "./.claude-plugin/icon.png",',
       '  "privacyPolicyUrl": "https://sess.si/privacy/",',
       '  "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }',
       '}',
@@ -465,7 +467,14 @@ describe('listing.json artifacts', () => {
       "Claude plugin.json repository must be listing.json's HTTPS GitHub repository",
       "Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL",
       'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
-      'Claude plugin.json icon must name the primary committed icon',
+      'Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon',
+    ]);
+    // The icon in assets/ that the manifest named before 04:46Z item 2 is refused too.
+    const assetsIcon = edit(generate(i), path, (c) => {
+      c.icon = './assets/icon-512.png';
+    });
+    expect(check(i, assetsIcon).errors).toEqual([
+      'Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon',
     ]);
     // Finding 1: a server type other than http (the streamable-http mcp.json keeps) fails, in the
     // manifest or in its source.
@@ -1219,6 +1228,26 @@ describe('listing icons', () => {
     expect(createHash('sha256').update(tampered).digest('hex')).not.toBe(listing.icons.files[0].sha256);
     expect(checkIconFiles(listing, (p) => (p.endsWith('icon-512.png') ? tampered : readBytes(p)))).toEqual([
       'icon listings/plugin/assets/icon-512.png does not match its recorded SHA-256',
+    ]);
+  });
+
+  it('Claude’s icon at .claude-plugin/icon.png is exactly the primary icon’s bytes', () => {
+    // Founder 2026-12-13 04:46Z item 2: the 512 icon, copied to where the directory looks for it.
+    const listing = inputs().listing;
+    const copyPath = 'listings/plugin/.claude-plugin/icon.png';
+    const copy = readBytes(copyPath)!;
+    expect(Buffer.compare(copy, readBytes('listings/plugin/assets/icon-512.png')!)).toBe(0);
+    expect(pngSize(copy)).toEqual({ width: 512, height: 512 });
+    expect(checkIconFiles(listing, readBytes)).toEqual([]);
+    // A stale or hand-edited copy (here, the 192 or one changed byte) and a missing copy fail.
+    const tampered = Buffer.from(copy);
+    tampered[tampered.length - 20] = tampered[tampered.length - 20]! ^ 1;
+    for (const bytes of [readBytes('listings/plugin/assets/icon-192.png'), tampered])
+      expect(checkIconFiles(listing, (p) => (p === copyPath ? bytes : readBytes(p)))).toEqual([
+        `icon ${copyPath} differs from the primary icon listings/plugin/assets/icon-512.png; run npm run listing`,
+      ]);
+    expect(checkIconFiles(listing, (p) => (p === copyPath ? undefined : readBytes(p)))).toEqual([
+      `icon ${copyPath} is missing; run npm run listing`,
     ]);
   });
 

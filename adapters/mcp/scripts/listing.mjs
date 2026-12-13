@@ -12,6 +12,12 @@ import addFormats from 'ajv-formats';
 
 export const LISTING_SCHEMA = 'sess-mcp-listing/1';
 const PLUGIN_DIR = 'listings/plugin';
+/**
+ * Claude's plugin icon: a byte-for-byte copy of the primary icon at the path Anthropic's plugin
+ * directory looks for (founder 2026-12-13 04:46Z item 2). The OpenAI and Cursor manifests keep
+ * naming the icons in assets/.
+ */
+const CLAUDE_ICON = `${PLUGIN_DIR}/.claude-plugin/icon.png`;
 const PRINT_WIDTH = 110;
 
 // Words that must not appear in any listing, and claims
@@ -317,7 +323,7 @@ function claudePluginJson({ listing, manifest }) {
     repository: listing.repository.url,
     license: listing.license,
     keywords: listing.copy.keywords,
-    icon: bundlePath(primaryIcon(listing)),
+    icon: primaryIcon(listing) ? bundlePath({ path: CLAUDE_ICON }) : undefined,
     privacyPolicyUrl: url(listing.urls.privacy),
     mcpServers: {
       [listing.name]: { type: listing.providers.claudePlugin.serverType, url: listing.remote.url },
@@ -868,7 +874,8 @@ export function pngSize(bytes) {
 
 /**
  * The committed icon PNGs (`icons.files`): each exists, is a square PNG of its stated size (read
- * from the IHDR) and has its recorded SHA-256.
+ * from the IHDR) and has its recorded SHA-256. Claude's copy (`.claude-plugin/icon.png`) has
+ * exactly the primary icon's bytes: its recorded SHA-256.
  * @param {(path: string) => Uint8Array | undefined} read the bytes at a path relative to adapters/mcp
  */
 export function checkIconFiles(listing, read) {
@@ -889,6 +896,13 @@ export function checkIconFiles(listing, read) {
         `icon ${file.path} is ${size.width}x${size.height}, not the stated ${file.size}x${file.size}`,
       );
     if (sha256(bytes) !== file.sha256) errors.push(`icon ${file.path} does not match its recorded SHA-256`);
+  }
+  const primary = primaryIcon(listing);
+  if (primary) {
+    const copy = read(CLAUDE_ICON);
+    if (!copy) errors.push(`icon ${CLAUDE_ICON} is missing; run npm run listing`);
+    else if (sha256(copy) !== primary.sha256)
+      errors.push(`icon ${CLAUDE_ICON} differs from the primary icon ${primary.path}; run npm run listing`);
   }
   return errors;
 }
@@ -1155,8 +1169,8 @@ export function validate(inputs, files, schemaTexts) {
     errors.push(
       `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after the long, just before Connect`,
     );
-  if (!claudeManifest.icon || claudeManifest.icon !== bundlePath(primaryIcon(listing)))
-    errors.push('Claude plugin.json icon must name the primary committed icon');
+  if (!primaryIcon(listing) || claudeManifest.icon !== bundlePath({ path: CLAUDE_ICON }))
+    errors.push('Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon');
   const openai = plugin.extensions['com.openai'];
   const ui = openai.interface;
   const limit = (field, max) => {
@@ -1467,6 +1481,8 @@ async function main(mode) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
+    const primary = primaryIcon(inputs.listing);
+    if (primary) writeFileSync(join(root, CLAUDE_ICON), readFileSync(join(root, primary.path)));
   } else {
     for (const [path, content] of files) {
       const full = join(root, path);
@@ -1478,6 +1494,7 @@ async function main(mode) {
   const icons = new Set(
     [...iconFiles(inputs.listing), inputs.listing.providers.cline.icon].filter(Boolean).map((f) => f.path),
   );
+  if (primaryIcon(inputs.listing)) icons.add(CLAUDE_ICON);
   for (const dir of [PLUGIN_DIR, inputs.listing.providers.docker.output])
     for (const full of walk(join(root, dir))) {
       const path = relative(root, full).split(sep).join('/');

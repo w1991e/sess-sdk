@@ -8,7 +8,7 @@
   "repository": "https://github.com/w1991e/sess-sdk",
   "license": "Apache-2.0",
   "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
-  "icon": "./assets/icon-512.png",
+  "icon": "./.claude-plugin/icon.png",
   "privacyPolicyUrl": "https://sess.si/privacy/",
   "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }
 }
