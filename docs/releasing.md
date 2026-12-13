@@ -58,7 +58,7 @@ A prepared, unpublished version is recorded in `release/sdk-next-candidate.json`
 exists; consumers stay on the
 published pin until the registry transition. `0.10.0` is prepared now, with `@sess.si/mcp` 0.10.0
 to follow it; consumers stay on 0.9.0 until its registry transition. It is published before the
-inbox is switched on in Sess production (Sess founder 2026-12-13 19:26Z item 2). The last published
+inbox is switched on in Sess production (the Sess release order of 2026-12-13). The last published
 version's packet is [`release/v0.9.0-packet.md`](../release/v0.9.0-packet.md).
 
 ## Selected publishing mode

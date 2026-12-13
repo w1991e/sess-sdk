@@ -9,7 +9,7 @@ version.
 
 - `@sess.si/mcp@0.10.0`, tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, is prepared and
   not yet published. It ships only on `@sess.si/sdk@0.10.0`, itself prepared and not yet published,
-  and before the inbox is switched on in Sess production, in the same window (Sess founder 2026-12-13 19:26Z item 2); until the SDK's registry transition its
+  and before the inbox is switched on in Sess production, in the same window (the Sess release order of 2026-12-13); until the SDK's registry transition its
   dependency stays `0.9.0`. Until it is published, npm `latest` is `0.9.0`.
 - `@sess.si/mcp@0.9.0`, tool schema `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, is on npm
   `latest` since 2026-12-04 (tag `mcp-v0.9.0`, release run 47442710386, read back from the
