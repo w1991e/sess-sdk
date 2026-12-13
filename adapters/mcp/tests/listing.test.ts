@@ -110,6 +110,7 @@ describe('listing.json artifacts', () => {
         'listings/docker/readme.md',
         'listings/docker/server.yaml',
         'listings/docker/tools.json',
+        'listings/plugin/.claude-plugin/plugin.json',
         'listings/plugin/.cursor-plugin/plugin.json',
         'listings/plugin/README.md',
         'listings/plugin/mcp.json',
@@ -273,7 +274,12 @@ describe('listing.json artifacts', () => {
     expect(
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
     ).toBe(signed);
-    expect(read('listings/plugin/README.md')).toContain(`\n\n${signed}\n\n## Connect\n`);
+    // Changed expectation (founder 2026-12-13 04:08Z item 15): the plugin README carries the signed
+    // runsLine after the long's first paragraph; the long's three paragraphs are otherwise as signed.
+    const [first, ...rest] = signed.split('\n\n');
+    expect(read('listings/plugin/README.md')).toContain(
+      `\n\n${first}\n\n${listing.copy.runsLine}\n\n${rest.join('\n\n')}\n\n## Connect\n`,
+    );
     expect(listing.copy.registry).toBe(oneLiner);
     expect(listing.copy.oneLiner).toBe(oneLiner);
     expect(listing.copy.keywords).toEqual([
@@ -307,6 +313,26 @@ describe('listing.json artifacts', () => {
     expect(readme.match(/sign in/gi)).toHaveLength(1);
     const listed = [...readme.matchAll(/^- `(sess_[a-z]+)`/gm)].map((m) => m[1]);
     expect(listed).toEqual(['sess_ask', ...TOOL_NAMES.filter((n) => n !== 'sess_ask')]);
+  });
+
+  it('the plugin README says what it runs, in the signed words, after its first paragraph and before the tools', () => {
+    // Founder 2026-12-13 04:08Z item 15, signed.
+    const sentence =
+      'This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.';
+    const i = inputs();
+    expect(i.listing.copy.runsLine).toBe(sentence);
+    expect(i.listing.copy.note).toContain('founder 2026-12-13 04:08Z item 15');
+    const path = 'listings/plugin/README.md';
+    const readme = generate(i).get(path)!;
+    expect(read(path)).toBe(readme);
+    const firstParagraph = i.listing.copy.long.split('\n\n')[0];
+    expect(readme.startsWith(`# Sess\n\n${firstParagraph}\n\n${sentence}\n\n`)).toBe(true);
+    expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
+    expect(scanText(path, readme)).toEqual([]);
+    const message = `${path} must carry listing.json's runsLine after its first paragraph, before the tool list`;
+    expect(check(i).errors).not.toContain(message);
+    const dropped = new Map(generate(i)).set(path, readme.replace(`${sentence}\n\n`, ''));
+    expect(check(i, dropped).errors).toEqual([message]);
   });
 
   it('the Cursor manifest is the file submitted in w1991e/sess-cursor-plugin, but for the version and the signed copy', () => {
@@ -374,6 +400,94 @@ describe('listing.json artifacts', () => {
       'Cursor plugin.json mcpServers must name the bundle’s mcp.json',
       'Cursor plugin.json logo must name the primary committed icon',
     ]);
+  });
+
+  it('the Claude manifest is listing.json’s signed words, this repository and the bundle’s own files', () => {
+    // Founder 2026-12-13 03:30Z, B item 5: the manifest Claude's plugin directory reads, from
+    // listing.json, in the words he has signed. Every value is listing.json's (the version is
+    // package.json's); `claude plugin validate --strict --profile directory` passed on this folder.
+    const version = inputs().manifest.version;
+    const expected = [
+      '{',
+      '  "name": "sess",',
+      '  "displayName": "Sess",',
+      `  "version": "${version}",`,
+      '  "description": "Let your agent ask people for answers and approvals by link, with signed receipts.",',
+      '  "author": { "name": "Sess", "url": "https://sess.si" },',
+      '  "homepage": "https://sess.si",',
+      '  "repository": "https://github.com/w1991e/sess-sdk",',
+      '  "license": "Apache-2.0",',
+      '  "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],',
+      '  "icon": "./assets/icon-512.png",',
+      '  "privacyPolicyUrl": "https://sess.si/privacy/",',
+      '  "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }',
+      '}',
+      '',
+    ].join('\n');
+    const path = 'listings/plugin/.claude-plugin/plugin.json';
+    expect(generate(inputs()).get(path)).toBe(expected);
+    expect(read(path)).toBe(expected);
+    const { listing } = inputs();
+    const manifest = JSON.parse(expected);
+    expect(manifest.description).toBe(listing.copy.registry);
+    expect(manifest.keywords).toEqual(listing.copy.keywords);
+    expect(manifest.repository).toBe(listing.repository.url);
+    expect(manifest.privacyPolicyUrl).toBe(listing.urls.privacy.value);
+    // Founder 2026-12-13 04:08Z item 15 (findings 1 and 2): the manifest names itself with listing.json's
+    // displayName, and declares its own one server inline, the remote endpoint with the type http
+    // that Anthropic's pre-submission checklist asks of a remote server.
+    expect(manifest.displayName).toBe(listing.displayName);
+    expect(listing.providers.claudePlugin.serverType).toBe('http');
+    expect(manifest.mcpServers).toEqual({ sess: { type: 'http', url: listing.remote.url } });
+    // mcp.json, which the OpenAI and Cursor manifests read, keeps streamable-http.
+    expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
+      { type: 'streamable-http', url: 'https://mcp.sess.si/mcp' },
+    ]);
+  });
+
+  it('rejects a Claude manifest that drifts from the server, the version, the repository or the bundle', () => {
+    const i = inputs();
+    const path = 'listings/plugin/.claude-plugin/plugin.json';
+    const files = edit(generate(i), path, (c) => {
+      c.version = '0.1.0';
+      c.repository = 'https://github.com/w1991e/sess-cursor-plugin';
+      c.privacyPolicyUrl = 'http://sess.si/privacy/';
+      c.mcpServers = './mcp.json';
+      c.icon = './assets/icon-192.png';
+    });
+    expect(check(i, files).errors).toEqual([
+      "Claude plugin.json must name this server at package.json's version",
+      "Claude plugin.json repository must be listing.json's HTTPS GitHub repository",
+      "Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL",
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+      'Claude plugin.json icon must name the primary committed icon',
+    ]);
+    // Finding 1: a server type other than http (the streamable-http mcp.json keeps) fails, in the
+    // manifest or in its source.
+    const streamable = edit(generate(i), path, (c) => {
+      c.mcpServers.sess.type = 'streamable-http';
+    });
+    expect(check(i, streamable).errors).toEqual([
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+    ]);
+    const sourced = inputs();
+    sourced.listing.providers.claudePlugin.serverType = 'streamable-http';
+    expect(check(sourced).errors).toEqual([
+      'providers.claudePlugin.serverType must be http',
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+    ]);
+    // Finding 2: the display name is listing.json's.
+    const renamed = edit(generate(i), path, (c) => {
+      c.displayName = 'Sess MCP';
+    });
+    expect(check(i, renamed).errors).toEqual([
+      "Claude plugin.json displayName must be listing.json's displayName",
+    ]);
+    const moved = inputs();
+    moved.listing.providers.claudePlugin.output = 'listings/plugin/claude.json';
+    expect(check(moved).errors).toContain(
+      'providers.claudePlugin.output must be listings/plugin/.claude-plugin/plugin.json',
+    );
   });
 
   it('the one-line description fields (copy.registry, copy.oneLiner) are the MCP adapter README’s first line, word for word', () => {
@@ -1266,6 +1380,7 @@ describe('one source for the signed one-liner and keywords', () => {
       'server.json',
       'listings/plugin/plugin.json',
       'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/plugin/.claude-plugin/plugin.json',
     ])
       files = edit(files, path, (v) => {
         v.description = old;
@@ -1283,6 +1398,7 @@ describe('one source for the signed one-liner and keywords', () => {
       "server.json description differs from listing.json's one-liner",
       "listings/plugin/plugin.json description differs from listing.json's one-liner",
       "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/plugin/.claude-plugin/plugin.json description differs from listing.json's one-liner",
       "listings/claude-connector.json oneLiner differs from listing.json's one-liner",
       "listings/docker/server.yaml description differs from listing.json's one-liner",
       "listings/cline-issue.md differs from listing.json's one-liner (it does not carry it)",
@@ -1296,6 +1412,7 @@ describe('one source for the signed one-liner and keywords', () => {
       "server.json description differs from listing.json's one-liner",
       "listings/plugin/plugin.json description differs from listing.json's one-liner",
       "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/plugin/.claude-plugin/plugin.json description differs from listing.json's one-liner",
       "listings/docker/server.yaml description differs from listing.json's one-liner",
     ]);
     // The README without the recovery line.
@@ -1324,10 +1441,14 @@ describe('one source for the signed one-liner and keywords', () => {
     let files = edit(generate(i), 'listings/plugin/plugin.json', (v) => {
       v.keywords = drop(v.keywords, 'forms');
     });
+    files = edit(files, 'listings/plugin/.claude-plugin/plugin.json', (v) => {
+      v.keywords = drop(v.keywords, 'approvals');
+    });
     const mcpso = 'listings/mcpso-submission.md';
     files = new Map(files).set(mcpso, files.get(mcpso)!.replace(', surveys\n', '\n'));
     expect(oneSource(i, files)).toEqual([
       'listings/plugin/plugin.json keywords is missing the signed keywords forms',
+      'listings/plugin/.claude-plugin/plugin.json keywords is missing the signed keywords approvals',
       'listings/mcpso-submission.md Tags is missing the signed keywords surveys',
     ]);
   });

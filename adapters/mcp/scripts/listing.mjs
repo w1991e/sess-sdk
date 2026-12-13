@@ -278,6 +278,31 @@ function cursorPluginJson({ listing, manifest }) {
   };
 }
 
+// Claude Code's plugin manifest (.claude-plugin/plugin.json) for Anthropic's plugin directory, in the
+// same bundle and the same flat layout as Cursor's. Only listing.json's words: the display name, the
+// signed one-liner and keywords. It declares its own server inline: the remote URL with the type
+// providers.claudePlugin.serverType (http; Anthropic's pre-submission checklist asks a remote server
+// for http, sse or ws, founder 2026-12-13 04:08Z item 15). mcp.json keeps streamable-http for the
+// OpenAI and Cursor manifests. skills/ is found by convention and needs no key.
+function claudePluginJson({ listing, manifest }) {
+  return {
+    name: listing.name,
+    displayName: listing.displayName,
+    version: manifest.version,
+    description: listing.copy.registry,
+    author: { name: listing.publisher.name, url: listing.publisher.url },
+    homepage: listing.homepage,
+    repository: listing.repository.url,
+    license: listing.license,
+    keywords: listing.copy.keywords,
+    icon: bundlePath(primaryIcon(listing)),
+    privacyPolicyUrl: url(listing.urls.privacy),
+    mcpServers: {
+      [listing.name]: { type: listing.providers.claudePlugin.serverType, url: listing.remote.url },
+    },
+  };
+}
+
 function mcpJson({ listing }) {
   return {
     $schema: listing.providers.agentPlugin.schemas.mcp.id,
@@ -299,7 +324,11 @@ function pluginReadme({ listing, tools }) {
   return [
     `# ${listing.displayName}`,
     '',
-    ...listing.copy.long.split('\n\n').flatMap((p) => [p, '']),
+    // What the plugin runs, after the first paragraph and before the tool list (founder 2026-12-13
+    // 04:08Z item 15).
+    ...listing.copy.long
+      .split('\n\n')
+      .flatMap((p, i) => (i === 0 ? [p, '', listing.copy.runsLine, ''] : [p, ''])),
     '## Connect',
     '',
     `- Server URL: \`${listing.remote.url}\` (Streamable HTTP).`,
@@ -721,6 +750,7 @@ export function generate(inputs) {
     ['server.json', formatJson(serverJson(inputs))],
     [`${PLUGIN_DIR}/plugin.json`, formatJson(pluginJson(inputs))],
     [listing.providers.cursorPlugin.output, formatFlatJson(cursorPluginJson(inputs))],
+    [listing.providers.claudePlugin.output, formatFlatJson(claudePluginJson(inputs))],
     [`${PLUGIN_DIR}/mcp.json`, formatJson(mcpJson(inputs))],
     [`${PLUGIN_DIR}/README.md`, pluginReadme(inputs)],
     [`${PLUGIN_DIR}/skills/${skill}/SKILL.md`, skillMd(inputs)],
@@ -897,6 +927,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
   same(`${PLUGIN_DIR}/plugin.json description`, json(`${PLUGIN_DIR}/plugin.json`).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
+  same(`${p.claudePlugin.output} description`, json(p.claudePlugin.output).description);
   same(`${p.claudeConnector.output} oneLiner`, json(p.claudeConnector.output).oneLiner);
   const dockerYaml = files.get(`${p.docker.output}/server.yaml`) ?? '';
   same(`${p.docker.output}/server.yaml description`, /^ {2}description: (.*)$/m.exec(dockerYaml)?.[1]);
@@ -915,6 +946,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
     ['package.json keywords', manifest.keywords],
     [`${PLUGIN_DIR}/plugin.json keywords`, json(`${PLUGIN_DIR}/plugin.json`).keywords],
     [`${p.cursorPlugin.output} keywords`, json(p.cursorPlugin.output).keywords],
+    [`${p.claudePlugin.output} keywords`, json(p.claudePlugin.output).keywords],
     [`${p.docker.output}/server.yaml tags`, dockerTags],
     [`${p.mcpso.output} Tags`, mcpsoTags],
   ];
@@ -1052,6 +1084,59 @@ export function validate(inputs, files, schemaTexts) {
     errors.push('Cursor plugin.json mcpServers must name the bundle’s mcp.json');
   if (`./${cursorManifest.logo}` !== bundlePath(primaryIcon(listing)))
     errors.push('Cursor plugin.json logo must name the primary committed icon');
+  // Claude Code's manifest in the same bundle: this server at this version, this repository, the
+  // privacy policy and the bundle's own files (what `claude plugin validate --profile directory` asks).
+  const claudePlugin = listing.providers.claudePlugin;
+  if (claudePlugin.output !== `${PLUGIN_DIR}/.claude-plugin/plugin.json`)
+    errors.push(`providers.claudePlugin.output must be ${PLUGIN_DIR}/.claude-plugin/plugin.json`);
+  const claudeManifest = json(claudePlugin.output);
+  if (claudeManifest.name !== listing.name || claudeManifest.version !== manifest.version)
+    errors.push("Claude plugin.json must name this server at package.json's version");
+  if (
+    !httpsUrl(claudeManifest.repository ?? '') ||
+    !claudeManifest.repository.startsWith('https://github.com/') ||
+    claudeManifest.repository !== listing.repository.url
+  )
+    errors.push("Claude plugin.json repository must be listing.json's HTTPS GitHub repository");
+  if (
+    claudeManifest.privacyPolicyUrl !== url(listing.urls.privacy) ||
+    !httpsUrl(claudeManifest.privacyPolicyUrl ?? '')
+  )
+    errors.push("Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL");
+  if (claudeManifest.displayName !== listing.displayName)
+    errors.push("Claude plugin.json displayName must be listing.json's displayName");
+  // Its own server, inline: Anthropic's pre-submission checklist asks a remote server for the type
+  // http, sse or ws; Sess's is http (founder 2026-12-13 04:08Z item 15). mcp.json is not Claude's.
+  if (claudePlugin.serverType !== 'http') errors.push('providers.claudePlugin.serverType must be http');
+  const claudeServers =
+    claudeManifest.mcpServers && typeof claudeManifest.mcpServers === 'object'
+      ? Object.entries(claudeManifest.mcpServers)
+      : [];
+  const [claudeKey, claudeServer] = claudeServers[0] ?? [];
+  if (
+    claudeServers.length !== 1 ||
+    claudeKey !== listing.name ||
+    claudeServer?.type !== 'http' ||
+    claudeServer?.url !== listing.remote.url ||
+    !httpsUrl(claudeServer?.url ?? '') ||
+    Object.keys(claudeServer ?? {}).some((k) => k !== 'type' && k !== 'url')
+  )
+    errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
+  // The plugin README says what the plugin runs, after its first paragraph and before the tool list
+  // (founder 2026-12-13 04:08Z item 15).
+  const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
+  const firstParagraph = listing.copy.long.split('\n\n')[0];
+  if (
+    typeof listing.copy.runsLine !== 'string' ||
+    !listing.copy.runsLine ||
+    !pluginReadmeText.includes(`\n\n${firstParagraph}\n\n${listing.copy.runsLine}\n\n`) ||
+    pluginReadmeText.indexOf(listing.copy.runsLine) > pluginReadmeText.indexOf('\n## Tools\n')
+  )
+    errors.push(
+      `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after its first paragraph, before the tool list`,
+    );
+  if (!claudeManifest.icon || claudeManifest.icon !== bundlePath(primaryIcon(listing)))
+    errors.push('Claude plugin.json icon must name the primary committed icon');
   const openai = plugin.extensions['com.openai'];
   const ui = openai.interface;
   const limit = (field, max) => {
