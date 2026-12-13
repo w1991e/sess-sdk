@@ -36,6 +36,7 @@ One Sess link for many people. Each person who opens it gets their own page, eve
 - A group question is `sess_ask` only: up to 12 fields and one button. For a yes or no, use a `choice` field. For feedback, a `rating` field shows stars.
 - Do not call `sess_complete` or `sess_publish` for a group: each person's page completes on its own.
 - With `respondents`, the deadline is `respondents.expires_in`, not the top-level `expires_in`.
+- Say when the link closes as a length of time, such as "closes in 3 days", never as a clock time: Sess gives times in UTC.
 - A respondent is a browser, not a person: the same person can answer from two devices. A receipt records what was shown and chosen, not who answered; with `name: true` you have the name each person typed.
 - Anyone who has the link can answer until the last place is taken, so the user shares it only with the people they mean.
 - Do not read in a loop: Sess cannot wake you. Read when the user asks for the answers.

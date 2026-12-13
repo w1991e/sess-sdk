@@ -17,7 +17,8 @@ const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 const SIGNED = {
   'ask-a-person': 'c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4',
-  'ask-a-group': '8428745581fd6bf8b22fac5db1ed25d4d8242a669311b71fbe708d195ad960d0',
+  // ask-a-group v4 (founder 2026-12-13 18:54Z item 2): one rule added, the closing time as a length of time.
+  'ask-a-group': '4563d5d623b43a27c8eafe9a0028d91c527254e81dfebb6bc5202c2f78e34a55',
 } as const;
 
 /** Every fenced JSON example in a skill, with the create tool named last before it. */

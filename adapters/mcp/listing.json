@@ -209,7 +209,7 @@
         "note": "No published JSON schema covers extensions.com.openai; listing.mjs encodes the documented submission limits and the guidelines' name and no-pricing rules."
       },
       "skills": {
-        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…: Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04.",
+        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…; ask-a-group then the v4 file at 18:54Z item 2, one rule added after the rule on respondents.expires_in, sha256 4563d5d6… (SESS_NOV6/claude-plugin-skills-2026-12-13/v4/ask-a-group/SKILL.md): Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04.",
         "files": [
           {
             "name": "ask-a-person",
@@ -219,7 +219,7 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "8428745581fd6bf8b22fac5db1ed25d4d8242a669311b71fbe708d195ad960d0"
+            "sha256": "4563d5d623b43a27c8eafe9a0028d91c527254e81dfebb6bc5202c2f78e34a55"
           }
         ]
       },
