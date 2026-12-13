@@ -142,6 +142,20 @@ const bundlePath = (file) =>
 /** The HTTPS URL of a committed icon: the published site's versioned icon directory. */
 const iconUrl = (listing, file) =>
   `${new URL(listing.homepage).origin}/assets/icons/${listing.icons.source?.iconSetVersion}/${basename(file.path)}`;
+/** The name every icon's source carries: what the files are, not where they were made. */
+const ICON_SOURCE_NAME = 'the Sess logo masters';
+/**
+ * Whether an icon source is exactly { name, iconSetVersion } plus the optional keys allowed:
+ * the Sess logo masters, at a 12-hex icon set version. Any other key (a repository, a commit,
+ * a generator) is refused. The committed PNGs are checked by size and SHA-256 alone.
+ */
+const iconSource = (source, optional = []) =>
+  source !== null &&
+  typeof source === 'object' &&
+  !Array.isArray(source) &&
+  source.name === ICON_SOURCE_NAME &&
+  /^[0-9a-f]{12}$/.test(source.iconSetVersion ?? '') &&
+  Object.keys(source).every((k) => k === 'name' || k === 'iconSetVersion' || optional.includes(k));
 
 export function cursorDeeplink(name, config) {
   const encoded = Buffer.from(JSON.stringify(config), 'utf8').toString('base64');
@@ -1208,9 +1222,10 @@ export function validate(inputs, files, schemaTexts) {
   const icons = listing.icons;
   const committed = iconFiles(listing);
   if (icons.value !== null) {
-    const source = icons.source ?? {};
-    if (!/^[0-9a-f]{40}$/.test(source.commit ?? '') || !/^[0-9a-f]{12}$/.test(source.iconSetVersion ?? ''))
-      errors.push('icons.source must name the Sess commit and the icons.json version the icons come from');
+    if (!iconSource(icons.source, ['note']))
+      errors.push(
+        'icons.source must name the Sess logo masters and the 12-hex icon set version the icons come from',
+      );
     if (!Array.isArray(icons.value) || icons.value.length === 0 || icons.value.length !== committed.length)
       errors.push('icons.value and icons.files must list the same icons');
     else
@@ -1274,6 +1289,10 @@ export function validate(inputs, files, schemaTexts) {
   if (!committed.some((f) => f.size === ICON.cline) && !clineIcon?.url)
     blockers.push(
       `Cline: needs a ${ICON.cline}x${ICON.cline} PNG at a deployed URL; ${listing.providers.cline.iconNote} (see LISTINGS.md)`,
+    );
+  if (clineIcon !== undefined && !iconSource(clineIcon.source, ['file']))
+    errors.push(
+      'providers.cline.icon.source must name the Sess logo masters, the file and the 12-hex icon set version',
     );
   // A served URL for Cline's icon is the HTTPS URL of that same file, never another size.
   if (
