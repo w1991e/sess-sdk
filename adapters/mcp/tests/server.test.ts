@@ -146,14 +146,29 @@ describe('MCP server', () => {
     'call sess_response again with the same handle and revision and no wait_ms, up to three times after your first call (about two minutes more). ' +
     'If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do. ' +
     'Do not poll beyond that, and do not ask the same question again.';
-  it('the plugin skill and the server carry the same re-wait text, byte for byte (founder 2026-11-04 22:50Z)', () => {
+  it('the plugin skill and the server carry the same re-wait sentences, word for word (founder 2026-11-04 22:50Z)', () => {
+    // Changed expectation (founder 2026-12-13 05:29Z item 3, D): the rewritten ask-a-person keeps the
+    // waiting step's signed sentences word for word, in order, in one step, and adds the sentence on
+    // how long the link stays open between the last two; so each sentence is held, not one run.
     const shared = REWAIT.slice(REWAIT.indexOf('up to three times after your first call'));
     const skill = readFileSync(
       join(import.meta.dirname, '..', 'listings/plugin/skills/ask-a-person/SKILL.md'),
       'utf8',
     );
     expect(shared).toContain('(about two minutes more)');
-    expect(skill).toContain(shared);
+    const step = skill.split('\n').find((line) => line.startsWith('3. '))!;
+    const sentences = [
+      'up to three times after your first call (about two minutes more).',
+      'If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do.',
+      'Do not poll beyond that, and do not ask the same question again.',
+    ];
+    expect(sentences.join(' ')).toBe(shared);
+    let from = 0;
+    for (const sentence of sentences) {
+      const at = step.indexOf(sentence, from);
+      expect(at, sentence).toBeGreaterThanOrEqual(from);
+      from = at + sentence.length;
+    }
   });
 
   const UNBOUNDED =

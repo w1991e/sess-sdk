@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 03-delete-branches
+description: Fable's sheet claude-plugin-skills-2026-12-13, section 4 item 3, prompt 3. Passes when ask-a-person loads in at least 2 of 3 runs.
+tags: [loads, ask-a-person]
+runs: 3
+execution:
+  prompt: |-
+    Before you delete the old release branches, check with me on my phone. I'm stepping away from my desk.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-ask-a-person
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?ask-a-person"'
+    min: 1

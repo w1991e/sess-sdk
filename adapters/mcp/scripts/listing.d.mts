@@ -5,7 +5,6 @@ export interface ListingInputs {
   tools: readonly any[];
   toolNames: readonly string[];
   envNames: readonly string[];
-  askFieldLimit: number;
   /** The signed receipt-check sentences (CD-09 with R21-I2) after the one-liner in package.json. */
   receiptCheck: string;
 }
@@ -31,6 +30,12 @@ export function validate(
 ): { errors: string[]; blockers: string[] };
 export function pngSize(bytes: Uint8Array | undefined): { width: number; height: number } | undefined;
 export function checkIconFiles(listing: any, read: (path: string) => Uint8Array | undefined): string[];
+export function skillFiles(listing: any): { name: string; path: string; sha256: string }[];
+export function checkSkillFiles(
+  listing: any,
+  toolNames: readonly string[],
+  read: (path: string) => Uint8Array | undefined,
+): string[];
 export function checkPackets(listing: any, text: string): string[];
 export function checkOneSource(
   inputs: Pick<ListingInputs, 'listing' | 'manifest' | 'receiptCheck'>,
