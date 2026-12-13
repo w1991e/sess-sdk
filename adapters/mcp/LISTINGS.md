@@ -78,7 +78,8 @@ Signed by the founder on 2026-12-13 at 05:29Z (item 3 of his ruling, from Fable'
   prompts.
 - D and E, the two skills, `skills/ask-a-person/SKILL.md` (rewritten) and
   `skills/ask-a-group/SKILL.md` (new), committed byte for byte and pinned by SHA-256 in
-  `providers.agentPlugin.skills`.
+  `providers.agentPlugin.skills`. ask-a-person's description took its signed v2 sentence at 05:59Z
+  (items 1 to 3); its body is unchanged.
 
 The one-liner and the seven keywords stay everywhere else (his item 4): `check:listing` fails if
 Claude's manifest carries anything but A and B, or if any other file carries A or the keywords B

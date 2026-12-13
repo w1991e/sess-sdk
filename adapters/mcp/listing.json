@@ -209,12 +209,12 @@
         "note": "No published JSON schema covers extensions.com.openai; listing.mjs encodes the documented submission limits and the guidelines' name and no-pricing rules."
       },
       "skills": {
-        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E: Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04.",
+        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person replaced by the v2 file at 05:59Z items 1 to 3, its description's last sentence only, sha256 5576fb2d…: Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04.",
         "files": [
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "a3ee1f2750182de30ce608cb103be586a96b0174848464197a38614516aa12f6"
+            "sha256": "5576fb2d9bf83213f1558993080be540578ad14ae8d9c8de94e24df78de8a294"
           },
           {
             "name": "ask-a-group",

@@ -16,7 +16,7 @@ const readBytes = (path: string) =>
 const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 const SIGNED = {
-  'ask-a-person': 'a3ee1f2750182de30ce608cb103be586a96b0174848464197a38614516aa12f6',
+  'ask-a-person': '5576fb2d9bf83213f1558993080be540578ad14ae8d9c8de94e24df78de8a294',
   'ask-a-group': 'eda43570ab6bae4fe4d2c9ec171d88ba8b063a4ceebea1fff0217e2b226b204e',
 } as const;
 
@@ -65,8 +65,9 @@ describe('the plugin skills', () => {
       expect(header[0]).toBe(`name: ${name}`);
       lengths[name] = header[1]!.slice('description: '.length).length;
     }
-    // Fable's sheet, section 4 item 2: 459 and 475 characters, under the limit of 1,024.
-    expect(lengths).toEqual({ 'ask-a-person': 459, 'ask-a-group': 475 });
+    // Fable's sheet, section 4 item 2: 475 for ask-a-group; ask-a-person 502 since its description's
+    // last sentence changed (founder 2026-12-13 05:59Z items 1 and 2). Both under the limit of 1,024.
+    expect(lengths).toEqual({ 'ask-a-person': 502, 'ask-a-group': 475 });
   });
 
   it('every JSON example in a plugin skill passes the validator of the version the bundle names', () => {
