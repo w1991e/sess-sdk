@@ -1152,6 +1152,14 @@ describe('listing icons', () => {
     const withOrigin = inputs();
     withOrigin.listing.icons.source.commit = '0'.repeat(40);
     expect(check(withOrigin).errors).toContain(sourceError);
+    // A version that only reads as 12 hex once made a string, and an allowed key that is not a
+    // string (which could hold anything), are refused too.
+    const arrayVersion = inputs();
+    arrayVersion.listing.icons.source.iconSetVersion = ['24eb73d4a4d9'];
+    expect(check(arrayVersion).errors).toContain(sourceError);
+    const objectNote = inputs();
+    objectNote.listing.icons.source.note = { commit: '0'.repeat(40) };
+    expect(check(objectNote).errors).toContain(sourceError);
     const clineError =
       'providers.cline.icon.source must name the Sess logo masters, the file and the 12-hex icon set version';
     expect(check(inputs()).errors).not.toContain(clineError);
@@ -1161,6 +1169,11 @@ describe('listing icons', () => {
     const clineUnversioned = inputs();
     clineUnversioned.listing.providers.cline.icon.source.iconSetVersion = 'not-hex';
     expect(check(clineUnversioned).errors).toContain(clineError);
+    // The file is required, whether or not the icon is served yet.
+    const clineNoFile = inputs();
+    delete clineNoFile.listing.providers.cline.icon.source.file;
+    delete clineNoFile.listing.providers.cline.icon.url;
+    expect(check(clineNoFile).errors).toContain(clineError);
     const i = inputs();
     let files = edit(generate(i), 'server.json', (s) => {
       s.icons.pop();

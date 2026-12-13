@@ -145,17 +145,25 @@ const iconUrl = (listing, file) =>
 /** The name every icon's source carries: what the files are, not where they were made. */
 const ICON_SOURCE_NAME = 'the Sess logo masters';
 /**
- * Whether an icon source is exactly { name, iconSetVersion } plus the optional keys allowed:
- * the Sess logo masters, at a 12-hex icon set version. Any other key (a repository, a commit,
- * a generator) is refused. The committed PNGs are checked by size and SHA-256 alone.
+ * Whether an icon source is exactly { name, iconSetVersion } plus the keys allowed: the Sess
+ * logo masters, at a 12-hex icon set version, every other allowed key a string, and the
+ * required ones present. Any other key (a repository, a commit, a generator) is refused. The
+ * committed PNGs are checked by size and SHA-256 alone.
  */
-const iconSource = (source, optional = []) =>
+const iconSource = (source, optional = [], required = []) =>
   source !== null &&
   typeof source === 'object' &&
   !Array.isArray(source) &&
   source.name === ICON_SOURCE_NAME &&
-  /^[0-9a-f]{12}$/.test(source.iconSetVersion ?? '') &&
-  Object.keys(source).every((k) => k === 'name' || k === 'iconSetVersion' || optional.includes(k));
+  typeof source.iconSetVersion === 'string' &&
+  /^[0-9a-f]{12}$/.test(source.iconSetVersion) &&
+  required.every((k) => typeof source[k] === 'string') &&
+  Object.keys(source).every(
+    (k) =>
+      k === 'name' ||
+      k === 'iconSetVersion' ||
+      ((optional.includes(k) || required.includes(k)) && typeof source[k] === 'string'),
+  );
 
 export function cursorDeeplink(name, config) {
   const encoded = Buffer.from(JSON.stringify(config), 'utf8').toString('base64');
@@ -1290,7 +1298,7 @@ export function validate(inputs, files, schemaTexts) {
     blockers.push(
       `Cline: needs a ${ICON.cline}x${ICON.cline} PNG at a deployed URL; ${listing.providers.cline.iconNote} (see LISTINGS.md)`,
     );
-  if (clineIcon !== undefined && !iconSource(clineIcon.source, ['file']))
+  if (clineIcon !== undefined && !iconSource(clineIcon.source, [], ['file']))
     errors.push(
       'providers.cline.icon.source must name the Sess logo masters, the file and the 12-hex icon set version',
     );
