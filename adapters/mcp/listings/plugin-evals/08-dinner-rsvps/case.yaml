@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 08-dinner-rsvps
+description: Fable's sheet claude-plugin-skills-2026-12-13, section 4 item 3, prompt 8. Passes when ask-a-group loads in at least 2 of 3 runs.
+tags: [loads, ask-a-group]
+runs: 3
+execution:
+  prompt: |-
+    collect RSVPs for friday's dinner from about 15 guests, need names and whether they eat meat
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-ask-a-group
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?ask-a-group"'
+    min: 1

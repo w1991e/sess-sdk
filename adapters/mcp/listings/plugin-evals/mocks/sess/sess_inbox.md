@@ -1,0 +1,1 @@
+{"inbox":{"id":"tgt_EvalMockInbox000000000000","name":"chemistry-4b","address":"https://sess.example/a/chemistry-4b","title":"What should we go over on Friday?","status":"active","started":0,"createdAt":"2026-12-13T12:00:00.000Z"}}

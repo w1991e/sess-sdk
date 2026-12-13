@@ -8,5 +8,11 @@
   "license": "Apache-2.0",
   "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys", "ask"],
   "logo": "assets/icon-512.png",
-  "mcpServers": "./mcp.json"
+  "mcpServers": {
+    "sess": {
+      "type": "streamable-http",
+      "url": "https://mcp.sess.si/mcp",
+      "headers": { "Sess-Bundle": "cursor-plugin" }
+    }
+  }
 }

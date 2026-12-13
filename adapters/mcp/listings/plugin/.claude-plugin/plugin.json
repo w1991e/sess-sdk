@@ -1,0 +1,32 @@
+{
+  "name": "sess",
+  "displayName": "Sess",
+  "version": "0.10.0",
+  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts.",
+  "author": { "name": "Sess", "url": "https://sess.si" },
+  "homepage": "https://sess.si",
+  "repository": "https://github.com/w1991e/sess-sdk",
+  "license": "Apache-2.0",
+  "keywords": [
+    "human-in-the-loop",
+    "approvals",
+    "sign-off",
+    "forms",
+    "polls",
+    "surveys",
+    "feedback",
+    "rsvp",
+    "inbox",
+    "receipts",
+    "mcp"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "privacyPolicyUrl": "https://sess.si/privacy/",
+  "mcpServers": {
+    "sess": {
+      "type": "http",
+      "url": "https://mcp.sess.si/mcp",
+      "headers": { "Sess-Bundle": "claude-plugin" }
+    }
+  }
+}
