@@ -13,6 +13,12 @@ This plugin runs nothing on your computer. Its tools send your questions to Sess
 - Server URL: `https://mcp.sess.si/mcp` (Streamable HTTP).
 - Setup for each agent host: https://docs.sess.si/add-to-your-agent/
 
+## Try it
+
+- "Ask me on my phone what time works for a call tomorrow, using Sess."
+- "Ask me through Sess to approve the title 'Q3 plan' before you write the summary."
+- "Use Sess to ask my team of eight which day works for the offsite. I'll ask you for the tally later."
+
 ## Tools
 
 - `sess_ask`: Ask a short question through Sess (writes)
