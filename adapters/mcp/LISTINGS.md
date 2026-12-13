@@ -220,7 +220,15 @@ Official registry only (`registry.modelcontextprotocol.io`), under the domain na
 which the owner keeps in the macOS Keychain item `sess-mcp-registry-ed25519`. The key never goes
 into this repository, a file, a log, a chat or an agent prompt.
 
-**0.5.0 is on npm `latest`; the Registry's latest is still 0.3.0.** Read-only GETs on 2026-11-22
+**0.9.0 is the Registry's latest** (founder, at his keyboard, about 21:24Z on 2026-12-09; sess
+ledger L-817). The Registry's public API read back on 2026-12-13 at 15:06Z: `si.sess/sess` 0.9.0,
+`active`, `publishedAt` 2026-12-09T21:24:18Z, `isLatest` true, with one remote,
+`https://mcp.sess.si/mcp` (`streamable-http`), and one package, the npm stdio package
+`@sess.si/mcp` 0.9.0. 0.6.0 (2026-11-29T01:18:29Z), 0.3.0, 0.2.0, 0.1.1 and 0.1.0 stay `active` as
+prior versions, not latest; 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. The record of
+0.5.0 follows.
+
+**0.5.0 was on npm `latest` while the Registry's latest was still 0.3.0.** Read-only GETs on 2026-11-22
 at 01:54Z: npm `dist-tags` `latest` 0.5.0 (published 2026-11-22T01:26:29Z, `mcpName`
 `si.sess/sess`), `next` 0.1.0-rc.4; the Registry's `si.sess/sess` 0.3.0, `active`, `publishedAt`
 2026-11-10T23:09:20Z, `isLatest` true, package `@sess.si/mcp` 0.3.0. So `stdio.status` is
