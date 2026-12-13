@@ -55,7 +55,7 @@ export function shareLinkLines(link: string): string {
 }
 
 /**
- * The first two lines of a sess_ask result with respondents (an Ask), PROPOSED copy: its one link
+ * The first two lines of a sess_ask result with respondents (an Ask), signed as MS-06: its one link
  * is for everyone who should answer. Never written to diagnostics, like every human link.
  */
 export function shareAskLinkLines(link: string): string {

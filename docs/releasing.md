@@ -57,8 +57,8 @@ at that tag and publishes only those bytes.
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
 published pin until the registry transition. `0.10.0` is prepared now, with `@sess.si/mcp` 0.10.0
-to follow it; consumers stay on 0.9.0 until its registry transition. It is not published until the
-inbox is switched on in Sess production. The last published
+to follow it; consumers stay on 0.9.0 until its registry transition. It is published before the
+inbox is switched on in Sess production (the Sess release order of 2026-12-13). The last published
 version's packet is [`release/v0.9.0-packet.md`](../release/v0.9.0-packet.md).
 
 ## Selected publishing mode
