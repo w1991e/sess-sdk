@@ -209,17 +209,17 @@
         "note": "No published JSON schema covers extensions.com.openai; listing.mjs encodes the documented submission limits and the guidelines' name and no-pricing rules."
       },
       "skills": {
-        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person replaced by the v2 file at 05:59Z items 1 to 3, its description's last sentence only, sha256 5576fb2d…: Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04.",
+        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…: Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04.",
         "files": [
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "5576fb2d9bf83213f1558993080be540578ad14ae8d9c8de94e24df78de8a294"
+            "sha256": "c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4"
           },
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "eda43570ab6bae4fe4d2c9ec171d88ba8b063a4ceebea1fff0217e2b226b204e"
+            "sha256": "8428745581fd6bf8b22fac5db1ed25d4d8242a669311b71fbe708d195ad960d0"
           }
         ]
       },
@@ -316,7 +316,7 @@
       "mapping": 1,
       "output": "listings/plugin/.claude-plugin/plugin.json",
       "serverType": "http",
-      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers, each with a signed receipt.",
+      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers checked against signed receipts.",
       "keywords": [
         "human-in-the-loop",
         "approvals",
@@ -329,7 +329,7 @@
         "receipts",
         "mcp"
       ],
-      "signed": "description and keywords: signed by the founder on 2026-12-13 at 05:29Z (founder 2026-12-13 05:29Z item 3, A and B; Fable's sheet claude-plugin-skills-2026-12-13, section 3), for .claude-plugin/plugin.json only (item 4): the one-liner (copy.oneLiner, copy.registry) and the seven keywords (copy.keywords) stay everywhere else. keywords are the seven signed on 2026-11-10 and sign-off, polls and rsvp.",
+      "signed": "description and keywords: signed by the founder on 2026-12-13 at 05:29Z (founder 2026-12-13 05:29Z item 3, A and B; the description's last sentence replaced at 06:24Z item 3, after ASTRA-SDK-108-1; Fable's sheet claude-plugin-skills-2026-12-13, section 3), for .claude-plugin/plugin.json only (item 4): the one-liner (copy.oneLiner, copy.registry) and the seven keywords (copy.keywords) stay everywhere else. keywords are the seven signed on 2026-11-10 and sign-off, polls and rsvp.",
       "note": "Claude Code's plugin manifest for Anthropic's plugin directory (founder 2026-12-13 03:30Z, B item 5), in the same bundle: displayName, its own signed description and keywords (above), this repository, the primary icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). mcp.json keeps streamable-http for the OpenAI and Cursor manifests (founder 2026-12-13 04:08Z item 15). The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
     },
     "claudeConnector": {

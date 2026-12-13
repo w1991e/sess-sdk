@@ -5,7 +5,7 @@ description: Asks many people the same question through one Sess link. Each pers
 
 # Ask a group
 
-One Sess link for many people. Each person who opens it gets their own page and their own receipt, and you read every answer with one call. These steps use the Sess connector's tools. If they are not available, tell the user to connect Sess, and stop.
+One Sess link for many people. Each person who opens it gets their own page, every accepted answer has its own receipt, and you read every answer with one call. These steps use the Sess connector's tools. If they are not available, tell the user to connect Sess, and stop.
 
 ## Steps
 
@@ -39,4 +39,5 @@ One Sess link for many people. Each person who opens it gets their own page and 
 - A respondent is a browser, not a person: the same person can answer from two devices. A receipt records what was shown and chosen, not who answered; with `name: true` you have the name each person typed.
 - Anyone who has the link can answer until the last place is taken, so the user shares it only with the people they mean.
 - Do not read in a loop: Sess cannot wake you. Read when the user asks for the answers.
-- A value over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the limit: shorten that value and call again.
+- A question, label or option over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the limit: shorten that wording and call again.
+- Never change `max` or the deadline to get past an error. If Sess refuses either, tell the user what the error says and ask how to go on.

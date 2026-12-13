@@ -2,7 +2,7 @@
   "name": "sess",
   "displayName": "Sess",
   "version": "0.9.0",
-  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers, each with a signed receipt.",
+  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers checked against signed receipts.",
   "author": { "name": "Sess", "url": "https://sess.si" },
   "homepage": "https://sess.si",
   "repository": "https://github.com/w1991e/sess-sdk",

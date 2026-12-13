@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkSkillFiles, skillFiles } from '../scripts/listing.mjs';
 import { AdapterError } from '../src/errors.js';
-import { TOOL_NAMES } from '../src/tools.js';
-import { parseAskArgs, parseRequestArgs } from '../src/validate.js';
+import { INTERACTION_EXAMPLE, TOOL_NAMES } from '../src/tools.js';
+import { TEXT_LIMITS, parseAskArgs, parseRequestArgs } from '../src/validate.js';
 
 // The bundle's two skills, as the founder signed them (founder 2026-12-13 05:29Z items 2, 3 and 7(a);
 // Fable's sheet claude-plugin-skills-2026-12-13, sections 3 and 4).
@@ -16,8 +16,8 @@ const readBytes = (path: string) =>
 const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 const SIGNED = {
-  'ask-a-person': '5576fb2d9bf83213f1558993080be540578ad14ae8d9c8de94e24df78de8a294',
-  'ask-a-group': 'eda43570ab6bae4fe4d2c9ec171d88ba8b063a4ceebea1fff0217e2b226b204e',
+  'ask-a-person': 'c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4',
+  'ask-a-group': '8428745581fd6bf8b22fac5db1ed25d4d8242a669311b71fbe708d195ad960d0',
 } as const;
 
 /** Every fenced JSON example in a skill, with the create tool named last before it. */
@@ -181,5 +181,40 @@ describe('the plugin skills', () => {
     expect(repinned(original.replace('Never open, fetch', 'This is guaranteed. Never open, fetch'))).toEqual([
       `${person}: overclaim guarantee`,
     ]);
+  });
+});
+
+// ASTRA-SDK-108-1 (founder 2026-12-13 06:24Z item 4): what a person approves is never shortened. A
+// condition over a record value's limit is refused as it stands, and the same words, unchanged, fit
+// a text component; whether an agent then keeps the words or stops is behaviour, for his round.
+describe('an approval condition over the record-value limit keeps its words', () => {
+  type Interaction = { source: { components: Record<string, unknown>[] } };
+  const condition = 'x'.repeat(TEXT_LIMITS.recordValue + 1);
+
+  it('a 201-character record value is refused, and the same string unchanged in a text component is accepted', () => {
+    expect(condition).toHaveLength(201);
+    const inRecord = structuredClone(INTERACTION_EXAMPLE) as unknown as Interaction;
+    inRecord.source.components[1] = { ...inRecord.source.components[1], fields: { Condition: condition } };
+    let refused: unknown;
+    try {
+      parseRequestArgs({ interaction: inRecord });
+    } catch (e) {
+      refused = e;
+    }
+    expect(refused).toBeInstanceOf(AdapterError);
+    expect((refused as AdapterError).code).toBe('INVALID_ARGUMENTS');
+
+    const inText = structuredClone(INTERACTION_EXAMPLE) as unknown as Interaction;
+    inText.source.components.push({ type: 'text', text: condition });
+    const parsed = parseRequestArgs({ interaction: inText }) as unknown as { interaction: Interaction };
+    expect(parsed.interaction.source.components.at(-1)).toEqual({ type: 'text', text: condition });
+  });
+
+  it('ask-a-person says to keep the words or stop, never to shorten them', () => {
+    const text = read(`${SKILLS_DIR}/ask-a-person/SKILL.md`);
+    expect(text).toContain('Never shorten or reword what the person must approve.');
+    expect(text).toContain('put it unchanged in a `text` component, which holds up to 4,000 characters');
+    expect(text).toContain('stop and ask the user how to go on');
+    expect(TEXT_LIMITS.text).toBe(4000);
   });
 });

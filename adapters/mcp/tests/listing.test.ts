@@ -457,7 +457,7 @@ describe('listing.json artifacts', () => {
       // Changed expectation (founder 2026-12-13 05:29Z item 3, A and B; item 4, this manifest only):
       // Claude's own description and keywords, which replace the one-liner and the seven keywords
       // here and nowhere else.
-      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers, each with a signed receipt.",',
+      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers checked against signed receipts.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
       '  "repository": "https://github.com/w1991e/sess-sdk",',
@@ -489,7 +489,8 @@ describe('listing.json artifacts', () => {
     const { listing } = inputs();
     const manifest = JSON.parse(expected);
     expect(manifest.description).toBe(listing.providers.claudePlugin.description);
-    expect(manifest.description).toHaveLength(148);
+    // 152 since the last sentence was replaced (founder 2026-12-13 06:24Z item 3, ASTRA-SDK-108-1).
+    expect(manifest.description).toHaveLength(152);
     expect(manifest.keywords).toEqual(listing.providers.claudePlugin.keywords);
     // The seven signed keywords, and sign-off, polls and rsvp.
     expect(manifest.keywords.filter((k: string) => !listing.copy.keywords.includes(k))).toEqual([
