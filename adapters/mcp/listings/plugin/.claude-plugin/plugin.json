@@ -1,0 +1,13 @@
+{
+  "name": "sess",
+  "version": "0.10.0",
+  "description": "Let your agent ask people for answers and approvals by link, with signed receipts.",
+  "author": { "name": "Sess", "url": "https://sess.si" },
+  "homepage": "https://sess.si",
+  "repository": "https://github.com/w1991e/sess-sdk",
+  "license": "Apache-2.0",
+  "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
+  "icon": "./assets/icon-512.png",
+  "privacyPolicyUrl": "https://sess.si/privacy/",
+  "mcpServers": "./mcp.json"
+}

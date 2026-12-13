@@ -110,6 +110,9 @@ https://modelcontextprotocol.io/registry/authentication.
 | `listings/plugin/assets/` (the icons)        | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
 
 The plugin bundle holds `plugin.json`, Cursor's `.cursor-plugin/plugin.json` (see [Cursor](#cursor)),
+Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: the signed one-liner and
+keywords, the primary icon, the privacy policy URL and the bundle's `mcp.json`; it passes
+`claude plugin validate --strict --profile directory`; generated, not submitted),
 `mcp.json` (exactly one server: the remote endpoint), a
 `README.md`, one skill stub, `skills/ask-a-person/SKILL.md`, and the icons in `assets/`. No ZIP is
 checked in; build one when submitting.

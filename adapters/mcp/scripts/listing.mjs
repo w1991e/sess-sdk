@@ -300,6 +300,26 @@ function cursorPluginJson({ listing, manifest }) {
   };
 }
 
+// Claude Code's plugin manifest (.claude-plugin/plugin.json) for Anthropic's plugin directory, in the
+// same bundle and the same flat layout as Cursor's. Only listing.json's words: the signed one-liner
+// and keywords. The MCP server is the bundle's mcp.json (Claude Code reads its streamable-http entry
+// as an http server); skills/ is found by convention and needs no key.
+function claudePluginJson({ listing, manifest }) {
+  return {
+    name: listing.name,
+    version: manifest.version,
+    description: listing.copy.registry,
+    author: { name: listing.publisher.name, url: listing.publisher.url },
+    homepage: listing.homepage,
+    repository: listing.repository.url,
+    license: listing.license,
+    keywords: listing.copy.keywords,
+    icon: bundlePath(primaryIcon(listing)),
+    privacyPolicyUrl: url(listing.urls.privacy),
+    mcpServers: './mcp.json',
+  };
+}
+
 function mcpJson({ listing }) {
   return {
     $schema: listing.providers.agentPlugin.schemas.mcp.id,
@@ -743,6 +763,7 @@ export function generate(inputs) {
     ['server.json', formatJson(serverJson(inputs))],
     [`${PLUGIN_DIR}/plugin.json`, formatJson(pluginJson(inputs))],
     [listing.providers.cursorPlugin.output, formatFlatJson(cursorPluginJson(inputs))],
+    [listing.providers.claudePlugin.output, formatFlatJson(claudePluginJson(inputs))],
     [`${PLUGIN_DIR}/mcp.json`, formatJson(mcpJson(inputs))],
     [`${PLUGIN_DIR}/README.md`, pluginReadme(inputs)],
     [`${PLUGIN_DIR}/skills/${skill}/SKILL.md`, skillMd(inputs)],
@@ -919,6 +940,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
   same(`${PLUGIN_DIR}/plugin.json description`, json(`${PLUGIN_DIR}/plugin.json`).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
+  same(`${p.claudePlugin.output} description`, json(p.claudePlugin.output).description);
   same(`${p.claudeConnector.output} oneLiner`, json(p.claudeConnector.output).oneLiner);
   const dockerYaml = files.get(`${p.docker.output}/server.yaml`) ?? '';
   same(`${p.docker.output}/server.yaml description`, /^ {2}description: (.*)$/m.exec(dockerYaml)?.[1]);
@@ -937,6 +959,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
     ['package.json keywords', manifest.keywords],
     [`${PLUGIN_DIR}/plugin.json keywords`, json(`${PLUGIN_DIR}/plugin.json`).keywords],
     [`${p.cursorPlugin.output} keywords`, json(p.cursorPlugin.output).keywords],
+    [`${p.claudePlugin.output} keywords`, json(p.claudePlugin.output).keywords],
     [`${p.docker.output}/server.yaml tags`, dockerTags],
     [`${p.mcpso.output} Tags`, mcpsoTags],
   ];
@@ -1074,6 +1097,29 @@ export function validate(inputs, files, schemaTexts) {
     errors.push('Cursor plugin.json mcpServers must name the bundle’s mcp.json');
   if (`./${cursorManifest.logo}` !== bundlePath(primaryIcon(listing)))
     errors.push('Cursor plugin.json logo must name the primary committed icon');
+  // Claude Code's manifest in the same bundle: this server at this version, this repository, the
+  // privacy policy and the bundle's own files (what `claude plugin validate --profile directory` asks).
+  const claudePlugin = listing.providers.claudePlugin;
+  if (claudePlugin.output !== `${PLUGIN_DIR}/.claude-plugin/plugin.json`)
+    errors.push(`providers.claudePlugin.output must be ${PLUGIN_DIR}/.claude-plugin/plugin.json`);
+  const claudeManifest = json(claudePlugin.output);
+  if (claudeManifest.name !== listing.name || claudeManifest.version !== manifest.version)
+    errors.push("Claude plugin.json must name this server at package.json's version");
+  if (
+    !httpsUrl(claudeManifest.repository ?? '') ||
+    !claudeManifest.repository.startsWith('https://github.com/') ||
+    claudeManifest.repository !== listing.repository.url
+  )
+    errors.push("Claude plugin.json repository must be listing.json's HTTPS GitHub repository");
+  if (
+    claudeManifest.privacyPolicyUrl !== url(listing.urls.privacy) ||
+    !httpsUrl(claudeManifest.privacyPolicyUrl ?? '')
+  )
+    errors.push("Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL");
+  if (claudeManifest.mcpServers !== './mcp.json' || !files.has(`${PLUGIN_DIR}/mcp.json`))
+    errors.push('Claude plugin.json mcpServers must name the bundle’s mcp.json');
+  if (!claudeManifest.icon || claudeManifest.icon !== bundlePath(primaryIcon(listing)))
+    errors.push('Claude plugin.json icon must name the primary committed icon');
   const openai = plugin.extensions['com.openai'];
   const ui = openai.interface;
   const limit = (field, max) => {

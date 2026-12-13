@@ -292,6 +292,11 @@
         "note": "The founder submitted a Cursor publisher application on 2026-11-06 at 02:13Z: organization Sess, handle sess, the public repository above with the plugin at its root (.cursor-plugin/plugin.json plus this bundle at sess-sdk tag mcp-v0.1.1). Awaiting Cursor's review: submitted, not accepted, not listed. The public repository is regenerated from this bundle, and the founder pushes it."
       }
     },
+    "claudePlugin": {
+      "mapping": 1,
+      "output": "listings/plugin/.claude-plugin/plugin.json",
+      "note": "Claude Code's plugin manifest for Anthropic's plugin directory (founder 2026-12-13 03:30Z, B item 5), in the same bundle: the signed one-liner and keywords, this repository, the primary icon, the privacy policy URL and the bundle's mcp.json (the remote endpoint); the bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
+    },
     "claudeConnector": {
       "mapping": 1,
       "output": "listings/claude-connector.json",
