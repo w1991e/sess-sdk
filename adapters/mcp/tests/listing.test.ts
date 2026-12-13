@@ -1019,13 +1019,12 @@ describe('listing icons', () => {
     existsSync(join(base, path)) ? readFileSync(join(base, path)) : undefined;
   const ICON_URL = 'https://sess.si/assets/icons/24eb73d4a4d9';
 
-  it('are the Sess logos script’s 512 and 192 PNGs, square, at their pinned SHA-256s', () => {
+  it('are the Sess logo masters’ 512 and 192 PNGs, square, at their pinned SHA-256s', () => {
     const { icons } = inputs().listing;
-    expect(icons.source).toMatchObject({
-      repository: 'https://github.com/w1991e/sess',
-      commit: '43f169107f2b37a1e1b14ec69bc5ae446931445c',
-      generator: 'packages/design-tokens/scripts/logos.ts',
+    expect(icons.source).toEqual({
+      name: 'the Sess logo masters',
       iconSetVersion: '24eb73d4a4d9',
+      note: expect.any(String),
     });
     expect(icons.files).toEqual([
       {
@@ -1044,20 +1043,18 @@ describe('listing icons', () => {
       expect(pngSize(readBytes(f.path))).toEqual({ width: f.size, height: f.size });
   });
 
-  it('Cline’s icon is the logos script’s 400x400 tile, committed at its pinned SHA-256 and in no host list', () => {
+  it('Cline’s icon is the logo masters’ 400x400 tile, committed at its pinned SHA-256 and in no host list', () => {
     const listing = inputs().listing;
     const icon = listing.providers.cline.icon;
     expect(icon).toMatchObject({
       path: 'listings/plugin/assets/icon-400.png',
       size: 400,
       sha256: '77fbaa16ce8416d629983211c0c9dba495dd2f303cb1b76245ffd3072df56b4d',
-      source: {
-        repository: 'https://github.com/w1991e/sess',
-        commit: '88f9f89e87939034b0967ed48bd86293b40b352a',
-        generator: 'packages/design-tokens/scripts/logos.ts',
-        file: 'icon-400.png',
-        iconSetVersion: '00c368f1dadd',
-      },
+    });
+    expect(icon.source).toEqual({
+      name: 'the Sess logo masters',
+      file: 'icon-400.png',
+      iconSetVersion: '00c368f1dadd',
     });
     // Read from the PNG's own bytes: the signature, then IHDR width and height.
     const bytes = readBytes(icon.path)!;
@@ -1139,11 +1136,44 @@ describe('listing icons', () => {
     tooSmall.listing.icons.files[1].size = 32;
     tooSmall.listing.icons.value[1].sizes = ['32x32'];
     expect(check(tooSmall).errors).toContain('icons.files[1] must be at least 48x48');
-    const unsourced = inputs();
-    delete unsourced.listing.icons.source.commit;
-    expect(check(unsourced).errors).toContain(
-      'icons.source must name the Sess commit and the icons.json version the icons come from',
-    );
+    // The source names the logo masters and a 12-hex icon set version, and nothing else.
+    const sourceError =
+      'icons.source must name the Sess logo masters and the 12-hex icon set version the icons come from';
+    expect(check(inputs()).errors).not.toContain(sourceError);
+    const unversioned = inputs();
+    delete unversioned.listing.icons.source.iconSetVersion;
+    expect(check(unversioned).errors).toContain(sourceError);
+    const shortVersion = inputs();
+    shortVersion.listing.icons.source.iconSetVersion = '24eb73d4';
+    expect(check(shortVersion).errors).toContain(sourceError);
+    const unnamed = inputs();
+    delete unnamed.listing.icons.source.name;
+    expect(check(unnamed).errors).toContain(sourceError);
+    const withOrigin = inputs();
+    withOrigin.listing.icons.source.commit = '0'.repeat(40);
+    expect(check(withOrigin).errors).toContain(sourceError);
+    // A version that only reads as 12 hex once made a string, and an allowed key that is not a
+    // string (which could hold anything), are refused too.
+    const arrayVersion = inputs();
+    arrayVersion.listing.icons.source.iconSetVersion = ['24eb73d4a4d9'];
+    expect(check(arrayVersion).errors).toContain(sourceError);
+    const objectNote = inputs();
+    objectNote.listing.icons.source.note = { commit: '0'.repeat(40) };
+    expect(check(objectNote).errors).toContain(sourceError);
+    const clineError =
+      'providers.cline.icon.source must name the Sess logo masters, the file and the 12-hex icon set version';
+    expect(check(inputs()).errors).not.toContain(clineError);
+    const clineOrigin = inputs();
+    clineOrigin.listing.providers.cline.icon.source.generator = 'logos';
+    expect(check(clineOrigin).errors).toContain(clineError);
+    const clineUnversioned = inputs();
+    clineUnversioned.listing.providers.cline.icon.source.iconSetVersion = 'not-hex';
+    expect(check(clineUnversioned).errors).toContain(clineError);
+    // The file is required, whether or not the icon is served yet.
+    const clineNoFile = inputs();
+    delete clineNoFile.listing.providers.cline.icon.source.file;
+    delete clineNoFile.listing.providers.cline.icon.url;
+    expect(check(clineNoFile).errors).toContain(clineError);
     const i = inputs();
     let files = edit(generate(i), 'server.json', (s) => {
       s.icons.pop();
