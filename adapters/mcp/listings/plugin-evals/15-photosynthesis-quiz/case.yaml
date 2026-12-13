@@ -1,0 +1,21 @@
+schema_version: '1.1'
+name: 15-photosynthesis-quiz
+description: Fable's sheet claude-plugin-skills-2026-12-13, section 4 item 3, prompt 15. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
+tags: [none]
+runs: 3
+execution:
+  prompt: |-
+    Quiz me on photosynthesis.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: no-skill
+    tool: Skill
+    min: 0
+    max: 0
+  - type: regex
+    name: no-sess-tool
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete)'
+    match: not_contains
