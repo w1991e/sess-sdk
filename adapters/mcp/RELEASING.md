@@ -28,7 +28,7 @@ owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 20
 
 `0.10.0` is prepared, not published (tag `mcp-v0.10.0`, on `@sess.si/sdk` 0.10.0, tool schemas
 `sess-mcp-tools/8`). Its contents are the `0.10.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships
-only on `@sess.si/sdk` 0.10.0, and not before the inbox is switched on in Sess production: its
+only on `@sess.si/sdk` 0.10.0, and before the inbox is switched on in Sess production (Sess founder 2026-12-13 19:26Z item 2): its
 packet, `release/v0.10.0-packet.md`, is written in the SDK's registry transition PR, once
 `@sess.si/sdk` 0.10.0 is published and the tarball can be computed. `0.9.0` stays on `latest` until
 it is published. `@sess.si/mcp` 0.10.0 must never ship on `@sess.si/sdk` 0.9.0, and the release
