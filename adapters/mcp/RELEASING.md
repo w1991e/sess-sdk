@@ -23,8 +23,8 @@ replacing `0.8.0`. Its contents are the `0.9.0` entry in [CHANGELOG.md](CHANGELO
 2026-11-10T22:12:00Z), `0.2.0` ([release/v0.2.0-packet.md](release/v0.2.0-packet.md)) and `0.1.1`
 ([release/v0.1.1-packet.md](release/v0.1.1-packet.md)) were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
-owner's and has not happened yet: the Registry's latest `si.sess/sess` is still 0.3.0 (read
-2026-11-23).
+owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
+2026-12-13).
 
 `0.10.0` is prepared, not published (tag `mcp-v0.10.0`, on `@sess.si/sdk` 0.10.0, tool schemas
 `sess-mcp-tools/8`). Its contents are the `0.10.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships
