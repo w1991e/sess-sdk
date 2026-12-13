@@ -346,11 +346,11 @@ function pluginReadme({ listing, tools }) {
   return [
     `# ${listing.displayName}`,
     '',
-    // What the plugin runs, after the first paragraph and before the tool list (founder 2026-12-13
-    // 04:08Z item 15).
-    ...listing.copy.long
-      .split('\n\n')
-      .flatMap((p, i) => (i === 0 ? [p, '', listing.copy.runsLine, ''] : [p, ''])),
+    // The long's paragraphs together, then what the plugin runs as its own paragraph just before
+    // Connect (founder 2026-12-13 04:08Z item 15 signed the words; 04:30Z item 1 the place).
+    ...listing.copy.long.split('\n\n').flatMap((p) => [p, '']),
+    listing.copy.runsLine,
+    '',
     '## Connect',
     '',
     `- Server URL: \`${listing.remote.url}\` (Streamable HTTP).`,
@@ -1144,18 +1144,16 @@ export function validate(inputs, files, schemaTexts) {
     Object.keys(claudeServer ?? {}).some((k) => k !== 'type' && k !== 'url')
   )
     errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
-  // The plugin README says what the plugin runs, after its first paragraph and before the tool list
-  // (founder 2026-12-13 04:08Z item 15).
+  // The plugin README says what the plugin runs, as its own paragraph after the long and just before
+  // Connect (founder 2026-12-13 04:08Z item 15, the words; 04:30Z item 1, the place).
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
-  const firstParagraph = listing.copy.long.split('\n\n')[0];
   if (
     typeof listing.copy.runsLine !== 'string' ||
     !listing.copy.runsLine ||
-    !pluginReadmeText.includes(`\n\n${firstParagraph}\n\n${listing.copy.runsLine}\n\n`) ||
-    pluginReadmeText.indexOf(listing.copy.runsLine) > pluginReadmeText.indexOf('\n## Tools\n')
+    !pluginReadmeText.includes(`\n\n${listing.copy.long}\n\n${listing.copy.runsLine}\n\n## Connect\n`)
   )
     errors.push(
-      `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after its first paragraph, before the tool list`,
+      `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after the long, just before Connect`,
     );
   if (!claudeManifest.icon || claudeManifest.icon !== bundlePath(primaryIcon(listing)))
     errors.push('Claude plugin.json icon must name the primary committed icon');
