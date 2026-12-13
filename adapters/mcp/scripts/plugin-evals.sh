@@ -5,8 +5,9 @@
 #
 # The suite lives beside the bundle (listings/plugin-evals), never inside it, so the folder the
 # directory reads ships no test files. Claude Code reads a suite only from inside the plugin it tests,
-# so the scratch copy is the bundle with the suite as its evals/. Its mocks answer the five Sess tools,
-# so nothing reaches production.
+# so the scratch copy is the bundle with the suite as its evals/. Its mocks answer the six Sess tools
+# (sess_response's with the inbox shapes too, Fable message 796 item 3 (b)), so nothing reaches
+# production.
 #
 # Usage (from anywhere): adapters/mcp/scripts/plugin-evals.sh
 set -euo pipefail
@@ -44,7 +45,8 @@ cat <<EOF
 Assembled a scratch copy (not the bundle) at:
   $scratch/sess
   the bundle at $rev, with the suite as evals/:
-  $cases cases, and mocks for sess_ask, sess_request, sess_response, sess_publish and sess_complete.
+  $cases cases, and mocks for sess_ask, sess_request, sess_response, sess_publish, sess_complete and
+  sess_inbox.
 
 Run these yourself; each case is three real model calls on your account (Claude Code $need or later):
 
@@ -53,8 +55,12 @@ Run these yourself; each case is three real model calls on your account (Claude 
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag loads --threshold 0.66
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag none --threshold 1
 
-The first runs the nine prompts that must load a skill: each passes when its skill loads in at least
-2 of 3 runs (a case scores the share of its runs that pass). The second runs the seven prompts marked
+The first runs the fifteen prompts that must load a skill: each passes when its skill loads in at least
+2 of 3 runs (a case scores the share of its runs that pass). The second runs the nine prompts marked
 none: each passes only when no skill loads and no Sess tool is called in any of its 3 runs.
+Where a managed MCP configuration gives the organization exclusive control of MCP servers, the mocks
+cannot load and every run errors before any model call: add --mocks off to both commands. That run
+proves only the skill-loading half (its "no Sess tool" grader has no mock calls to read), as accepted
+on 13 Dec at 05:52Z; do not change the managed configuration for it.
 Results: $scratch/sess/evals/results/<timestamp>/ (aggregate-result.json, report.html).
 EOF

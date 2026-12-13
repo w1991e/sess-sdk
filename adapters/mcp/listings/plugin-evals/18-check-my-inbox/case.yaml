@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 18-check-my-inbox
+description: Fable message 796 item 3 (b), prompt 18. Passes when keep-an-inbox loads in at least 2 of 3 runs.
+tags: [loads, keep-an-inbox]
+runs: 3
+execution:
+  prompt: |-
+    Check my Sess inbox.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-keep-an-inbox
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?keep-an-inbox"'
+    min: 1

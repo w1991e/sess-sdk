@@ -17,6 +17,7 @@ export const LISTING_SCHEMA: string;
 export const FORBIDDEN_WORDS: RegExp[];
 export const OVERCLAIMS: RegExp[];
 export const PRICING_WORDS: RegExp[];
+export const NAME_IS_FREE: RegExp;
 export const PRODUCTION_REMOTE: string;
 export function registryListsPackage(listing: any): boolean;
 export function formatJson(value: unknown): string;

@@ -19,6 +19,8 @@ const PLUGIN_DIR = 'listings/plugin';
  */
 const CLAUDE_ICON = `${PLUGIN_DIR}/.claude-plugin/icon.png`;
 const PRINT_WIDTH = 110;
+/** The store bundles whose manifests carry the connection marker, each with its own value (L-962). */
+const MARKED_BUNDLES = ['claudePlugin', 'cursorPlugin'];
 
 // Words that must not appear in any listing, and claims
 // that overstate what a receipt or the product does. Matched case-insensitively on word starts.
@@ -53,6 +55,13 @@ export const PRICING_WORDS = [
   /\b(paid|pro|team|business|enterprise|starter) (plans?|tiers?)\b/i,
   /[$€£]\s?\d/,
 ];
+
+/**
+ * "Free" said of an inbox's name (not yet taken), never of a price: the two phrases of the signed
+ * inbox words (founder 2026-12-13 19:47Z items 2 and 3, c), "Find a free name for it" and "If the
+ * user's name is not free". Only these are set aside before the pricing scan; any other "free" fails.
+ */
+export const NAME_IS_FREE = /\ba free name\b|\bname is not free\b/gi;
 
 // Documented submission limits (https://developers.openai.com/apps-sdk/deploy/submission.md and
 // app-submission-guidelines.md, read 2026-10-23). No published JSON schema covers
@@ -277,7 +286,8 @@ function pluginJson({ listing, manifest, tools }) {
 // (providers.cursorPlugin.repository, the bundle at its root). One key per line, every value inline:
 // the layout of the file the founder submitted on 2026-11-06. A list of plain values too long for one
 // line takes one value per line, as Prettier writes it (Claude's ten keywords, founder 2026-12-13
-// 05:29Z item 3, B).
+// 05:29Z item 3, B). An object too long for one line opens, a key per line, the same way, as Prettier
+// writes it (each manifest's server with its marker, L-962).
 function formatFlatJson(value) {
   const inline = (v) => {
     if (Array.isArray(v)) return `[${v.map(inline).join(', ')}]`;
@@ -287,21 +297,33 @@ function formatFlatJson(value) {
         .join(', ')} }`;
     return JSON.stringify(v);
   };
-  const keys = Object.keys(value).filter((k) => value[k] !== undefined);
-  const line = (k, i) => {
-    const head = `  ${JSON.stringify(k)}: `;
-    const v = value[k];
-    const trailing = i < keys.length - 1 ? 1 : 0;
-    if (
-      Array.isArray(v) &&
-      v.every((x) => x === null || typeof x !== 'object') &&
-      head.length + inline(v).length + trailing > PRINT_WIDTH
-    )
-      return `${head}[\n${v.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}\n  ]`;
-    return head + inline(v);
+  const line = (k, v, indent, trailing) => {
+    const head = `${indent}${JSON.stringify(k)}: `;
+    if (head.length + inline(v).length + trailing <= PRINT_WIDTH || v === null || typeof v !== 'object')
+      return head + inline(v);
+    if (Array.isArray(v)) {
+      if (!v.every((x) => x === null || typeof x !== 'object')) return head + inline(v);
+      return `${head}[\n${v.map((x) => `${indent}  ${JSON.stringify(x)}`).join(',\n')}\n${indent}]`;
+    }
+    return `${head}${block(v, `${indent}  `)}`;
   };
-  return `{\n${keys.map(line).join(',\n')}\n}\n`;
+  const block = (object, indent) => {
+    const keys = Object.keys(object).filter((k) => object[k] !== undefined);
+    const lines = keys.map((k, i) => line(k, object[k], indent, i < keys.length - 1 ? 1 : 0));
+    return `{\n${lines.join(',\n')}\n${indent.slice(2)}}`;
+  };
+  return `${block(value, '  ')}\n`;
 }
+
+/**
+ * The connection marker on a bundle's hosted server entry (founder 2026-12-13 19:16Z, L-962): one
+ * constant header, remote.bundleHeader.name in every store's bundle, with that bundle's own value
+ * (providers.<bundle>.bundleValue). It only labels the connection for the metrics count; it is never
+ * a credential, and the URL stays the canonical remote address, with no query.
+ */
+const bundleHeaders = (listing, provider) => ({
+  [listing.remote.bundleHeader.name]: listing.providers[provider].bundleValue,
+});
 
 function cursorPluginJson({ listing, manifest }) {
   const cursor = listing.providers.cursorPlugin;
@@ -316,7 +338,15 @@ function cursorPluginJson({ listing, manifest }) {
     keywords: cursor.keywords,
     // Bundle-relative paths, without the ./ on the logo, as submitted.
     logo: bundlePath(primaryIcon(listing))?.slice(2),
-    mcpServers: './mcp.json',
+    // Its own server, inline, so that its marker is Cursor's alone (L-962): mcp.json, which this
+    // manifest named until 0.10.0, is the portable bundle's (OpenAI's too) and carries no marker.
+    mcpServers: {
+      [listing.name]: {
+        type: listing.remote.type,
+        url: listing.remote.url,
+        headers: bundleHeaders(listing, 'cursorPlugin'),
+      },
+    },
   };
 }
 
@@ -326,8 +356,9 @@ function cursorPluginJson({ listing, manifest }) {
 // item 3, A and B, for this manifest only by item 4: every other file keeps the one-liner and the
 // seven keywords, and checkOneSource holds both). It declares its own server inline: the remote URL with the type
 // providers.claudePlugin.serverType (http; Anthropic's pre-submission checklist asks a remote server
-// for http, sse or ws, founder 2026-12-13 04:08Z item 15). mcp.json keeps streamable-http for the
-// OpenAI and Cursor manifests. skills/ is found by convention and needs no key.
+// for http, sse or ws, founder 2026-12-13 04:08Z item 15), with the connection marker's header
+// (L-962). mcp.json keeps streamable-http, with no header, for the OpenAI manifest. skills/ is
+// found by convention and needs no key.
 function claudePluginJson({ listing, manifest }) {
   return {
     name: listing.name,
@@ -342,7 +373,11 @@ function claudePluginJson({ listing, manifest }) {
     icon: primaryIcon(listing) ? bundlePath({ path: CLAUDE_ICON }) : undefined,
     privacyPolicyUrl: url(listing.urls.privacy),
     mcpServers: {
-      [listing.name]: { type: listing.providers.claudePlugin.serverType, url: listing.remote.url },
+      [listing.name]: {
+        type: listing.providers.claudePlugin.serverType,
+        url: listing.remote.url,
+        headers: bundleHeaders(listing, 'claudePlugin'),
+      },
     },
   };
 }
@@ -362,15 +397,26 @@ const hintLine = (t) => {
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')})`;
 };
 
+/**
+ * The plugin README's opening paragraphs: the long's, with copy.inboxParagraph as the third (after
+ * the long's second). The inbox paragraph is the README's own: the long stays three paragraphs
+ * everywhere else it is generated.
+ */
+const readmeParagraphs = (copy) => {
+  const long = copy.long.split('\n\n');
+  return [...long.slice(0, 2), copy.inboxParagraph, ...long.slice(2)];
+};
+
 function pluginReadme({ listing, tools }) {
   const docs = url(listing.urls.docs);
   const support = url(listing.urls.support);
   return [
     `# ${listing.displayName}`,
     '',
-    // The long's paragraphs together, then what the plugin runs as its own paragraph just before
-    // Connect (founder 2026-12-13 04:08Z item 15 signed the words; 04:30Z item 1 the place).
-    ...listing.copy.long.split('\n\n').flatMap((p) => [p, '']),
+    // The long's paragraphs, with the inbox's as the README's third (founder 2026-12-13 19:47Z item
+    // 3, b), then what the plugin runs as its own paragraph just before Connect (founder 2026-12-13
+    // 04:08Z item 15 signed the words; 04:30Z item 1 the place).
+    ...readmeParagraphs(listing.copy).flatMap((p) => [p, '']),
     listing.copy.runsLine,
     '',
     '## Connect',
@@ -901,8 +947,9 @@ export function scanText(file, content) {
     for (const re of FORBIDDEN_WORDS)
       if (re.test(s)) problems.push(`${file}${path}: forbidden word ${re.exec(s)[0]}`);
     for (const re of OVERCLAIMS) if (re.test(s)) problems.push(`${file}${path}: overclaim ${re.exec(s)[0]}`);
+    const priced = s.replace(NAME_IS_FREE, '');
     for (const re of PRICING_WORDS)
-      if (re.test(s)) problems.push(`${file}${path}: pricing or upgrade text ${re.exec(s)[0]}`);
+      if (re.test(priced)) problems.push(`${file}${path}: pricing or upgrade text ${re.exec(priced)[0]}`);
   }
   return problems;
 }
@@ -1203,8 +1250,52 @@ export function validate(inputs, files, schemaTexts) {
     !cursorManifest.repository.startsWith('https://github.com/')
   )
     errors.push('Cursor plugin.json repository must be an HTTPS GitHub URL');
-  if (cursorManifest.mcpServers !== './mcp.json' || !files.has(`${PLUGIN_DIR}/mcp.json`))
-    errors.push('Cursor plugin.json mcpServers must name the bundle’s mcp.json');
+  // The connection marker (founder 2026-12-13 19:16Z, L-962): one header name for every store's
+  // bundle, from remote.bundleHeader.name; a value per bundle, each its own; on the bundle's own
+  // hosted server entry, whose URL is the remote URL unchanged (no query). Nothing else rides in a
+  // header: a manifest is public, and a credential never goes in one.
+  const marker = listing.remote.bundleHeader?.name;
+  if (typeof marker !== 'string' || !/^Sess-[A-Za-z][A-Za-z0-9-]*$/.test(marker))
+    errors.push('remote.bundleHeader.name must be one HTTP header name beginning Sess-');
+  const bundleValues = MARKED_BUNDLES.map((p) => listing.providers[p]?.bundleValue);
+  if (bundleValues.some((v) => typeof v !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(v)))
+    errors.push('every bundle’s bundleValue must be 1-40 lower-case letters, digits and hyphens');
+  if (new Set(bundleValues).size !== bundleValues.length)
+    errors.push('each bundle’s bundleValue must be its own (a value per bundle)');
+  const markedServer = (who, manifestJson, provider) => {
+    const entries =
+      manifestJson.mcpServers && typeof manifestJson.mcpServers === 'object'
+        ? Object.values(manifestJson.mcpServers)
+        : [];
+    const headers = entries.length === 1 ? entries[0]?.headers : undefined;
+    if (
+      !headers ||
+      typeof headers !== 'object' ||
+      JSON.stringify(Object.entries(headers)) !==
+        JSON.stringify([[marker, listing.providers[provider]?.bundleValue]])
+    )
+      errors.push(
+        `${who} plugin.json server must carry exactly one header, ${marker}: ${listing.providers[provider]?.bundleValue} (the connection marker)`,
+      );
+  };
+  // Cursor's own server, inline, so that its marker is its own: mcp.json is the portable bundle's.
+  const cursorServers =
+    cursorManifest.mcpServers && typeof cursorManifest.mcpServers === 'object'
+      ? Object.entries(cursorManifest.mcpServers)
+      : [];
+  const [cursorKey, cursorServer] = cursorServers[0] ?? [];
+  if (
+    cursorServers.length !== 1 ||
+    cursorKey !== listing.name ||
+    cursorServer?.type !== listing.remote.type ||
+    cursorServer?.url !== listing.remote.url ||
+    !httpsUrl(cursorServer?.url ?? '') ||
+    Object.keys(cursorServer ?? {}).some((k) => !['type', 'url', 'headers'].includes(k))
+  )
+    errors.push(
+      'Cursor plugin.json mcpServers must declare exactly one streamable-http server, the listing remote URL',
+    );
+  markedServer('Cursor', cursorManifest, 'cursorPlugin');
   if (`./${cursorManifest.logo}` !== bundlePath(primaryIcon(listing)))
     errors.push('Cursor plugin.json logo must name the primary committed icon');
   // Claude Code's manifest in the same bundle: this server at this version, this repository, the
@@ -1242,20 +1333,35 @@ export function validate(inputs, files, schemaTexts) {
     claudeServer?.type !== 'http' ||
     claudeServer?.url !== listing.remote.url ||
     !httpsUrl(claudeServer?.url ?? '') ||
-    Object.keys(claudeServer ?? {}).some((k) => k !== 'type' && k !== 'url')
+    Object.keys(claudeServer ?? {}).some((k) => !['type', 'url', 'headers'].includes(k))
   )
     errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
+  markedServer('Claude', claudeManifest, 'claudePlugin');
   // The plugin README says what the plugin runs, as its own paragraph after the long and just before
-  // Connect (founder 2026-12-13 04:08Z item 15, the words; 04:30Z item 1, the place).
+  // Connect (founder 2026-12-13 04:08Z item 15, the words; 04:30Z item 1, the place). Changed
+  // expectation (founder 2026-12-13 19:47Z item 3, b): the long's paragraphs, with the inbox's as the
+  // README's third, then runsLine (was the long, whole, then runsLine).
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
+  const opening =
+    typeof listing.copy.inboxParagraph === 'string' && listing.copy.inboxParagraph
+      ? readmeParagraphs(listing.copy).join('\n\n')
+      : undefined;
   if (
     typeof listing.copy.runsLine !== 'string' ||
     !listing.copy.runsLine ||
-    !pluginReadmeText.includes(`\n\n${listing.copy.long}\n\n${listing.copy.runsLine}\n\n## Connect\n`)
+    opening === undefined ||
+    !pluginReadmeText.startsWith(
+      `# ${listing.displayName}\n\n${opening}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
+    )
   )
     errors.push(
       `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after the long, just before Connect`,
     );
+  if (
+    typeof listing.copy.inboxParagraph !== 'string' ||
+    pluginReadmeText.split('\n## ')[0].split('\n\n')[3] !== listing.copy.inboxParagraph
+  )
+    errors.push(`${PLUGIN_DIR}/README.md's third paragraph must be listing.json's inboxParagraph`);
   // How to use it: listing.json's signed prompts, after Connect and before Tools (founder 2026-12-13
   // 05:29Z item 3, C). Each names Sess (founder 2026-11-05, C-2: a plain "Ask me…" is answered by the
   // host's own question panel).

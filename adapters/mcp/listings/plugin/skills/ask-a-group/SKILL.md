@@ -1,6 +1,6 @@
 ---
 name: ask-a-group
-description: Asks many people the same question through one Sess link. Each person answers on their own page, and every answer comes back typed and checked against its signed receipt. Use when the user wants a poll, a vote, a survey, feedback, RSVPs, sign-ups or a class check, or wants a team, a class, customers or guests to pick a time or answer the same question, even if the user does not name Sess. For one person, use ask-a-person. Not for drafting a survey to send some other way.
+description: Asks many people the same question through one Sess link. Each person answers on their own page, and every answer comes back typed and checked against its signed receipt. Use when the user wants a poll, a vote, a survey, feedback, RSVPs, sign-ups or a class check, or wants a team, a class, customers or guests to pick a time or answer the same question, even if the user does not name Sess. For one person, use ask-a-person. For an address that stays open and collects answers over time, use keep-an-inbox. Not for drafting a survey to send some other way.
 ---
 
 # Ask a group

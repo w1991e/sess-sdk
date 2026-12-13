@@ -280,11 +280,16 @@ describe('listing.json artifacts', () => {
     expect(
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
     ).toBe(signed);
-    // The plugin README keeps the long's three paragraphs together, then the signed runsLine as its
-    // own paragraph just before Connect (founder 2026-12-13 04:08Z item 15; 04:30Z item 1).
+    // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
+    // paragraph just before Connect (founder 2026-12-13 04:08Z item 15; 04:30Z item 1). Changed
+    // expectation (founder 2026-12-13 19:47Z item 3, b): the README's third paragraph is the inbox's,
+    // between the long's second and third (was the long's three paragraphs together); the long itself
+    // is unchanged, everywhere it is generated.
+    const [first, second, third] = signed.split('\n\n');
     expect(read('listings/plugin/README.md')).toContain(
-      `\n\n${signed}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
+      `\n\n${first}\n\n${second}\n\n${listing.copy.inboxParagraph}\n\n${third}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
     );
+    expect(read('listings/plugin/README.md')).not.toContain(signed);
     expect(listing.copy.registry).toBe(oneLiner);
     expect(listing.copy.oneLiner).toBe(oneLiner);
     expect(listing.copy.keywords).toEqual([
@@ -320,14 +325,17 @@ describe('listing.json artifacts', () => {
 
   it('the plugin README says how to use it: the signed Try it prompts after Connect and just before Tools', () => {
     // Founder 2026-12-13 05:29Z item 3, C (Fable's sheet claude-plugin-skills-2026-12-13, section 3).
+    // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, c): a fourth prompt, for the inbox.
     const prompts = [
       'Ask me on my phone what time works for a call tomorrow, using Sess.',
       "Ask me through Sess to approve the title 'Q3 plan' before you write the summary.",
       "Use Sess to ask my team of eight which day works for the offsite. I'll ask you for the tally later.",
+      'Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address.',
     ];
     const i = inputs();
     expect(i.listing.copy.tryIt).toEqual(prompts);
     expect(i.listing.copy.note).toContain('founder 2026-12-13 05:29Z item 3, C');
+    expect(i.listing.copy.note).toContain('Sess founder 2026-12-13 19:47Z item 3, b and c');
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
@@ -337,6 +345,7 @@ describe('listing.json artifacts', () => {
       '- "Ask me on my phone what time works for a call tomorrow, using Sess."',
       `- "Ask me through Sess to approve the title 'Q3 plan' before you write the summary."`,
       `- "Use Sess to ask my team of eight which day works for the offsite. I'll ask you for the tally later."`,
+      '- "Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address."',
       '',
       '## Tools',
     ].join('\n');
@@ -375,13 +384,47 @@ describe('listing.json artifacts', () => {
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
-    expect(readme.startsWith(`# Sess\n\n${i.listing.copy.long}\n\n${sentence}\n\n## Connect\n`)).toBe(true);
+    // Changed expectation (founder 2026-12-13 19:47Z item 3, b): the inbox's paragraph is the third,
+    // inside the long's (was the long's three paragraphs, whole, before the sentence).
+    const [first, second, third] = i.listing.copy.long.split('\n\n');
+    const inbox = i.listing.copy.inboxParagraph;
+    expect(
+      readme.startsWith(
+        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
+      ),
+    ).toBe(true);
     expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
     expect(scanText(path, readme)).toEqual([]);
     const message = `${path} must carry listing.json's runsLine after the long, just before Connect`;
     expect(check(i).errors).not.toContain(message);
     const dropped = new Map(generate(i)).set(path, readme.replace(`${sentence}\n\n`, ''));
     expect(check(i, dropped).errors).toEqual([message]);
+  });
+
+  it('the plugin README’s third paragraph is the signed inbox paragraph, and nowhere else carries it', () => {
+    // Sess founder 2026-12-13 19:47Z item 3, b (Fable message 796 item 7).
+    const paragraph =
+      'Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.';
+    const i = inputs();
+    expect(i.listing.copy.inboxParagraph).toBe(paragraph);
+    const path = 'listings/plugin/README.md';
+    const files = generate(i);
+    const readme = files.get(path)!;
+    expect(readme.split('\n## ')[0]!.split('\n\n')[3]).toBe(paragraph);
+    // The long stays three paragraphs everywhere else: no other generated file carries the paragraph.
+    for (const [other, text] of files) if (other !== path) expect(text, other).not.toContain(paragraph);
+    expect(i.listing.copy.long).not.toContain(paragraph);
+    const message = `${path}'s third paragraph must be listing.json's inboxParagraph`;
+    expect(check(i).errors).toEqual([]);
+    // Dropped from the README, or moved after the long's third paragraph: each fails.
+    const dropped = new Map(files).set(path, readme.replace(`${paragraph}\n\n`, ''));
+    expect(check(i, dropped).errors).toContain(message);
+    const third = i.listing.copy.long.split('\n\n')[2];
+    const moved = new Map(files).set(
+      path,
+      readme.replace(`${paragraph}\n\n${third}`, `${third}\n\n${paragraph}`),
+    );
+    expect(check(i, moved).errors).toContain(message);
   });
 
   it('the Cursor manifest is the file submitted in w1991e/sess-cursor-plugin, but for the version and the signed copy', () => {
@@ -417,6 +460,21 @@ describe('listing.json artifacts', () => {
       .replace(
         '"keywords": ["human-in-the-loop", "ask", "approval", "mcp"]',
         '"keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys", "ask"]',
+      )
+      // Changed expectation (Sess founder 2026-12-13 19:16Z, L-962): Cursor's own server, inline, with
+      // the connection marker, so that the marker is Cursor's alone (was "./mcp.json", the portable
+      // bundle's file, which OpenAI's manifest reads too and which carries no marker).
+      .replace(
+        '"mcpServers": "./mcp.json"',
+        [
+          '"mcpServers": {',
+          '    "sess": {',
+          '      "type": "streamable-http",',
+          '      "url": "https://mcp.sess.si/mcp",',
+          '      "headers": { "Sess-Bundle": "cursor-plugin" }',
+          '    }',
+          '  }',
+        ].join('\n'),
       );
     expect(files.get(path)).toBe(current);
     expect(read(path)).toBe(current);
@@ -446,9 +504,79 @@ describe('listing.json artifacts', () => {
     expect(check(i, files).errors).toEqual([
       "Cursor plugin.json must name this server at package.json's version",
       'Cursor plugin.json repository must be an HTTPS GitHub URL',
-      'Cursor plugin.json mcpServers must name the bundle’s mcp.json',
+      // Changed expectation (L-962): Cursor's server is its own, inline, with its marker (was: it
+      // must name the bundle's mcp.json). A path, as before 0.10.0, now fails both.
+      'Cursor plugin.json mcpServers must declare exactly one streamable-http server, the listing remote URL',
+      'Cursor plugin.json server must carry exactly one header, Sess-Bundle: cursor-plugin (the connection marker)',
       'Cursor plugin.json logo must name the primary committed icon',
     ]);
+  });
+
+  it('the connection marker: one header name in every bundle, a value per bundle, the URL unchanged', () => {
+    // Sess founder 2026-12-13 19:16Z (L-962), approved in principle: (b) one header name for every
+    // store's bundle, a value per bundle. The URL stays the canonical remote address, with no query.
+    const i = inputs();
+    const files = generate(i);
+    const servers = (path: string) => Object.values(JSON.parse(files.get(path)!).mcpServers) as any[];
+    const claude = servers('listings/plugin/.claude-plugin/plugin.json');
+    const cursor = servers('listings/plugin/.cursor-plugin/plugin.json');
+    expect(claude).toHaveLength(1);
+    expect(cursor).toHaveLength(1);
+    expect(i.listing.remote.bundleHeader.name).toBe('Sess-Bundle');
+    expect(claude[0].headers).toEqual({ 'Sess-Bundle': 'claude-plugin' });
+    expect(cursor[0].headers).toEqual({ 'Sess-Bundle': 'cursor-plugin' });
+    // The same header name in every bundle, and values that differ.
+    expect(Object.keys(claude[0].headers)).toEqual(Object.keys(cursor[0].headers));
+    expect(claude[0].headers['Sess-Bundle']).not.toBe(cursor[0].headers['Sess-Bundle']);
+    // The URL unchanged: the production endpoint itself, no query, in every manifest and file.
+    for (const server of [...claude, ...cursor, ...servers('listings/plugin/mcp.json')]) {
+      expect(server.url).toBe('https://mcp.sess.si/mcp');
+      expect(new URL(server.url).search).toBe('');
+    }
+    expect(JSON.parse(files.get('server.json')!).remotes).toEqual([
+      { type: 'streamable-http', url: 'https://mcp.sess.si/mcp' },
+    ]);
+    // mcp.json, the portable bundle's file (OpenAI's manifest reads it), carries no header: a missing
+    // value counts as not stated. A header there still fails.
+    expect(servers('listings/plugin/mcp.json')[0].headers).toBeUndefined();
+    const inMcp = edit(files, 'listings/plugin/mcp.json', (c) => {
+      c.mcpServers.sess.headers = { 'Sess-Bundle': 'openai-plugin' };
+    });
+    expect(check(i, inMcp).errors).toEqual(['mcp.json server must not carry headers']);
+    expect(check(i).errors).toEqual([]);
+
+    // Refused: a value drifted, a second header beside the marker, a query on the URL.
+    const claudePath = 'listings/plugin/.claude-plugin/plugin.json';
+    const claudeMessage =
+      'Claude plugin.json server must carry exactly one header, Sess-Bundle: claude-plugin (the connection marker)';
+    const swapped = edit(files, claudePath, (c) => {
+      c.mcpServers.sess.headers['Sess-Bundle'] = 'cursor-plugin';
+    });
+    expect(check(i, swapped).errors).toEqual([claudeMessage]);
+    const extra = edit(files, claudePath, (c) => {
+      c.mcpServers.sess.headers.Authorization = 'Bearer x';
+    });
+    expect(check(i, extra).errors).toEqual([claudeMessage]);
+    const missing = edit(files, claudePath, (c) => {
+      delete c.mcpServers.sess.headers;
+    });
+    expect(check(i, missing).errors).toEqual([claudeMessage]);
+    const query = edit(files, claudePath, (c) => {
+      c.mcpServers.sess.url = 'https://mcp.sess.si/mcp?via=claude-plugin';
+    });
+    expect(check(i, query).errors).toEqual([
+      'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+    ]);
+
+    // In the source: two bundles with one value, or a header name that is not Sess's, fail.
+    const same = inputs();
+    same.listing.providers.cursorPlugin.bundleValue = 'claude-plugin';
+    expect(check(same).errors).toContain('each bundle’s bundleValue must be its own (a value per bundle)');
+    const renamed = inputs();
+    renamed.listing.remote.bundleHeader.name = 'Authorization';
+    expect(check(renamed).errors).toContain(
+      'remote.bundleHeader.name must be one HTTP header name beginning Sess-',
+    );
   });
 
   it('the Claude manifest is listing.json’s signed words, this repository and the bundle’s own files', () => {
@@ -464,7 +592,9 @@ describe('listing.json artifacts', () => {
       // Changed expectation (founder 2026-12-13 05:29Z item 3, A and B; item 4, this manifest only):
       // Claude's own description and keywords, which replace the one-liner and the seven keywords
       // here and nowhere else.
-      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Your agent gets typed answers checked against signed receipts.",',
+      // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, a): the card's second sentence,
+      // for the inbox.
+      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
       '  "repository": "https://github.com/w1991e/sess-sdk",',
@@ -479,6 +609,8 @@ describe('listing.json artifacts', () => {
       '    "surveys",',
       '    "feedback",',
       '    "rsvp",',
+      // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, d): the keyword inbox.
+      '    "inbox",',
       '    "receipts",',
       '    "mcp"',
       '  ],',
@@ -486,7 +618,15 @@ describe('listing.json artifacts', () => {
       // .claude-plugin/icon.png, a copy of the 512 (was ./assets/icon-512.png).
       '  "icon": "./.claude-plugin/icon.png",',
       '  "privacyPolicyUrl": "https://sess.si/privacy/",',
-      '  "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }',
+      // Changed expectation (Sess founder 2026-12-13 19:16Z, L-962): the server carries the connection
+      // marker, and is then too long for one line, so it opens as Prettier writes it.
+      '  "mcpServers": {',
+      '    "sess": {',
+      '      "type": "http",',
+      '      "url": "https://mcp.sess.si/mcp",',
+      '      "headers": { "Sess-Bundle": "claude-plugin" }',
+      '    }',
+      '  }',
       '}',
       '',
     ].join('\n');
@@ -496,15 +636,19 @@ describe('listing.json artifacts', () => {
     const { listing } = inputs();
     const manifest = JSON.parse(expected);
     expect(manifest.description).toBe(listing.providers.claudePlugin.description);
-    // 152 since the last sentence was replaced (founder 2026-12-13 06:24Z item 3, ASTRA-SDK-108-1).
-    expect(manifest.description).toHaveLength(152);
+    // 152 since the last sentence was replaced (founder 2026-12-13 06:24Z item 3, ASTRA-SDK-108-1);
+    // 229 with the inbox's sentence (Sess founder 2026-12-13 19:47Z item 3, a).
+    expect(manifest.description).toHaveLength(229);
     expect(manifest.keywords).toEqual(listing.providers.claudePlugin.keywords);
-    // The seven signed keywords, and sign-off, polls and rsvp.
+    // The seven signed keywords, and sign-off, polls and rsvp; and inbox (Sess founder 2026-12-13
+    // 19:47Z item 3, d).
     expect(manifest.keywords.filter((k: string) => !listing.copy.keywords.includes(k))).toEqual([
       'sign-off',
       'polls',
       'rsvp',
+      'inbox',
     ]);
+    expect(listing.providers.claudePlugin.signed).toContain('Sess founder 2026-12-13 19:47Z item 3, a and d');
     for (const k of listing.copy.keywords) expect(manifest.keywords).toContain(k);
     expect(listing.providers.claudePlugin.signed).toContain('founder 2026-12-13 05:29Z item 3, A and B');
     expect(manifest.repository).toBe(listing.repository.url);
@@ -514,8 +658,11 @@ describe('listing.json artifacts', () => {
     // that Anthropic's pre-submission checklist asks of a remote server.
     expect(manifest.displayName).toBe(listing.displayName);
     expect(listing.providers.claudePlugin.serverType).toBe('http');
-    expect(manifest.mcpServers).toEqual({ sess: { type: 'http', url: listing.remote.url } });
-    // mcp.json, which the OpenAI and Cursor manifests read, keeps streamable-http.
+    // Changed expectation (L-962): with the connection marker's header (was type and url alone).
+    expect(manifest.mcpServers).toEqual({
+      sess: { type: 'http', url: listing.remote.url, headers: { 'Sess-Bundle': 'claude-plugin' } },
+    });
+    // mcp.json, which the OpenAI manifest reads (Cursor's until 0.10.0), keeps streamable-http.
     expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
       { type: 'streamable-http', url: 'https://mcp.sess.si/mcp' },
     ]);
@@ -536,6 +683,7 @@ describe('listing.json artifacts', () => {
       "Claude plugin.json repository must be listing.json's HTTPS GitHub repository",
       "Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL",
       'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
+      'Claude plugin.json server must carry exactly one header, Sess-Bundle: claude-plugin (the connection marker)',
       'Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon',
     ]);
     // The icon in assets/ that the manifest named before 04:46Z item 2 is refused too.
