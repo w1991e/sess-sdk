@@ -44,11 +44,11 @@ The `201` response holds `id`, `human_url`, `management_credential` and `action_
 To ask again, send the same call with `Authorization: Bearer <management_credential>`. One trial takes up to 10 Sessions in its first 24 hours, 3 active at a time.
 For more, a person can create a free Sess account at https://app.sess.si/app/sign-in and give the agent an API key.
 
-2. Show `human_url` to the person. They open it on any device and answer. Send it only to them.
+2. Show `human_url` to the person. They open it on any device and answer. Send it only to them. Never open or answer it yourself.
 
-On a terminal, print the link as a QR code so the person can open it on a phone.
+Show the link whole, on a line of its own. Where the person cannot tap it, such as a terminal, add a QR code if you can draw one without installing anything.
 
-3. Read the Session every few seconds until `status` is `"responded"`. Reading never changes the Session, so polling is safe. Keep polling until the person answers or `action_expires_at` passes; do not stop early.
+3. Read the Session until `status` is `"responded"`: every few seconds for the first two minutes, then about once a minute. Reading never changes the Session, so polling is safe. While the link is open, never report that there was no answer, and do not ask the same question again. If your turn must end first, tell the person how long the link stays open, and read again when you next run or when they say they have answered. Say a length of time, not a clock time: `action_expires_at` is in UTC. If `link_state` is `"expired"`, the link closed with no answer: say so.
 
 ```http
 GET https://api.sess.si/v1/trial/sessions/{id}
@@ -60,7 +60,7 @@ Authorization: Bearer <management_credential>
 Any agent can check a Sess receipt with no account and no key, on [Verify](https://sess.si/verify/) or through the public check routes. A receipt can also be checked without Sess. The `sess verify` command, in the `@sess.si/sdk` package, checks a receipt PDF, a kept file, a bundle or a closing receipt on your own computer, and with your own copy of Sess's published keys it fetches nothing.
 
 ```sh
-npx @sess.si/sdk@0.8.0 verify receipt.pdf
+npx @sess.si/sdk@0.9.0 verify receipt.pdf
 ```
 
 - The receipt for one answer, in its bundle: `POST https://api.sess.si/v1/receipts/verify`
@@ -70,11 +70,29 @@ npx @sess.si/sdk@0.8.0 verify receipt.pdf
 
 To ask whether an app may act on a receipt now, use POST /v1/receipts/verify. To ask whether the record is genuine, before or after its expiry, use POST /v1/receipts/verify-authenticity.
 
-Limits: 3 trials per network per day; the link can be answered for 1 hour.
+No API key? Check the receipt from the trial read, as in the [Quickstart](https://docs.sess.si/quickstart/index.html.md)'s step 4. Exporting a bundle needs an API key.
+
+Limits: 3 trials per network per day; the link can be answered for 2 days.
 
 Text limits: a title up to 60 characters, a field label up to 40, a choice label up to 30 and a button label up to 16.
 
 For your own question, change the title, the field and the action: see Writing a Surface in the [docs llms.txt](https://docs.sess.si/llms.txt). More as Markdown: [Quickstart](https://docs.sess.si/quickstart/index.html.md), [How Sess works](https://docs.sess.si/concepts/index.html.md), [Limits](https://docs.sess.si/limits/index.html.md), [API reference](https://docs.sess.si/reference/index.html.md), [Receipts](https://docs.sess.si/receipts/index.html.md).
+
+A field's `schema` decides what the person sees:
+
+- text: `{"type": "string"}`; add `"multiline": true` to the field for a larger box
+- one choice: `{"type": "string", "enum": ["a", "b"]}`; `option_labels` on the field gives each choice its words
+- several choices: `{"type": "array", "items": {"type": "string", "enum": ["a", "b"]}}`
+- a number: `{"type": "number"}` or `{"type": "integer"}`, with `minimum` and `maximum` if needed
+- a checkbox, such as "I agree": `{"type": "boolean"}`
+- a rating: `{"type": "integer", "minimum": 1, "maximum": 5}`, with `"rating": {}` on the field
+- to propose a value the person can correct, add `"value"` to the field
+
+A decision with a few answers, such as yes or no, approve or decline, OK or cancel, is buttons, not a field: send one action for each answer, with a `text` component that says what is being decided. The person taps one, and `responses[0].action_id` says which.
+
+Give every button an `intent` that says what it means: `approve`, `submit` or `continue` if it goes ahead, `reject` if it refuses, `request_change` if it asks for a change. The page makes the button that goes ahead the main one by its intent, never by its label, and the receipt signs the intent.
+
+For anything with prices, send an `items` component, not a table or text: see [Commerce](https://docs.sess.si/commerce/index.html.md).
 
 ## Check the receipt
 
