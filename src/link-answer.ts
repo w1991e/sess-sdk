@@ -59,8 +59,9 @@ export interface AnswerResult {
 const GRANT_TYPE = 'sess.link-grant';
 const MAX_GRANT_FILE_BYTES = 512 * 1024;
 
-const configuration = (message: string, code: string) =>
-  new SessError('configuration', message, { code, outcome: 'not_sent' });
+/** A refusal before anything is sent. Each code is written `code: '…'`, where the adapter finds it. */
+const configuration = (message: string, detail: { code: string }) =>
+  new SessError('configuration', message, { ...detail, outcome: 'not_sent' });
 
 /** The SHA-256 of the link, base64url: binds a grant file to it without storing the link. */
 const linkDigest = (link: string) => createHash('sha256').update(link, 'utf8').digest('base64url');
@@ -93,7 +94,7 @@ async function loadGrant(
     try {
       const info = await handle.stat();
       if (!info.isFile() || info.size > MAX_GRANT_FILE_BYTES)
-        throw configuration('The grant file is not a Sess grant file.', 'INVALID_GRANT_FILE');
+        throw configuration('The grant file is not a Sess grant file.', { code: 'INVALID_GRANT_FILE' });
       text = await handle.readFile('utf8');
     } finally {
       await handle.close();
@@ -101,7 +102,7 @@ async function loadGrant(
   } catch (e) {
     if (e instanceof SessError) throw e;
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT')
-      throw configuration('The grant file cannot be read.', 'INVALID_GRANT_FILE');
+      throw configuration('The grant file cannot be read.', { code: 'INVALID_GRANT_FILE' });
   }
   if (text === undefined) return undefined;
   {
@@ -109,7 +110,7 @@ async function loadGrant(
     try {
       stored = JSON.parse(text);
     } catch {
-      throw configuration('The grant file is not a Sess grant file.', 'INVALID_GRANT_FILE');
+      throw configuration('The grant file is not a Sess grant file.', { code: 'INVALID_GRANT_FILE' });
     }
     if (
       !isRecord(stored) ||
@@ -118,12 +119,12 @@ async function loadGrant(
       typeof stored.secret !== 'string' ||
       typeof stored.link_sha256 !== 'string'
     )
-      throw configuration('The grant file is not a Sess grant file.', 'INVALID_GRANT_FILE');
+      throw configuration('The grant file is not a Sess grant file.', { code: 'INVALID_GRANT_FILE' });
     let grant: LinkGrant;
     try {
       grant = linkGrant(stored.secret);
     } catch {
-      throw configuration('The grant file is not a Sess grant file.', 'INVALID_GRANT_FILE');
+      throw configuration('The grant file is not a Sess grant file.', { code: 'INVALID_GRANT_FILE' });
     }
     let same = false;
     try {
@@ -134,7 +135,7 @@ async function loadGrant(
     if (!same)
       throw configuration(
         'This grant file holds a different answer or link. Use a new grant file for a new answer.',
-        'GRANT_MISMATCH',
+        { code: 'GRANT_MISMATCH' },
       );
     return { grant, existed: true };
   }
@@ -160,7 +161,9 @@ async function createGrant(path: string, digest: string, answer: AnswerInput): P
       await handle.close();
     }
   } catch {
-    throw configuration('The grant file cannot be written. Nothing was sent.', 'INVALID_GRANT_FILE');
+    throw configuration('The grant file cannot be written. Nothing was sent.', {
+      code: 'INVALID_GRANT_FILE',
+    });
   }
   return { grant, existed: false };
 }
@@ -222,17 +225,19 @@ export async function answer(
   options: AnswerOptions = {},
 ): Promise<AnswerResult> {
   if (typeof input !== 'object' || input === null)
-    throw configuration('Give the answer as an object.', 'INVALID_ANSWER');
+    throw configuration('Give the answer as an object.', { code: 'INVALID_ANSWER' });
   if (typeof options !== 'object' || options === null)
-    throw configuration('Answer options must be an object.', 'INVALID_ANSWER');
+    throw configuration('Answer options must be an object.', { code: 'INVALID_ANSWER' });
   const text = link instanceof URL ? link.href : link;
-  if (typeof text !== 'string') throw configuration('Give the link as a string.', 'INVALID_LINK');
+  if (typeof text !== 'string') throw configuration('Give the link as a string.', { code: 'INVALID_LINK' });
   const { surface_revision: revision, action_id: actionId, data } = input;
   if (!Number.isSafeInteger(revision) || revision < 1 || revision > 999_999_999)
-    throw configuration('surface_revision must be the revision the link was read at.', 'INVALID_ANSWER');
+    throw configuration('surface_revision must be the revision the link was read at.', {
+      code: 'INVALID_ANSWER',
+    });
   if (typeof actionId !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(actionId))
-    throw configuration('action_id must be one of the question’s action ids.', 'INVALID_ANSWER');
-  if (!isRecord(data)) throw configuration('data must be an object.', 'INVALID_ANSWER');
+    throw configuration('action_id must be one of the question’s action ids.', { code: 'INVALID_ANSWER' });
+  if (!isRecord(data)) throw configuration('data must be an object.', { code: 'INVALID_ANSWER' });
   const digest = linkDigest(text);
   const dir = options.dir ?? join(homedir(), '.sess');
   const name = `${digest.slice(0, 22)}-r${revision}.json`;

@@ -112,8 +112,9 @@ const ANSWER_REJECTS: Readonly<Record<number, readonly string[]>> = {
   415: ['INVALID_SCHEMA'],
 };
 
-const configuration = (message: string, code: string) =>
-  new SessError('configuration', message, { code, outcome: 'not_sent' });
+/** A refusal before anything is sent. Each code is written `code: '…'`, where the adapter finds it. */
+const configuration = (message: string, detail: { code: string }) =>
+  new SessError('configuration', message, { ...detail, outcome: 'not_sent' });
 
 interface ParsedLink {
   origin: string;
@@ -124,12 +125,12 @@ interface ParsedLink {
 function parseLink(link: unknown, allowInsecureLocalhost: boolean): ParsedLink {
   const text = link instanceof URL ? link.href : link;
   if (typeof text !== 'string' || text.length > 2048 || text !== text.trim())
-    throw configuration(LINK_ERROR, 'INVALID_LINK');
+    throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
   let url: URL;
   try {
     url = new URL(text);
   } catch {
-    throw configuration(LINK_ERROR, 'INVALID_LINK');
+    throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
   }
   const loopback = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(url.hostname);
   if (
@@ -142,7 +143,7 @@ function parseLink(link: unknown, allowInsecureLocalhost: boolean): ParsedLink {
     !LINK_PATH.test(url.pathname) ||
     !(url.protocol === 'https:' || (url.protocol === 'http:' && allowInsecureLocalhost && loopback))
   )
-    throw configuration(LINK_ERROR, 'INVALID_LINK');
+    throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
   return { origin: url.origin, path: url.pathname };
 }
 
@@ -229,10 +230,9 @@ export function newLinkGrant(): LinkGrant {
 /** The grant of a stored secret: the same `clientEventId` as when it was made. */
 export function linkGrant(secret: string): LinkGrant {
   if (typeof secret !== 'string' || !SECRET.test(secret))
-    throw configuration(
-      'A grant secret is 43 base64url characters, as newLinkGrant() made it.',
-      'INVALID_GRANT',
-    );
+    throw configuration('A grant secret is 43 base64url characters, as newLinkGrant() made it.', {
+      code: 'INVALID_GRANT',
+    });
   return makeGrant(secret);
 }
 
@@ -310,17 +310,21 @@ export function answerLink(
 ): Promise<ApiResult<LinkAnswerAcknowledgment>> {
   // Every input is checked before the link is used or anything is sent.
   if (typeof answer !== 'object' || answer === null)
-    return Promise.reject(configuration('Give the answer as an object.', 'INVALID_ANSWER'));
+    return Promise.reject(configuration('Give the answer as an object.', { code: 'INVALID_ANSWER' }));
   const { surface_revision: revision, action_id: actionId, data, grant } = answer;
   try {
     if (!Number.isSafeInteger(revision) || revision < 1 || revision > REVISION_MAX)
-      throw configuration('surface_revision must be the revision the link was read at.', 'INVALID_ANSWER');
+      throw configuration('surface_revision must be the revision the link was read at.', {
+        code: 'INVALID_ANSWER',
+      });
     if (typeof actionId !== 'string' || !ACTION_ID.test(actionId))
-      throw configuration('action_id must be one of the question’s action ids.', 'INVALID_ANSWER');
+      throw configuration('action_id must be one of the question’s action ids.', { code: 'INVALID_ANSWER' });
     if (typeof data !== 'object' || data === null || Array.isArray(data))
-      throw configuration('data must be an object.', 'INVALID_ANSWER');
+      throw configuration('data must be an object.', { code: 'INVALID_ANSWER' });
     if (!isGrant(grant))
-      throw configuration('grant must come from newLinkGrant() or linkGrant(secret).', 'INVALID_GRANT');
+      throw configuration('grant must come from newLinkGrant() or linkGrant(secret).', {
+        code: 'INVALID_GRANT',
+      });
   } catch (e) {
     return Promise.reject(e);
   }
@@ -389,10 +393,10 @@ const WAIT_MAX_INTERVAL_MS = 30_000;
  */
 export async function waitLink(link: string | URL, options: WaitLinkOptions): Promise<LinkStatus> {
   if (typeof options !== 'object' || options === null)
-    throw configuration('Give the revision that was answered.', 'INVALID_WAIT');
+    throw configuration('Give the revision that was answered.', { code: 'INVALID_WAIT' });
   const revision = options.revision;
   if (!Number.isSafeInteger(revision) || revision < 1)
-    throw configuration('revision must be the revision that was answered.', 'INVALID_WAIT');
+    throw configuration('revision must be the revision that was answered.', { code: 'INVALID_WAIT' });
   const waitMs = boundedNumber(options.waitMs, 10 * 60_000, 'waitMs');
   let intervalMs = boundedNumber(options.intervalMs, 2_000, 'intervalMs', 1_000, WAIT_MAX_INTERVAL_MS);
   parseLink(link, options.allowInsecureLocalhost === true);
@@ -469,7 +473,7 @@ export function keepLink(
     return Promise.reject(
       configuration(
         'Give one grant, or up to 64 different grants, from newLinkGrant() or linkGrant(secret).',
-        'INVALID_GRANT',
+        { code: 'INVALID_GRANT' },
       ),
     );
   const secrets = (list as LinkGrant[]).map((g) => g.secret);
