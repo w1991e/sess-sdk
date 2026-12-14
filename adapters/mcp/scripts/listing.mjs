@@ -1659,13 +1659,18 @@ function walk(dir) {
 async function loadInputs() {
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'tools.js'))) throw new Error('dist/ is missing: run npm run build first');
-  const { TOOLS, TOOL_NAMES, RECEIPT_CHECK } = await import(pathToFileURL(join(dist, 'tools.js')).href);
+  const { TOOLS, TOOL_NAMES, RECEIPT_CHECK, ANSWER_TOOL_NAME } = await import(
+    pathToFileURL(join(dist, 'tools.js')).href
+  );
   const { ENV } = await import(pathToFileURL(join(dist, 'config.js')).href);
   return {
     listing: readJson('listing.json'),
     manifest: readJson('package.json'),
     tools: TOOLS,
     toolNames: [...TOOL_NAMES],
+    // sess_answer is listed only where the SDK can answer links, so it is not in TOOL_NAMES; a skill
+    // may still name it (the receiving skill, answer-a-link).
+    skillToolNames: [...TOOL_NAMES, ANSWER_TOOL_NAME],
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
@@ -1714,7 +1719,7 @@ async function main(mode) {
     ),
   );
   problems.push(
-    ...checkSkillFiles(inputs.listing, inputs.toolNames, (path) =>
+    ...checkSkillFiles(inputs.listing, inputs.skillToolNames ?? inputs.toolNames, (path) =>
       existsSync(join(root, path)) ? readFileSync(join(root, path)) : undefined,
     ),
   );

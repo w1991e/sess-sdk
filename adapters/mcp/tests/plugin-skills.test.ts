@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 import { checkSkillFiles, skillFiles } from '../scripts/listing.mjs';
 import { AdapterError } from '../src/errors.js';
-import { INTERACTION_EXAMPLE, TOOL_NAMES } from '../src/tools.js';
+import { ANSWER_TOOL_NAME, INTERACTION_EXAMPLE, TOOL_NAMES } from '../src/tools.js';
 import {
   TEXT_LIMITS,
   parseAskArgs,
@@ -31,7 +31,13 @@ const SIGNED = {
   'ask-a-group': '3879d431aa38c9baa7fb65a635b5381adc50cd4d501906834754c9f88bc93abf',
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
   'keep-an-inbox': '561d30abbeaa789f6b0cad5094a92f5b5cf46870e6cf2a6be37feaf57dd099e9',
+  // The receiving skill, for sess_answer (Sess founder 2026-12-14 about 23:13Z item 1): section 2 of
+  // the v2 sheet car-e-and-receiving-skill-v2-2026-12-14, its file taken exactly.
+  'answer-a-link': '91bec73c6baa5a4c9d2b09d982e146006eeea828168b37519550cef1c8d72208',
 } as const;
+
+/** The tools a skill may name: the listed ones and sess_answer (check:listing's skillToolNames). */
+const SKILL_TOOLS = [...TOOL_NAMES, ANSWER_TOOL_NAME];
 
 /**
  * A skill file's header, parsed as YAML 1.2 (strict, unique keys, one document), as a host's loader
@@ -90,7 +96,7 @@ function refusal(validate: (raw: unknown) => unknown, raw: unknown): AdapterErro
 }
 
 describe('the plugin skills', () => {
-  it('are the founder’s signed bytes, three of them, each in its own folder', () => {
+  it('are the founder’s signed bytes, four of them, each in its own folder', () => {
     expect(skillFiles(listing)).toEqual(
       Object.entries(SIGNED).map(([name, sha256]) => ({
         name,
@@ -107,7 +113,12 @@ describe('the plugin skills', () => {
     expect(readdirSync(join(base, SKILLS_DIR)).sort()).toEqual(Object.keys(SIGNED).sort());
     for (const name of Object.keys(SIGNED))
       expect(readdirSync(join(base, SKILLS_DIR, name))).toEqual(['SKILL.md']);
-    expect(checkSkillFiles(listing, TOOL_NAMES, readBytes)).toEqual([]);
+    expect(checkSkillFiles(listing, SKILL_TOOLS, readBytes)).toEqual([]);
+    // sess_answer is not one of the listed tools (it is listed only where the SDK answers links), so
+    // only a check given it as well accepts the receiving skill.
+    expect(checkSkillFiles(listing, TOOL_NAMES, readBytes)).toEqual([
+      `${SKILLS_DIR}/answer-a-link/SKILL.md names unknown tool sess_answer`,
+    ]);
   });
 
   it('every packaged skill header parses as YAML to exactly its name and description (ASTRA #1920 finding 1)', () => {
@@ -144,7 +155,13 @@ describe('the plugin skills', () => {
     // last sentence changed (founder 2026-12-13 05:59Z items 1 and 2). Changed expectation (Sess
     // founder 2026-12-13 19:47Z item 2): ask-a-group 557 with its added sentence (81 characters and
     // its space), and keep-an-inbox's 595. All under the limit of 1,024.
-    expect(lengths).toEqual({ 'ask-a-person': 502, 'ask-a-group': 557, 'keep-an-inbox': 595 });
+    // answer-a-link's 276: 274 characters in the two quotes that make its header parse (#1920 finding 1).
+    expect(lengths).toEqual({
+      'ask-a-person': 502,
+      'ask-a-group': 557,
+      'keep-an-inbox': 595,
+      'answer-a-link': 276,
+    });
     expect(read(`${SKILLS_DIR}/ask-a-group/SKILL.md`)).toContain(
       ' For an address that stays open and collects answers over time, use keep-an-inbox. ',
     );
@@ -343,16 +360,16 @@ describe('the plugin skills', () => {
       path === person ? Buffer.from(text, 'utf8') : readBytes(path);
     // One changed word: the signature no longer holds.
     expect(
-      checkSkillFiles(listing, TOOL_NAMES, with_(original.replace('Ask a person', 'Ask someone'))),
+      checkSkillFiles(listing, SKILL_TOOLS, with_(original.replace('Ask a person', 'Ask someone'))),
     ).toEqual([`${person} does not match its signed SHA-256; the skills are the founder's bytes`]);
-    expect(checkSkillFiles(listing, TOOL_NAMES, (p) => (p === person ? undefined : readBytes(p)))).toEqual([
+    expect(checkSkillFiles(listing, SKILL_TOOLS, (p) => (p === person ? undefined : readBytes(p)))).toEqual([
       `${person} is missing`,
     ]);
     // The structural checks hold even for a file whose pin was changed with it.
     const repinned = (text: string) => {
       const l = structuredClone(listing);
       l.providers.agentPlugin.skills.files[0].sha256 = createHash('sha256').update(text).digest('hex');
-      return checkSkillFiles(l, TOOL_NAMES, with_(text));
+      return checkSkillFiles(l, SKILL_TOOLS, with_(text));
     };
     expect(repinned(original.replace('\n---\n', '\nallowed-tools: Bash\n---\n'))).toEqual([
       `${person}: the header must hold name and description only`,
