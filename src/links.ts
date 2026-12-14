@@ -115,6 +115,7 @@ const KEEP_MAX_GRANTS = 64;
 const KEEP_GRANT_DOMAIN = 'sess.keep-grant/v1';
 /** The link's answer refusals, beyond the shared ones (Sess link-answer.ts). */
 const ANSWER_REJECTS: Readonly<Record<number, readonly string[]>> = {
+  400: ['ACTION_NOT_FOUND'],
   415: ['INVALID_SCHEMA'],
 };
 
@@ -127,8 +128,8 @@ interface ParsedLink {
   path: string;
 }
 
-/** The link's origin and path, checked. Errors never carry the link. */
-function parseLink(link: unknown, allowInsecureLocalhost: boolean): ParsedLink {
+/** Internal: the link's origin and path, checked. Errors never carry the link. */
+export function parseLink(link: unknown, allowInsecureLocalhost: boolean): ParsedLink {
   const text = link instanceof URL ? link.href : link;
   if (typeof text !== 'string' || text.length > 2048 || text !== text.trim())
     throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
@@ -279,10 +280,10 @@ function decodeLinkHelp(value: unknown): LinkHelp {
   return help;
 }
 
-function decodeAcknowledgment(value: unknown): LinkAnswerAcknowledgment {
+/** An acknowledgment of another revision than the one sent acknowledges nothing that was sent. */
+function decodeAcknowledgment(value: unknown, revision: number): LinkAnswerAcknowledgment {
   const v = object(value);
-  if (v.status !== 'accepted') protocol();
-  integer(v.surface_revision);
+  if (v.status !== 'accepted' || v.surface_revision !== revision) protocol();
   return value as LinkAnswerAcknowledgment;
 }
 
@@ -311,6 +312,7 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
  * with the same grant again, or try `keepLink`). Refusals are `api` errors with Sess's code: 409
  * `SESSION_REVISION_CONFLICT` (the question changed: read it again and decide again), 400
  * `INVALID_SCHEMA` and 422 `VALIDATION_FAILED` (with `field`, a pointer such as `/data/amount`),
+ * 400 `ACTION_NOT_FOUND` (the question has no such action),
  * 409 `IDEMPOTENCY_CONFLICT` (this grant was used for a different answer), 409 `SESSION_COMPLETED`
  * or `RESPONSE_LIMIT_REACHED`, 403 `ACTION_NOT_ALLOWED`, and 404 `NOT_FOUND`.
  */
@@ -353,7 +355,7 @@ export function answerLink(
     body,
     // An exact resend is the replay of the first send, never a second answer.
     retry: 'safe',
-    parse: decodeAcknowledgment,
+    parse: (value) => decodeAcknowledgment(value, revision),
     pointer: true,
     rejects: ANSWER_REJECTS,
   }));

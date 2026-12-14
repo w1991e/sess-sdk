@@ -1,9 +1,10 @@
 // `sess answer <link>`: the CLI face of reading and answering a person's private Sess link (Sess
 // Decision 0022 §4 A3, car d). Without answer options it reads the link and prints its JSON. With
 // them it calls `answer` (../link-answer.ts): the grant is made and stored, owner-only, before
-// anything is sent; the answer is sent; the signed file is fetched and saved; only then does it
-// say so. Running the same command again sends the same answer with the same grant (Sess returns
-// the first acknowledgment, never a second answer) and saves the file again.
+// anything is sent; the answer is sent; the signed file is fetched, verified and saved; only then
+// does it say so. Running the same command again sends the same answer with the same grant (Sess
+// returns the first acknowledgment, never a second answer) or, once the answer is known to be
+// accepted, sends no answer and only fetches the file.
 //
 // The link is a bearer secret: it is never printed, never written to a file and never put in a
 // message. Give it as the argument, or `-` to read it from standard input. No request carries a
@@ -36,7 +37,7 @@ export const ANSWER_EXIT = Object.freeze({
   /** Refused: nothing was answered. */
   refused: 1,
   usage: 2,
-  /** Answered, but the signed file is not saved yet: run the same command again. */
+  /** Answered, but the signed file is not saved, or did not verify: run the same command again. */
   notSaved: 3,
   /** Not known whether the answer was accepted: run the same command again. */
   unknown: 4,
@@ -66,12 +67,17 @@ Exit status: 0 done, 1 refused, 2 usage or file error, 3 answered but the file i
 export const ANSWER_WORDS = Object.freeze({
   saved: (out: string) => `Answered. The signed file is saved in ${out}.`,
   notSaved: 'Answered. The signed file is not saved yet. Run the same command again to save it.',
+  notWritten:
+    'Answered. The signed file could not be saved: a file is already at that path, or the path cannot be used. Run the same command again with another --out.',
+  notVerified:
+    'Answered. The signed file could not be checked, so it is not saved. Run the same command again to try again.',
   unknown:
     'It is not known whether the answer was accepted. Run the same command again: it sends the same answer, never a second one.',
   notAnswered: 'Not answered.',
   notRead: 'The link could not be read.',
   notActive: 'The link takes no answer now.',
   revision: 'The question changed after you read it. Read the link again before answering.',
+  action: 'The question has no such action. Choose one of its actions.',
   invalid: 'The answer does not fit the question. Check it against response_schema.',
   grantUsed: 'This grant was used for a different answer.',
   closed: 'This question takes no more answers.',
@@ -178,6 +184,8 @@ function refusalWords(e: SessError): string {
       return ANSWER_WORDS.revision;
     case 'LINK_NOT_ACTIVE':
       return ANSWER_WORDS.notActive;
+    case 'ACTION_NOT_FOUND':
+      return ANSWER_WORDS.action;
     case 'INVALID_SCHEMA':
     case 'VALIDATION_FAILED':
       return ANSWER_WORDS.invalid;
@@ -202,6 +210,8 @@ function details(e: SessError): string {
   if (e.field !== undefined) lines.push(`  ${'Field'.padEnd(11)} ${safe(e.field)}`);
   if (e.code === 'LINK_NOT_ACTIVE' && e.reason !== undefined)
     lines.push(`  ${'State'.padEnd(11)} ${safe(e.reason)}`);
+  if ((e.code === 'FILE_NOT_VERIFIED' || e.kind === 'unknown_outcome') && e.reason !== undefined)
+    lines.push(`  ${'Reason'.padEnd(11)} ${safe(e.reason)}`);
   if (e.code === 'SESSION_REVISION_CONFLICT' && e.revision !== undefined)
     lines.push(`  ${'Revision'.padEnd(11)} ${e.revision}`);
   return lines.length ? `${lines.join('\n')}\n` : '';
@@ -263,14 +273,19 @@ export async function runAnswer(argv: readonly string[], io: AnswerIo): Promise<
       return ANSWER_EXIT.refused;
     }
     if (e.code === 'FILE_NOT_SAVED') {
-      io.stdout(`${ANSWER_WORDS.notSaved}\n`);
+      const local = e.reason === 'out_exists' || e.reason === 'save_failed';
+      io.stdout(`${local ? ANSWER_WORDS.notWritten : ANSWER_WORDS.notSaved}\n`);
+      return ANSWER_EXIT.notSaved;
+    }
+    if (e.code === 'FILE_NOT_VERIFIED') {
+      io.stdout(`${ANSWER_WORDS.notVerified}\n${details(e)}`);
       return ANSWER_EXIT.notSaved;
     }
     if (e.kind === 'api' && (e.outcome === 'rejected' || e.outcome === 'not_sent')) {
       io.stdout(`${ANSWER_WORDS.notAnswered} ${refusalWords(e)}\n${details(e)}`);
       return ANSWER_EXIT.refused;
     }
-    io.stdout(`${ANSWER_WORDS.unknown}\n`);
+    io.stdout(`${ANSWER_WORDS.unknown}\n${details(e)}`);
     return ANSWER_EXIT.unknown;
   }
 }

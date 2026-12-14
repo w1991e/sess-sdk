@@ -325,6 +325,7 @@ describe('answerLink', () => {
     [404, 'NOT_FOUND', {}],
     [413, 'PAYLOAD_TOO_LARGE', {}],
     [415, 'INVALID_SCHEMA', {}],
+    [400, 'ACTION_NOT_FOUND', {}],
     [400, 'INVALID_SCHEMA', { field: '/data/amount', expected: 'a number' }],
     [422, 'VALIDATION_FAILED', { field: '/data/amount' }],
   ])('a %i %s is a typed refusal: rejected, not retried', async (status, code, extra) => {
@@ -336,6 +337,37 @@ describe('answerLink', () => {
     expect(e.limit).toBeUndefined();
     expect(calls).toHaveLength(1);
     expectNoLink(e);
+  });
+
+  it('a redirect, or an acknowledgment of another revision, is unknown_outcome', async () => {
+    for (const response of [
+      new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } }),
+      ack(2),
+    ]) {
+      const { fetch, calls } = mockFetch(response);
+      const e = await refusedWith(answerLink(LINK, answerOf(), { fetch }));
+      expect([e.kind, e.outcome]).toEqual(['unknown_outcome', 'unknown']);
+      expect(calls).toHaveLength(1);
+      expectNoLink(e);
+    }
+  });
+
+  it('http is refused without the flag, and on any host but this computer with it; nothing is sent', async () => {
+    const path = `/n/${CODE}`;
+    const { fetch, calls } = mockFetch(ack());
+    for (const [link, options] of [
+      [`http://localhost:3000${path}`, {}],
+      [`http://127.0.0.1:3000${path}`, {}],
+      [`http://sess.example${path}`, { allowInsecureLocalhost: true }],
+      [`http://localhost.sess.example${path}`, { allowInsecureLocalhost: true }],
+    ] as const) {
+      const e = await refusedWith(answerLink(link, answerOf(), { fetch, ...options }));
+      expect([e.kind, e.code, e.outcome]).toEqual(['configuration', 'INVALID_LINK', 'not_sent']);
+      expectNoLink(e);
+    }
+    expect(calls).toHaveLength(0);
+    await answerLink(`http://localhost:3000${path}`, answerOf(), { fetch, allowInsecureLocalhost: true });
+    expect(calls).toHaveLength(1);
   });
 
   it('checks its input before anything is sent', async () => {

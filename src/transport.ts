@@ -61,7 +61,7 @@ const INBOX_CREATE_UNKNOWN =
  * resend (the same answer with the same grant) returns the first send's acknowledgment, never a
  * second answer.
  */
-const LINK_ANSWER_UNKNOWN =
+export const LINK_ANSWER_UNKNOWN =
   'The answer may have been accepted. Send it again with the same grant and the same answer: Sess returns the same acknowledgment, never a second answer.';
 const UNCERTAIN = new Set([...CREATES, 'links.answer']);
 const createUnknownMessage = (name: string, fallback: string) =>
