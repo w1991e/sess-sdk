@@ -25,15 +25,18 @@ not move it. `0.1.0-rc.4` ([release/rc4-packet.md](release/rc4-packet.md)), `0.1
 ([release/rc1-packet.md](release/rc1-packet.md)) are published as well. Each candidate gets such a
 packet, `release/rc<N>-packet.md`, updated in the same PR as any packed change.
 
-The `0.4.0` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run and the
-registry tarball equal it). The `0.3.0` and `0.2.0` tarballs are recorded in their packets. The
-prepared `0.4.1` has no recorded tarball yet.
+[release/v0.4.1-packet.md](release/v0.4.1-packet.md) is the maintainer's order for `0.4.1`. Until
+it is approved, `latest` stays at `0.4.0`. `@sess.si/openclaw` 0.4.1 must never ship on
+`@sess.si/sdk` 0.9.0. The `0.4.0`, `0.3.0` and `0.2.0` tarballs are recorded in their packets.
+
+Expected `0.4.1` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run's
+SHA-256 must equal it). A packed change before the tag updates these values in the same PR:
 
 | Field     | Value                                                                                             |
 | --------- | ------------------------------------------------------------------------------------------------- |
-| Filename  | `sess.si-openclaw-0.4.0.tgz`                                                                      |
-| SHA-256   | `2610e5a80e4999824410ff88fa7a73b08aad6f57649c1b9176c2f7fe6eeeabac`                                |
-| Integrity | `sha512-JYIhZ3E5F3S+B4+tYWDUXC4moOWQ8UMQjMe3M3VpkjDbYO/ENug02c6ASmNOeb/tUN3snA4W/B2Hf78bDtFQXw==` |
+| Filename  | `sess.si-openclaw-0.4.1.tgz`                                                                      |
+| SHA-256   | `f423ba71c4c88283516a263c8a65fd8c29c5e06d4fc8bd0317a2094fa8bf0db3`                                |
+| Integrity | `sha512-knsDYGffEYVhLvgw5Baasxr8Aa2xauZwWwJk3hnB7kCEzupvapNApUrIfPagoC/nGB5SH9OwF5P76e+bGofKyw==` |
 
 ## Prerequisites (owner actions, in order)
 
