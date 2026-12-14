@@ -1,12 +1,8 @@
 // sess_answer's link operations over the SDK (Sess Decision 0022 car d, @sess.si/sdk 0.11.0):
-// `readLink`, `answerLink`, `keepLink` and `linkGrant`, and a check that a kept file verifies and is
-// this decision's. They are looked up on the SDK at run time: on an SDK without all of them (the
-// pinned 0.10.0 has none) sess_answer is refused NOT_CONFIGURED before anything is sent, as the
-// inbox was on 0.9.0.
-//
-// The SDK does not export its kept-file check yet: `answer` runs it internally (link-answer.ts
-// `check`). CHECK_EXPORT names the export this wiring needs (proposed, not in any SDK); until an SDK
-// ships it, sess_answer stays NOT_CONFIGURED in production, whatever else the SDK has.
+// `readLink`, `answerLink`, `keepLink` and `linkGrant`, and `checkKeptAnswer`, the SDK's own check
+// that a kept file verifies and is this decision's (the check `answer` runs). They are looked up on
+// the SDK at run time: on an SDK without all of them (the pinned 0.10.0 has none) sess_answer is not
+// listed and is refused before anything is sent, as the inbox was on 0.9.0.
 import { createHash } from 'node:crypto';
 import * as sdk from '@sess.si/sdk';
 import type { AdapterConfig } from './config.js';
@@ -15,7 +11,7 @@ import { canonicalJson } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import type { JsonObject } from './validate.js';
 
-/** The SDK export the file check needs: proposed for @sess.si/sdk, not yet in it. */
+/** The SDK export the file check uses (@sess.si/sdk 0.11.0). */
 export const CHECK_EXPORT = 'checkKeptAnswer';
 
 interface Grant {
@@ -33,7 +29,7 @@ export interface LinkSdk {
   ): Promise<{ data: { surface_revision: number } }>;
   keepLink(link: string, grant: Grant, options?: Options): Promise<{ data: { text: string } }>;
   linkGrant(secret: string): Grant;
-  /** Proposed: verifies a kept file against the issuer's keys and finds this decision's round. */
+  /** Verifies a kept file against the issuer's keys and finds this decision's round. */
   checkKeptAnswer(
     link: string,
     text: string,
