@@ -51,6 +51,11 @@ export interface LinkHelp {
   tools?: string;
   guide?: string;
   skill?: string;
+  /**
+   * What else Sess does, on one line with a public address. Information only: it says nothing about
+   * this link or what may be done with it, and answering needs nothing from it.
+   */
+  sess_uses?: string;
 }
 
 /** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
@@ -242,7 +247,7 @@ function isGrant(value: unknown): value is LinkGrant {
 }
 
 const STATES: readonly string[] = ['active', 'waiting', 'completed'];
-const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill'] as const;
+const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill', 'sess_uses'] as const;
 
 function decodeLinkRead(value: unknown): LinkRead {
   const v = object(value);

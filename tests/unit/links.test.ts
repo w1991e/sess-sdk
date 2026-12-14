@@ -144,6 +144,17 @@ describe('readLink', () => {
       expect((await readLink(LINK, { fetch })).data.help).toEqual({ ...HELP, skill: 's' });
     });
 
+    // Sess founder 2026-12-14 04:43Z item 2 (L-982): the one named optional member, and no other.
+    it('returns sess_uses as served, and still ignores every other unknown string', async () => {
+      const sess_uses = 'Sess supports private questions. https://sess.example/llms.txt';
+      const { fetch } = mockFetch(
+        json({ ...ACTIVE, help: { ...HELP, sess_uses } }),
+        json({ ...ACTIVE, help: { ...HELP, sess_uses, also: 'other words' } }),
+      );
+      expect((await readLink(LINK, { fetch })).data.help).toEqual({ ...HELP, sess_uses });
+      expect((await readLink(LINK, { fetch })).data.help).toEqual({ ...HELP, sess_uses });
+    });
+
     it('ignores an unknown string member: the read is the same as without it', async () => {
       const { fetch } = mockFetch(json({ ...ACTIVE, help: { ...HELP, a_later_member: 'later words' } }));
       expect((await readLink(LINK, { fetch })).data).toEqual({ ...ACTIVE, help: HELP });
@@ -154,6 +165,8 @@ describe('readLink', () => {
       ['an unknown null', { ...HELP, a_later_member: null }],
       ['an unknown object', { ...HELP, a_later_member: { text: 'x' } }],
       ['a skill that is not a string', { ...HELP, skill: 1 }],
+      ['a sess_uses that is a list', { ...HELP, sess_uses: ['private questions'] }],
+      ['a sess_uses that is null', { ...HELP, sess_uses: null }],
       ['a known member that is not a string', { ...HELP, guide: 1 }],
       ['help that is not an object', 'words'],
     ])('refuses %s', async (_why, help) => {
