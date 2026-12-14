@@ -360,15 +360,20 @@ export class LinkAnswering {
           !actions.every((a) => ACTION_ID.test(a.id as string))))
     )
       throw new AdapterError('SESS_PROTOCOL_ERROR', M.readProtocol);
+    const digest = linkDigest(link.origin, link.path);
+    // Reads of one link are saved with strictly increasing readAt, so "a later read" is never a tie.
+    const previous = await this.#o.store.loadRead(digest).catch(() => undefined);
+    const now = Date.parse(this.#now());
+    const readAt = new Date(previous ? Math.max(now, Date.parse(previous.readAt) + 1) : now).toISOString();
     const record: LinkReadRecord = {
       schema: 1,
       type: 'sess.answer-read',
-      linkDigest: linkDigest(link.origin, link.path),
+      linkDigest: digest,
       binding: this.#o.store.binding,
       state: view.state,
       revision: view.revision,
       actions: active ? actions.map((a) => a.id as string) : [],
-      readAt: this.#now(),
+      readAt,
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
     };
     await this.#o.store.saveRead(record);
@@ -435,8 +440,10 @@ export class LinkAnswering {
     // Fail closed: an answer with no read recorded by this authority is the caller's mistake
     // (INVALID_ARGUMENTS), never a read made on its behalf; nothing is read or sent.
     if (!read) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
-    // A refused round is replaced only by a new round on a new read.
-    if (intent && !(Date.parse(read.readAt) > Date.parse(intent.updatedAt)))
+    // A refused round is replaced only by a new round on a later read than the one it was made on.
+    // A refusal is about that send, not the answer: a 429 (RATE_LIMITED) included, after its delay
+    // and a new read the answer can be sent again; a blind retry sends nothing and says read again.
+    if (intent && !(Date.parse(read.readAt) > Date.parse(intent.readAt ?? intent.updatedAt)))
       throw refusalError(intent.refusal!);
     if (read.revision !== request.revision) throw new AdapterError('STALE_REVISION', M.staleRead);
     if (read.state !== 'active') throw new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
@@ -458,6 +465,7 @@ export class LinkAnswering {
       request,
       requestDigest: wanted,
       questionDigest: read.questionDigest!,
+      readAt: read.readAt,
       state: 'pending',
       sendBegun: false,
       createdAt: now,

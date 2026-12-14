@@ -24,7 +24,13 @@ export interface AnswerHarness {
 
 type Diag = { event: DiagnosticEvent; fields: Record<string, unknown> };
 
-function engine(store: AnswerStore, link: FakeLink, diags: Diag[] = [], waitMs = 2_000): LinkAnswering {
+function engine(
+  store: AnswerStore,
+  link: FakeLink,
+  diags: Diag[] = [],
+  waitMs = 2_000,
+  now?: () => Date,
+): LinkAnswering {
   return new LinkAnswering({
     store,
     links: link.operations(),
@@ -32,7 +38,18 @@ function engine(store: AnswerStore, link: FakeLink, diags: Diag[] = [], waitMs =
     allowInsecureLocalhost: false,
     diagnostics: (event, fields = {}) => diags.push({ event, fields }),
     waitMs,
+    ...(now ? { now } : {}),
   });
+}
+
+async function failure(promise: Promise<unknown>): Promise<AdapterError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof AdapterError) return error;
+    throw error;
+  }
+  throw new Error('expected a refusal');
 }
 
 const answerArgs = (link: FakeLink, data: Record<string, unknown> = { note: 'ok' }, action = 'approve') => ({
@@ -101,6 +118,72 @@ export function answerScenarios(
         expect(result.answer.acknowledged).toBe(true);
         expect(link.events).toHaveLength(1);
         expect(result.answer.client_event_id).toBe(link.events[0]!.commitment);
+      }),
+    );
+
+    it(
+      'a 429 on the first send is no decision: a blind retry sends nothing; a later read, with or without the delay, answers',
+      withHarness(async (h) => {
+        for (const delayMs of [0, 5_000]) {
+          let t = Date.parse('2026-12-14T12:00:00.000Z');
+          const clock = () => new Date(t); // fixed: a read in the same millisecond is still later
+          const link = new FakeLink();
+          const store = await h.open(h.bindings.a);
+          const run = () => engine(store, link, [], 2_000, clock);
+          await run().read(link.href);
+          link.nextSend = { status: 429, code: 'RATE_LIMITED', retryAfterMs: 5_000 };
+          const limited = await failure(run().answer(answerArgs(link)));
+          expect(limited.code).toBe('RATE_LIMITED');
+          expect(limited.message).toBe('Wait 5 seconds. Read again before deciding whether to answer.');
+          expect(link.sends).toBe(1);
+          // The identical call without a new read: refused here, nothing sent to Sess.
+          const blind = await failure(run().answer(answerArgs(link)));
+          expect(blind.code).toBe('RATE_LIMITED');
+          expect(blind.message).toMatch(/^Wait for the delay shown/);
+          expect(link.sends).toBe(1);
+          t += delayMs;
+          await run().read(link.href);
+          expectAccepted(await run().answer(answerArgs(link)), h.savesFiles);
+          expect(link.sends).toBe(2);
+          expect(link.events).toHaveLength(1);
+        }
+      }),
+    );
+
+    it(
+      'an accepted answer with its file pending is reported accepted, and the identical call fetches only the file',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        await engine(store, link).read(link.href);
+        link.keepFails = true;
+        const pending = await engine(store, link).answer(answerArgs(link));
+        expectAccepted(pending, h.savesFiles, 'pending');
+        expect(pending.answer.acknowledged).toBe(true);
+        // Acceptance and the file apart: nothing in it says the answer was not sent or not answered.
+        expect(JSON.stringify(pending)).not.toMatch(/no answer was sent|nothing was sent|not answered/i);
+        expect(pending.answer.summary).toMatch(/^Sess accepted the answer "approve" to revision 1\./);
+        expect(link.sends).toBe(1);
+        link.keepFails = false;
+        expectAccepted(await engine(store, link).answer(answerArgs(link)), h.savesFiles);
+        expect(link.sends).toBe(1); // only Keep was asked: no second send
+        expect(link.events).toHaveLength(1);
+      }),
+    );
+
+    it(
+      'a lost acknowledgment is OUTCOME_UNKNOWN, never "no answer was sent"; the identical call resolves it without a second answer',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        await engine(store, link).read(link.href);
+        link.nextSend = 'drop_ack';
+        const lost = await failure(engine(store, link).answer(answerArgs(link)));
+        expect(lost.code).toBe('OUTCOME_UNKNOWN');
+        expect(lost.message).not.toMatch(/no answer was sent|nothing was sent/i);
+        expectAccepted(await engine(store, link).answer(answerArgs(link)), h.savesFiles);
+        expect(link.events).toHaveLength(1);
+        expect(link.sends).toBe(1); // resolved by Keep and the verified file, before any resend
       }),
     );
 

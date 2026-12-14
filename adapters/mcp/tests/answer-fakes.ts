@@ -77,13 +77,19 @@ export function checkFile(text: string, expected: ExpectedDecision): { receipt: 
   return { receipt: digestOf({ sig }) };
 }
 
-const api = (status: number, code: string, outcome: 'rejected' | 'unknown' = 'rejected') =>
+const api = (
+  status: number,
+  code: string,
+  outcome: 'rejected' | 'unknown' = 'rejected',
+  retryAfterMs?: number,
+) =>
   new SessError('api', 'The Sess API returned an error.', {
     status,
     code,
     outcome,
     operation: 'links.answer',
     attempts: 1,
+    ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
   });
 
 /** A process ending in the middle of a call: not an error any code handles. */
@@ -120,7 +126,12 @@ export class FakeLink {
   reads = 0;
   /** The next send: applied and its acknowledgment lost, refused before applying, or lost before reaching Sess. */
   nextSend:
-    'drop_ack' | 'network' | 'not_sent' | 'crash_after_apply' | { status: number; code: string } | undefined;
+    | 'drop_ack'
+    | 'network'
+    | 'not_sent'
+    | 'crash_after_apply'
+    | { status: number; code: string; retryAfterMs?: number }
+    | undefined;
   /** Every later send fails at the network (the link cannot be reached). */
   sendsUnreachable = false;
   /** Keep fails, or returns this text instead of the real file. */
@@ -190,7 +201,7 @@ export class FakeLink {
     if (failure === 'network') throw new SessError('unknown_outcome', 'lost', { outcome: 'unknown' });
     if (typeof failure === 'object') {
       this.sends++;
-      throw api(failure.status, failure.code);
+      throw api(failure.status, failure.code, 'rejected', failure.retryAfterMs);
     }
     this.sends++;
     const id = commitment(secret);

@@ -87,6 +87,11 @@ export interface AnswerIntentRecord {
   file?: AnswerFileRecord;
   /** When the verified file was last saved (local) or returned to the host (hosted). */
   fileReturnedAt?: string;
+  /**
+   * The `readAt` of the read this intent was made on. A refused intent is replaced only on a later
+   * read (reads of one link are saved with strictly increasing `readAt`).
+   */
+  readAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -230,6 +235,7 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
       corrupt();
   }
   if (r.fileReturnedAt !== undefined && (r.file === undefined || !str(r.fileReturnedAt, INSTANT))) corrupt();
+  if (r.readAt !== undefined && !str(r.readAt, INSTANT)) corrupt();
   return JSON.parse(JSON.stringify(r)) as AnswerIntentRecord;
 }
 
