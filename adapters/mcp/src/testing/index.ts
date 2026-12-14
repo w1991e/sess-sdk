@@ -1,7 +1,8 @@
 // @sess.si/mcp/testing: the answer store's contract suite, sess_answer's scenarios and the fakes
 // they use, for another AnswerStore implementation (Sess's hosted store) to be held to the same
-// tests at the same version. Test code only: it imports vitest, which the consumer provides, and no
-// runtime entry (the server, the bin, ./http) imports it.
+// tests at the same version. Test code only: the caller passes its test API ({ describe, it, expect }
+// from vitest), so nothing here imports a test runner at runtime (vitest's types are named in the
+// declarations), and no runtime entry (the server, the bin, ./http) imports this.
 export * from './fakes.js';
 export * from './contract.js';
 export * from './scenarios.js';

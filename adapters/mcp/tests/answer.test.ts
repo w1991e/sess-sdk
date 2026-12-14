@@ -72,10 +72,12 @@ async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
   };
 }
 
-answerStoreContract('local profile store', localHarness);
-answerStoreContract('hosted-style store', hostedHarness);
-answerScenarios('local profile store', localHarness);
-answerScenarios('hosted-style store', hostedHarness);
+// The suites take the test API, so @sess.si/mcp/testing carries no test runner.
+const vitest = { describe, it, expect };
+answerStoreContract('local profile store', localHarness, vitest);
+answerStoreContract('hosted-style store', hostedHarness, vitest);
+answerScenarios('local profile store', localHarness, vitest);
+answerScenarios('hosted-style store', hostedHarness, vitest);
 
 describe('sess_answer link check', () => {
   it('takes a private Sess link on the API host or the host it is the api. host of, and nothing else', () => {

@@ -2,7 +2,7 @@
 // local profile store and the hosted-style memory store here; the Sess runtime's hosted store with
 // the same function. Each scenario says what it shows.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
-import { describe, expect, it } from 'vitest';
+import type { ExpectStatic } from 'vitest';
 import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../answer.js';
 import { PUBLIC_LINK_NOTE } from '../answer-words.js';
 import { MAX_UNRESOLVED_ANSWERS, type AnswerStore } from '../answer-store.js';
@@ -17,7 +17,7 @@ import {
   faultyStore,
   signedFile,
 } from './fakes.js';
-import { intentFor } from './contract.js';
+import { intentFor, type TestApi } from './contract.js';
 
 export interface AnswerHarness {
   /** Opens a view for `binding` as a new process would (a restart is another call). */
@@ -79,28 +79,31 @@ async function code(promise: Promise<unknown>): Promise<string> {
   return 'none';
 }
 
-function expectAccepted(
-  result: LinkAnswerResult,
-  savesFiles: boolean,
-  file: 'kept' | 'pending' = 'kept',
-): void {
-  expect(result.answer.outcome).toBe('accepted');
-  if (file === 'pending') {
-    expect(result.answer.file).toEqual({ status: 'pending' });
-    expect(result.answer.file_saved).toBe(false);
-    expect(result.answer.file_returned).toBe(false);
-    return;
-  }
-  expect(result.answer.file_verified).toBe(true);
-  expect(result.answer.file.status).toBe(savesFiles ? 'saved' : 'returned');
-  expect(result.answer.file_saved).toBe(savesFiles);
-  expect(result.answer.file_returned).toBe(!savesFiles);
-}
+const accepted = (expect: ExpectStatic) =>
+  function expectAccepted(
+    result: LinkAnswerResult,
+    savesFiles: boolean,
+    file: 'kept' | 'pending' = 'kept',
+  ): void {
+    expect(result.answer.outcome).toBe('accepted');
+    if (file === 'pending') {
+      expect(result.answer.file).toEqual({ status: 'pending' });
+      expect(result.answer.file_saved).toBe(false);
+      expect(result.answer.file_returned).toBe(false);
+      return;
+    }
+    expect(result.answer.file_verified).toBe(true);
+    expect(result.answer.file.status).toBe(savesFiles ? 'saved' : 'returned');
+    expect(result.answer.file_saved).toBe(savesFiles);
+    expect(result.answer.file_returned).toBe(!savesFiles);
+  };
 
 export function answerScenarios(
   label: string,
   makeHarness: () => Promise<AnswerHarness & { cleanup(): void }>,
+  { describe, it, expect }: TestApi,
 ): void {
+  const expectAccepted = accepted(expect);
   describe(`sess_answer scenarios: ${label}`, () => {
     const withHarness = (fn: (h: AnswerHarness) => Promise<void>) => async () => {
       const h = await makeHarness();

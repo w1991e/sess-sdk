@@ -2,7 +2,7 @@
 // local profile store, the test's hosted-style store, and the Sess runtime's hosted store. Run it
 // with a harness that opens views for two authorities and a later generation of the first.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
-import { describe, expect, it } from 'vitest';
+import type { ExpectStatic, SuiteAPI, TestAPI } from 'vitest';
 import {
   AnswerLockBusy,
   MAX_UNRESOLVED_ANSWERS,
@@ -100,9 +100,20 @@ async function hidden(load: Promise<unknown>): Promise<boolean> {
   }
 }
 
+/**
+ * The caller's test API (vitest's `describe`, `it` and `expect`): the suites import no test runner,
+ * so the package carries no test dependency.
+ */
+export interface TestApi {
+  describe: SuiteAPI;
+  it: TestAPI;
+  expect: ExpectStatic;
+}
+
 export function answerStoreContract(
   label: string,
   makeHarness: () => Promise<AnswerHarness & { cleanup(): void }>,
+  { describe, it, expect }: TestApi,
 ): void {
   describe(`answer store contract: ${label}`, () => {
     const withHarness = (fn: (h: AnswerHarness, a: AnswerStore) => Promise<void>) => async () => {

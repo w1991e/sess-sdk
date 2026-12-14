@@ -70,13 +70,10 @@ assert(
     }),
   'export boundary drift (./http, ./testing and ./package.json only)',
 );
-// ./testing is test code (the answer store's contract, sess_answer's scenarios and their fakes):
-// vitest is its optional peer, never a runtime dependency, and no runtime module imports it.
-assert(
-  JSON.stringify(manifest.peerDependencies) === JSON.stringify({ vitest: '^5.0.0' }) &&
-    manifest.peerDependenciesMeta?.vitest?.optional === true,
-  'peer boundary drift (vitest, optional, for ./testing only)',
-);
+// ./testing is test code (the answer store's contract, sess_answer's scenarios and their fakes).
+// The caller hands it its test API (describe, it, expect), so it imports no test runner and adds
+// no dependency or peer; no runtime module imports it.
+assert(manifest.peerDependencies === undefined, 'peer boundary drift (the adapter declares no peers)');
 assert(
   !Object.keys(lock.packages).some((p) => /openclaw/i.test(p)),
   'the MCP adapter must not depend on any OpenClaw package',
@@ -119,9 +116,7 @@ const allowedSpecifier = (file, specifier) =>
   specifier === '@modelcontextprotocol/server' ||
   specifier === '@modelcontextprotocol/server/stdio' ||
   specifier === '@modelcontextprotocol/node' ||
-  specifier === '@sess.si/sdk' ||
-  // ./testing alone may import its optional peer, vitest.
-  (file.startsWith('dist/testing/') && specifier === 'vitest');
+  specifier === '@sess.si/sdk';
 const isTesting = (file) => file.startsWith('dist/testing/');
 for (const file of packed.files.filter((f) => /\.[cm]?js$/.test(f.path))) {
   const text = await readFile(join(installed, file.path), 'utf8');
@@ -165,8 +160,7 @@ try {
   // Import-time side effects: every shipped module except the bin (which starts the server).
   const modules = packed.files
     .map((f) => f.path)
-    // ./testing is left out: it needs its optional peer (vitest), which a runtime consumer lacks.
-    .filter((p) => p.startsWith('dist/') && p.endsWith('.js') && p !== 'dist/bin.js' && !isTesting(p))
+    .filter((p) => p.startsWith('dist/') && p.endsWith('.js') && p !== 'dist/bin.js')
     .map((p) => pathToFileURL(join(installed, p)).href);
   await writeFile(
     join(consumer, 'import-smoke.mjs'),
