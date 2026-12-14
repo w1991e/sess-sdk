@@ -943,7 +943,7 @@ describe('sdkClient', () => {
         ]),
       ),
     );
-    const withInbox = Object.assign(Object.create(sess), { inbox }) as Sess;
+    const withInbox = Object.create(sess, { inbox: { value: inbox } }) as Sess;
     const ops = sdkClient(withInbox).inboxes!;
     expect(ops).toBeDefined();
     void ops.create({ name: NAME }, { idempotencyKey: 'k' });
