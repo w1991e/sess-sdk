@@ -2,10 +2,10 @@
 
 ## 0.10.0
 
-Prepared, not yet published. Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;
-the other five tool names are unchanged. The inbox needs `@sess.si/sdk` 0.10.0 or later;
-on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before anything is sent.
+Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;
+the other five tool names are unchanged.
 
+- This release depends on `@sess.si/sdk` 0.10.0, up from 0.9.0, installed from the npm registry. The SDK package's SHA-256 is `168d4a1ab3b269cbdd41677a6bcb3126c73abd96274d2ee371ab6dfece002daa`. The adapter uses the SDK to verify the receipts Sess issues and, from this release, to keep an inbox.
 - An inbox: a permanent address that asks one question and keeps what people send until you read
   it. `sess_inbox` creates one (`name`, and the question as in
   `sess_ask`: `question`, `details`, `fields`, `submit_label`; `shared` to open it at once), and

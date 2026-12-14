@@ -2,10 +2,12 @@
 
 ## 0.4.1
 
-Prepared, not yet published.
-
+- Depends on `@sess.si/sdk` 0.10.0 (was 0.9.0), resolved from the registry. It verifies the
+  receipts Sess issues. The SDK's changelog lists what changed since 0.9.0.
 - Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
   are unchanged.
+- The `sess` skill forbids submitting, opening or fetching only a form or Sess link the agent
+  created itself.
 
 ## 0.4.0
 
