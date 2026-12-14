@@ -20,6 +20,7 @@ import {
   ownLinkDigest,
   ownLinkKey,
   type OwnLinkRecord,
+  type OwnLinkReservation,
   requestDigest,
   type AnswerIntentRecord,
   type AnswerRefusal,
@@ -194,6 +195,12 @@ export function parseAnswerLink(
   return { origin: url.origin, path: url.pathname, href: `${url.origin}${url.pathname}` };
 }
 
+/** An intent's secret; only a settled intent has none, and a settled intent is never sent or kept. */
+function secretOf(intent: AnswerIntentRecord): string {
+  if (intent.secret === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
+  return intent.secret;
+}
+
 const sha256 = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
 
 /** Light check of data against the read's fields; Sess checks it fully on the answer. */
@@ -295,13 +302,15 @@ type VerifiedFile = { text: string; sha256: string; receipt: string };
 /**
  * Remembers a link this authority created or was handed by this connector (sess_request, sess_ask
  * and sess_inbox), as the digest of its path, so that sess_answer never reads or answers it. The
- * link is never stored. A link that is not a URL is not remembered and changes nothing.
+ * link is never stored. A link that is not a URL is not remembered and changes nothing. With the
+ * `reservation` made before its create was dispatched, the mark takes that place.
  */
 export async function rememberOwnLink(
   store: AnswerStore,
   url: string,
   kind: OwnLinkRecord['kind'],
   now: () => Date = () => new Date(),
+  reservation?: OwnLinkReservation,
 ): Promise<void> {
   let path: string;
   try {
@@ -310,15 +319,18 @@ export async function rememberOwnLink(
     return;
   }
   const digest = ownLinkDigest(path);
-  await store.markOwnLink({
-    schema: 1,
-    type: 'sess.own-link',
-    key: ownLinkKey(store.binding, digest),
-    binding: store.binding,
-    linkDigest: digest,
-    kind,
-    createdAt: now().toISOString(),
-  });
+  await store.markOwnLink(
+    {
+      schema: 1,
+      type: 'sess.own-link',
+      key: ownLinkKey(store.binding, digest),
+      binding: store.binding,
+      linkDigest: digest,
+      kind,
+      createdAt: now().toISOString(),
+    },
+    reservation,
+  );
 }
 
 export class LinkAnswering {
@@ -504,7 +516,6 @@ export class LinkAnswering {
     if (!read.actions.includes(request.action_id))
       throw new AdapterError('INVALID_ARGUMENTS', M.noSuchAction);
     checkFields(read.fields, request.data);
-    await store.assertIntentCapacity();
     const secret = freshSecret();
     const now = this.#now();
     const fresh: AnswerIntentRecord = {
@@ -527,10 +538,12 @@ export class LinkAnswering {
       createdAt: now,
       updatedAt: now,
     };
-    // Nothing is sent unless the intent is saved: a failure here throws before any send.
+    // Nothing is sent unless the intent is saved and admitted (one step per authority: the store
+    // refuses STATE_STORE_FULL at the bound): a failure here throws before any send.
     try {
       await store.saveIntent(fresh);
     } catch (error) {
+      if (error instanceof AdapterError && error.code === 'STATE_STORE_FULL') throw error;
       if (error instanceof AdapterError) throw new AdapterError('STATE_STORE_ERROR', M.notSaved, true);
       throw error;
     }
@@ -567,7 +580,7 @@ export class LinkAnswering {
     if (first) await this.#update(intent, { sendBegun: true });
     let ack: { revision: number; link?: string };
     try {
-      ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
+      ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
     } catch (error) {
       if (
         first &&
@@ -582,7 +595,8 @@ export class LinkAnswering {
       }
       if (first && error instanceof SessError && error.outcome === 'rejected') {
         const refusal = refusalOf(error);
-        await this.#update(intent, { state: 'refused', refusal }, true);
+        // Settled: a later round gets a fresh secret, so this one is dropped (never stored again).
+        await this.#update(intent, { state: 'refused', refusal, secret: undefined }, true);
         this.#o.diagnostics('answer_refused', { code: refusal });
         throw refusalError(refusal, typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined);
       }
@@ -630,7 +644,7 @@ export class LinkAnswering {
     if (intent.door !== 'public') return href;
     if (intent.privateLink !== undefined) return intent.privateLink;
     try {
-      const ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
+      const ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision !== intent.revision || !started) return undefined;
       await this.#update(intent, { privateLink: started }, true);
@@ -653,7 +667,7 @@ export class LinkAnswering {
       return this.#deliver(intent, file);
     }
     try {
-      const ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
+      const ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision === intent.revision && started !== null) {
         await this.#update(
@@ -672,6 +686,9 @@ export class LinkAnswering {
 
   /** `accepted`: file recovery asks Keep only, and sends no further answer. */
   async #accepted(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+    // Settled: its file was saved here and its secret dropped; a repeat returns that file, asks nothing.
+    if (intent.secret === undefined && typeof intent.file?.path === 'string')
+      return this.#result(intent, { status: 'saved', path: intent.file.path }, true);
     const at = await this.#keepAt(href, intent, signal);
     const file = at === undefined ? undefined : await this.#verifiedFile(at, intent, signal);
     if (!file) return this.#result(intent, { status: 'pending' }, false);
@@ -686,7 +703,7 @@ export class LinkAnswering {
   ): Promise<VerifiedFile | undefined> {
     let text: string;
     try {
-      text = await this.#o.links.keep(href, intent.secret, signal);
+      text = await this.#o.links.keep(href, secretOf(intent), signal);
     } catch {
       return undefined;
     }
@@ -719,7 +736,12 @@ export class LinkAnswering {
       }
       await this.#update(
         intent,
-        { file: { sha256: file.sha256, receipt: file.receipt, path }, fileReturnedAt: this.#now() },
+        // Settled: the file is saved here, so its secret is dropped (a repeat returns this path).
+        {
+          file: { sha256: file.sha256, receipt: file.receipt, path },
+          fileReturnedAt: this.#now(),
+          secret: undefined,
+        },
         true,
       );
       return this.#result(intent, { status: 'saved', path }, true);

@@ -21,7 +21,7 @@ import {
   type LinkReadResult,
 } from './answer.js';
 import { sdkLinkOperations } from './answer-sdk.js';
-import { ProfileAnswerStore, type AnswerStore } from './answer-store.js';
+import { ProfileAnswerStore, type AnswerStore, type OwnLinkReservation } from './answer-store.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import {
   AdapterError,
@@ -625,8 +625,18 @@ export class SessMcpAdapter {
    * sess_answer refuses it (A4 rule 2). A link it cannot remember is not returned: the caller
    * turns the failure into its own "created, not saved" result.
    */
-  async #rememberOwn(answers: AnswerStore | undefined, url: string, kind: 'link' | 'address'): Promise<void> {
-    if (answers) await rememberOwnLink(answers, url, kind, () => new Date(this.#now()));
+  async #rememberOwn(
+    answers: AnswerStore | undefined,
+    url: string,
+    kind: 'link' | 'address',
+    place?: OwnLinkReservation,
+  ): Promise<void> {
+    if (answers) await rememberOwnLink(answers, url, kind, () => new Date(this.#now()), place);
+  }
+
+  /** Releases a reserved place once its create is known not to have happened; a failure leaves it to age out. */
+  async #release(answers: AnswerStore | undefined, place: OwnLinkReservation | undefined): Promise<void> {
+    if (answers && place) await answers.releaseOwnLink(place).catch(() => undefined);
   }
 
   /** The local composition: env credential and profile store, read on the first tool call. */
@@ -912,13 +922,15 @@ export class SessMcpAdapter {
     const { inboxes, answers } = await this.#inboxes();
     const operation = args.action === 'create' ? 'create' : 'change';
     // Every address handed out here is remembered first, so that sess_answer refuses it.
+    // A create's place is reserved before it is dispatched (#115-1): settled by its mark, released
+    // on a known refusal, kept (to age out) when the outcome is unknown.
+    const place = args.action === 'create' ? await answers?.reserveOwnLink() : undefined;
     const own = async (inbox: InboxRecord): Promise<{ inbox: InboxView }> => {
-      await this.#rememberOwn(answers, inbox.address, 'address').catch(() => {
+      await this.#rememberOwn(answers, inbox.address, 'address', place).catch(() => {
         throw new AdapterError('STATE_STORE_ERROR', INBOX_NOT_REMEMBERED_LINE);
       });
       return { inbox: inboxView(inbox) };
     };
-    if (args.action === 'create') await answers?.assertOwnLinkCapacity();
     try {
       switch (args.action) {
         case 'create': {
@@ -958,6 +970,7 @@ export class SessMcpAdapter {
       if (error instanceof AdapterError) throw error;
       const refused = inboxRefusal(error, operation);
       if (refused) {
+        await this.#release(answers, place);
         this.#options.diagnostics(operation === 'create' ? 'create_rejected' : 'inbox_refused', {
           code: sessCode(error),
         });
@@ -992,8 +1005,9 @@ export class SessMcpAdapter {
     if (args.ask) return this.#createAsk(args.interaction, args.ask);
     const { store, client, answers } = await this.#ctx();
     await store.assertCapacity();
-    // A full store of own links refuses before anything is created (fails closed).
-    await answers?.assertOwnLinkCapacity();
+    // A place for the link's mark is reserved before anything is created: a full store of own links
+    // refuses here (fails closed). Settled by the mark, released on a known refusal, kept on unknown.
+    const place = await answers?.reserveOwnLink();
     const body = {
       interaction: args.interaction,
       ...(args.expiresIn !== undefined ? { expires_in: args.expiresIn } : {}),
@@ -1010,7 +1024,12 @@ export class SessMcpAdapter {
       revision: 1,
       processed: [],
     };
-    await store.save(record);
+    try {
+      await store.save(record);
+    } catch (error) {
+      await this.#release(answers, place); // nothing was dispatched
+      throw error;
+    }
     let created;
     try {
       // No abort signal: cancelling an in-flight create would only make its outcome unknown.
@@ -1019,11 +1038,13 @@ export class SessMcpAdapter {
       if (planLimitRefusal(error)) {
         // A definite refusal: nothing was created, so nothing is kept and nothing is uncertain.
         await store.discard(record.handle);
+        await this.#release(answers, place);
         this.#options.diagnostics('create_rejected', { code: sessCode(error) });
         throw new AdapterError('PLAN_LIMIT_REACHED', PLAN_LIMIT_MESSAGE);
       }
       if (error instanceof SessError && (error.outcome === 'not_sent' || error.outcome === 'rejected')) {
         await store.discard(record.handle);
+        await this.#release(answers, place);
         this.#options.diagnostics('create_rejected', { code: sessCode(error) });
         const code = safeCode(error);
         const detail = code ? ` (${code})` : '';
@@ -1041,7 +1062,7 @@ export class SessMcpAdapter {
       if (recovered) {
         // A valid creation body arrived with a defective envelope: protect and reconcile it.
         this.#secrets.push(recovered.human_url);
-        await this.#rememberOwn(answers, recovered.human_url, 'link').catch(() => {
+        await this.#rememberOwn(answers, recovered.human_url, 'link', place).catch(() => {
           throw createdNotSaved();
         });
         Object.assign(record, {
@@ -1074,7 +1095,7 @@ export class SessMcpAdapter {
       );
     }
     this.#secrets.push(created.data.human_url);
-    await this.#rememberOwn(answers, created.data.human_url, 'link').catch(() => {
+    await this.#rememberOwn(answers, created.data.human_url, 'link', place).catch(() => {
       throw createdNotSaved();
     });
     Object.assign(record, {
@@ -1111,7 +1132,8 @@ export class SessMcpAdapter {
         'This Sess MCP server cannot ask many people yet: its Sess SDK has no respondents. Nothing was created; leave out respondents to ask one person.',
       );
     await store.assertCapacity();
-    await answers?.assertOwnLinkCapacity();
+    // Its link's place, reserved before the create (#115-1).
+    const place = await answers?.reserveOwnLink();
     const now = this.#now();
     const record: HandleRecord = {
       schema: RECORD_SCHEMA,
@@ -1124,13 +1146,19 @@ export class SessMcpAdapter {
       revision: 1,
       processed: [],
     };
-    await store.save(record);
+    try {
+      await store.save(record);
+    } catch (error) {
+      await this.#release(answers, place); // nothing was dispatched
+      throw error;
+    }
     let created;
     try {
       created = await operations.create(ask.input);
     } catch (error) {
       await store.discard(record.handle);
       if (error instanceof SessError && (error.outcome === 'not_sent' || error.outcome === 'rejected')) {
+        await this.#release(answers, place);
         this.#options.diagnostics('create_rejected', { code: sessCode(error) });
         const tooLong = sessLength(error);
         if (tooLong)
@@ -1158,7 +1186,7 @@ export class SessMcpAdapter {
       humanUrl: created.link,
       updatedAt: this.#now(),
     });
-    const saved = this.#rememberOwn(answers, created.link, 'link').then(() => store.save(record));
+    const saved = this.#rememberOwn(answers, created.link, 'link', place).then(() => store.save(record));
     await saved.catch(() => {
       // Unlike a Session, the Ask's remedy is the same call again: its link is lost here, and an
       // unused Ask reserves nothing. PROPOSED copy.

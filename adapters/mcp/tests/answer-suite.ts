@@ -523,9 +523,14 @@ export function answerScenarios(
         expect(await code(engine(failingMark, link).answer(answerArgs(link)))).toBe('STATE_STORE_ERROR');
         expect(link.sends).toBe(0);
         // Fill the store with unresolved intents of other links (saved directly: the scenarios above
-        // show how intents become unresolved).
-        for (let i = 0; i < MAX_UNRESOLVED_ANSWERS; i++)
+        // show how intents become unresolved). Changed expectation (#115-1): the store itself now
+        // refuses the 101st, so the fill stops at the bound: the pending intent `link` left above
+        // (saved, its send mark failed) is the first, and 99 more make 100.
+        for (let i = 0; i < MAX_UNRESOLVED_ANSWERS - 1; i++)
           await store.saveIntent(intentFor(h.bindings.a, 2000 + i, 'unknown'));
+        await expect(store.saveIntent(intentFor(h.bindings.a, 3000, 'unknown'))).rejects.toMatchObject({
+          code: 'STATE_STORE_FULL',
+        });
         const fresh = new FakeLink();
         await engine(store, fresh).read(fresh.href);
         expect(await code(engine(store, fresh).answer(answerArgs(fresh)))).toBe('STATE_STORE_FULL');
@@ -580,6 +585,8 @@ export function answerScenarios(
         } catch (error) {
           out.push(JSON.stringify((error as AdapterError).toJSON()), String((error as Error).message));
         }
+        // The secret while the outcome is unknown (a settled intent no longer holds it).
+        const secret = /"secret":"([A-Za-z0-9_-]{43})"/.exec(await h.dump())![1]!;
         out.push(JSON.stringify(await engine(store, link, diags).answer(answerArgs(link))));
         try {
           await engine(store, link, diags).answer(answerArgs(link, { note: 'other' }));
@@ -588,12 +595,47 @@ export function answerScenarios(
         }
         out.push(JSON.stringify(diags));
         const dump = await h.dump();
-        const secret = /"secret":"([A-Za-z0-9_-]{43})"/.exec(dump)![1]!;
+        // Settled once its file is saved here: the secret is gone from the store; a returned file keeps it.
+        if (h.savesFiles) expect(dump).not.toContain(secret);
         const text = out.join('\n');
         expect(text).not.toContain(secret);
         expect(text).not.toContain(link.href);
         expect(text).not.toContain(link.href.split('/').pop()!);
         expect(dump).not.toContain(link.href.split('/').pop()!);
+      }),
+    );
+
+    it(
+      'a settled intent is saved without its secret: refused, or accepted with its file saved here; a repeat then asks nothing',
+      withHarness(async (h) => {
+        const secrets = async () => [...(await h.dump()).matchAll(/"secret":"([A-Za-z0-9_-]{43})"/g)].length;
+        let t = Date.parse('2026-12-14T12:00:00.000Z');
+        const clock = () => new Date(t);
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        await engine(store, link, [], 2_000, clock).read(link.href);
+        link.nextSend = { status: 409, code: 'SESSION_REVISION_CONFLICT' };
+        expect(await code(engine(store, link, [], 2_000, clock).answer(answerArgs(link)))).toBe(
+          'STALE_REVISION',
+        );
+        expect(await secrets()).toBe(0); // refused: dropped
+        t += 1;
+        await engine(store, link, [], 2_000, clock).read(link.href);
+        link.keepFails = true;
+        const pending = await engine(store, link, [], 2_000, clock).answer(answerArgs(link));
+        expect(pending.answer.file.status).toBe('pending');
+        expect(await secrets()).toBe(1); // accepted, file pending: kept for the identical call
+        link.keepFails = false;
+        const kept = await engine(store, link, [], 2_000, clock).answer(answerArgs(link));
+        expectAccepted(kept, h.savesFiles);
+        expect(await secrets()).toBe(h.savesFiles ? 0 : 1); // saved here: dropped; returned to a host: kept
+        const keeps = link.keeps;
+        const again = await engine(store, link, [], 2_000, clock).answer(answerArgs(link));
+        expect(again.answer.file).toEqual(
+          kept.answer.file.status === 'saved' ? kept.answer.file : again.answer.file,
+        );
+        if (h.savesFiles) expect(link.keeps).toBe(keeps); // settled: no Keep, the saved path again
+        expect(link.events).toHaveLength(1);
       }),
     );
 

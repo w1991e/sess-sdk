@@ -17,6 +17,7 @@ import {
   type AnswerStore,
   type LinkReadRecord,
   type OwnLinkRecord,
+  type OwnLinkReservation,
 } from '../src/answer-store.js';
 import { AdapterError } from '../src/errors.js';
 import type { Binding } from '../src/store.js';
@@ -154,15 +155,85 @@ export function answerStoreContract(
     it(
       'bounds unresolved intents and never counts resolved ones',
       withHarness(async (h, a) => {
-        await a.assertIntentCapacity();
         for (let i = 0; i < MAX_UNRESOLVED_ANSWERS - 1; i++)
           await a.saveIntent(intentFor(h.bindings.a, 100 + i, i % 2 ? 'pending' : 'unknown'));
-        await a.saveIntent({ ...intentFor(h.bindings.a, 999, 'refused') });
-        await a.assertIntentCapacity();
-        await a.saveIntent(intentFor(h.bindings.a, 998, 'accepted')); // accepted, no file returned yet
-        await expect(a.assertIntentCapacity()).rejects.toMatchObject({ code: 'STATE_STORE_FULL' });
+        await a.saveIntent({ ...intentFor(h.bindings.a, 999, 'refused') }); // resolved: no place
+        const last = intentFor(h.bindings.a, 998, 'accepted'); // accepted, no file returned yet
+        await a.saveIntent(last);
+        // Full: a new unresolved intent is refused and nothing is saved.
+        const over = intentFor(h.bindings.a, 997);
+        await expect(a.saveIntent(over)).rejects.toMatchObject({ code: 'STATE_STORE_FULL' });
+        expect(await a.loadIntent(over.key)).toBeUndefined();
+        // Updating one already counted needs no place.
+        await a.saveIntent({ ...last, updatedAt: '2026-12-14T12:00:01.000Z' });
         // Another authority's capacity is its own.
-        await (await h.open(h.bindings.b)).assertIntentCapacity();
+        await (await h.open(h.bindings.b)).saveIntent(intentFor(h.bindings.b, 997));
+      }),
+    );
+
+    it(
+      'admits a new unresolved intent atomically: two different keys racing for the last place, one wins (#115-1)',
+      withHarness(async (h, a) => {
+        for (let i = 0; i < MAX_UNRESOLVED_ANSWERS - 1; i++)
+          await a.saveIntent(intentFor(h.bindings.a, 200 + i, 'pending'));
+        for (let round = 0; round < 3; round++) {
+          // Two views, as two calls would hold them, for two different links.
+          const [x, y] = [await h.open(h.bindings.a), await h.open(h.bindings.a)];
+          const first = intentFor(h.bindings.a, 400 + round * 2);
+          const second = intentFor(h.bindings.a, 401 + round * 2);
+          const outcomes = await Promise.allSettled([x.saveIntent(first), y.saveIntent(second)]);
+          const won = outcomes.filter((o) => o.status === 'fulfilled').length;
+          expect(won, `round ${round}`).toBe(1);
+          const lost = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
+          expect(lost.reason).toMatchObject({ code: 'STATE_STORE_FULL' });
+          const kept = [await a.loadIntent(first.key), await a.loadIntent(second.key)].filter(Boolean);
+          expect(kept).toHaveLength(1);
+          // Free the place again for the next round: the winner is refused, so resolved.
+          await a.saveIntent({
+            ...(kept[0] as AnswerIntentRecord),
+            state: 'refused',
+            refusal: 'STALE_REVISION',
+          });
+        }
+      }),
+    );
+
+    it(
+      'keeps an intent saved without its secret only when it is settled; it comes back without one',
+      withHarness(async (h, a) => {
+        const strip = (i: AnswerIntentRecord): AnswerIntentRecord => {
+          const { secret: _secret, ...rest } = i;
+          return rest;
+        };
+        const refused = strip(intentFor(h.bindings.a, 20, 'refused'));
+        const saved = strip({
+          ...intentFor(h.bindings.a, 21, 'accepted'),
+          file: {
+            sha256: `sha256:${'3'.repeat(64)}`,
+            receipt: `sha256:${'4'.repeat(64)}`,
+            path: '/x/f.json',
+          },
+          fileReturnedAt: NOW,
+        });
+        for (const settledOne of [refused, saved]) {
+          await a.saveIntent(settledOne);
+          const back = await (await h.open(h.bindings.a)).loadIntent(settledOne.key);
+          expect(back).toEqual(settledOne);
+          expect(back && 'secret' in back).toBe(false);
+        }
+        // Not settled: pending, unknown, accepted with its file pending, or returned to a host.
+        const returned = {
+          ...intentFor(h.bindings.a, 22, 'accepted'),
+          file: { sha256: `sha256:${'3'.repeat(64)}`, receipt: `sha256:${'4'.repeat(64)}` },
+          fileReturnedAt: NOW,
+        };
+        for (const open of [
+          intentFor(h.bindings.a, 23),
+          intentFor(h.bindings.a, 24, 'unknown'),
+          intentFor(h.bindings.a, 25, 'accepted'),
+          returned,
+        ])
+          await expect(a.saveIntent(strip(open))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
       }),
     );
 
@@ -223,19 +294,62 @@ export function answerStoreContract(
       withHarness(async (h) => {
         const capped = await h.openCapped(h.bindings.a, 2);
         const old = new Date(Date.now() - OWN_LINK_RETENTION_MS - 60_000).toISOString();
-        await capped.assertOwnLinkCapacity();
+        const codeOf = (p: Promise<unknown>) =>
+          p.then(
+            () => 'room',
+            (e: unknown) => (e as AdapterError).code,
+          );
         await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest('/a/forever'), 'address', old));
-        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'e'.repeat(22)}`)));
-        const full = await capped.assertOwnLinkCapacity().then(
-          () => 'room',
-          (e: unknown) => (e as AdapterError).code,
-        );
-        expect(full).toBe('STATE_STORE_FULL');
+        const place = await capped.reserveOwnLink();
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'e'.repeat(22)}`)), place);
+        expect(await codeOf(capped.reserveOwnLink())).toBe('STATE_STORE_FULL');
+        // A new mark without a reservation is admitted the same way; re-marking one needs no place.
+        expect(
+          await codeOf(capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest('/a/other'), 'address'))),
+        ).toBe('STATE_STORE_FULL');
+        expect(await capped.hasOwnLink(ownLinkDigest('/a/other'))).toBe(false);
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest('/a/forever'), 'address'));
         // An address never ages; a link past the retention does, and frees its place.
         expect(await capped.hasOwnLink(ownLinkDigest('/a/forever'))).toBe(true);
         await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'e'.repeat(22)}`), 'link', old));
         expect(await capped.hasOwnLink(ownLinkDigest(`/n/${'e'.repeat(22)}`))).toBe(false);
-        await capped.assertOwnLinkCapacity();
+        const again = await capped.reserveOwnLink();
+        // A known refusal releases it; releasing twice is harmless.
+        await capped.releaseOwnLink(again);
+        await capped.releaseOwnLink(again);
+        await capped.releaseOwnLink(await capped.reserveOwnLink());
+      }),
+    );
+
+    it(
+      'reserves an own link’s place atomically: two creates racing for the last place, one is refused before dispatch (#115-1)',
+      withHarness(async (h) => {
+        const capped = await h.openCapped(h.bindings.a, 3);
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'f'.repeat(22)}`)));
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest('/a/kept'), 'address'));
+        for (let round = 0; round < 3; round++) {
+          const outcomes = await Promise.allSettled([capped.reserveOwnLink(), capped.reserveOwnLink()]);
+          expect(
+            outcomes.filter((o) => o.status === 'fulfilled'),
+            `round ${round}`,
+          ).toHaveLength(1);
+          const lost = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
+          expect(lost.reason).toMatchObject({ code: 'STATE_STORE_FULL' });
+          const won = (
+            outcomes.find((o) => o.status === 'fulfilled') as PromiseFulfilledResult<OwnLinkReservation>
+          ).value;
+          // The same race between a reservation and a mark with none: the last place is taken once.
+          const mark = ownFor(h.bindings.a, ownLinkDigest(`/a/race-${round}`), 'address');
+          await capped.releaseOwnLink(won);
+          const mixed = await Promise.allSettled([capped.reserveOwnLink(), capped.markOwnLink(mark)]);
+          expect(
+            mixed.filter((o) => o.status === 'fulfilled'),
+            `mixed ${round}`,
+          ).toHaveLength(1);
+          // Free the place for the next round.
+          if (mixed[0]!.status === 'fulfilled') await capped.releaseOwnLink(mixed[0].value);
+          else await capped.markOwnLink({ ...mark, kind: 'link', createdAt: new Date(0).toISOString() });
+        }
       }),
     );
 

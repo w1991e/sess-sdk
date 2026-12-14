@@ -6,8 +6,9 @@
 // its commitment, the exact canonical request, its state and whether a send may have begun. The
 // secret never leaves the store except to Keep, on the link it was made for.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { link, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import { AdapterError } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
@@ -68,8 +69,11 @@ export interface AnswerIntentRecord {
   binding: Binding;
   linkDigest: string;
   revision: number;
-  /** The round's fresh secret: 32 random bytes, base64url. Never shown, logged or returned. */
-  secret: string;
+  /**
+   * The round's fresh secret: 32 random bytes, base64url. Never shown, logged or returned. Dropped
+   * once the intent is `settled` (refused, or accepted with its file saved): it is never used again.
+   */
+  secret?: string;
   /** Its commitment (`kg-…`): the answer's `client_event_id`. */
   clientEventId: string;
   request: AnswerRequest;
@@ -220,7 +224,10 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
   checkBinding(r.binding);
   if (!str(r.linkDigest, LINK_DIGEST) || !revisionOk(r.revision)) corrupt();
   if (r.key !== answerKey(r.binding as Binding, r.linkDigest, r.revision)) corrupt();
-  if (!str(r.secret, SECRET) || r.clientEventId !== commitment(r.secret)) corrupt();
+  if (r.secret === undefined) {
+    // Saved without its secret: only a settled intent (see `settled`), which never needs it again.
+    if (!str(r.clientEventId, COMMITMENT) || !settled(r as unknown as AnswerIntentRecord)) corrupt();
+  } else if (!str(r.secret, SECRET) || r.clientEventId !== commitment(r.secret)) corrupt();
   const q = obj(r.request);
   if (Object.keys(q).length !== 3 || q.revision !== r.revision || !str(q.action_id, ACTION_ID)) corrupt();
   obj(q.data);
@@ -279,6 +286,19 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
 
+/**
+ * True for an intent whose secret is never used again, so it is saved without it: a refused one (a
+ * new round on a later read gets a fresh secret), or an accepted one whose verified file this server
+ * saved (`file.path`: a repeat returns that path, never asks Keep). Not an accepted one whose file is
+ * pending, nor one whose file was returned to a host, which the identical call may need to fetch
+ * again: those keep the secret until they age out.
+ */
+export function settled(
+  intent: Pick<AnswerIntentRecord, 'state'> & { file?: { path?: string } | undefined },
+): boolean {
+  return intent.state === 'refused' || (intent.state === 'accepted' && typeof intent.file?.path === 'string');
+}
+
 /** True for an intent that counts toward the bounded capacity. */
 export function unresolved(intent: Pick<AnswerIntentRecord, 'state' | 'fileReturnedAt'>): boolean {
   return (
@@ -306,14 +326,21 @@ export class AnswerLockBusy extends Error {
  *   record; a record of another authority under the same key is not disclosed.
  * - `saveIntent`/`saveRead` are durable before they return, whole or not at all; a failure is an
  *   AdapterError `STATE_STORE_ERROR`, and the caller sends nothing.
- * - `assertIntentCapacity` refuses (`STATE_STORE_FULL`) when `MAX_UNRESOLVED_ANSWERS` unresolved
- *   intents of this authority are kept; it never evicts an unresolved one.
+ * - Admission is atomic per authority (#115-1): a `saveIntent` that would add an unresolved intent
+ *   (none unresolved at its key yet) counts this authority's unresolved intents and inserts the
+ *   record as one step, so two saves for two different keys can never both take the last place.
+ *   At `MAX_UNRESOLVED_ANSWERS` it refuses `STATE_STORE_FULL` and saves nothing; it never evicts an
+ *   unresolved one. Updating an unresolved intent, or saving a resolved one, needs no place.
  * - `withAnswerLock(key, waitMs, fn)` runs `fn` exclusively for `key` across every process that
  *   shares the store. The lock is held for the whole of `fn` (the live operation) and is released
  *   when `fn` ends or its process dies, never while `fn` is alive. A waiter that does not get it
  *   within `waitMs` gets `AnswerLockBusy`, and `fn` does not run.
+ * - Lock order: the per-intent `withAnswerLock` may be held while the store takes its per-authority
+ *   admission step (inside `saveIntent`, `markOwnLink`, `reserveOwnLink`, `releaseOwnLink`); that
+ *   step takes no other lock and makes no request, so no cycle is possible.
  * - An intent's `secret` and `privateLink` (a public link's continuation) come back exactly as saved,
- *   and every other member too; a hosted store seals both at rest and never logs them.
+ *   and every other member too; a hosted store seals both at rest and never logs them. An intent
+ *   saved without its secret (`settled`) comes back without it.
  * - `saveFile` (local only) saves a verified file whole, owner-only, never replacing another file,
  *   and returns its path. A hosted store has none: the file is returned to the host.
  */
@@ -322,23 +349,47 @@ export interface AnswerStore {
   loadRead(linkDigest: string): Promise<LinkReadRecord | undefined>;
   saveRead(record: LinkReadRecord): Promise<void>;
   loadIntent(key: string): Promise<AnswerIntentRecord | undefined>;
+  /** Saves an intent; a new unresolved one is admitted atomically against the bound (above). */
   saveIntent(record: AnswerIntentRecord): Promise<void>;
-  assertIntentCapacity(): Promise<void>;
   withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T>;
   saveFile?(key: string, text: string): Promise<string>;
   /**
    * Its own links: a mark per link this authority created or was handed by this connector
    * (`ownLinkDigest`, never the link), keyed by `ownLinkKey(binding, digest)`. Durable before
    * return; another authority's or generation's mark is never found by `hasOwnLink`.
+   *
+   * Places are bounded by `MAX_OWN_LINKS` per authority, counting marks and live reservations,
+   * after the ones past `OWN_LINK_RETENTION_MS` are removed (an inbox address never ages). With a
+   * `reservation`, the mark settles it (the reserved place becomes the mark's). Without one, a new
+   * mark is admitted atomically like an intent: at the bound it refuses `STATE_STORE_FULL` and
+   * saves nothing; re-marking a link already marked needs no place.
    */
-  markOwnLink(record: OwnLinkRecord): Promise<void>;
+  markOwnLink(record: OwnLinkRecord, reservation?: OwnLinkReservation): Promise<void>;
   hasOwnLink(digest: string): Promise<boolean>;
   /**
-   * Refuses (`STATE_STORE_FULL`) when `MAX_OWN_LINKS` marks of this authority are kept after the
-   * ones past `OWN_LINK_RETENTION_MS` are removed (an inbox address never ages). Asked before a
-   * create is sent, so a full store fails closed: nothing is created.
+   * Reserves a place, atomically per authority, before a create is dispatched (#115-1): refuses
+   * `STATE_STORE_FULL` when none is left, so a full store fails closed and nothing is created. The
+   * caller settles it with `markOwnLink` once the create is known to have happened, or releases it
+   * with `releaseOwnLink` once it is known not to have. An unknown outcome keeps the reservation: it
+   * counts as a link that may exist, and it ages out like a link's mark (`OWN_LINK_RETENTION_MS`
+   * after it was made), which is the only thing that releases it then.
    */
-  assertOwnLinkCapacity(): Promise<void>;
+  reserveOwnLink(): Promise<OwnLinkReservation>;
+  /** Releases a reservation whose create is known not to have happened. Releasing twice is harmless. */
+  releaseOwnLink(reservation: OwnLinkReservation): Promise<void>;
+}
+
+/** A reserved place for an own link's mark: opaque, this authority's only. */
+export interface OwnLinkReservation {
+  readonly id: string;
+}
+
+/** The form of a reservation's ID. */
+export const OWN_LINK_RESERVATION_ID = /^sv_[A-Za-z0-9_-]{43}$/;
+
+/** A fresh reservation ID. */
+export function newOwnLinkReservation(): OwnLinkReservation {
+  return { id: `sv_${b64(randomBytes(32))}` };
 }
 
 /** At most this many marks of own links per authority. */
@@ -433,6 +484,14 @@ export class KeyedLock {
   }
 }
 
+/**
+ * The local store's per-authority admission step, keyed by its directory: shared by every view of a
+ * profile in this process (one server process per profile is the supported boundary). It is taken
+ * inside the per-intent answer lock and takes nothing else.
+ */
+const ADMISSION = new KeyedLock();
+const ADMISSION_WAIT_MS = 30_000;
+
 function errno(error: unknown): string {
   return (error as NodeJS.ErrnoException | null)?.code ?? '';
 }
@@ -462,10 +521,57 @@ export class ProfileAnswerStore implements AnswerStore {
     this.#now = now;
   }
 
-  async markOwnLink(record: OwnLinkRecord): Promise<void> {
+  async markOwnLink(record: OwnLinkRecord, reservation?: OwnLinkReservation): Promise<void> {
     const snapshot = decodeOwnLink(JSON.parse(JSON.stringify(record)), record.key);
     assertBindingAccess(snapshot.binding, this.binding);
-    await this.#write(this.#own, join(this.#own, `${snapshot.key}.json`), snapshot);
+    const path = join(this.#own, `${snapshot.key}.json`);
+    await this.#admit(this.#own, async () => {
+      const reserved =
+        reservation !== undefined &&
+        OWN_LINK_RESERVATION_ID.test(reservation.id) &&
+        existsSync(join(this.#own, `${reservation.id}.json`));
+      // A new mark takes a place: its reservation's, or a free one admitted here.
+      if (!reserved && !existsSync(path)) await this.#ownRoom();
+      await this.#write(this.#own, path, snapshot);
+      if (reserved) await this.#unlink(join(this.#own, `${reservation.id}.json`));
+    });
+  }
+
+  async reserveOwnLink(): Promise<OwnLinkReservation> {
+    return this.#admit(this.#own, async () => {
+      await this.#ownRoom();
+      const reservation = newOwnLinkReservation();
+      await this.#write(this.#own, join(this.#own, `${reservation.id}.json`), {
+        type: 'sess.own-link-reservation',
+        createdAt: this.#now().toISOString(),
+      });
+      return reservation;
+    });
+  }
+
+  async releaseOwnLink(reservation: OwnLinkReservation): Promise<void> {
+    if (!OWN_LINK_RESERVATION_ID.test(reservation.id)) return;
+    await this.#admit(this.#own, () => this.#unlink(join(this.#own, `${reservation.id}.json`)));
+  }
+
+  /** One admission step at a time per authority's directory, across every view in this process. */
+  async #admit<T>(directory: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await ADMISSION.run(directory, ADMISSION_WAIT_MS, fn);
+    } catch (error) {
+      if (error instanceof AnswerLockBusy)
+        throw new AdapterError('STATE_STORE_ERROR', 'The local state is busy. Try again.', true);
+      throw error;
+    }
+  }
+
+  async #unlink(path: string): Promise<void> {
+    try {
+      await rm(path, { force: true });
+      await syncDirectory(dirname(path));
+    } catch {
+      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be changed.', true);
+    }
   }
 
   async hasOwnLink(digest: string): Promise<boolean> {
@@ -479,20 +585,24 @@ export class ProfileAnswerStore implements AnswerStore {
   }
 
   /**
-   * Counts the profile's marks by name (every key generation's, so it errs towards full); reads and
-   * prunes the aged-out ones only when the count is at the cap.
+   * Inside an admission step: a place is free. Counts the profile's marks and reservations by name
+   * (every key generation's, so it errs towards full); reads and prunes the aged-out ones only when
+   * the count is at the cap. A reservation ages out like a link's mark.
    */
-  async assertOwnLinkCapacity(): Promise<void> {
+  async #ownRoom(): Promise<void> {
     try {
-      const names = (await readdir(this.#own)).filter((n) => /^so_[A-Za-z0-9_-]{43}\.json$/.test(n));
+      const names = (await readdir(this.#own)).filter((n) => /^s[ov]_[A-Za-z0-9_-]{43}\.json$/.test(n));
       if (names.length < this.#maxOwn) return;
       const now = this.#now().getTime();
       let kept = 0;
       for (const name of names) {
         const key = name.slice(0, -5);
         try {
-          const record = decodeOwnLink(JSON.parse(await readFile(join(this.#own, name), 'utf8')), key);
-          if (ownLinkExpired(record, now)) await rm(join(this.#own, name), { force: true });
+          const raw = JSON.parse(await readFile(join(this.#own, name), 'utf8')) as { createdAt?: unknown };
+          const expired = key.startsWith('sv_')
+            ? !str(raw.createdAt, INSTANT) || Date.parse(raw.createdAt) < now - OWN_LINK_RETENTION_MS
+            : ownLinkExpired(decodeOwnLink(raw, key), now);
+          if (expired) await rm(join(this.#own, name), { force: true });
           else kept++;
         } catch {
           kept++; // an unreadable mark is kept for inspection and counts
@@ -583,17 +693,33 @@ export class ProfileAnswerStore implements AnswerStore {
   async saveIntent(record: AnswerIntentRecord): Promise<void> {
     const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
     assertBindingAccess(snapshot.binding, this.binding);
-    await this.#write(this.#intents, join(this.#intents, `${snapshot.key}.json`), snapshot);
+    const path = join(this.#intents, `${snapshot.key}.json`);
+    if (!unresolved(snapshot)) return this.#write(this.#intents, path, snapshot);
+    // Admission and insertion as one step per authority (#115-1).
+    await this.#admit(this.#intents, async () => {
+      let already = false;
+      try {
+        const current = await this.#read(path);
+        already = current !== undefined && unresolved(decodeAnswerIntent(current, snapshot.key));
+      } catch {
+        already = true; // an unreadable record at this key already counts
+      }
+      if (!already) await this.#intentRoom(snapshot.key);
+      await this.#write(this.#intents, path, snapshot);
+    });
   }
 
-  /** Counts unresolved intents; removes resolved ones and reads past the retention first. */
-  async assertIntentCapacity(): Promise<void> {
+  /**
+   * Inside an admission step: a place is free for a new unresolved intent at `key`. Counts the other
+   * unresolved intents; removes resolved ones and reads past the retention first.
+   */
+  async #intentRoom(key: string): Promise<void> {
     const cutoff = this.#now().getTime() - ANSWER_RETENTION_MS;
     let open = 0;
     try {
       for (const name of await readdir(this.#intents)) {
         const match = /^(sa_[A-Za-z0-9_-]{43})\.json$/.exec(name);
-        if (!match) continue;
+        if (!match || match[1] === key) continue;
         let intent: AnswerIntentRecord;
         try {
           intent = decodeAnswerIntent(

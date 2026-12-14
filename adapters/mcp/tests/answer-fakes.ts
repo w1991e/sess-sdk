@@ -8,7 +8,9 @@ import {
   KeyedLock,
   MAX_OWN_LINKS,
   MAX_UNRESOLVED_ANSWERS,
+  OWN_LINK_RETENTION_MS,
   commitment,
+  newOwnLinkReservation,
   decodeAnswerIntent,
   decodeLinkRead,
   decodeOwnLink,
@@ -20,6 +22,7 @@ import {
   type AnswerStore,
   type LinkReadRecord,
   type OwnLinkRecord,
+  type OwnLinkReservation,
 } from '../src/answer-store.js';
 import type { ExpectedDecision, LinkOperations, LinkReadView } from '../src/answer.js';
 import { AdapterError } from '../src/errors.js';
@@ -363,13 +366,18 @@ export class MemoryAnswerBackend {
   readonly intents = new Map<string, string>();
   readonly reads = new Map<string, string>();
   readonly own = new Map<string, string>();
+  /** Reserved places for own links, by authority and reservation ID: when each was made. */
+  readonly reservations = new Map<string, number>();
   #lock = new KeyedLock();
+  #admission = new KeyedLock();
 
   constructor(readonly ownCap = MAX_OWN_LINKS) {}
 
   view(binding: Binding): AnswerStore {
-    const { intents, reads, own, ownCap } = this;
+    const { intents, reads, own, ownCap, reservations } = this;
     const lock = this.#lock;
+    const admission = this.#admission;
+    const authority = JSON.stringify(binding);
     const readKey = (digest: string) => `${JSON.stringify(binding)}\u0000${digest}`;
     return {
       binding,
@@ -395,27 +403,51 @@ export class MemoryAnswerBackend {
       async saveIntent(record: AnswerIntentRecord) {
         const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
         assertBindingAccess(snapshot.binding, binding);
-        intents.set(snapshot.key, JSON.stringify(snapshot));
-      },
-      async assertIntentCapacity() {
-        let open = 0;
-        for (const [key, text] of intents) {
-          const record = decodeAnswerIntent(JSON.parse(text), key);
-          try {
-            assertBindingAccess(record.binding, binding);
-          } catch {
-            continue;
+        if (!unresolved(snapshot)) return void intents.set(snapshot.key, JSON.stringify(snapshot));
+        // Count and insert as one step per authority, with a real wait between them (as a database
+        // round trip would be): the admission lock, not the event loop, makes it atomic.
+        await admission.run(authority, 30_000, async () => {
+          const current = intents.get(snapshot.key);
+          const already =
+            current !== undefined && unresolved(decodeAnswerIntent(JSON.parse(current), snapshot.key));
+          if (!already) {
+            let open = 0;
+            for (const [key, text] of intents) {
+              if (key === snapshot.key) continue;
+              const other = decodeAnswerIntent(JSON.parse(text), key);
+              if (JSON.stringify(other.binding) === authority && unresolved(other)) open++;
+            }
+            await tick();
+            if (open >= MAX_UNRESOLVED_ANSWERS)
+              throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
           }
-          if (unresolved(record)) open++;
-        }
-        if (open >= MAX_UNRESOLVED_ANSWERS)
-          throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
+          intents.set(snapshot.key, JSON.stringify(snapshot));
+        });
       },
       withAnswerLock: (key, waitMs, fn) => lock.run(key, waitMs, fn),
-      async markOwnLink(record: OwnLinkRecord) {
+      async markOwnLink(record: OwnLinkRecord, reservation?: OwnLinkReservation) {
         const snapshot = decodeOwnLink(JSON.parse(JSON.stringify(record)), record.key);
         assertBindingAccess(snapshot.binding, binding);
-        own.set(snapshot.key, JSON.stringify(snapshot));
+        await admission.run(`${authority}\u0000own`, 30_000, async () => {
+          const reserved =
+            reservation !== undefined && reservations.has(`${authority}\u0000${reservation.id}`);
+          if (!reserved && !own.has(snapshot.key)) await ownRoom();
+          own.set(snapshot.key, JSON.stringify(snapshot));
+          if (reserved) reservations.delete(`${authority}\u0000${reservation.id}`);
+        });
+      },
+      async reserveOwnLink() {
+        return admission.run(`${authority}\u0000own`, 30_000, async () => {
+          await ownRoom();
+          const reservation = newOwnLinkReservation();
+          reservations.set(`${authority}\u0000${reservation.id}`, Date.now());
+          return reservation;
+        });
+      },
+      async releaseOwnLink(reservation: OwnLinkReservation) {
+        await admission.run(`${authority}\u0000own`, 30_000, async () => {
+          reservations.delete(`${authority}\u0000${reservation.id}`);
+        });
       },
       async hasOwnLink(digest) {
         const key = ownLinkKey(binding, digest);
@@ -425,24 +457,30 @@ export class MemoryAnswerBackend {
         assertBindingAccess(record.binding, binding);
         return !ownLinkExpired(record, Date.now());
       },
-      async assertOwnLinkCapacity() {
-        let kept = 0;
-        for (const [key, text] of own) {
-          const record = decodeOwnLink(JSON.parse(text), key);
-          try {
-            assertBindingAccess(record.binding, binding);
-          } catch {
-            continue;
-          }
-          if (ownLinkExpired(record, Date.now())) own.delete(key);
-          else kept++;
-        }
-        if (kept >= ownCap)
-          throw new AdapterError('STATE_STORE_FULL', 'Too many own links. Nothing was created.');
-      },
     };
+    /** Inside the admission step: a place is free (marks and live reservations of this authority). */
+    async function ownRoom(): Promise<void> {
+      let kept = 0;
+      for (const [key, text] of own) {
+        const record = decodeOwnLink(JSON.parse(text), key);
+        if (JSON.stringify(record.binding) !== authority) continue;
+        if (ownLinkExpired(record, Date.now())) own.delete(key);
+        else kept++;
+      }
+      for (const [key, at] of reservations) {
+        if (!key.startsWith(`${authority}\u0000`)) continue;
+        if (at < Date.now() - OWN_LINK_RETENTION_MS) reservations.delete(key);
+        else kept++;
+      }
+      await tick();
+      if (kept >= ownCap)
+        throw new AdapterError('STATE_STORE_FULL', 'Too many own links. Nothing was created.');
+    }
   }
 }
+
+/** A real wait (a database round trip's place). */
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
 
 /** A store whose saves can be made to fail, to stage a failed save or a crash at a chosen point. */
 export function faultyStore(
@@ -463,11 +501,11 @@ export function faultyStore(
       if (what === 'crash') throw new Crash('killed while saving');
       return inner.saveIntent(record);
     },
-    assertIntentCapacity: () => inner.assertIntentCapacity(),
     withAnswerLock: (k, w, fn) => inner.withAnswerLock(k, w, fn),
-    markOwnLink: (r) => inner.markOwnLink(r),
+    markOwnLink: (r, place) => inner.markOwnLink(r, place),
     hasOwnLink: (d) => inner.hasOwnLink(d),
-    assertOwnLinkCapacity: () => inner.assertOwnLinkCapacity(),
+    reserveOwnLink: () => inner.reserveOwnLink(),
+    releaseOwnLink: (place) => inner.releaseOwnLink(place),
   };
   if (inner.saveFile) wrapped.saveFile = (k, t) => inner.saveFile!(k, t);
   return wrapped;
