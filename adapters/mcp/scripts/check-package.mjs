@@ -65,9 +65,17 @@ assert(
   JSON.stringify(manifest.exports) ===
     JSON.stringify({
       './http': { types: './dist/http.d.ts', default: './dist/http.js' },
+      './testing': { types: './dist/testing/index.d.ts', default: './dist/testing/index.js' },
       './package.json': './package.json',
     }),
-  'export boundary drift (./http and ./package.json only)',
+  'export boundary drift (./http, ./testing and ./package.json only)',
+);
+// ./testing is test code (the answer store's contract, sess_answer's scenarios and their fakes):
+// vitest is its optional peer, never a runtime dependency, and no runtime module imports it.
+assert(
+  JSON.stringify(manifest.peerDependencies) === JSON.stringify({ vitest: '^5.0.0' }) &&
+    manifest.peerDependenciesMeta?.vitest?.optional === true,
+  'peer boundary drift (vitest, optional, for ./testing only)',
 );
 assert(
   !Object.keys(lock.packages).some((p) => /openclaw/i.test(p)),
@@ -78,7 +86,7 @@ const install = await installPacked();
 const { packed, tarball, consumer, binPath, installed } = install;
 assert(packed.id === `${manifest.name}@${manifest.version}`, 'npm pack identity drift');
 const allowed =
-  /^(?:dist\/(?:internal\/)?[a-z-]+\.(?:js|d\.ts)|README\.md|CHANGELOG\.md|LICENSE|NOTICE|compatibility\.json|package\.json)$/;
+  /^(?:dist\/(?:internal\/|testing\/)?[a-z-]+\.(?:js|d\.ts)|README\.md|CHANGELOG\.md|LICENSE|NOTICE|compatibility\.json|package\.json)$/;
 for (const file of packed.files) assert(allowed.test(file.path), `unexpected tarball file: ${file.path}`);
 // Hygiene of the exact packed bytes: no maps, fixtures, non-public hosts, credential-shaped
 // strings or internal references (repository root scripts/check-packed-hygiene.mjs).
@@ -89,6 +97,8 @@ for (const required of [
   'dist/http.js',
   'dist/http.d.ts',
   'dist/internal/shared.js',
+  'dist/testing/index.js',
+  'dist/testing/index.d.ts',
   'README.md',
   'LICENSE',
   'NOTICE',
@@ -109,7 +119,10 @@ const allowedSpecifier = (file, specifier) =>
   specifier === '@modelcontextprotocol/server' ||
   specifier === '@modelcontextprotocol/server/stdio' ||
   specifier === '@modelcontextprotocol/node' ||
-  specifier === '@sess.si/sdk';
+  specifier === '@sess.si/sdk' ||
+  // ./testing alone may import its optional peer, vitest.
+  (file.startsWith('dist/testing/') && specifier === 'vitest');
+const isTesting = (file) => file.startsWith('dist/testing/');
 for (const file of packed.files.filter((f) => /\.[cm]?js$/.test(f.path))) {
   const text = await readFile(join(installed, file.path), 'utf8');
   const specifiers = [
@@ -124,11 +137,18 @@ for (const file of packed.files.filter((f) => /\.[cm]?js$/.test(f.path))) {
     specifiers.push(literal[2]);
   }
   assert(!/\brequire\s*\(/.test(text), `${file.path} uses require()`);
-  for (const specifier of specifiers)
+  for (const specifier of specifiers) {
     assert(
       allowedSpecifier(file.path, specifier),
       `${file.path} imports outside the package boundary: ${specifier}`,
     );
+    // No runtime module imports test code.
+    if (!isTesting(file.path))
+      assert(
+        !/(?:^|\/)testing\//.test(specifier),
+        `${file.path} imports ./testing, which is test code: ${specifier}`,
+      );
+  }
   assert(!/openclaw|adapters\/shared/i.test(text), `${file.path} references a sibling adapter`);
 }
 const state = await mkdtemp(join(tmpdir(), 'sess-mcp-state-'));
@@ -145,7 +165,8 @@ try {
   // Import-time side effects: every shipped module except the bin (which starts the server).
   const modules = packed.files
     .map((f) => f.path)
-    .filter((p) => p.startsWith('dist/') && p.endsWith('.js') && p !== 'dist/bin.js')
+    // ./testing is left out: it needs its optional peer (vitest), which a runtime consumer lacks.
+    .filter((p) => p.startsWith('dist/') && p.endsWith('.js') && p !== 'dist/bin.js' && !isTesting(p))
     .map((p) => pathToFileURL(join(installed, p)).href);
   await writeFile(
     join(consumer, 'import-smoke.mjs'),
@@ -354,7 +375,7 @@ process.stdout.write(JSON.stringify({
       'unconfigured call fails closed without writing state',
       'server-side rejection of __proto__ and unknown argument keys',
       'import boundary: node:, own relative files, @modelcontextprotocol/server(/stdio), @modelcontextprotocol/node and SESS SDK only',
-      'exports: ./http (with types) and ./package.json only',
+      'exports: ./http and ./testing (with types) and ./package.json only; no runtime module imports ./testing',
       '@sess.si/mcp/http from the consumer: tools/list, 401 challenge and unsafe-key rejection without network or store',
     ],
   };
