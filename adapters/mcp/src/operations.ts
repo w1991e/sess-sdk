@@ -8,6 +8,8 @@ import {
   type AskRespondents,
   type AskRespondentsInput,
   type CreateSessionRequest,
+  type InboxInput,
+  type InboxResource,
   type PublishSessionRequest,
 } from '@sess.si/sdk';
 import { loadConfig, type AdapterConfig } from './config.js';
@@ -47,8 +49,8 @@ export interface SessClient {
   /** The Ask (sess_ask with respondents); `sdkClient` always wires it. */
   respondents?: AskOperations;
   /**
-   * The inbox (sess_inbox and sess_response's inbox selector): `sess.inbox` of an SDK that has it.
-   * Without it both refuse before anything is sent.
+   * The inbox (sess_inbox and sess_response's inbox selector); `sdkClient` always wires it. A client
+   * without it (a test double) refuses both before anything is sent.
    */
   inboxes?: InboxOperations;
 }
@@ -103,14 +105,11 @@ export interface InboxOperations {
   ): Promise<{ names: { name: string; free: boolean; reason?: string }[] }>;
 }
 
-/** `sess.inbox` as an SDK after 0.9.0 has it: callable to create, with its methods. */
-type SdkInbox = ((input: JsonObject, options: { idempotencyKey: string }) => Promise<InboxRecord>) &
-  Omit<InboxOperations, 'create'>;
-
 /** The inbox operations over the SDK's `sess.inbox`. */
-export function inboxOperations(inbox: SdkInbox): InboxOperations {
+export function inboxOperations(inbox: InboxResource): InboxOperations {
   return {
-    create: (input, options) => inbox(input, options),
+    // Checked by parseInboxArgs; the SDK compiles and checks it again before anything is sent.
+    create: (input, options) => inbox(input as unknown as InboxInput, options),
     list: (options) => inbox.list(options),
     retrieve: (id, options) => inbox.retrieve(id, options),
     read: (id, options) => inbox.read(id, options),
@@ -153,17 +152,15 @@ export interface AskOperations {
 }
 
 /**
- * The adapter's client from the SDK (@sess.si/sdk 0.9.0): the Ask is `sess.ask` with
- * `respondents`, read with `sess.asks.retrieve`. A client without `respondents` (a test double)
+ * The adapter's client from the SDK (@sess.si/sdk 0.10.0): the Ask is `sess.ask` with
+ * `respondents`, read with `sess.asks.retrieve`; the inbox is `sess.inbox`. A client without `respondents` (a test double)
  * refuses sess_ask with respondents before anything is sent.
  */
 export function sdkClient(sess: Sess): SessClient {
-  // The inbox is in the SDK after 0.9.0: probed until the pinned SDK has it, then typed.
-  const inbox = (sess as unknown as { inbox?: unknown }).inbox;
   return {
     sessions: sess.sessions,
     receipts: sess.receipts,
-    ...(typeof inbox === 'function' ? { inboxes: inboxOperations(inbox as SdkInbox) } : {}),
+    inboxes: inboxOperations(sess.inbox),
     respondents: {
       async create(input) {
         // Checked by parseAskArgs; the SDK compiles and checks it again before anything is sent.
@@ -458,14 +455,13 @@ export const INBOX_RETIRE_UNCONFIRMED_LINE =
 export const INBOX_PAGE = 10;
 
 /**
- * Sess's own message for an inbox refusal, as the SDK relays it (`SessError.apiMessage`, after
- * @sess.si/sdk 0.9.0), checked again here: one line of plain text, at most 400 characters, with no
+ * Sess's own message for an inbox refusal, as the SDK relays it (`SessError.apiMessage`, from
+ * @sess.si/sdk 0.10.0), checked again here: one line of plain text, at most 400 characters, with no
  * link, capability path, credential or token run, that redact() leaves unchanged. Anything else is
  * dropped and the adapter's own line is used.
  */
 function relayedMessage(error: unknown): string | undefined {
-  const message: unknown =
-    error instanceof SessError ? (error as { apiMessage?: unknown }).apiMessage : undefined;
+  const message = error instanceof SessError ? error.apiMessage : undefined;
   return typeof message === 'string' &&
     message.length > 0 &&
     message.length <= 400 &&

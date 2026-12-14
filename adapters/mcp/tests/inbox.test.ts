@@ -207,7 +207,7 @@ type Result = { isError?: boolean; content: { type: string; text: string }[]; st
 const call = (mcp: Client, name: string, args: Record<string, unknown>) =>
   mcp.callTool({ name, arguments: args }) as Promise<Result>;
 const errorOf = (result: Result) => JSON.parse(result.content[0]!.text).error;
-/** A refusal as the SDK after 0.9.0 reports it, with Sess's own message relayed. */
+/** A refusal as the SDK (0.10.0) reports it, with Sess's own message relayed. */
 const refusal = (status: number, code: string, apiMessage?: string, extra: Record<string, unknown> = {}) =>
   new SessError('api', apiMessage ?? 'The Sess API returned an error. See the status and code fields.', {
     code,
@@ -468,7 +468,7 @@ describe('sess_inbox', () => {
     let result = await call(mcp, 'sess_inbox', { action: 'retire', name: NAME });
     expect(result.isError).toBe(true);
     expect(errorOf(result)).toMatchObject(unconfirmed);
-    // The SDK after 0.9.0 reports the same answer as a protocol error (INVALID_RESPONSE).
+    // The SDK (0.10.0) reports the same answer as a protocol error (INVALID_RESPONSE).
     const sdk = new FakeInboxes();
     sdk.failure = {
       op: 'retire',
@@ -624,7 +624,7 @@ describe('sess_inbox', () => {
     }
   });
 
-  it('refuses with NOT_CONFIGURED, before anything is sent, when the SDK has no inbox (@sess.si/sdk 0.9.0)', async () => {
+  it('refuses with NOT_CONFIGURED, before anything is sent, when the client has no inbox (a test double)', async () => {
     const fake = new FakeSess();
     const { mcp } = await connect(clientFor(fake)({ apiKey: API_KEY, origin: ORIGIN } as never));
     for (const [name, args] of [
@@ -921,9 +921,12 @@ describe('sess_response with the inbox selector', () => {
 });
 
 describe('sdkClient', () => {
-  it('wires sess.inbox only when the SDK has it', () => {
+  // Changed expectation (the pin, 0.10.0, has `sess.inbox`): the SDK client always carries the inbox
+  // (was undefined on 0.9.0, which had none, and probed).
+  it('always wires sess.inbox, passing each call through', () => {
     const sess = new Sess({ apiKey: API_KEY, baseUrl: ORIGIN });
-    expect(sdkClient(sess).inboxes).toBeUndefined();
+    expect(typeof sdkClient(sess).inboxes?.create).toBe('function');
+    expect(typeof sdkClient(sess).inboxes?.checkNames).toBe('function');
     const calls: unknown[][] = [];
     const inbox = Object.assign(
       async (...args: unknown[]) => {
