@@ -336,6 +336,39 @@ Concurrent calls on one handle share one verification and one completion. A time
 only that caller’s local wait; it never cancels the Session or the shared completion. The handle is
 in memory only; see [Integration](integration.md#one-question-with-sessask) for recovery.
 
+## Answer a link you were given
+
+`answer` answers a private Sess link from code and returns once the signed file is saved. It needs
+no API key: the link is the only credential. Answer only a link that was given to you to answer,
+under your owner's instructions.
+
+```js
+import { answer, readLink } from '@sess.si/sdk';
+
+const { data: page } = await readLink(link);
+const { file } = await answer(link, {
+  surface_revision: page.surface_revision,
+  action_id: 'approve',
+  data: { amount: 120 },
+});
+```
+
+- Call it again with the same answer if it stops or the network fails. It sends the same answer,
+  never a second one, and once the answer is known to be accepted it only fetches the file.
+- `grantFile` keeps the answer's secret, readable only by you. `out` is where the signed file goes;
+  a file already there is never replaced. Both default to a folder under `~/.sess`, and `dir`
+  moves it.
+- `receiptIssuer` is the origin whose published keys check the signed file. A link on sess.si needs
+  nothing here; set it only for a link from another Sess origin. A file from any other issuer is
+  refused.
+- `SessError`'s `outcome` is `unknown` when it cannot tell whether the answer was accepted. Call it
+  again.
+- `readLink`, `answerLink`, `linkStatus`, `waitLink` and `keepLink` are the single requests behind
+  it.
+
+From a terminal: `npx @sess.si/sdk answer <link>` reads the link, and the same command with
+`--revision`, `--action` and `--data` answers it.
+
 ## Commerce
 
 Sess takes no payment. A bill is an ordinary interactive Surface with one `items` component; there

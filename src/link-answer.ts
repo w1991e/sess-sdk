@@ -74,8 +74,8 @@ export interface AnswerOptions extends LinkOptions {
   dir?: string;
   /**
    * The receipt issuer whose published keys check the signed file: an HTTPS origin. Default: the
-   * link's own origin, or `https://api.<the link's host>` (for a `sess.si` link,
-   * `https://api.sess.si`), whichever the file names. A file of any other issuer is refused.
+   * link's own origin, or the `api.` host beside it (for a `sess.si` link, `https://api.sess.si`),
+   * whichever the file names. A file of any other issuer is refused.
    * For a link on another host than Sess's, the check shows only that host's word.
    */
   receiptIssuer?: string;
@@ -745,8 +745,10 @@ const refused = (e: SessError) =>
 function issuersOf(origin: string, options: AnswerOptions): string[] {
   const given = options.receiptIssuer;
   if (given === undefined) {
-    const { protocol, host } = new URL(origin);
-    return protocol === 'https:' ? [origin, `https://api.${host}`] : [origin];
+    const api = new URL(origin);
+    if (api.protocol !== 'https:') return [origin];
+    api.host = `api.${api.host}`;
+    return [origin, api.origin];
   }
   let url: URL | undefined;
   try {
