@@ -914,3 +914,29 @@ export function parseAskArgs(raw: unknown): RequestArgs {
   }
   return { interaction: checked, ...linkLifetime(a.expires_in) };
 }
+
+/**
+ * sess_answer's arguments: `link` alone reads; `link`, `revision`, `action` and `data` together
+ * answer. Any other mix is refused before anything is sent. The link's own check (a private Sess
+ * link on the Sess host) is the tool's; here it is only a bounded string.
+ */
+export type AnswerArgs =
+  | { kind: 'read'; link: string }
+  | { kind: 'answer'; link: string; revision: number; action: string; data: JsonObject };
+
+export function parseAnswerArgs(raw: unknown): AnswerArgs {
+  const a = args(raw, ['link', 'revision', 'action', 'data'], ['link']);
+  if (typeof a.link !== 'string' || a.link.length < 1 || a.link.length > 2048)
+    invalid('link', 'must be the Sess link you were given');
+  const answering = ['revision', 'action', 'data'].filter((k) => a[k] !== undefined);
+  if (answering.length === 0) return { kind: 'read', link: a.link };
+  if (answering.length !== 3)
+    invalid('arguments', 'give link alone to read, or link, revision, action and data together to answer');
+  return {
+    kind: 'answer',
+    link: a.link,
+    revision: integer(a.revision, 'revision', 1, LIMITS.maxRevision),
+    action: pattern(a.action, 'action', /^[a-z][a-z0-9_]{0,31}$/),
+    data: object(a.data, 'data'),
+  };
+}

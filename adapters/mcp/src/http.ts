@@ -11,7 +11,11 @@ import {
   validateHostHeader,
 } from '@modelcontextprotocol/server';
 import { Sess, type SessOptions } from '@sess.si/sdk';
-import { DEFAULT_WAIT_MS, parseOrigin } from './config.js';
+import { DEFAULT_WAIT_MS, parseOrigin, type AdapterConfig } from './config.js';
+import type { LinkOperations } from './answer.js';
+import { sdkLinkOperations } from './answer-sdk.js';
+import type { AnswerStore } from './answer-store.js';
+import { ANSWER_SCOPE } from './answer-words.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { UNSAFE_KEY_MESSAGE, isUnsafeToolCall } from './guard.js';
 import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } from './operations.js';
@@ -41,6 +45,23 @@ export {
 } from './store.js';
 export { AdapterError, type AdapterErrorCode, type Diagnostics } from './errors.js';
 export type { SessClient } from './operations.js';
+// sess_answer (Sess Decision 0022 car e): what a hosted answer store implements and checks with.
+export {
+  ANSWER_RECORD_SCHEMA,
+  ANSWER_RETENTION_MS,
+  AnswerLockBusy,
+  MAX_UNRESOLVED_ANSWERS,
+  answerKey,
+  decodeAnswerIntent,
+  decodeLinkRead,
+  readKey,
+  unresolved,
+  type AnswerIntentRecord,
+  type AnswerIntentState,
+  type AnswerStore,
+  type LinkReadRecord,
+} from './answer-store.js';
+export { ANSWER_CONSENT_LINE, ANSWER_SCOPE } from './answer-words.js';
 
 /**
  * The authority of one HTTP request, resolved server-side by the composer's `authenticate` hook
@@ -77,6 +98,16 @@ export interface SessMcpHttpHandlerOptions {
    * that needs it is called. The returned store's `binding` must equal `binding`.
    */
   handleStore(binding: GrantBinding, principal: PrincipalContext): HandleStore | Promise<HandleStore>;
+  /**
+   * Optional (sess_answer, Sess Decision 0022 car e): opens the answer store view bound to
+   * `binding`, only when sess_answer is called. sess_answer is listed and callable only when this
+   * is given, the principal's scopes hold ANSWER_SCOPE, and the link operations are available;
+   * otherwise it is not listed and a call is refused NOT_ALLOWED. The returned store's `binding`
+   * must equal `binding`; its contract is AnswerStore's (src/answer-store.ts).
+   */
+  answerStore?(binding: GrantBinding, principal: PrincipalContext): AnswerStore | Promise<AnswerStore>;
+  /** Test seam: sess_answer's link operations in place of the SDK's. */
+  createLinks?: () => LinkOperations | undefined;
   /** Scopes every request must hold; a principal without one gets 403 insufficient_scope. */
   requiredScopes: readonly string[];
   /** Allowed `Host` hostnames (port-agnostic; IPv6 in brackets). Required, never empty. */
@@ -224,6 +255,12 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
   const createClient =
     options.createClient ?? ((sessOptions: SessOptions) => sdkClient(new Sess(sessOptions)));
   const requestScope = new AsyncLocalStorage<RequestScope>();
+  // sess_answer: the link operations, once; the tool only for a grant holding ANSWER_SCOPE.
+  const links = options.createLinks
+    ? options.createLinks()
+    : sdkLinkOperations({ allowInsecureLocalhost: options.allowInsecureLocalhost === true } as AdapterConfig);
+  const answeringFor = (principal: PrincipalContext): boolean =>
+    typeof options.answerStore === 'function' && links !== undefined && principal.scopes.includes(ANSWER_SCOPE);
 
   const openContext = async (scope: RequestScope): Promise<OperationContext> => {
     const store = await options.handleStore(scope.binding, scope.principal);
@@ -241,7 +278,19 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
       expectedWorkspaceId: scope.principal.workspaceId,
       ...(options.receiptIssuer ? { receiptIssuer: options.receiptIssuer } : {}),
     });
-    return { client, store, maxWaitMs };
+    const context: OperationContext = { client, store, maxWaitMs };
+    if (answeringFor(scope.principal)) {
+      const answers = await options.answerStore!(scope.binding, scope.principal);
+      if (!answers || typeof answers !== 'object' || !sameBinding(answers.binding, scope.binding))
+        throw new AdapterError(
+          'STATE_STORE_ERROR',
+          'The hosted answer store is not bound to this authorization. Nothing was sent.',
+        );
+      context.answers = answers;
+      context.links = links!;
+      context.allowInsecureLocalhost = options.allowInsecureLocalhost === true;
+    }
+    return context;
   };
 
   const mcp = createMcpHandler(
@@ -254,7 +303,12 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
         diagnostics: report,
         ...(options.now ? { now: options.now } : {}),
       });
-      return buildToolServer({ adapter, diagnostics: report, shutdown: scope.deadline });
+      return buildToolServer({
+        adapter,
+        diagnostics: report,
+        shutdown: scope.deadline,
+        answering: answeringFor(scope.principal),
+      });
     },
     {
       maxRequestBodySize: maxBodyBytes,

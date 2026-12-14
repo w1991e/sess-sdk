@@ -7,6 +7,7 @@ import { MAX_UNRESOLVED_ANSWERS, type AnswerStore } from '../src/answer-store.js
 import { AdapterError, type DiagnosticEvent } from '../src/errors.js';
 import type { Binding } from '../src/store.js';
 import { API_ORIGIN, Crash, FakeLink, faultyStore, signedFile } from './answer-fakes.js';
+import { intentFor } from './answer-store-contract.js';
 
 export interface AnswerHarness {
   /** Opens a view for `binding` as a new process would (a restart is another call). */
@@ -326,13 +327,9 @@ export function answerScenarios(label: string, makeHarness: () => Promise<Answer
       const failingMark = faultyStore(store, { failSave: (_r, n) => (n === 2 ? 'fail' : undefined) });
       expect(await code(engine(failingMark, link).answer(answerArgs(link)))).toBe('STATE_STORE_ERROR');
       expect(link.sends).toBe(0);
-      // Fill the store with unresolved intents of other links.
-      for (let i = 0; i < MAX_UNRESOLVED_ANSWERS; i++) {
-        const other = new FakeLink();
-        await engine(store, other).read(other.href);
-        other.nextSend = 'network';
-        await code(engine(store, other).answer(answerArgs(other)));
-      }
+      // Fill the store with unresolved intents of other links (saved directly: the scenarios above
+      // show how intents become unresolved).
+      for (let i = 0; i < MAX_UNRESOLVED_ANSWERS; i++) await store.saveIntent(intentFor(h.bindings.a, 2000 + i, 'unknown'));
       const fresh = new FakeLink();
       await engine(store, fresh).read(fresh.href);
       expect(await code(engine(store, fresh).answer(answerArgs(fresh)))).toBe('STATE_STORE_FULL');

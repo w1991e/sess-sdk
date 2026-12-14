@@ -34,6 +34,14 @@ const HOW =
 /** Proposed: the tool's description. A4's rules are its body, word for word. */
 export const ANSWER_DESCRIPTION = `${HOW}\n${A4_RULES.join('\n')}\n${READ_IS_NOT_PERMISSION}`;
 
+/** Proposed: the lines of the tool's arguments. */
+export const ANSWER_FIELD_LINES = {
+  link: 'The Sess link you were given to read or answer. Never a link you created.',
+  revision: 'To answer: the revision your read returned.',
+  action: 'To answer: the id of one of the actions your read returned.',
+  data: 'To answer: the values for the fields your read returned, as typed values.',
+} as const;
+
 /** Proposed: the consent page's line for ANSWER_SCOPE (Sess shows it; written here to be signed with it). */
 export const ANSWER_CONSENT_LINE = 'Read and answer Sess links you give your agent.';
 

@@ -1,0 +1,105 @@
+// sess_answer's link operations over the SDK (Sess Decision 0022 car d, @sess.si/sdk 0.11.0):
+// `readLink`, `answerLink`, `keepLink` and `linkGrant`, and a check that a kept file verifies and is
+// this decision's. They are looked up on the SDK at run time: on an SDK without all of them (the
+// pinned 0.10.0 has none) sess_answer is refused NOT_CONFIGURED before anything is sent, as the
+// inbox was on 0.9.0.
+//
+// The SDK does not export its kept-file check yet: `answer` runs it internally (link-answer.ts
+// `check`). CHECK_EXPORT names the export this wiring needs (proposed, not in any SDK); until an SDK
+// ships it, sess_answer stays NOT_CONFIGURED in production, whatever else the SDK has.
+import { createHash } from 'node:crypto';
+import * as sdk from '@sess.si/sdk';
+import type { AdapterConfig } from './config.js';
+import type { ExpectedDecision, LinkOperations, LinkReadView } from './answer.js';
+import { canonicalJson } from './internal/shared.js';
+import { USER_AGENT } from './user-agent.js';
+import type { JsonObject } from './validate.js';
+
+/** The SDK export the file check needs: proposed for @sess.si/sdk, not yet in it. */
+export const CHECK_EXPORT = 'checkKeptAnswer';
+
+interface Grant {
+  readonly secret: string;
+  readonly clientEventId: string;
+}
+type Options = Record<string, unknown> & { signal?: AbortSignal };
+/** The part of the SDK this wiring uses, as car d shapes it. */
+export interface LinkSdk {
+  readLink(link: string, options?: Options): Promise<{ data: Record<string, unknown> }>;
+  answerLink(
+    link: string,
+    answer: { surface_revision: number; action_id: string; data: JsonObject; grant: Grant },
+    options?: Options,
+  ): Promise<{ data: { surface_revision: number } }>;
+  keepLink(link: string, grant: Grant, options?: Options): Promise<{ data: { text: string } }>;
+  linkGrant(secret: string): Grant;
+  /** Proposed: verifies a kept file against the issuer's keys and finds this decision's round. */
+  checkKeptAnswer(
+    link: string,
+    text: string,
+    expected: { question_sha256: string; surface_revision: number; action_id: string; data: JsonObject },
+    options?: Options,
+  ): Promise<{ ok: true; receipt_sha256: string } | { ok: false; reason: string }>;
+}
+
+const questionDigest = (interaction: unknown) =>
+  `sha256:${createHash('sha256').update(canonicalJson(interaction), 'utf8').digest('hex')}`;
+
+/** True when `ns` (the SDK by default) has every export sess_answer needs. */
+export function answeringAvailable(ns: unknown = sdk): boolean {
+  const s = ns as Partial<Record<keyof LinkSdk, unknown>>;
+  const names = ['readLink', 'answerLink', 'keepLink', 'linkGrant', CHECK_EXPORT] as const;
+  return names.every((name) => typeof s[name] === 'function');
+}
+
+/** The link operations over `ns` (the SDK by default), or undefined when it lacks any of them. */
+export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): LinkOperations | undefined {
+  if (!answeringAvailable(ns)) return undefined;
+  const api = ns as LinkSdk;
+  const base = (signal?: AbortSignal): Options => ({
+    userAgent: USER_AGENT,
+    allowInsecureLocalhost: config.allowInsecureLocalhost,
+    ...(signal ? { signal } : {}),
+  });
+  return {
+    async read(link, signal): Promise<LinkReadView> {
+      const { data } = await api.readLink(link, base(signal));
+      const view: LinkReadView = {
+        state: data.state as LinkReadView['state'],
+        revision: data.surface_revision as number,
+      };
+      if (data.help && typeof data.help === 'object') view.help = data.help as Record<string, string>;
+      if (data.state === 'active') {
+        view.interaction = data.interaction as JsonObject;
+        view.responseSchema = data.response_schema as JsonObject;
+        view.questionDigest = questionDigest(data.interaction);
+      }
+      return view;
+    },
+    async send(link, request, secret, signal) {
+      const { data } = await api.answerLink(
+        link,
+        { surface_revision: request.revision, action_id: request.action_id, data: request.data, grant: api.linkGrant(secret) },
+        base(signal),
+      );
+      return { revision: data.surface_revision };
+    },
+    async keep(link, secret, signal) {
+      return (await api.keepLink(link, api.linkGrant(secret), base(signal))).data.text;
+    },
+    async check(link, text, expected: ExpectedDecision) {
+      const result = await api.checkKeptAnswer(
+        link,
+        text,
+        {
+          question_sha256: expected.questionDigest,
+          surface_revision: expected.request.revision,
+          action_id: expected.request.action_id,
+          data: expected.request.data,
+        },
+        base(),
+      );
+      return result.ok ? { receipt: result.receipt_sha256 } : { why: result.reason };
+    },
+  };
+}

@@ -15,8 +15,20 @@ import {
   type ContextAdapterOptions,
   type LocalAdapterOptions,
 } from './operations.js';
-import { COMPLETE_RULE, NO_ANSWER_LINE, REWAIT_RULE, TOOLS, TOOL_NAMES, type ToolName } from './tools.js';
 import {
+  ANSWER_TOOL,
+  ANSWER_TOOL_NAME,
+  COMPLETE_RULE,
+  NO_ANSWER_LINE,
+  REWAIT_RULE,
+  TOOLS,
+  TOOL_NAMES,
+  type ToolName,
+} from './tools.js';
+import { ANSWER_MESSAGES } from './answer-words.js';
+import { answeringAvailable } from './answer-sdk.js';
+import {
+  parseAnswerArgs,
   parseAskArgs,
   parseCompleteArgs,
   parseInboxArgs,
@@ -134,23 +146,36 @@ export interface ToolServerOptions {
   shutdown?: AbortSignal;
   /** Request IDs flagged by a raw-message guard (stdio); such calls are rejected before parsing. */
   flagged?: Set<string | number>;
+  /**
+   * Whether sess_answer is listed and callable: the local server always; a hosted connection only
+   * when its grant holds ANSWER_SCOPE. Without it the tool is not listed, and a call to it is
+   * refused NOT_ALLOWED before anything is read or sent.
+   */
+  answering?: boolean;
 }
 
 /**
  * The MCP server for the five tools over one adapter. Both compositions use it: stdio connects one
  * instance for the process; HTTP builds one per request from a per-request adapter.
  */
-export function buildToolServer({ adapter, diagnostics, shutdown, flagged }: ToolServerOptions): Server {
+export function buildToolServer({
+  adapter,
+  diagnostics,
+  shutdown,
+  flagged,
+  answering = false,
+}: ToolServerOptions): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
     { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS },
   );
   server.setRequestHandler('tools/list', async () => ({
-    tools: TOOLS.map((tool) => structuredClone(tool)) as never,
+    tools: [...TOOLS, ...(answering ? [ANSWER_TOOL] : [])].map((tool) => structuredClone(tool)) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;
-    if (!(TOOL_NAMES as readonly string[]).includes(name)) {
+    const isAnswer = name === ANSWER_TOOL_NAME;
+    if (!isAnswer && !(TOOL_NAMES as readonly string[]).includes(name)) {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, UNKNOWN_TOOL_MESSAGE);
     }
     const signal = shutdown ? AbortSignal.any([ctx.mcpReq.signal, shutdown]) : ctx.mcpReq.signal;
@@ -158,6 +183,18 @@ export function buildToolServer({ adapter, diagnostics, shutdown, flagged }: Too
     if (flagged?.delete(ctx.mcpReq.id)) {
       diagnostics('tool_error', { tool: name, code: 'INVALID_ARGUMENTS' });
       return failure(new AdapterError('INVALID_ARGUMENTS', UNSAFE_KEY_MESSAGE));
+    }
+    if (isAnswer) {
+      // Checked before the arguments are read: a connection without the permission reads nothing.
+      if (!answering) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_ALLOWED' });
+        return failure(new AdapterError('NOT_ALLOWED', ANSWER_MESSAGES.notAllowed));
+      }
+      try {
+        return structured(await adapter.answerLink(parseAnswerArgs(raw), signal));
+      } catch (error) {
+        return toolFailure(name, error);
+      }
     }
     try {
       switch (name as ToolName) {
@@ -180,20 +217,21 @@ export function buildToolServer({ adapter, diagnostics, shutdown, flagged }: Too
           return success(await adapter.complete(parseCompleteArgs(raw)));
       }
     } catch (error) {
-      if (error instanceof AdapterError) {
-        diagnostics('tool_error', { tool: name, code: error.code });
-        return failure(error);
-      }
-      diagnostics('tool_internal_error', {
-        tool: name,
-        type: error instanceof Error ? error.name : 'unknown',
-      });
-      return failure(
-        new AdapterError('SESS_UNAVAILABLE', 'The Sess MCP server hit an unexpected error.', true),
-      );
+      return toolFailure(name, error);
     }
     throw new ProtocolError(ProtocolErrorCode.InvalidParams, UNKNOWN_TOOL_MESSAGE);
   });
+  function toolFailure(name: string, error: unknown): CallToolResult {
+    if (error instanceof AdapterError) {
+      diagnostics('tool_error', { tool: name, code: error.code });
+      return failure(error);
+    }
+    diagnostics('tool_internal_error', {
+      tool: name,
+      type: error instanceof Error ? error.name : 'unknown',
+    });
+    return failure(new AdapterError('SESS_UNAVAILABLE', 'The Sess MCP server hit an unexpected error.', true));
+  }
   return server;
 }
 
@@ -203,6 +241,8 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   diagnostics?: Diagnostics;
   /** Aborted when the host disconnects; in-flight waits end as needs_resume. */
   shutdown?: AbortSignal;
+  /** Lists and allows sess_answer (ToolServerOptions.answering). Default false. */
+  answering?: boolean;
 };
 
 export interface SessMcpServer {
@@ -222,11 +262,13 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
       (line) => process.stderr.write(line),
       () => adapter?.secrets() ?? [],
     );
-  adapter = new SessMcpAdapter({ ...options, diagnostics } as AdapterOptions);
+  const { answering = false, ...adapterOptions } = options;
+  adapter = new SessMcpAdapter({ ...adapterOptions, diagnostics } as AdapterOptions);
   const server = buildToolServer({
     adapter,
     diagnostics,
     flagged,
+    answering,
     ...(options.shutdown ? { shutdown: options.shutdown } : {}),
   });
   return { server, adapter, connect: (transport) => server.connect(guardTransport(transport, flagged)) };
@@ -235,7 +277,12 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
 /** stdio entry point. Configuration is read on the first tool call, not here. */
 export async function main(): Promise<void> {
   const shutdown = new AbortController();
-  const { connect } = createSessMcpServer({ env: process.env, shutdown: shutdown.signal });
+  // sess_answer is listed only once the SDK has everything it needs (src/answer-sdk.ts).
+  const { connect } = createSessMcpServer({
+    env: process.env,
+    shutdown: shutdown.signal,
+    answering: answeringAvailable(),
+  });
   const end = () => shutdown.abort();
   process.stdin.once('end', end);
   process.stdin.once('close', end);

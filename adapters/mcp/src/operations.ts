@@ -13,6 +13,10 @@ import {
   type PublishSessionRequest,
 } from '@sess.si/sdk';
 import { loadConfig, type AdapterConfig } from './config.js';
+import { LinkAnswering, type LinkAnswerResult, type LinkOperations, type LinkReadResult } from './answer.js';
+import { sdkLinkOperations } from './answer-sdk.js';
+import { ProfileAnswerStore, type AnswerStore } from './answer-store.js';
+import { ANSWER_MESSAGES } from './answer-words.js';
 import {
   AdapterError,
   lengthMessage,
@@ -25,6 +29,7 @@ import {
   ProfileHandleStore,
   RECORD_SCHEMA,
   assertBindingAccess,
+  sameBinding,
   type HandleRecord,
   type HandleStore,
   type PendingMutation,
@@ -33,6 +38,7 @@ import { bodyDigest, canonicalJson, classifyVerification } from './internal/shar
 import { USER_AGENT } from './user-agent.js';
 import {
   answerData,
+  type AnswerArgs,
   type CompleteArgs,
   type InboxArgs,
   type InboxQueryArgs,
@@ -287,6 +293,14 @@ export interface OperationContext {
   store: HandleStore;
   /** Upper bound and default for one sess_response wait. */
   maxWaitMs: number;
+  /**
+   * sess_answer (Sess Decision 0022 car e): the answer store bound to the same authority as
+   * `store`, and the link operations. Without both, sess_answer is refused before anything is sent.
+   */
+  answers?: AnswerStore;
+  links?: LinkOperations;
+  /** Development only: a link on a loopback host over HTTP (the local configuration's switch). */
+  allowInsecureLocalhost?: boolean;
 }
 
 /**
@@ -298,6 +312,8 @@ export interface LocalAdapterOptions {
   diagnostics: Diagnostics;
   /** Test seam only; never reachable from tool arguments. */
   createClient?: (config: AdapterConfig) => SessClient;
+  /** Test seam only: sess_answer's link operations in place of the SDK's. */
+  createLinks?: (config: AdapterConfig) => LinkOperations | undefined;
   now?: () => Date;
   context?: never;
 }
@@ -312,6 +328,7 @@ export interface ContextAdapterOptions {
   now?: () => Date;
   env?: never;
   createClient?: never;
+  createLinks?: never;
 }
 
 export type AdapterOptions = LocalAdapterOptions | ContextAdapterOptions;
@@ -602,8 +619,39 @@ export class SessMcpAdapter {
       config.apiKey,
     );
     const client = (options.createClient ?? defaultClient)(config);
+    const answers = await ProfileAnswerStore.open(config.stateDir, config.profile, store.binding, options.now);
+    const links = options.createLinks ? options.createLinks(config) : sdkLinkOperations(config);
     options.diagnostics('configured', { profile: config.profile });
-    return { client, store, maxWaitMs: config.maxWaitMs };
+    return {
+      client,
+      store,
+      maxWaitMs: config.maxWaitMs,
+      answers,
+      ...(links ? { links } : {}),
+      allowInsecureLocalhost: config.allowInsecureLocalhost,
+    };
+  }
+
+  /**
+   * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
+   * through the one saved intent for that revision (Sess Decision 0022 car e, src/answer.ts).
+   */
+  async answerLink(args: AnswerArgs, signal?: AbortSignal): Promise<LinkReadResult | LinkAnswerResult> {
+    const ctx = await this.#ctx();
+    if (!ctx.answers || !ctx.links) throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
+    // The answer store must be the same authority's as the handle store, whatever the composition.
+    if (!sameBinding(ctx.answers.binding, ctx.store.binding))
+      throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
+    const answering = new LinkAnswering({
+      store: ctx.answers,
+      links: ctx.links,
+      apiOrigin: ctx.answers.binding.origin,
+      allowInsecureLocalhost: ctx.allowInsecureLocalhost === true,
+      diagnostics: this.#options.diagnostics,
+      ...(this.#options.now ? { now: this.#options.now } : {}),
+    });
+    if (args.kind === 'read') return answering.read(args.link, signal);
+    return answering.answer(args, signal);
   }
 
   async #ctx(): Promise<OperationContext> {
