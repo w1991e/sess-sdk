@@ -934,14 +934,17 @@ describe('out', () => {
     await rm(join(dir, 'kept'), { recursive: true });
     await mkdir(join(dir, 'grants'));
     await mkdir(join(dir, 'kept'));
-    // Syncs, in order: the check of `out`, the temporary grant, then the grant itself.
-    const syncs = await failSync(3);
-    const s = sess();
-    const e = await failure(run(s));
-    expect(syncs()).toBe(3);
-    expect(e.code).toBe('INVALID_GRANT_FILE');
-    expect(s.asked()).toEqual(['read']);
-    expect(await written()).toEqual([]);
+    // Syncs, in order: the check of `out`, the temporary grant, the grant itself, its directory.
+    for (const failing of [3, 4]) {
+      const syncs = await failSync(failing);
+      const s = sess();
+      const e = await failure(run(s));
+      vi.restoreAllMocks();
+      expect(syncs(), 'the failing sync was reached').toBe(failing);
+      expect(e.code).toBe('INVALID_GRANT_FILE');
+      expect(s.asked()).toEqual(['read']);
+      expect(await written()).toEqual([]);
+    }
   });
 });
 
