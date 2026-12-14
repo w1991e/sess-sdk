@@ -333,10 +333,7 @@ async function loadGrant(run: Run): Promise<StoredGrant | undefined> {
     same = false;
   }
   if (!same)
-    throw configuration(
-      'This grant file holds a different answer or link. Use a new grant file for a new answer.',
-      { code: 'GRANT_MISMATCH' },
-    );
+    throw configuration('This grant file belongs to another answer or link.', { code: 'GRANT_MISMATCH' });
   return { grant, question, existed: true, accepted: by, receipt, files };
 }
 
@@ -775,8 +772,8 @@ function issuersOf(origin: string, options: AnswerOptions): string[] {
  * Answers a Sess link and saves the signed file of the answer: reads the link, stores the grant,
  * sends the answer, fetches the file, checks that it is this answer's, saves it, and returns only
  * once it is saved. Answer only with your user's say. Errors are `SessError`s:
- * - `configuration`: bad input, an unusable grant file (`GRANT_MISMATCH`: that grant file holds a
- *   different answer), or an unusable `out` (`OUT_EXISTS`, `INVALID_OUT`); this call sent nothing.
+ * - `configuration`: bad input, an unusable grant file (`GRANT_MISMATCH`: that grant file
+ *   belongs to another answer or link), or an unusable `out` (`OUT_EXISTS`, `INVALID_OUT`); this call sent nothing.
  * - `api` `LINK_NOT_ACTIVE` (with `reason`, the link's state), `SESSION_REVISION_CONFLICT` (with
  *   `revision`, the current one) or `ACTION_NOT_FOUND`, with `outcome` `not_sent`: found on the
  *   read, so nothing was sent. Read the link again.

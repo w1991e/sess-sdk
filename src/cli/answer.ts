@@ -205,6 +205,15 @@ function refusalWords(e: SessError): string {
   }
 }
 
+/**
+ * The grant file belongs to another answer. The default file is named after the link and the
+ * revision, so without --grant it can only be another answer to this same question.
+ */
+const mismatchWords = (given: string | false | undefined) =>
+  given
+    ? 'This grant file belongs to another answer or link. To finish that one, run its command again. For this one, leave out --grant.'
+    : 'Another answer to this question may already have been sent from here. To finish it, run its command again.';
+
 /** Sess's code, status and field, and the link's state: never the link, the secret or a body. */
 function details(e: SessError): string {
   const lines: string[] = [];
@@ -269,7 +278,13 @@ export async function runAnswer(argv: readonly string[], io: AnswerIo): Promise<
       return parsed.kind === 'read' ? ANSWER_EXIT.refused : ANSWER_EXIT.unknown;
     }
     // The SDK's own messages carry neither the link nor the secret.
-    if (e.kind === 'configuration') return usage(io, safe(e.message));
+    if (e.kind === 'configuration')
+      return usage(
+        io,
+        e.code === 'GRANT_MISMATCH'
+          ? mismatchWords(parsed.kind === 'answer' && parsed.grant)
+          : safe(e.message),
+      );
     // A read (alone, or the one before an answer) sends nothing.
     if (parsed.kind === 'read' || e.operation === 'links.read') {
       io.stdout(`${e.kind === 'api' ? refusalWords(e) : ANSWER_WORDS.notRead}\n${details(e)}`);

@@ -449,6 +449,7 @@ describe('answer', () => {
     const s = sess();
     const e = await failure(run(s, {}, { ...INPUT, data: { ...INPUT.data, amount: 1 } }));
     expect(facts(e)).toEqual(['configuration', 'GRANT_MISMATCH', 'not_sent']);
+    expect(e.message).toBe('This grant file belongs to another answer or link.');
     expect(s.calls).toHaveLength(0);
   });
 });
@@ -1080,6 +1081,19 @@ describe('sess answer', () => {
     expect(s.calls).toHaveLength(0);
   });
 
+  it('another answer to the same question without --grant says to finish the first, and nothing is sent', async () => {
+    expect((await command(sess())).exit).toBe(ANSWER_EXIT.ok);
+    const s = sess();
+    const r = io(s.fetch);
+    const data = JSON.stringify({ ...INPUT.data, amount: 1 });
+    expect(await runAnswer([LINK, ...ANSWER_ARGS.slice(0, 4), '--data', data], r.io)).toBe(ANSWER_EXIT.usage);
+    expect([r.out.stdout, r.out.stderr]).toEqual([
+      '',
+      'sess answer: Another answer to this question may already have been sent from here. To finish it, run its command again.\nRun sess answer --help.\n',
+    ]);
+    expect(s.calls).toHaveLength(0);
+  });
+
   it('a well-formed grant file of another answer or link is a usage error and nothing is sent', async () => {
     await run(sess());
     const [[path, text]] = (await grants()) as [[string, string]];
@@ -1094,7 +1108,9 @@ describe('sess answer', () => {
       const s = sess();
       const r = await command(s, '--grant', grant, '--out', join(dir, 'new.json'));
       expect(r.exit).toBe(ANSWER_EXIT.usage);
-      expect(r.stderr).toContain('holds a different answer or link');
+      expect(r.stderr).toBe(
+        'sess answer: This grant file belongs to another answer or link. To finish that one, run its command again. For this one, leave out --grant.\nRun sess answer --help.\n',
+      );
       expect(r.stderr).not.toContain(secret);
       expect(s.calls).toHaveLength(0);
     }
