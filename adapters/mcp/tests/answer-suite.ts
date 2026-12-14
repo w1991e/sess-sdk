@@ -2,11 +2,12 @@
 // local profile store and the hosted-style memory store here; the Sess runtime's hosted store with
 // the same function. Each scenario says what it shows.
 import { describe, expect, it } from 'vitest';
-import { LinkAnswering, rememberOwnLink, type LinkAnswerResult } from '../src/answer.js';
+import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../src/answer.js';
+import { PUBLIC_LINK_NOTE } from '../src/answer-words.js';
 import { MAX_UNRESOLVED_ANSWERS, type AnswerStore } from '../src/answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../src/errors.js';
 import type { Binding } from '../src/store.js';
-import { API_ORIGIN, Crash, FakeLink, faultyStore, signedFile } from './answer-fakes.js';
+import { API_ORIGIN, Crash, FakeLink, FakePublicLink, faultyStore, signedFile } from './answer-fakes.js';
 import { intentFor } from './answer-store-contract.js';
 
 export interface AnswerHarness {
@@ -26,7 +27,7 @@ type Diag = { event: DiagnosticEvent; fields: Record<string, unknown> };
 
 function engine(
   store: AnswerStore,
-  link: FakeLink,
+  link: { operations(): LinkOperations },
   diags: Diag[] = [],
   waitMs = 2_000,
   now?: () => Date,
@@ -593,6 +594,183 @@ export function answerScenarios(
         expect(text).not.toContain(link.href);
         expect(text).not.toContain(link.href.split('/').pop()!);
         expect(dump).not.toContain(link.href.split('/').pop()!);
+      }),
+    );
+
+    // The public start (Decision 0022 §15.3 to §15.5): an Ask's link and an inbox's address.
+    const publicArgs = (link: FakePublicLink, data: Record<string, unknown> = { note: 'ok' }) => ({
+      link: link.href,
+      revision: 1,
+      action: 'approve',
+      data: data as never,
+    });
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
+        `${kind}: the read starts nothing; the answer saves its intent before the start, starts one exchange, keeps there, and every later call goes only to that exchange`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          const read = await engine(store, link).read(link.href);
+          expect(read.link).toMatchObject({ state: 'active', revision: 1, start: PUBLIC_LINK_NOTE });
+          expect(read.link.help).toEqual({ what: 'A question for you.' }); // Sess's start line is not passed on
+          expect(link.children.size).toBe(0);
+          expect(link.starts).toBe(0);
+          // The intent is saved before the start reaches Sess.
+          let savedBeforeStart = false;
+          const ops = link.operations();
+          const watching = {
+            operations: () => ({
+              ...ops,
+              send: async (...args: Parameters<typeof ops.send>) => {
+                if (args[0] === link.href) {
+                  const dump = await h.dump();
+                  savedBeforeStart = /"door":"public"/.test(dump) && /"sendBegun":true/.test(dump);
+                }
+                return ops.send(...args);
+              },
+            }),
+          };
+          const result = await engine(store, watching).answer(publicArgs(link));
+          expect(savedBeforeStart).toBe(true);
+          expectAccepted(result, h.savesFiles);
+          expect(result.answer.acknowledged).toBe(true);
+          expect(link.children.size).toBe(1);
+          const child = [...link.children.values()][0]!;
+          expect(link.keeps).toBe(0);
+          expect(child.keeps).toBe(1); // the file is kept in the exchange
+          // The identical repeat: no second start, the same exchange.
+          await engine(store, link).answer(publicArgs(link));
+          expect(link.children.size).toBe(1);
+          // A different answer to the same public link: a conflict, nothing sent.
+          const starts = link.starts;
+          expect(await code(engine(store, link).answer(publicArgs(link, { note: 'other' })))).toBe(
+            'ANSWER_CONFLICT',
+          );
+          expect(link.starts).toBe(starts);
+          // The sender asks a follow-up in the exchange: read and answer with the public link given.
+          child.askAgain();
+          const asked = link.asked.length;
+          const follow = await engine(store, link).read(link.href);
+          expect(follow.link).toMatchObject({ state: 'active', revision: 2 });
+          expect(follow.link.start).toBeUndefined();
+          const second = await engine(store, link).answer({ ...publicArgs(link), revision: 2 });
+          expectAccepted(second, h.savesFiles);
+          expect(child.events.map((e) => e.request.revision)).toEqual([1, 2]);
+          // Never the public invitation again for a follow-up.
+          expect(link.asked.slice(asked).every((a) => a.at === 'private')).toBe(true);
+          expect(link.reads).toBe(1);
+          expect(link.children.size).toBe(1);
+        }),
+      );
+
+    it(
+      'a lost reply to the start: OUTCOME_UNKNOWN, and the identical call recovers the same exchange, never a second',
+      withHarness(async (h) => {
+        const link = new FakePublicLink('address');
+        const store = await h.open(h.bindings.a);
+        await engine(store, link).read(link.href);
+        link.nextStart = 'drop_ack';
+        const lost = await failure(engine(store, link).answer(publicArgs(link)));
+        expect(lost.code).toBe('OUTCOME_UNKNOWN');
+        expect(lost.message).not.toMatch(/nothing was sent/i);
+        expect(link.children.size).toBe(1); // the start happened; its reply was lost
+        // Until it is resolved, a read is refused: only the identical call resolves the start.
+        expect(await code(engine(store, link).read(link.href))).toBe('OUTCOME_UNKNOWN');
+        expect(link.reads).toBe(1);
+        const result = await engine(store, link).answer(publicArgs(link));
+        expectAccepted(result, h.savesFiles);
+        expect(link.starts).toBe(2);
+        expect(link.children.size).toBe(1);
+        expect(link.keeps).toBe(0); // never Keep at the public link
+        // A reply with no private link, or one off the public link's origin: unknown too, then recovered.
+        for (const bad of ['no_link', 'other_origin'] as const) {
+          const other = new FakePublicLink('ask');
+          const s = await h.open(h.bindings.a);
+          await engine(s, other).read(other.href);
+          other.nextStart = bad;
+          expect(await code(engine(s, other).answer(publicArgs(other)))).toBe('OUTCOME_UNKNOWN');
+          expectAccepted(await engine(s, other).answer(publicArgs(other)), h.savesFiles);
+          expect(other.children.size).toBe(1);
+        }
+      }),
+    );
+
+    it(
+      'a refused start (a 429) is no decision: after a new read the answer starts the exchange',
+      withHarness(async (h) => {
+        let t = Date.parse('2026-12-14T12:00:00.000Z');
+        const clock = () => new Date(t);
+        const link = new FakePublicLink('ask');
+        const store = await h.open(h.bindings.a);
+        await engine(store, link, [], 2_000, clock).read(link.href);
+        link.nextStart = { status: 429, code: 'RATE_LIMITED', retryAfterMs: 2_000 };
+        expect(await code(engine(store, link, [], 2_000, clock).answer(publicArgs(link)))).toBe(
+          'RATE_LIMITED',
+        );
+        expect(link.children.size).toBe(0);
+        t += 2_000;
+        await engine(store, link, [], 2_000, clock).read(link.href); // the card again: nothing started
+        expectAccepted(await engine(store, link, [], 2_000, clock).answer(publicArgs(link)), h.savesFiles);
+        expect(link.children.size).toBe(1);
+      }),
+    );
+
+    it(
+      'an Ask or inbox this authority created is refused at its public link before any request',
+      withHarness(async (h) => {
+        for (const kind of ['ask', 'address'] as const) {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          await rememberOwnLink(store, link.href, kind === 'ask' ? 'link' : 'address');
+          expect(await code(engine(store, link).read(link.href))).toBe('NOT_ANSWERABLE');
+          expect(await code(engine(store, link).answer(publicArgs(link)))).toBe('NOT_ANSWERABLE');
+          if (kind === 'address')
+            expect(await code(engine(store, link).read(link.href.replace('/a/chem', '/a/CHEM')))).toBe(
+              'NOT_ANSWERABLE',
+            );
+          expect(link.asked).toEqual([]);
+        }
+      }),
+    );
+
+    it(
+      'the private link never appears in a result, an error or a diagnostic',
+      withHarness(async (h) => {
+        const link = new FakePublicLink('address');
+        const store = await h.open(h.bindings.a);
+        const diags: Diag[] = [];
+        const out: string[] = [];
+        const keep = (p: Promise<unknown>) =>
+          p.then(
+            (r) => out.push(JSON.stringify(r)),
+            (e: unknown) =>
+              out.push(JSON.stringify((e as AdapterError).toJSON()), String((e as Error).message)),
+          );
+        await keep(engine(store, link, diags).read(link.href));
+        link.nextStart = 'drop_ack';
+        await keep(engine(store, link, diags).answer(publicArgs(link)));
+        await keep(engine(store, link, diags).read(link.href));
+        await keep(engine(store, link, diags).answer(publicArgs(link)));
+        const child = [...link.children.values()][0]!;
+        child.askAgain();
+        await keep(engine(store, link, diags).read(link.href));
+        await keep(engine(store, link, diags).answer({ ...publicArgs(link), revision: 2 }));
+        await keep(
+          engine(store, link, diags).answer({
+            ...publicArgs(link),
+            revision: 2,
+            data: { note: 'x' } as never,
+          }),
+        );
+        out.push(JSON.stringify(diags));
+        const text = out.join('\n');
+        const privateCode = child.href.split('/').pop()!;
+        expect(text).not.toContain(privateCode);
+        expect(text).not.toContain(link.href);
+        expect(text).not.toContain('/a/');
+        // It is in the store, as the continuation, and nowhere else.
+        expect(await h.dump()).toContain(privateCode);
       }),
     );
   });

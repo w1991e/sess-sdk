@@ -26,7 +26,7 @@ export interface LinkSdk {
     link: string,
     answer: { surface_revision: number; action_id: string; data: JsonObject; grant: Grant },
     options?: Options,
-  ): Promise<{ data: { surface_revision: number } }>;
+  ): Promise<{ data: { surface_revision: number; link?: string } }>;
   keepLink(link: string, grant: Grant, options?: Options): Promise<{ data: { text: string } }>;
   linkGrant(secret: string): Grant;
   /** Verifies a kept file against the issuer's keys and finds this decision's round. */
@@ -64,7 +64,11 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
         state: data.state as LinkReadView['state'],
         revision: data.surface_revision as number,
       };
-      if (data.help && typeof data.help === 'object') view.help = data.help as Record<string, string>;
+      if (data.help && typeof data.help === 'object') {
+        view.help = data.help as Record<string, string>;
+        // A public link's card names its start (LT-J8): its answer starts an exchange.
+        if (typeof view.help.start === 'string') view.door = 'public';
+      }
       if (data.state === 'active') {
         view.interaction = data.interaction as JsonObject;
         view.responseSchema = data.response_schema as JsonObject;
@@ -83,7 +87,10 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
         },
         base(signal),
       );
-      return { revision: data.surface_revision };
+      return {
+        revision: data.surface_revision,
+        ...(typeof data.link === 'string' ? { link: data.link } : {}),
+      };
     },
     async keep(link, secret, signal) {
       return (await api.keepLink(link, api.linkGrant(secret), base(signal))).data.text;

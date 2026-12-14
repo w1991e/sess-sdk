@@ -31,6 +31,7 @@ import {
 import {
   ANSWER_MESSAGES as M,
   PROPOSED_MESSAGES as P,
+  PUBLIC_LINK_NOTE,
   QUOTED_AS_DATA,
   RULE_3_REMINDER,
   acceptedSummary,
@@ -50,6 +51,8 @@ export interface LinkReadView {
   help?: Record<string, string>;
   /** Only while active: `sha256:` and the hex digest of the question's canonical JSON. */
   questionDigest?: string;
+  /** `public`: a public link's card (an Ask's link or an inbox's address): its answer starts an exchange. */
+  door?: 'public';
 }
 
 /** What a file must be to resolve or be released for an intent (the design's §5a). */
@@ -69,13 +72,17 @@ export interface ExpectedDecision {
  */
 export interface LinkOperations {
   read(link: string, signal?: AbortSignal): Promise<LinkReadView>;
-  /** Sends exactly this request with the commitment of `secret`; resolves with the acknowledged revision. */
+  /**
+   * Sends exactly this request with the commitment of `secret`; resolves with the acknowledged
+   * revision and, at a public link, the started exchange's private link (the same one again for an
+   * exact resend). The private link is a secret.
+   */
   send(
     link: string,
     request: AnswerRequest,
     secret: string,
     signal?: AbortSignal,
-  ): Promise<{ revision: number }>;
+  ): Promise<{ revision: number; link?: string }>;
   /** The signed file Keep returns for `secret` on this link, byte for byte. */
   keep(link: string, secret: string, signal?: AbortSignal): Promise<string>;
   /** `{ receipt }` (the digest of this decision's round receipt) when the file verifies and is this decision's. */
@@ -102,6 +109,8 @@ export interface LinkReadResult {
     note: string;
     /** Present when an action is an approval or cannot be undone: A4 rule 3, repeated. */
     reminder?: string;
+    /** At a public link not yet answered: answering starts the answerer's own exchange. */
+    start?: string;
   };
 }
 
@@ -134,15 +143,19 @@ export const MAX_RETURNED_FILE_BYTES = 512 * 1024;
 /** `help`'s members a version 1 reader returns (the design's §4a); any other is ignored. */
 const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill'] as const;
 
-const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
+/** A private link's path, or an Ask's (a /n/ link too). */
+const PRIVATE_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
+/** An inbox's address: `/a/` and its name (at most 40 characters). */
+const ADDRESS_PATH = /^\/a\/(?=[A-Za-z0-9-]{1,40}$)[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/;
 const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
 const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 /**
- * The link, checked before anything is sent: a private Sess link (`/n/` or `/s/` and its code,
- * nothing after it) on the API's own host or the host it is the `api.` host of. HTTP only on a
- * loopback host when insecure localhost is allowed. The error never carries the link.
+ * The link, checked before anything is sent: a Sess link (`/n/` or `/s/` and its code, or with
+ * `addresses` an inbox's `/a/` and its name; nothing after it) on the API's own host or the host it
+ * is the `api.` host of. HTTP only on a loopback host when insecure localhost is allowed. The error
+ * never carries the link.
  *
  * Fail closed, the same for local and hosted connections: only these two hosts, as built from the
  * API origin. No other host, no list of hosts and no host from the link or its page is trusted,
@@ -152,6 +165,7 @@ export function parseAnswerLink(
   raw: string,
   apiOrigin: string,
   allowInsecureLocalhost: boolean,
+  addresses = true,
 ): { origin: string; path: string; href: string } {
   const refuse = () => new AdapterError('INVALID_ARGUMENTS', M.notSessLink);
   if (
@@ -173,8 +187,8 @@ export function parseAnswerLink(
   const secure =
     url.protocol === 'https:' ||
     (url.protocol === 'http:' && allowInsecureLocalhost && LOOPBACK.test(url.hostname));
-  if (url.username || url.password || url.search || url.hash || !LINK_PATH.test(url.pathname) || !secure)
-    throw refuse();
+  const pathOk = PRIVATE_PATH.test(url.pathname) || (addresses && ADDRESS_PATH.test(url.pathname));
+  if (url.username || url.password || url.search || url.hash || !pathOk || !secure) throw refuse();
   if (url.protocol !== api.protocol || !(url.host === api.host || `api.${url.host}` === api.host))
     throw refuse();
   return { origin: url.origin, path: url.pathname, href: `${url.origin}${url.pathname}` };
@@ -333,9 +347,36 @@ export class LinkAnswering {
     return link;
   }
 
+  /**
+   * Where a call on this link goes. A public link (an Ask's link or an inbox's address) whose answer
+   * started this authority's own exchange goes to that exchange's private link, saved sealed in the
+   * start's intent: the agent keeps the public link it was given and never holds the private one,
+   * and nothing is ever asked of the public link again but the identical start. A start that may
+   * have been sent and is not resolved is resolved only by the identical call (OUTCOME_UNKNOWN).
+   * `publicStart`: the given link's revision 1, which is the start itself.
+   */
+  async #route(link: { origin: string; path: string; href: string }, revision?: number) {
+    const given = { ...link, digest: linkDigest(link.origin, link.path), continued: false };
+    if (revision === 1) return given;
+    const start = await this.#o.store.loadIntent(answerKey(this.#o.store.binding, given.digest, 1));
+    if (start?.door !== 'public') return given;
+    if (start.privateLink !== undefined) {
+      let next: { origin: string; path: string; href: string } | undefined;
+      try {
+        next = parseAnswerLink(start.privateLink, this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
+      } catch {
+        next = undefined;
+      }
+      if (next?.origin !== link.origin) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
+      return { ...next, digest: linkDigest(next.origin, next.path), continued: true };
+    }
+    if (start.state === 'refused' || (start.state === 'pending' && !start.sendBegun)) return given;
+    throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+  }
+
   /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
   async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult> {
-    const link = await this.#link(raw);
+    const link = await this.#route(await this.#link(raw));
     let view: LinkReadView;
     try {
       view = await this.#o.links.read(link.href, signal);
@@ -367,7 +408,11 @@ export class LinkAnswering {
           !actions.every((a) => ACTION_ID.test(a.id as string))))
     )
       throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
-    const digest = linkDigest(link.origin, link.path);
+    // A public card: an inbox's address always; an Ask's /n/ link says so in its read. A
+    // continuation is a private exchange's read, never a card.
+    const card = !link.continued && (view.door === 'public' || ADDRESS_PATH.test(link.path));
+    if (card && view.revision !== 1) throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
+    const digest = link.digest;
     // Reads of one link are saved with strictly increasing readAt, so "a later read" is never a tie.
     const previous = await this.#o.store.loadRead(digest).catch(() => undefined);
     const now = Date.parse(this.#now());
@@ -382,6 +427,7 @@ export class LinkAnswering {
       actions: active ? actions.map((a) => a.id as string) : [],
       readAt,
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
+      ...(card ? { door: 'public' as const } : {}),
     };
     await this.#o.store.saveRead(record);
     this.#o.diagnostics('answer_read', { state: view.state });
@@ -403,6 +449,7 @@ export class LinkAnswering {
         ...(Object.keys(help).length ? { help } : {}),
         note: QUOTED_AS_DATA,
         ...(irreversible ? { reminder: RULE_3_REMINDER } : {}),
+        ...(card && active ? { start: PUBLIC_LINK_NOTE } : {}),
       },
     };
   }
@@ -412,8 +459,8 @@ export class LinkAnswering {
     args: { link: string; revision: number; action: string; data: JsonObject },
     signal?: AbortSignal,
   ): Promise<LinkAnswerResult> {
-    const link = await this.#link(args.link);
-    const digest = linkDigest(link.origin, link.path);
+    const link = await this.#route(await this.#link(args.link), args.revision);
+    const digest = link.digest;
     const request: AnswerRequest = { revision: args.revision, action_id: args.action, data: args.data };
     const key = answerKey(this.#o.store.binding, digest, args.revision);
     try {
@@ -473,6 +520,8 @@ export class LinkAnswering {
       requestDigest: wanted,
       questionDigest: read.questionDigest!,
       readAt: read.readAt,
+      // At a public card the answer is the start of an exchange; its intent is saved before the start.
+      ...(read.door === 'public' ? { door: 'public' as const } : {}),
       state: 'pending',
       sendBegun: false,
       createdAt: now,
@@ -516,7 +565,7 @@ export class LinkAnswering {
   async #send(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
     const first = !intent.sendBegun;
     if (first) await this.#update(intent, { sendBegun: true });
-    let ack: { revision: number };
+    let ack: { revision: number; link?: string };
     try {
       ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
     } catch (error) {
@@ -541,13 +590,54 @@ export class LinkAnswering {
       this.#o.diagnostics('answer_unknown', { stage: 'send' });
       throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
     }
-    if (ack.revision !== intent.revision) {
+    const started = this.#started(href, intent, ack);
+    if (ack.revision !== intent.revision || started === null) {
       await this.#update(intent, { state: 'unknown' }, true);
+      this.#o.diagnostics('answer_unknown', { stage: 'send' });
       throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
     }
     // The acceptance is known for this call even if it cannot be saved.
-    await this.#update(intent, { state: 'accepted', acceptedBy: 'acknowledgment' }, true);
+    await this.#update(
+      intent,
+      { state: 'accepted', acceptedBy: 'acknowledgment', ...(started ? { privateLink: started } : {}) },
+      true,
+    );
     return this.#accepted(href, intent, signal);
+  }
+
+  /**
+   * A public start's private link from its acknowledgment: undefined for any other intent; null when
+   * a start's acknowledgment has none that is a private link on the public link's own origin (then
+   * nothing is known of the exchange, and the start is resolved only by the identical call).
+   */
+  #started(href: string, intent: AnswerIntentRecord, ack: { link?: string }): string | null | undefined {
+    if (intent.door !== 'public') return undefined;
+    if (typeof ack.link !== 'string') return null;
+    try {
+      const next = parseAnswerLink(ack.link, this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
+      return next.origin === new URL(href).origin ? next.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Where Keep is asked for this intent's file: its link, or a public start's private link. A start
+   * whose private link was not saved (its save failed after the acknowledgment) learns it again only
+   * by the identical start, which returns the same exchange and never starts a second.
+   */
+  async #keepAt(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<string | undefined> {
+    if (intent.door !== 'public') return href;
+    if (intent.privateLink !== undefined) return intent.privateLink;
+    try {
+      const ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
+      const started = this.#started(href, intent, ack);
+      if (ack.revision !== intent.revision || !started) return undefined;
+      await this.#update(intent, { privateLink: started }, true);
+      return started;
+    } catch {
+      return undefined;
+    }
   }
 
   /** `unknown`: Keep first, a file only as §5a says; then only the exact saved request, read strictly. */
@@ -556,15 +646,21 @@ export class LinkAnswering {
     intent: AnswerIntentRecord,
     signal?: AbortSignal,
   ): Promise<LinkAnswerResult> {
-    const file = await this.#verifiedFile(href, intent, signal);
+    // A public start has no exchange to ask Keep in yet: only the identical start resolves it.
+    const file = intent.door === 'public' ? undefined : await this.#verifiedFile(href, intent, signal);
     if (file) {
       await this.#update(intent, { state: 'accepted', acceptedBy: 'file' }, true);
       return this.#deliver(intent, file);
     }
     try {
       const ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
-      if (ack.revision === intent.revision) {
-        await this.#update(intent, { state: 'accepted', acceptedBy: 'acknowledgment' }, true);
+      const started = this.#started(href, intent, ack);
+      if (ack.revision === intent.revision && started !== null) {
+        await this.#update(
+          intent,
+          { state: 'accepted', acceptedBy: 'acknowledgment', ...(started ? { privateLink: started } : {}) },
+          true,
+        );
         return this.#accepted(href, intent, signal);
       }
     } catch {
@@ -576,7 +672,8 @@ export class LinkAnswering {
 
   /** `accepted`: file recovery asks Keep only, and sends no further answer. */
   async #accepted(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
-    const file = await this.#verifiedFile(href, intent, signal);
+    const at = await this.#keepAt(href, intent, signal);
+    const file = at === undefined ? undefined : await this.#verifiedFile(at, intent, signal);
     if (!file) return this.#result(intent, { status: 'pending' }, false);
     return this.#deliver(intent, file);
   }

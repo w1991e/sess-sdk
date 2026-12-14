@@ -92,6 +92,18 @@ export interface AnswerIntentRecord {
    * read (reads of one link are saved with strictly increasing `readAt`).
    */
   readAt?: string;
+  /**
+   * `public`: the intent answers a public link (an Ask's link or an inbox's address), so its answer
+   * is the start of the answerer's own exchange. Revision 1 only.
+   */
+  door?: 'public';
+  /**
+   * With `door`, once Sess acknowledged the start: the started exchange's private link, the
+   * continuation every later read and answer on the public link goes to. A secret like `secret`:
+   * a hosted store seals it at rest; it is never shown, logged or returned, and never leaves the
+   * store except to Sess, on its own origin.
+   */
+  privateLink?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -111,6 +123,8 @@ export interface LinkReadRecord {
   actions: string[];
   fields?: JsonObject;
   readAt: string;
+  /** `public`: a public link's card (its answer starts an exchange). Never on a private link's read. */
+  door?: 'public';
 }
 
 const LINK_DIGEST = /^ld_[A-Za-z0-9_-]{43}$/;
@@ -121,6 +135,8 @@ const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const HEX = /^[0-9a-f]{64}$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** A private Sess link, whole: an origin and `/n/` or `/s/` with its code, nothing after it. */
+const PRIVATE_LINK = /^https?:\/\/[^/?#\s]+\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
 /** The Keep grant's domain tag (Sess keep.ts): the commitment is SHA-256 over `<tag>\0<secret>`. */
 const KEEP_GRANT_DOMAIN = 'sess.keep-grant/v1';
 
@@ -236,6 +252,13 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
   }
   if (r.fileReturnedAt !== undefined && (r.file === undefined || !str(r.fileReturnedAt, INSTANT))) corrupt();
   if (r.readAt !== undefined && !str(r.readAt, INSTANT)) corrupt();
+  if (r.door !== undefined && (r.door !== 'public' || r.revision !== 1)) corrupt();
+  // A continuation only on a public door's accepted start, and only a private link (never a public one).
+  if (
+    r.privateLink !== undefined &&
+    (r.door !== 'public' || state !== 'accepted' || !str(r.privateLink, PRIVATE_LINK))
+  )
+    corrupt();
   return JSON.parse(JSON.stringify(r)) as AnswerIntentRecord;
 }
 
@@ -252,6 +275,7 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
     obj(r.fields);
   } else if (r.questionDigest !== undefined || r.fields !== undefined || r.actions.length !== 0) corrupt();
   if (!str(r.readAt, INSTANT)) corrupt();
+  if (r.door !== undefined && r.door !== 'public') corrupt();
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
 
@@ -288,6 +312,8 @@ export class AnswerLockBusy extends Error {
  *   shares the store. The lock is held for the whole of `fn` (the live operation) and is released
  *   when `fn` ends or its process dies, never while `fn` is alive. A waiter that does not get it
  *   within `waitMs` gets `AnswerLockBusy`, and `fn` does not run.
+ * - An intent's `secret` and `privateLink` (a public link's continuation) come back exactly as saved,
+ *   and every other member too; a hosted store seals both at rest and never logs them.
  * - `saveFile` (local only) saves a verified file whole, owner-only, never replacing another file,
  *   and returns its path. A hosted store has none: the file is returned to the host.
  */

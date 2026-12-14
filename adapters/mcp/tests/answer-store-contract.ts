@@ -240,6 +240,41 @@ export function answerStoreContract(
     );
 
     it(
+      'keeps a public start’s continuation exactly, for its authority alone, and refuses one that is not a private link',
+      withHarness(async (h, a) => {
+        const privateLink = `${API_ORIGIN}/n/${'P'.repeat(22)}`;
+        const start: AnswerIntentRecord = {
+          ...intentFor(h.bindings.a, 6, 'accepted'),
+          door: 'public',
+          privateLink,
+          readAt: NOW,
+        };
+        await a.saveIntent(start);
+        const card: LinkReadRecord = { ...readFor(h.bindings.a), revision: 1, door: 'public' };
+        await a.saveRead(card);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadIntent(start.key)).toEqual(start);
+        expect(await again.loadRead(card.linkDigest)).toEqual(card);
+        for (const other of [h.bindings.b, h.bindings.aLater])
+          expect(await hidden((await h.open(other)).loadIntent(start.key))).toBe(true);
+        // A continuation is a private link on an accepted public start, and nothing else.
+        for (const bad of [
+          { ...start, privateLink: `${API_ORIGIN}/a/chem-4b` },
+          { ...start, privateLink: `${API_ORIGIN}/n/${'P'.repeat(22)}/keep` },
+          { ...start, door: undefined },
+          { ...intentFor(h.bindings.a, 7, 'unknown'), door: 'public' as const, privateLink },
+          { ...start, door: 'other' as unknown as 'public' },
+        ])
+          await expect(a.saveIntent(bad)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await expect(a.saveRead({ ...card, door: 'x' as unknown as 'public' })).rejects.toMatchObject({
+          code: 'STATE_STORE_ERROR',
+        });
+        // Unchanged by the refusals.
+        expect(await a.loadIntent(start.key)).toEqual(start);
+      }),
+    );
+
+    it(
       'releases the lock when its holder fails',
       withHarness(async (_h, a) => {
         await expect(

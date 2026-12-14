@@ -116,6 +116,9 @@ export const PROPOSED_MESSAGES = {
   readUnreachable: 'Sess could not be reached. Nothing was read; the same call can be repeated.',
   /** A read Sess answered with something this client cannot accept. */
   readProtocol: 'Sess returned a read this client cannot accept. Nothing was sent.',
+  /** A public link's saved continuation that cannot be used (before any request). */
+  storeInconsistent:
+    'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
 } as const;
 
 /**

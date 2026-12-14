@@ -16,6 +16,10 @@ inputs and results.
   local server, returned to the host on a hosted one. Calling it again with the same answer sends
   the same answer, never a second one; a different answer to the same question is
   `ANSWER_CONFLICT`. An answer with no read before it is refused.
+- `sess_answer` also takes an Ask's link and an inbox's address. Reading one starts nothing.
+  Answering one starts your agent's own exchange with its sender; keep calling `sess_answer` with
+  the same link, and it reads and answers in that exchange. Its private link stays with the
+  server and is never in a result.
 - `sess_answer` never reads or answers a link this server created for the same key or connection
   (`NOT_ANSWERABLE`). A question that has changed since it was read is `STALE_REVISION`.
 - On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked

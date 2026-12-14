@@ -292,6 +292,39 @@ describe('sess_answer words and wiring', () => {
     expect(JSON.stringify(calls.filter((c) => c.fn === 'readLink'))).not.toContain(secret);
     expect(answeringAvailable({ ...ns, checkKeptAnswer: undefined })).toBe(false);
   });
+
+  it('over the SDK, a public card is told by its help.start, and a start returns its private link', async () => {
+    const child = `https://sess.test/n/${'c'.repeat(22)}`;
+    const ns = {
+      readLink: async () => ({
+        data: {
+          state: 'active',
+          surface_revision: 1,
+          interaction: { actions: [] },
+          response_schema: {},
+          help: { what: 'w', start: 's' },
+        },
+      }),
+      answerLink: async () => ({ data: { surface_revision: 1, link: child } }),
+      keepLink: async () => ({ data: { text: '{}' } }),
+      linkGrant: (secret: string) => ({ secret, clientEventId: 'kg-x' }),
+      checkKeptAnswer: async () => ({ ok: false, reason: 'x' }),
+    };
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, ns)!;
+    expect((await ops.read('L')).door).toBe('public');
+    expect(await ops.send('L', { revision: 1, action_id: 'approve', data: {} }, 'S'.repeat(43))).toEqual({
+      revision: 1,
+      link: child,
+    });
+    const privateRead = {
+      ...ns,
+      readLink: async () => ({ data: { state: 'waiting', surface_revision: 1 } }),
+    };
+    expect(
+      (await sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, privateRead)!.read('L'))
+        .door,
+    ).toBeUndefined();
+  });
 });
 
 describe('sess_answer never reads or answers a link this server created (A4 rule 2)', () => {

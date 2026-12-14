@@ -95,7 +95,11 @@ describe('sess_answer link check', () => {
       `https://sess.test/n/${code}?x=1`,
       `https://sess.test/n/${code}#x`,
       `https://user@sess.test/n/${code}`,
-      `https://sess.test/a/some-inbox`,
+      // Changed expectation (the public start): an inbox's address is answered now; an /a/ path that
+      // is not an inbox's name is still refused, and so is a public one where only a private one goes.
+      `https://sess.test/a/some_inbox`,
+      `https://sess.test/a/-x`,
+      `https://sess.test/a/${'x'.repeat(41)}`,
       `https://sess.test/n/${code}/keep`,
       ` ${ok}`,
     ]) {
@@ -111,6 +115,8 @@ describe('sess_answer link check', () => {
       expect(message).not.toContain(code);
     }
     expect(parseAnswerLink(`https://api.sess.test/n/${code}`, API_ORIGIN, false).origin).toBe(API_ORIGIN);
+    expect(parseAnswerLink('https://sess.test/a/some-inbox', API_ORIGIN, false).path).toBe('/a/some-inbox');
+    expect(() => parseAnswerLink('https://sess.test/a/some-inbox', API_ORIGIN, false, false)).toThrow();
     expect(parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', true).path).toBe(
       `/n/${code}`,
     );

@@ -248,6 +248,112 @@ export class FakeLink {
 }
 
 /**
+ * A public link (an Ask's link or an inbox's address), as Sess's public start serves it: its read
+ * is a card at revision 1 that names its start and starts nothing; an answer is a Start that makes
+ * one private exchange per commitment (a FakeLink, already answered at revision 1) and returns its
+ * private link; the exact same body again returns the same one; Keep is a private link's only.
+ */
+export class FakePublicLink {
+  readonly href: string;
+  /** The card's question, as a FakeLink holds one. */
+  readonly card = new FakeLink();
+  /** The private exchanges, by commitment. */
+  readonly children = new Map<string, FakeLink>();
+  /** Every request that reached the public link: reads, starts, Keeps. */
+  reads = 0;
+  starts = 0;
+  keeps = 0;
+  /** The next start: applied and its acknowledgment lost, refused, or acknowledged with a bad link. */
+  nextStart:
+    | 'drop_ack'
+    | 'no_link'
+    | 'other_origin'
+    | { status: number; code: string; retryAfterMs?: number }
+    | undefined;
+
+  constructor(kind: 'ask' | 'address') {
+    this.href = kind === 'address' ? `https://sess.test/a/chem-${randomBytes(3).toString('hex')}` : newLink();
+  }
+
+  /** Every link a request reached, in order (to show the public link is never asked for a follow-up). */
+  readonly asked: { at: 'public' | 'private'; op: 'read' | 'send' | 'keep' }[] = [];
+
+  #child(link: string): FakeLink {
+    for (const child of this.children.values()) if (child.href === link) return child;
+    throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  operations(): LinkOperations {
+    return {
+      read: async (link) => {
+        if (link !== this.href) {
+          this.asked.push({ at: 'private', op: 'read' });
+          return this.#child(link).operations().read(link);
+        }
+        this.asked.push({ at: 'public', op: 'read' });
+        this.reads++;
+        const view = await this.card.operations().read(this.card.href);
+        return {
+          ...view,
+          help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+          door: 'public',
+        };
+      },
+      send: async (link, request, secret) => {
+        if (link !== this.href) {
+          this.asked.push({ at: 'private', op: 'send' });
+          return this.#child(link).operations().send(link, request, secret);
+        }
+        this.asked.push({ at: 'public', op: 'send' });
+        return this.#start(request, secret);
+      },
+      keep: async (link, secret) => {
+        if (link === this.href) {
+          this.asked.push({ at: 'public', op: 'keep' });
+          this.keeps++;
+          throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+        }
+        this.asked.push({ at: 'private', op: 'keep' });
+        return this.#child(link).operations().keep(link, secret);
+      },
+      check: async (_link, text, expected) => checkFile(text, expected),
+    };
+  }
+
+  #start(request: AnswerRequest, secret: string): { revision: number; link?: string } {
+    const failure = this.nextStart;
+    this.nextStart = undefined;
+    this.starts++;
+    if (typeof failure === 'object')
+      throw api(failure.status, failure.code, 'rejected', failure.retryAfterMs);
+    const id = commitment(secret);
+    let child = this.children.get(id);
+    if (child) {
+      if (canonicalJson(child.events[0]!.request) !== canonicalJson(request))
+        throw api(409, 'IDEMPOTENCY_CONFLICT');
+    } else {
+      if (request.revision !== 1) throw api(409, 'SESSION_REVISION_CONFLICT');
+      const actions = (this.card.interaction.actions as JsonObject[]).map((a) => a.id);
+      if (!actions.includes(request.action_id)) throw api(400, 'ACTION_NOT_FOUND');
+      child = new FakeLink();
+      child.interaction = structuredClone(this.card.interaction);
+      child.events.push({
+        commitment: id,
+        request: structuredClone(request),
+        question: this.card.question(),
+      });
+      child.state = 'waiting';
+      this.children.set(id, child);
+    }
+    if (failure === 'drop_ack') throw new SessError('unknown_outcome', 'lost', { outcome: 'unknown' });
+    if (failure === 'no_link') return { revision: 1 };
+    if (failure === 'other_origin')
+      return { revision: 1, link: child.href.replace('https://sess.test', 'https://elsewhere.test') };
+    return { revision: 1, link: child.href };
+  }
+}
+
+/**
  * A hosted-style answer store (test-only): one shared table, as a database would hold it, with
  * per-authority views and no disk for files. The durable hosted store lives in the Sess runtime;
  * this proves the seam's contract. `kill()` ends a "process": its held locks are released, as a
