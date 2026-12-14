@@ -3,7 +3,7 @@
   "package": {
     "name": "@sess.si/mcp",
     "version": "0.10.0",
-    "toolSchema": "sess-mcp-tools/8"
+    "toolSchema": "sess-mcp-tools/9"
   },
   "status": "At this artifact's preparation (2026-12-14), 0.10.0 was prepared on @sess.si/sdk 0.10.0 for npm dist-tag latest, not yet published, with tool schema sess-mcp-tools/8 (its SDK dependency, @sess.si/sdk 0.10.0, is on the npm registry since 2026-12-14; to be published before the inbox is switched on in Sess production, Sess release order of 2026-12-13); latest was then 0.9.0 (on @sess.si/sdk 0.9.0, with tool schema sess-mcp-tools/7, on latest since 2026-12-04T23:09:03Z; release.published, read back 2026-12-04). Before it, 0.8.0 (on @sess.si/sdk 0.8.0, with tool schema sess-mcp-tools/6, from 2026-12-04T01:26:44Z; not deprecated), 0.7.0 (from 2026-11-29T21:23:26Z), 0.6.0 (from 2026-11-24T01:00:55Z), 0.5.0 (from 2026-11-22T01:26:29Z), 0.4.0 (from 2026-11-19T19:25:40Z), 0.3.0 (from 2026-11-10T22:12:00Z), 0.2.0 (from 2026-11-07T20:30:24Z) and 0.1.1 (from 2026-11-05) were latest (release.earlier); next is at 0.1.0-rc.4. This is a snapshot taken when the artifact was prepared; the npm registry is the live record.",
   "recordedAt": "2026-11-07",
