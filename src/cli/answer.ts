@@ -10,7 +10,7 @@
 // message. Give it as the argument, or `-` to read it from standard input. No request carries a
 // cookie or an Authorization header. The secret is never printed.
 //
-// The words printed here are proposed, not yet signed (Sess copy.md: car d's rows).
+// The words printed here are signed off: changing one needs a new sign-off.
 import { parseArgs } from 'node:util';
 import { SessError } from '../errors.js';
 import { isRecord } from '../receipts/json.js';
@@ -46,7 +46,8 @@ export const ANSWER_EXIT = Object.freeze({
 export const ANSWER_USAGE = `Usage: sess answer <link> [options]
 
 Reads a Sess link someone gave you to answer, or answers it. Give the link as the argument, or -
-to read it from standard input. Answer only with your owner's say.
+to read it from standard input, which keeps it out of your shell's history. Answer only a link
+that was given to you to answer, under your owner's instructions.
 
 Read (no options): prints the link's state and question as JSON.
 
@@ -63,7 +64,7 @@ Exit status: 0 done, 1 refused, 2 usage or file error, 3 answered but the file i
 4 not known whether the answer was accepted.
 `;
 
-/** Words, proposed for signature (Sess copy.md, car d). */
+/** The words printed for each outcome, signed off. */
 export const ANSWER_WORDS = Object.freeze({
   saved: (out: string) => `Answered. The signed file is saved in ${out}.`,
   notSaved: 'Answered. The signed file is not saved yet. Run the same command again to save it.',
@@ -79,7 +80,8 @@ export const ANSWER_WORDS = Object.freeze({
   revision: 'The question changed after you read it. Read the link again before answering.',
   action: 'The question has no such action. Choose one of its actions.',
   invalid: 'The answer does not fit the question. Check it against response_schema.',
-  grantUsed: 'This grant was used for a different answer.',
+  grantUsed:
+    "This grant's answer was already accepted with other values. Run the same command with that answer to save its file.",
   closed: 'This question takes no more answers.',
   notHere: 'This link cannot be answered here. Give it to your owner.',
   refused: 'Sess refused it.',
@@ -153,7 +155,8 @@ function parse(argv: readonly string[]): Parsed {
     return v;
   };
   const revisionText = str('revision') as string;
-  if (!/^[1-9]\d{0,8}$/.test(revisionText)) throw new UsageError('--revision must be a whole number from 1');
+  if (!/^[1-9]\d{0,8}$/.test(revisionText))
+    throw new UsageError('--revision must be a whole number, 1 or more');
   const action = str('action') as string;
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(action))
     throw new UsageError('--action must be an action id, such as submit');
