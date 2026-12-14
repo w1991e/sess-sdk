@@ -2,11 +2,12 @@
 
 ## 0.11.0 — unreleased
 
-- Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends
-  the answer, checks the signed file and returns once it is saved. Calling it again sends the same
+- Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends the
+  answer, checks the signed file and returns once it is saved. Calling it again sends the same
   answer, never a second one. `npx @sess.si/sdk answer <link>` with `--revision`, `--action` and
-  `--data` does the same from a terminal. It needs no API key. `readLink`, `answerLink`,
-  `linkStatus`, `waitLink` and `keepLink` are the single requests.
+  `--data` does the same from a terminal. It needs no API key. `answer` uses `readLink`,
+  `answerLink` and `keepLink`, and each works on its own. `linkStatus` reads where a link stands,
+  and `waitLink` waits until the sender asks again or the exchange is completed.
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
   nothing.
 

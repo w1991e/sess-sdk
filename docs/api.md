@@ -363,8 +363,9 @@ const { file } = await answer(link, {
   refused.
 - `SessError`'s `outcome` is `unknown` when it cannot tell whether the answer was accepted. Call it
   again.
-- `readLink`, `answerLink`, `linkStatus`, `waitLink` and `keepLink` are the single requests behind
-  it.
+- `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
+  reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
+  is completed or the wait ends (ten minutes unless `waitMs` is given). It sends nothing.
 
 From a terminal: `npx @sess.si/sdk answer <link>` reads the link, and the same command with
 `--revision`, `--action` and `--data` answers it.
