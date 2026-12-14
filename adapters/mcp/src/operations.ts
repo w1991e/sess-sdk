@@ -619,7 +619,12 @@ export class SessMcpAdapter {
       config.apiKey,
     );
     const client = (options.createClient ?? defaultClient)(config);
-    const answers = await ProfileAnswerStore.open(config.stateDir, config.profile, store.binding, options.now);
+    const answers = await ProfileAnswerStore.open(
+      config.stateDir,
+      config.profile,
+      store.binding,
+      options.now,
+    );
     const links = options.createLinks ? options.createLinks(config) : sdkLinkOperations(config);
     options.diagnostics('configured', { profile: config.profile });
     return {

@@ -230,7 +230,9 @@ export function buildToolServer({
       tool: name,
       type: error instanceof Error ? error.name : 'unknown',
     });
-    return failure(new AdapterError('SESS_UNAVAILABLE', 'The Sess MCP server hit an unexpected error.', true));
+    return failure(
+      new AdapterError('SESS_UNAVAILABLE', 'The Sess MCP server hit an unexpected error.', true),
+    );
   }
   return server;
 }

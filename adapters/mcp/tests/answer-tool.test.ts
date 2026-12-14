@@ -27,7 +27,10 @@ async function local(link: FakeLink, answering: boolean | undefined) {
     env: env(dir.path),
     createClient: clientFor(new FakeSess()),
     createLinks: () => link.operations(),
-    diagnostics: stderrDiagnostics((line) => lines.push(line), () => []),
+    diagnostics: stderrDiagnostics(
+      (line) => lines.push(line),
+      () => [],
+    ),
     ...(answering === undefined ? {} : { answering }),
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -56,7 +59,12 @@ describe('sess_answer on the local server', () => {
     });
     expect(answer.isError).toBeFalsy();
     const result = parsed(answer).answer;
-    expect(result).toMatchObject({ outcome: 'accepted', acknowledged: true, file_verified: true, file_saved: true });
+    expect(result).toMatchObject({
+      outcome: 'accepted',
+      acknowledged: true,
+      file_verified: true,
+      file_saved: true,
+    });
     expect(readFileSync(result.file.path, 'utf8')).toContain('fake.kept');
     expect(link.events).toHaveLength(1);
     // No diagnostic line carries the link.
@@ -175,7 +183,9 @@ describe('sess_answer words and wiring', () => {
     const ns = {
       readLink: async (...args: unknown[]) => {
         calls.push({ fn: 'readLink', args });
-        return { data: { state: 'active', surface_revision: 2, interaction: { actions: [] }, response_schema: {} } };
+        return {
+          data: { state: 'active', surface_revision: 2, interaction: { actions: [] }, response_schema: {} },
+        };
       },
       answerLink: async (...args: unknown[]) => {
         calls.push({ fn: 'answerLink', args });

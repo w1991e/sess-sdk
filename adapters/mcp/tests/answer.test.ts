@@ -44,7 +44,11 @@ async function localHarness(): Promise<AnswerHarness & { cleanup(): void }> {
       const p = binding as ProfileBinding;
       return ProfileAnswerStore.open(dir.path, p.profile, binding);
     },
-    bindings: { a: profile('default', 'genone'), b: profile('work', 'gentwo'), aLater: profile('default', 'genthree') },
+    bindings: {
+      a: profile('default', 'genone'),
+      b: profile('work', 'gentwo'),
+      aLater: profile('default', 'genthree'),
+    },
     savesFiles: true,
     dump: async () => (await walk(dir.path)).join('\n'),
     cleanup: () => dir.cleanup(),
@@ -95,8 +99,12 @@ describe('sess_answer link check', () => {
       expect(message).not.toContain(code);
     }
     expect(parseAnswerLink(`https://api.sess.test/n/${code}`, API_ORIGIN, false).origin).toBe(API_ORIGIN);
-    expect(parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', true).path).toBe(`/n/${code}`);
-    expect(() => parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', false)).toThrow();
+    expect(parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', true).path).toBe(
+      `/n/${code}`,
+    );
+    expect(() =>
+      parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', false),
+    ).toThrow();
   });
 
   it('the local store keeps its files owner-only', async () => {
@@ -107,7 +115,9 @@ describe('sess_answer link check', () => {
       expect((await stat(path)).mode & 0o777).toBe(0o600);
       // The same bytes again are the same file; other bytes are refused, never replacing it.
       expect(await store.saveFile!(`sa_${'k'.repeat(43)}`, '{"x":1}')).toBe(path);
-      await expect(store.saveFile!(`sa_${'k'.repeat(43)}`, '{"x":2}')).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+      await expect(store.saveFile!(`sa_${'k'.repeat(43)}`, '{"x":2}')).rejects.toMatchObject({
+        code: 'STATE_STORE_ERROR',
+      });
       expect(await readFile(path, 'utf8')).toBe('{"x":1}');
     } finally {
       h.cleanup();

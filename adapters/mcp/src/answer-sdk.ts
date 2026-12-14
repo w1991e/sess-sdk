@@ -79,7 +79,12 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
     async send(link, request, secret, signal) {
       const { data } = await api.answerLink(
         link,
-        { surface_revision: request.revision, action_id: request.action_id, data: request.data, grant: api.linkGrant(secret) },
+        {
+          surface_revision: request.revision,
+          action_id: request.action_id,
+          data: request.data,
+          grant: api.linkGrant(secret),
+        },
         base(signal),
       );
       return { revision: data.surface_revision };

@@ -260,7 +260,9 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
     ? options.createLinks()
     : sdkLinkOperations({ allowInsecureLocalhost: options.allowInsecureLocalhost === true } as AdapterConfig);
   const answeringFor = (principal: PrincipalContext): boolean =>
-    typeof options.answerStore === 'function' && links !== undefined && principal.scopes.includes(ANSWER_SCOPE);
+    typeof options.answerStore === 'function' &&
+    links !== undefined &&
+    principal.scopes.includes(ANSWER_SCOPE);
 
   const openContext = async (scope: RequestScope): Promise<OperationContext> => {
     const store = await options.handleStore(scope.binding, scope.principal);

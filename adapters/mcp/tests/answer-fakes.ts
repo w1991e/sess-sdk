@@ -29,7 +29,8 @@ export function newLink(): string {
   return `https://sess.test/n/${randomBytes(16).toString('base64url')}`;
 }
 
-const digestOf = (value: unknown) => `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex')}`;
+const digestOf = (value: unknown) =>
+  `sha256:${createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex')}`;
 
 /** A round as the fake signs it: what a kept file's round commits to. */
 export interface FakeRound {
@@ -72,7 +73,13 @@ export function checkFile(text: string, expected: ExpectedDecision): { receipt: 
 }
 
 const api = (status: number, code: string, outcome: 'rejected' | 'unknown' = 'rejected') =>
-  new SessError('api', 'The Sess API returned an error.', { status, code, outcome, operation: 'links.answer', attempts: 1 });
+  new SessError('api', 'The Sess API returned an error.', {
+    status,
+    code,
+    outcome,
+    operation: 'links.answer',
+    attempts: 1,
+  });
 
 /** A process ending in the middle of a call: not an error any code handles. */
 export class Crash extends Error {}
@@ -88,7 +95,10 @@ export class FakeLink {
       { id: 'approve', label: 'Approve', intent: 'approve' },
       { id: 'reject', label: 'Reject', intent: 'reject' },
     ],
-    source: { kind: 'sess_surface', components: [{ type: 'field', name: 'note', label: 'Note', schema: { type: 'string' } }] },
+    source: {
+      kind: 'sess_surface',
+      components: [{ type: 'field', name: 'note', label: 'Note', schema: { type: 'string' } }],
+    },
   };
   responseSchema: JsonObject = {
     type: 'object',
@@ -102,7 +112,8 @@ export class FakeLink {
   sends = 0;
   keeps = 0;
   /** The next send: applied and its acknowledgment lost, refused before applying, or lost before reaching Sess. */
-  nextSend: 'drop_ack' | 'network' | 'not_sent' | 'crash_after_apply' | { status: number; code: string } | undefined;
+  nextSend:
+    'drop_ack' | 'network' | 'not_sent' | 'crash_after_apply' | { status: number; code: string } | undefined;
   /** Every later send fails at the network (the link cannot be reached). */
   sendsUnreachable = false;
   /** Keep fails, or returns this text instead of the real file. */
@@ -161,7 +172,10 @@ export class FakeLink {
       if ((await held.released) === 'crash') throw new Crash('killed before the send applied');
     }
     if (this.sendsUnreachable)
-      throw new SessError('unknown_outcome', 'unreachable', { outcome: 'unknown', operation: 'links.answer' });
+      throw new SessError('unknown_outcome', 'unreachable', {
+        outcome: 'unknown',
+        operation: 'links.answer',
+      });
     const failure = this.nextSend;
     this.nextSend = undefined;
     if (failure === 'not_sent') throw new SessError('transport', 'not sent', { outcome: 'not_sent' });
@@ -192,7 +206,8 @@ export class FakeLink {
   #keep(link: string, secret: string): string {
     this.#mine(link);
     this.keeps++;
-    if (this.keepFails) throw new SessError('api', 'Unavailable.', { status: 503, code: 'SERVICE_UNAVAILABLE' });
+    if (this.keepFails)
+      throw new SessError('api', 'Unavailable.', { status: 503, code: 'SERVICE_UNAVAILABLE' });
     const id = commitment(secret);
     const event = this.events.find((e) => e.commitment === id);
     if (!event) throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
@@ -265,7 +280,8 @@ export class MemoryAnswerBackend {
           }
           if (unresolved(record)) open++;
         }
-        if (open >= MAX_UNRESOLVED_ANSWERS) throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
+        if (open >= MAX_UNRESOLVED_ANSWERS)
+          throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
       },
       withAnswerLock: (key, waitMs, fn) => lock.run(key, waitMs, fn),
     };
@@ -286,7 +302,8 @@ export function faultyStore(
     async saveIntent(record) {
       count++;
       const what = plan.failSave?.(record, count);
-      if (what === 'fail') throw new AdapterError('STATE_STORE_ERROR', 'The answer could not be saved durably.', true);
+      if (what === 'fail')
+        throw new AdapterError('STATE_STORE_ERROR', 'The answer could not be saved durably.', true);
       if (what === 'crash') throw new Crash('killed while saving');
       return inner.saveIntent(record);
     },

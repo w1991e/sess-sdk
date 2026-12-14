@@ -23,10 +23,16 @@ export const ANSWER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ANSWER_RECORD_BYTES = 256 * 1024;
 
 export type AnswerIntentState = 'pending' | 'unknown' | 'accepted' | 'refused';
-export const ANSWER_INTENT_STATES: readonly AnswerIntentState[] = ['pending', 'unknown', 'accepted', 'refused'];
+export const ANSWER_INTENT_STATES: readonly AnswerIntentState[] = [
+  'pending',
+  'unknown',
+  'accepted',
+  'refused',
+];
 
 /** What a server refusal before acceptance is reported as, saved on a `refused` intent. */
-export type AnswerRefusal = 'STALE_REVISION' | 'INVALID_ARGUMENTS' | 'NOT_ANSWERABLE' | 'NOT_FOUND' | 'RATE_LIMITED';
+export type AnswerRefusal =
+  'STALE_REVISION' | 'INVALID_ARGUMENTS' | 'NOT_ANSWERABLE' | 'NOT_FOUND' | 'RATE_LIMITED';
 const REFUSALS: readonly string[] = [
   'STALE_REVISION',
   'INVALID_ARGUMENTS',
@@ -124,7 +130,12 @@ export function linkDigest(origin: string, path: string): string {
 function authorityId(binding: Binding): string {
   return 'kind' in binding
     ? canonicalJson({ kind: 'grant', origin: binding.origin, generation: binding.credentialGeneration })
-    : canonicalJson({ kind: 'profile', profile: binding.profile, origin: binding.origin, generation: binding.credentialGeneration });
+    : canonicalJson({
+        kind: 'profile',
+        profile: binding.profile,
+        origin: binding.origin,
+        generation: binding.credentialGeneration,
+      });
 }
 
 /**
@@ -198,18 +209,24 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
     return corrupt();
   }
   if (r.requestDigest !== digest || !str(r.questionDigest, DIGEST)) corrupt();
-  if (!ANSWER_INTENT_STATES.includes(r.state as AnswerIntentState) || typeof r.sendBegun !== 'boolean') corrupt();
+  if (!ANSWER_INTENT_STATES.includes(r.state as AnswerIntentState) || typeof r.sendBegun !== 'boolean')
+    corrupt();
   if (!str(r.createdAt, INSTANT) || !str(r.updatedAt, INSTANT)) corrupt();
   const state = r.state as AnswerIntentState;
   // A send has begun before anything is unknown or accepted.
   if ((state === 'unknown' || state === 'accepted') && !r.sendBegun) corrupt();
-  if (state === 'accepted' ? r.acceptedBy !== 'acknowledgment' && r.acceptedBy !== 'file' : r.acceptedBy !== undefined)
+  if (
+    state === 'accepted'
+      ? r.acceptedBy !== 'acknowledgment' && r.acceptedBy !== 'file'
+      : r.acceptedBy !== undefined
+  )
     corrupt();
   if (state === 'refused' ? !REFUSALS.includes(r.refusal as string) : r.refusal !== undefined) corrupt();
   if (r.file !== undefined) {
     if (state !== 'accepted') corrupt();
     const f = obj(r.file);
-    if (!str(f.sha256, DIGEST) || !str(f.receipt, DIGEST) || (f.path !== undefined && !str(f.path))) corrupt();
+    if (!str(f.sha256, DIGEST) || !str(f.receipt, DIGEST) || (f.path !== undefined && !str(f.path)))
+      corrupt();
   }
   if (r.fileReturnedAt !== undefined && (r.file === undefined || !str(r.fileReturnedAt, INSTANT))) corrupt();
   return JSON.parse(JSON.stringify(r)) as AnswerIntentRecord;
@@ -349,7 +366,8 @@ export class ProfileAnswerStore implements AnswerStore {
     const root = join(stateDir, 'profiles', profile, 'answers');
     const store = new ProfileAnswerStore(binding, root, now);
     try {
-      for (const dir of [store.#intents, store.#reads, store.#files]) await mkdir(dir, { recursive: true, mode: 0o700 });
+      for (const dir of [store.#intents, store.#reads, store.#files])
+        await mkdir(dir, { recursive: true, mode: 0o700 });
     } catch {
       throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be prepared.');
     }
@@ -394,7 +412,11 @@ export class ProfileAnswerStore implements AnswerStore {
   async saveRead(record: LinkReadRecord): Promise<void> {
     const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
     assertBindingAccess(snapshot.binding, this.binding);
-    await this.#write(this.#reads, join(this.#reads, `${readKey(this.binding, snapshot.linkDigest)}.json`), snapshot);
+    await this.#write(
+      this.#reads,
+      join(this.#reads, `${readKey(this.binding, snapshot.linkDigest)}.json`),
+      snapshot,
+    );
   }
 
   async loadIntent(key: string): Promise<AnswerIntentRecord | undefined> {
@@ -422,7 +444,10 @@ export class ProfileAnswerStore implements AnswerStore {
         if (!match) continue;
         let intent: AnswerIntentRecord;
         try {
-          intent = decodeAnswerIntent(JSON.parse(await readFile(join(this.#intents, name), 'utf8')), match[1]!);
+          intent = decodeAnswerIntent(
+            JSON.parse(await readFile(join(this.#intents, name), 'utf8')),
+            match[1]!,
+          );
         } catch {
           open++; // an unreadable record is kept for inspection and counts
           continue;
@@ -459,7 +484,8 @@ export class ProfileAnswerStore implements AnswerStore {
    * another file: the same bytes already there are this file; anything else there is refused.
    */
   async saveFile(key: string, text: string): Promise<string> {
-    if (!ANSWER_KEY.test(key)) throw new AdapterError('STATE_STORE_ERROR', 'The answer file could not be saved.');
+    if (!ANSWER_KEY.test(key))
+      throw new AdapterError('STATE_STORE_ERROR', 'The answer file could not be saved.');
     const path = join(this.#files, `${key}.json`);
     const temporary = join(this.#files, `.${randomUUID()}.tmp`);
     try {
@@ -470,7 +496,10 @@ export class ProfileAnswerStore implements AnswerStore {
       } catch (error) {
         if (errno(error) !== 'EEXIST') throw error;
         if ((await readFile(path, 'utf8')) !== text)
-          throw new AdapterError('STATE_STORE_ERROR', 'Another file is where the answer file would be saved.');
+          throw new AdapterError(
+            'STATE_STORE_ERROR',
+            'Another file is where the answer file would be saved.',
+          );
       }
       return path;
     } catch (error) {
