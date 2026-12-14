@@ -44,6 +44,10 @@ async function localHarness(): Promise<AnswerHarness & { cleanup(): void }> {
       const p = binding as ProfileBinding;
       return ProfileAnswerStore.open(dir.path, p.profile, binding);
     },
+    openCapped: (binding: Binding, max: number) => {
+      const p = binding as ProfileBinding;
+      return ProfileAnswerStore.open(join(dir.path, 'capped'), p.profile, binding, undefined, max);
+    },
     bindings: {
       a: profile('default', 'genone'),
       b: profile('work', 'gentwo'),
@@ -59,9 +63,11 @@ async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
   const backend = new MemoryAnswerBackend();
   return {
     open: async (binding: Binding) => backend.view(binding),
+    openCapped: async (binding: Binding, max: number) => new MemoryAnswerBackend(max).view(binding),
     bindings: { a: grant('grant_one', 'g1'), b: grant('grant_two', 'g1'), aLater: grant('grant_one', 'g2') },
     savesFiles: false,
-    dump: async () => [...backend.intents.values(), ...backend.reads.values()].join('\n'),
+    dump: async () =>
+      [...backend.intents.values(), ...backend.reads.values(), ...backend.own.values()].join('\n'),
     cleanup: () => undefined,
   };
 }
@@ -79,6 +85,12 @@ describe('sess_answer link check', () => {
     for (const bad of [
       `https://evil.test/n/${code}`,
       `https://api.sess.test.evil.test/n/${code}`,
+      // Only the two hosts built from the API origin (fail closed): no sibling, parent or deeper host.
+      `https://www.sess.test/n/${code}`,
+      `https://app.sess.test/n/${code}`,
+      `https://test/n/${code}`,
+      `https://api.api.sess.test/n/${code}`,
+      `https://sess.test:8443/n/${code}`,
       `http://sess.test/n/${code}`,
       `https://sess.test/n/${code}?x=1`,
       `https://sess.test/n/${code}#x`,

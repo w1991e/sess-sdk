@@ -17,6 +17,9 @@ import {
   commitment,
   freshSecret,
   linkDigest,
+  ownLinkDigest,
+  ownLinkKey,
+  type OwnLinkRecord,
   requestDigest,
   type AnswerIntentRecord,
   type AnswerRefusal,
@@ -134,6 +137,10 @@ const DIGEST = /^sha256:[0-9a-f]{64}$/;
  * The link, checked before anything is sent: a private Sess link (`/n/` or `/s/` and its code,
  * nothing after it) on the API's own host or the host it is the `api.` host of. HTTP only on a
  * loopback host when insecure localhost is allowed. The error never carries the link.
+ *
+ * Fail closed, the same for local and hosted connections: only these two hosts, as built from the
+ * API origin. No other host, no list of hosts and no host from the link or its page is trusted,
+ * because the file check trusts the keys of exactly these two origins.
  */
 export function parseAnswerLink(
   raw: string,
@@ -272,6 +279,35 @@ export interface AnsweringOptions {
 
 type VerifiedFile = { text: string; sha256: string; receipt: string };
 
+/**
+ * Remembers a link this authority created or was handed by this connector (sess_request, sess_ask
+ * and sess_inbox), as the digest of its path, so that sess_answer never reads or answers it. The
+ * link is never stored. A link that is not a URL is not remembered and changes nothing.
+ */
+export async function rememberOwnLink(
+  store: AnswerStore,
+  url: string,
+  kind: OwnLinkRecord['kind'],
+  now: () => Date = () => new Date(),
+): Promise<void> {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return;
+  }
+  const digest = ownLinkDigest(path);
+  await store.markOwnLink({
+    schema: 1,
+    type: 'sess.own-link',
+    key: ownLinkKey(store.binding, digest),
+    binding: store.binding,
+    linkDigest: digest,
+    kind,
+    createdAt: now().toISOString(),
+  });
+}
+
 export class LinkAnswering {
   readonly #o: AnsweringOptions;
 
@@ -283,13 +319,24 @@ export class LinkAnswering {
     return (this.#o.now?.() ?? new Date()).toISOString();
   }
 
-  #link(raw: string) {
-    return parseAnswerLink(raw, this.#o.apiOrigin, this.#o.allowInsecureLocalhost);
+  /**
+   * The link, checked; then refused NOT_ANSWERABLE, before any request, when this authority created
+   * it or was handed it by this connector (A4 rule 2). This knows only the links this connector
+   * remembered for this authority (rememberOwnLink): not links made with the SDK, the API or another
+   * connection, nor an earlier grant or key generation's.
+   */
+  async #link(raw: string) {
+    const link = parseAnswerLink(raw, this.#o.apiOrigin, this.#o.allowInsecureLocalhost);
+    if (await this.#o.store.hasOwnLink(ownLinkDigest(link.path))) {
+      this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'own_link' });
+      throw new AdapterError('NOT_ANSWERABLE', M.ownLink);
+    }
+    return link;
   }
 
   /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
   async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult> {
-    const link = this.#link(raw);
+    const link = await this.#link(raw);
     let view: LinkReadView;
     try {
       view = await this.#o.links.read(link.href, signal);
@@ -364,7 +411,7 @@ export class LinkAnswering {
     args: { link: string; revision: number; action: string; data: JsonObject },
     signal?: AbortSignal,
   ): Promise<LinkAnswerResult> {
-    const link = this.#link(args.link);
+    const link = await this.#link(args.link);
     const digest = linkDigest(link.origin, link.path);
     const request: AnswerRequest = { revision: args.revision, action_id: args.action, data: args.data };
     const key = answerKey(this.#o.store.binding, digest, args.revision);
@@ -396,6 +443,8 @@ export class LinkAnswering {
     }
     // Only with no matching intent: the ordinary checks.
     const read = await store.loadRead(digest);
+    // Fail closed: an answer with no read recorded by this authority is the caller's mistake
+    // (INVALID_ARGUMENTS), never a read made on its behalf; nothing is read or sent.
     if (!read) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
     // A refused round is replaced only by a new round on a new read.
     if (intent && !(Date.parse(read.readAt) > Date.parse(intent.updatedAt)))

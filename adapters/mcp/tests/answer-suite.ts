@@ -2,7 +2,7 @@
 // local profile store and the hosted-style memory store here; the Sess runtime's hosted store with
 // the same function. Each scenario says what it shows.
 import { describe, expect, it } from 'vitest';
-import { LinkAnswering, type LinkAnswerResult } from '../src/answer.js';
+import { LinkAnswering, rememberOwnLink, type LinkAnswerResult } from '../src/answer.js';
 import { MAX_UNRESOLVED_ANSWERS, type AnswerStore } from '../src/answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../src/errors.js';
 import type { Binding } from '../src/store.js';
@@ -12,6 +12,8 @@ import { intentFor } from './answer-store-contract.js';
 export interface AnswerHarness {
   /** Opens a view for `binding` as a new process would (a restart is another call). */
   open(binding: Binding): Promise<AnswerStore>;
+  /** Opens a view of an empty store that keeps at most `maxOwnLinks` marks of own links. */
+  openCapped(binding: Binding, maxOwnLinks: number): Promise<AnswerStore>;
   /** Two authorities of the store's kind, and a later generation of the first. */
   bindings: { a: Binding; b: Binding; aLater: Binding };
   /** True for the local store, which saves files. */
@@ -103,6 +105,46 @@ export function answerScenarios(
     );
 
     it(
+      'refuses a link this authority created, on the read and on the answer, before anything is sent',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const a = await h.open(h.bindings.a);
+        await engine(a, link).read(link.href); // a read recorded before the link was remembered
+        const reads = link.reads;
+        // Remembered as created; the other Sess host serves the same link and is the same link.
+        await rememberOwnLink(a, link.href.replace('https://sess.test/', 'https://api.sess.test/'), 'link');
+        const diags: Diag[] = [];
+        expect(await code(engine(a, link, diags).read(link.href))).toBe('NOT_ANSWERABLE');
+        expect(await code(engine(a, link, diags).answer(answerArgs(link)))).toBe('NOT_ANSWERABLE');
+        expect(link.reads).toBe(reads);
+        expect(link.sends).toBe(0);
+        expect(link.keeps).toBe(0);
+        expect(diags.map((d) => d.fields.reason)).toEqual(['own_link', 'own_link']);
+        // Only the digest of the path is kept: never the link, its code or its host.
+        const dump = await h.dump();
+        expect(dump).not.toContain(link.href.split('/').pop()!);
+      }),
+    );
+
+    it(
+      'does not refuse a link another authority created, and remembers across a restart',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        await rememberOwnLink(await h.open(h.bindings.b), link.href, 'link');
+        const a = await h.open(h.bindings.a);
+        expect((await engine(a, link).read(link.href)).link.state).toBe('active');
+        expectAccepted(await engine(a, link).answer(answerArgs(link)), h.savesFiles);
+        // A new process (a fresh view of the store) still knows b's link as b's own.
+        const mine = new FakeLink();
+        await rememberOwnLink(await h.open(h.bindings.a), mine.href, 'link');
+        const restarted = await h.open(h.bindings.a);
+        expect(await code(engine(restarted, mine).read(mine.href))).toBe('NOT_ANSWERABLE');
+        expect(await code(engine(await h.open(h.bindings.b), link).read(link.href))).toBe('NOT_ANSWERABLE');
+        expect(mine.reads).toBe(0);
+      }),
+    );
+
+    it(
       'refuses an answer with no recorded read by the same authority, sending nothing',
       withHarness(async (h) => {
         const link = new FakeLink();
@@ -111,6 +153,8 @@ export function answerScenarios(
         expect(await code(engine(a, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
         await engine(b, link).read(link.href); // another authority's read does not count
         expect(await code(engine(a, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
+        // Fail closed: no read is made on the caller's behalf (b's one read is the only one).
+        expect(link.reads).toBe(1);
         expect(link.sends).toBe(0);
       }),
     );

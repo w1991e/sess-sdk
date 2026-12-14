@@ -68,6 +68,10 @@ export function acceptedSummary(
 
 /** Proposed: each refusal's message (codes behind them, in the error's `code`). */
 export const ANSWER_MESSAGES = {
+  ownLink:
+    'This is a link you created. It goes to whoever is meant to answer it; offer to share it with them. Nothing was read or sent.',
+  ownLinksFull: (max: number) =>
+    `This server remembers at most ${max} links it created, so that it never answers its own, and it is full. Nothing was created. Ask the owner to check the local state directory.`,
   notSessLink:
     'This is not a Sess link this server can answer: it must be a private Sess link on the Sess host. Nothing was sent.',
   noRead: 'Read the link first: call sess_answer with link alone. Nothing was sent.',

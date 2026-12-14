@@ -8,6 +8,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ANSWER_MESSAGES } from './answer-words.js';
 import { AdapterError } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import { assertBindingAccess, atomicWrite, checkBinding, syncDirectory, type Binding } from './store.js';
@@ -293,6 +294,75 @@ export interface AnswerStore {
   assertIntentCapacity(): Promise<void>;
   withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T>;
   saveFile?(key: string, text: string): Promise<string>;
+  /**
+   * Its own links: a mark per link this authority created or was handed by this connector
+   * (`ownLinkDigest`, never the link), keyed by `ownLinkKey(binding, digest)`. Durable before
+   * return; another authority's or generation's mark is never found by `hasOwnLink`.
+   */
+  markOwnLink(record: OwnLinkRecord): Promise<void>;
+  hasOwnLink(digest: string): Promise<boolean>;
+  /**
+   * Refuses (`STATE_STORE_FULL`) when `MAX_OWN_LINKS` marks of this authority are kept after the
+   * ones past `OWN_LINK_RETENTION_MS` are removed (an inbox address never ages). Asked before a
+   * create is sent, so a full store fails closed: nothing is created.
+   */
+  assertOwnLinkCapacity(): Promise<void>;
+}
+
+/** At most this many marks of own links per authority. */
+export const MAX_OWN_LINKS = 20_000;
+/**
+ * A private or Ask link's mark is kept this long: longer than a plan's link lifetime (30 days)
+ * with every extension. An inbox address is permanent, and so is its mark.
+ */
+export const OWN_LINK_RETENTION_MS = 400 * 24 * 60 * 60 * 1000;
+
+/** A link this authority created or was handed by this connector (its digest only). */
+export interface OwnLinkRecord {
+  schema: typeof ANSWER_RECORD_SCHEMA;
+  type: 'sess.own-link';
+  /** `ownLinkKey(binding, linkDigest)`. */
+  key: string;
+  binding: Binding;
+  /** `ownLinkDigest(path)`: the link's path only, so either Sess host gives the same digest. */
+  linkDigest: string;
+  /** `link` (a private or Ask link, which ages out) or `address` (an inbox address, which does not). */
+  kind: 'link' | 'address';
+  createdAt: string;
+}
+
+const OWN_DIGEST = /^od_[A-Za-z0-9_-]{43}$/;
+const OWN_KEY = /^so_[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The digest of a link's path, the same for every Sess host it is served on. An inbox address's
+ * path is compared without letter case; a code's is exact.
+ */
+export function ownLinkDigest(path: string): string {
+  const normal = path.startsWith('/a/') ? path.toLowerCase() : path;
+  return `od_${b64(sha(`sess.own-link/v1\u0000${normal}`))}`;
+}
+
+/** The key of an authority's mark of a link: another authority or generation has another key. */
+export function ownLinkKey(binding: Binding, digest: string): string {
+  return `so_${b64(sha(`sess.own-link-key/v1\u0000${authorityId(binding)}\u0000${digest}`))}`;
+}
+
+/** Version-checked decode of a saved mark. */
+export function decodeOwnLink(raw: unknown, expectedKey: string): OwnLinkRecord {
+  const r = obj(raw);
+  if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.own-link') corrupt();
+  if (r.key !== expectedKey || !str(r.key, OWN_KEY)) corrupt();
+  checkBinding(r.binding);
+  if (!str(r.linkDigest, OWN_DIGEST) || r.key !== ownLinkKey(r.binding as Binding, r.linkDigest)) corrupt();
+  if (r.kind !== 'link' && r.kind !== 'address') corrupt();
+  if (!str(r.createdAt, INSTANT)) corrupt();
+  return JSON.parse(JSON.stringify(r)) as OwnLinkRecord;
+}
+
+/** True when a mark has aged out (an address never does). */
+export function ownLinkExpired(record: OwnLinkRecord, now: number): boolean {
+  return record.kind === 'link' && Date.parse(record.createdAt) < now - OWN_LINK_RETENTION_MS;
 }
 
 /**
@@ -348,12 +418,59 @@ export class ProfileAnswerStore implements AnswerStore {
   readonly #lock = new KeyedLock();
   readonly #now: () => Date;
 
+  readonly #own: string;
+  #maxOwn = MAX_OWN_LINKS;
+
   private constructor(binding: Binding, root: string, now: () => Date) {
     this.binding = binding;
     this.#intents = join(root, 'intents');
     this.#reads = join(root, 'reads');
     this.#files = join(root, 'files');
+    this.#own = join(root, 'own');
     this.#now = now;
+  }
+
+  async markOwnLink(record: OwnLinkRecord): Promise<void> {
+    const snapshot = decodeOwnLink(JSON.parse(JSON.stringify(record)), record.key);
+    assertBindingAccess(snapshot.binding, this.binding);
+    await this.#write(this.#own, join(this.#own, `${snapshot.key}.json`), snapshot);
+  }
+
+  async hasOwnLink(digest: string): Promise<boolean> {
+    if (!OWN_DIGEST.test(digest)) return false;
+    const key = ownLinkKey(this.binding, digest);
+    const raw = await this.#read(join(this.#own, `${key}.json`));
+    if (raw === undefined) return false;
+    const record = decodeOwnLink(raw, key);
+    assertBindingAccess(record.binding, this.binding);
+    return !ownLinkExpired(record, this.#now().getTime());
+  }
+
+  /**
+   * Counts the profile's marks by name (every key generation's, so it errs towards full); reads and
+   * prunes the aged-out ones only when the count is at the cap.
+   */
+  async assertOwnLinkCapacity(): Promise<void> {
+    try {
+      const names = (await readdir(this.#own)).filter((n) => /^so_[A-Za-z0-9_-]{43}\.json$/.test(n));
+      if (names.length < this.#maxOwn) return;
+      const now = this.#now().getTime();
+      let kept = 0;
+      for (const name of names) {
+        const key = name.slice(0, -5);
+        try {
+          const record = decodeOwnLink(JSON.parse(await readFile(join(this.#own, name), 'utf8')), key);
+          if (ownLinkExpired(record, now)) await rm(join(this.#own, name), { force: true });
+          else kept++;
+        } catch {
+          kept++; // an unreadable mark is kept for inspection and counts
+        }
+      }
+      if (kept < this.#maxOwn) return;
+    } catch {
+      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
+    }
+    throw new AdapterError('STATE_STORE_FULL', ANSWER_MESSAGES.ownLinksFull(this.#maxOwn));
   }
 
   /** Opens the answer store of the profile whose handle store has this binding. */
@@ -362,11 +479,14 @@ export class ProfileAnswerStore implements AnswerStore {
     profile: string,
     binding: Binding,
     now: () => Date = () => new Date(),
+    /** Test seam: the marks of own links kept in this profile (MAX_OWN_LINKS). */
+    maxOwnLinks = MAX_OWN_LINKS,
   ): Promise<ProfileAnswerStore> {
     const root = join(stateDir, 'profiles', profile, 'answers');
     const store = new ProfileAnswerStore(binding, root, now);
+    store.#maxOwn = maxOwnLinks;
     try {
-      for (const dir of [store.#intents, store.#reads, store.#files])
+      for (const dir of [store.#intents, store.#reads, store.#files, store.#own])
         await mkdir(dir, { recursive: true, mode: 0o700 });
     } catch {
       throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be prepared.');

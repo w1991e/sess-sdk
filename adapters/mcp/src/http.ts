@@ -50,16 +50,23 @@ export {
   ANSWER_RECORD_SCHEMA,
   ANSWER_RETENTION_MS,
   AnswerLockBusy,
+  MAX_OWN_LINKS,
   MAX_UNRESOLVED_ANSWERS,
+  OWN_LINK_RETENTION_MS,
   answerKey,
   decodeAnswerIntent,
   decodeLinkRead,
+  decodeOwnLink,
+  ownLinkDigest,
+  ownLinkExpired,
+  ownLinkKey,
   readKey,
   unresolved,
   type AnswerIntentRecord,
   type AnswerIntentState,
   type AnswerStore,
   type LinkReadRecord,
+  type OwnLinkRecord,
 } from './answer-store.js';
 export { ANSWER_CONSENT_LINE, ANSWER_SCOPE } from './answer-words.js';
 
@@ -100,8 +107,10 @@ export interface SessMcpHttpHandlerOptions {
   handleStore(binding: GrantBinding, principal: PrincipalContext): HandleStore | Promise<HandleStore>;
   /**
    * Optional (sess_answer, Sess Decision 0022 car e): opens the answer store view bound to
-   * `binding`, only when sess_answer is called. sess_answer is listed and callable only when this
-   * is given, the principal's scopes hold ANSWER_SCOPE, and the link operations are available;
+   * `binding`, on every tool call of every grant, because it also remembers the links the grant
+   * creates (sess_request, sess_ask, sess_inbox) so that sess_answer refuses them. sess_answer is
+   * listed and callable only when this is given, the principal's scopes hold ANSWER_SCOPE, and the
+   * link operations are available;
    * otherwise it is not listed and a call is refused NOT_ALLOWED. The returned store's `binding`
    * must equal `binding`; its contract is AnswerStore's (src/answer-store.ts).
    */
@@ -281,14 +290,18 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
       ...(options.receiptIssuer ? { receiptIssuer: options.receiptIssuer } : {}),
     });
     const context: OperationContext = { client, store, maxWaitMs };
-    if (answeringFor(scope.principal)) {
-      const answers = await options.answerStore!(scope.binding, scope.principal);
+    // The answer store is opened for every grant when one is configured, so that the links a grant
+    // creates are remembered even before it holds ANSWER_SCOPE; the link operations only with it.
+    if (typeof options.answerStore === 'function') {
+      const answers = await options.answerStore(scope.binding, scope.principal);
       if (!answers || typeof answers !== 'object' || !sameBinding(answers.binding, scope.binding))
         throw new AdapterError(
           'STATE_STORE_ERROR',
           'The hosted answer store is not bound to this authorization. Nothing was sent.',
         );
       context.answers = answers;
+    }
+    if (answeringFor(scope.principal)) {
       context.links = links!;
       context.allowInsecureLocalhost = options.allowInsecureLocalhost === true;
     }

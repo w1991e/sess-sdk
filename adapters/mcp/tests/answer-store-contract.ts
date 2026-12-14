@@ -5,14 +5,18 @@ import { describe, expect, it } from 'vitest';
 import {
   AnswerLockBusy,
   MAX_UNRESOLVED_ANSWERS,
+  OWN_LINK_RETENTION_MS,
   answerKey,
   commitment,
   freshSecret,
   linkDigest,
+  ownLinkDigest,
+  ownLinkKey,
   requestDigest,
   type AnswerIntentRecord,
   type AnswerStore,
   type LinkReadRecord,
+  type OwnLinkRecord,
 } from '../src/answer-store.js';
 import { AdapterError } from '../src/errors.js';
 import type { Binding } from '../src/store.js';
@@ -62,6 +66,23 @@ function readFor(binding: Binding): LinkReadRecord {
     actions: ['approve'],
     fields: { type: 'object' },
     readAt: NOW,
+  };
+}
+
+function ownFor(
+  binding: Binding,
+  digest: string,
+  kind: OwnLinkRecord['kind'] = 'link',
+  createdAt = new Date().toISOString(),
+): OwnLinkRecord {
+  return {
+    schema: 1,
+    type: 'sess.own-link',
+    key: ownLinkKey(binding, digest),
+    binding,
+    linkDigest: digest,
+    kind,
+    createdAt,
   };
 }
 
@@ -174,6 +195,47 @@ export function answerStoreContract(
         release();
         await Promise.all([first, second]);
         expect(order).toEqual(['first', 'other key', 'first done', 'second']);
+      }),
+    );
+
+    it(
+      'remembers an own link for its authority alone, durably, by the digest of its path',
+      withHarness(async (h, a) => {
+        const digest = ownLinkDigest(`/n/${'c'.repeat(22)}`);
+        expect(await a.hasOwnLink(digest)).toBe(false);
+        await a.markOwnLink(ownFor(h.bindings.a, digest));
+        expect(await a.hasOwnLink(digest)).toBe(true);
+        expect(await (await h.open(h.bindings.a)).hasOwnLink(digest)).toBe(true); // after a reopen
+        expect(await (await h.open(h.bindings.b)).hasOwnLink(digest)).toBe(false);
+        expect(await (await h.open(h.bindings.aLater)).hasOwnLink(digest)).toBe(false);
+        expect(await a.hasOwnLink(ownLinkDigest(`/n/${'d'.repeat(22)}`))).toBe(false);
+        expect(await a.hasOwnLink('not a digest')).toBe(false);
+        // A mark of another authority is never written through this view.
+        await expect(a.markOwnLink(ownFor(h.bindings.b, digest))).rejects.toBeInstanceOf(AdapterError);
+        // An inbox address is compared without letter case; a code exactly.
+        expect(ownLinkDigest('/a/Chem-4B')).toBe(ownLinkDigest('/a/chem-4b'));
+        expect(ownLinkDigest(`/n/${'C'.repeat(22)}`)).not.toBe(ownLinkDigest(`/n/${'c'.repeat(22)}`));
+      }),
+    );
+
+    it(
+      'refuses a new own link when full, and makes room only by marks that aged out',
+      withHarness(async (h) => {
+        const capped = await h.openCapped(h.bindings.a, 2);
+        const old = new Date(Date.now() - OWN_LINK_RETENTION_MS - 60_000).toISOString();
+        await capped.assertOwnLinkCapacity();
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest('/a/forever'), 'address', old));
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'e'.repeat(22)}`)));
+        const full = await capped.assertOwnLinkCapacity().then(
+          () => 'room',
+          (e: unknown) => (e as AdapterError).code,
+        );
+        expect(full).toBe('STATE_STORE_FULL');
+        // An address never ages; a link past the retention does, and frees its place.
+        expect(await capped.hasOwnLink(ownLinkDigest('/a/forever'))).toBe(true);
+        await capped.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'e'.repeat(22)}`), 'link', old));
+        expect(await capped.hasOwnLink(ownLinkDigest(`/n/${'e'.repeat(22)}`))).toBe(false);
+        await capped.assertOwnLinkCapacity();
       }),
     );
 

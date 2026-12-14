@@ -1,7 +1,8 @@
 // sess_answer as a tool (Sess Decision 0022 car e): listed and callable only where answering is
 // allowed (the local server once the SDK has what it needs; a hosted grant only with ANSWER_SCOPE
 // and an answer store), its two call shapes, and the SDK wiring's refusal on an SDK without it.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +13,7 @@ import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import { ANSWER_TOOL, TOOL_NAMES } from '../src/tools.js';
 import { FakeLink, MemoryAnswerBackend } from './answer-fakes.js';
-import { FakeSess, clientFor, env, tempDir } from './helpers.js';
+import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
 
 let dir: ReturnType<typeof tempDir>;
@@ -107,9 +108,15 @@ describe('sess_answer on a hosted connection', () => {
     scopes,
   });
 
-  async function hosted(link: FakeLink, scopes: string[], store: boolean) {
-    const backend = new MemoryAnswerBackend();
+  async function hosted(
+    link: FakeLink,
+    scopes: string[],
+    store: boolean,
+    backend = new MemoryAnswerBackend(),
+    fakes?: Record<string, FakeSess>,
+  ) {
     return startHttp({
+      ...(fakes ? { fakes } : {}),
       overrides: {
         authenticate: (request) => {
           const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
@@ -142,6 +149,33 @@ describe('sess_answer on a hosted connection', () => {
       await client.close();
     } finally {
       await h.close();
+    }
+  });
+
+  it('remembers a link a grant created before it held the answer scope, and refuses it after', async () => {
+    const link = new FakeLink();
+    const backend = new MemoryAnswerBackend();
+    const fake = Object.assign(new FakeSess(), { humanUrl: `https://sess.test/s/${'h'.repeat(43)}` });
+    const fakes = { 'sess-cred-alice': fake };
+    const before = await hosted(link, [SCOPE], true, backend, fakes);
+    try {
+      const { client } = await legacyV1Client(before.url, 'mcp-token-alice');
+      const made = await client.callTool({ name: 'sess_request', arguments: { interaction: ROUND_1 } });
+      expect(made.isError).toBeFalsy();
+      await client.close();
+    } finally {
+      await before.close();
+    }
+    expect(backend.own.size).toBe(1);
+    const after = await hosted(link, [SCOPE, ANSWER_SCOPE], true, backend, fakes);
+    try {
+      const { client } = await legacyV1Client(after.url, 'mcp-token-alice');
+      const read = await client.callTool({ name: 'sess_answer', arguments: { link: fake.humanUrl } });
+      expect(parsed(read).error.code).toBe('NOT_ANSWERABLE');
+      expect(link.reads).toBe(0);
+      await client.close();
+    } finally {
+      await after.close();
     }
   });
 
@@ -208,5 +242,138 @@ describe('sess_answer words and wiring', () => {
     expect(calls.find((c) => c.fn === 'keepLink')!.args[1]).toEqual(grant(secret));
     expect(JSON.stringify(calls.filter((c) => c.fn === 'readLink'))).not.toContain(secret);
     expect(answeringAvailable({ ...ns, checkKeptAnswer: undefined })).toBe(false);
+  });
+});
+
+describe('sess_answer never reads or answers a link this server created (A4 rule 2)', () => {
+  const ASK_LINK = `https://sess.test/n/${'k'.repeat(22)}`;
+  const ADDRESS = 'https://sess.test/a/chemistry-4b';
+  async function server(maxOwnLinks?: number) {
+    const fake = new FakeSess();
+    // A private link on the host the API host is the api. host of: one sess_answer would take.
+    fake.humanUrl = `https://sess.test/s/${'p'.repeat(43)}`;
+    const link = new FakeLink();
+    const asks = { creates: 0 };
+    const inboxes = { creates: 0 };
+    const inbox = {
+      id: `tgt_${'0'.repeat(25)}1`,
+      name: 'chemistry-4b',
+      address: ADDRESS,
+      status: 'active',
+      interaction: {},
+      started: 0,
+      created_at: '2026-12-14T09:00:00.000Z',
+      retired_at: null,
+    };
+    const base = clientFor(fake);
+    const created = createSessMcpServer({
+      env: env(dir.path),
+      createClient: (config) => ({
+        ...base(config),
+        respondents: {
+          create: async () => {
+            asks.creates++;
+            return { askId: `ask_01JASK${'0'.repeat(20)}`, link: ASK_LINK, expiresAt: null, max: 3 };
+          },
+          retrieve: async () => {
+            throw new Error('not used');
+          },
+        } as never,
+        inboxes: {
+          create: async () => {
+            inboxes.creates++;
+            return structuredClone(inbox);
+          },
+          share: async () => structuredClone(inbox),
+        } as never,
+      }),
+      createLinks: () => link.operations(),
+      answering: true,
+      ...(maxOwnLinks === undefined ? {} : { maxOwnLinks }),
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await created.connect(serverTransport);
+    const client = new Client({ name: 'test-client', version: '0.0.0' });
+    await client.connect(clientTransport);
+    return { client, fake, link, asks, inboxes };
+  }
+  const QUESTION = { question: 'Ready?', fields: [{ name: 'note', label: 'Note', type: 'text' }] };
+
+  it('refuses the links sess_request and sess_ask created, on the read and the answer, sending nothing', async () => {
+    const { client, fake, link } = await server();
+    const made = await client.callTool({ name: 'sess_request', arguments: { interaction: ROUND_1 } });
+    expect(made.isError).toBeFalsy();
+    const ask = await client.callTool({
+      name: 'sess_ask',
+      arguments: { ...QUESTION, respondents: { max: 3 } },
+    });
+    expect(ask.isError).toBeFalsy();
+    for (const own of [fake.humanUrl, ASK_LINK]) {
+      const read = await client.callTool({ name: 'sess_answer', arguments: { link: own } });
+      expect(read.isError).toBe(true);
+      expect(parsed(read).error.code).toBe('NOT_ANSWERABLE');
+      const answer = await client.callTool({
+        name: 'sess_answer',
+        arguments: { link: own, revision: 1, action: 'approve', data: { note: 'mine' } },
+      });
+      expect(parsed(answer).error.code).toBe('NOT_ANSWERABLE');
+      expect(JSON.stringify(parsed(answer))).not.toContain(own.split('/').pop()!);
+    }
+    expect([link.reads, link.sends, link.keeps]).toEqual([0, 0, 0]);
+    // Someone else's link is still read.
+    const other = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+    expect(other.isError).toBeFalsy();
+  });
+
+  it('remembers the address sess_inbox handed out, across a restart', async () => {
+    const first = await server();
+    expect(
+      (
+        await first.client.callTool({
+          name: 'sess_inbox',
+          arguments: { action: 'share', name: 'chemistry-4b' },
+        })
+      ).isError,
+    ).toBeFalsy();
+    const ask = await first.client.callTool({
+      name: 'sess_ask',
+      arguments: { ...QUESTION, respondents: { max: 3 } },
+    });
+    expect(ask.isError).toBeFalsy();
+    const files = readdirSync(join(dir.path, 'profiles', 'default', 'answers', 'own'));
+    expect(files).toHaveLength(2);
+    const saved = files.map((f) =>
+      readFileSync(join(dir.path, 'profiles', 'default', 'answers', 'own', f), 'utf8'),
+    );
+    expect(saved.join('\n')).not.toContain('chemistry-4b');
+    expect(saved.join('\n')).not.toContain('k'.repeat(22));
+    // A new process on the same state directory.
+    const second = await server();
+    const read = await second.client.callTool({ name: 'sess_answer', arguments: { link: ASK_LINK } });
+    expect(parsed(read).error.code).toBe('NOT_ANSWERABLE');
+    expect(second.link.reads).toBe(0);
+  });
+
+  it('a full store refuses to create, before anything is sent to Sess', async () => {
+    const { client, fake, asks, inboxes } = await server(1);
+    expect(
+      (await client.callTool({ name: 'sess_request', arguments: { interaction: ROUND_1 } })).isError,
+    ).toBeFalsy();
+    const sessions = fake.calls.filter((c) => c.method === 'POST').length;
+    const refused = [
+      await client.callTool({ name: 'sess_request', arguments: { interaction: ROUND_1 } }),
+      await client.callTool({ name: 'sess_ask', arguments: { ...QUESTION, respondents: { max: 3 } } }),
+      await client.callTool({
+        name: 'sess_inbox',
+        arguments: { action: 'create', name: 'physics-1a', ...QUESTION },
+      }),
+    ];
+    expect(refused.map((r) => parsed(r).error.code)).toEqual([
+      'STATE_STORE_FULL',
+      'STATE_STORE_FULL',
+      'STATE_STORE_FULL',
+    ]);
+    expect(fake.calls.filter((c) => c.method === 'POST').length).toBe(sessions);
+    expect([asks.creates, inboxes.creates]).toEqual([0, 0]);
   });
 });

@@ -6,15 +6,20 @@ import { SessError } from '@sess.si/sdk';
 import {
   AnswerLockBusy,
   KeyedLock,
+  MAX_OWN_LINKS,
   MAX_UNRESOLVED_ANSWERS,
   commitment,
   decodeAnswerIntent,
   decodeLinkRead,
+  decodeOwnLink,
+  ownLinkExpired,
+  ownLinkKey,
   unresolved,
   type AnswerIntentRecord,
   type AnswerRequest,
   type AnswerStore,
   type LinkReadRecord,
+  type OwnLinkRecord,
 } from '../src/answer-store.js';
 import type { ExpectedDecision, LinkOperations, LinkReadView } from '../src/answer.js';
 import { AdapterError } from '../src/errors.js';
@@ -111,6 +116,8 @@ export class FakeLink {
   /** Every answer request that reached the fake, accepted or not. */
   sends = 0;
   keeps = 0;
+  /** Every read that reached the fake. */
+  reads = 0;
   /** The next send: applied and its acknowledgment lost, refused before applying, or lost before reaching Sess. */
   nextSend:
     'drop_ack' | 'network' | 'not_sent' | 'crash_after_apply' | { status: number; code: string } | undefined;
@@ -151,6 +158,7 @@ export class FakeLink {
   }
 
   #read(link: string): LinkReadView {
+    this.reads++;
     this.#mine(link);
     if (this.state !== 'active') return { state: this.state, revision: this.revision };
     return {
@@ -237,10 +245,13 @@ export class FakeLink {
 export class MemoryAnswerBackend {
   readonly intents = new Map<string, string>();
   readonly reads = new Map<string, string>();
+  readonly own = new Map<string, string>();
   #lock = new KeyedLock();
 
+  constructor(readonly ownCap = MAX_OWN_LINKS) {}
+
   view(binding: Binding): AnswerStore {
-    const { intents, reads } = this;
+    const { intents, reads, own, ownCap } = this;
     const lock = this.#lock;
     const readKey = (digest: string) => `${JSON.stringify(binding)}\u0000${digest}`;
     return {
@@ -284,6 +295,34 @@ export class MemoryAnswerBackend {
           throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
       },
       withAnswerLock: (key, waitMs, fn) => lock.run(key, waitMs, fn),
+      async markOwnLink(record: OwnLinkRecord) {
+        const snapshot = decodeOwnLink(JSON.parse(JSON.stringify(record)), record.key);
+        assertBindingAccess(snapshot.binding, binding);
+        own.set(snapshot.key, JSON.stringify(snapshot));
+      },
+      async hasOwnLink(digest) {
+        const key = ownLinkKey(binding, digest);
+        const text = own.get(key);
+        if (text === undefined) return false;
+        const record = decodeOwnLink(JSON.parse(text), key);
+        assertBindingAccess(record.binding, binding);
+        return !ownLinkExpired(record, Date.now());
+      },
+      async assertOwnLinkCapacity() {
+        let kept = 0;
+        for (const [key, text] of own) {
+          const record = decodeOwnLink(JSON.parse(text), key);
+          try {
+            assertBindingAccess(record.binding, binding);
+          } catch {
+            continue;
+          }
+          if (ownLinkExpired(record, Date.now())) own.delete(key);
+          else kept++;
+        }
+        if (kept >= ownCap)
+          throw new AdapterError('STATE_STORE_FULL', 'Too many own links. Nothing was created.');
+      },
     };
   }
 }
@@ -309,6 +348,9 @@ export function faultyStore(
     },
     assertIntentCapacity: () => inner.assertIntentCapacity(),
     withAnswerLock: (k, w, fn) => inner.withAnswerLock(k, w, fn),
+    markOwnLink: (r) => inner.markOwnLink(r),
+    hasOwnLink: (d) => inner.hasOwnLink(d),
+    assertOwnLinkCapacity: () => inner.assertOwnLinkCapacity(),
   };
   if (inner.saveFile) wrapped.saveFile = (k, t) => inner.saveFile!(k, t);
   return wrapped;
