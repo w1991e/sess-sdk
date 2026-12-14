@@ -6,6 +6,8 @@ Prepared, not yet published.
 
 - Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
   are unchanged.
+- The `sess` skill forbids submitting, opening or fetching only a form or Sess link the agent
+  created itself.
 
 ## 0.4.0
 
