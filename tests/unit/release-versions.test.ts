@@ -3,8 +3,8 @@
 // @sess.si/create-agent (0.3.3) is not bumped in this release. The openclaw adapter is prepared as
 // 0.4.1 (Sess L-892, the word "exchange"), on the published SDK pin, and not yet published.
 // Consumers install only published SDK versions, so the template's and the adapters' dependency
-// stays on the published pin (release/sdk-candidate.json) while 0.10.0 is a prepared successor
-// (release/sdk-next-candidate.json), and moves to 0.10.0 at the registry transition
+// stayed on the published pin (release/sdk-candidate.json) while 0.10.0 was a prepared successor
+// (release/sdk-next-candidate.json), and moved to 0.10.0 at the registry transition
 // (`npm run pin:update`, docs/releasing.md). These tests hold both states. They name this
 // release's numbers on purpose: the next release's version bump updates them (was 0.9.0, 0.9.0,
 // create-agent 0.3.3 and openclaw 0.4.0, both then released with it).
@@ -84,6 +84,9 @@ describe('the 0.10.0 release versions', () => {
   // ASTRA-SDK-105-1: the README installs and names the published release (the record's
   // `publication`), never a version that is only prepared; at publication the record and the
   // README move together to the package version.
+  // Changed expectation (the SDK 0.10.0 registry transition): while the package version is ahead of
+  // the published release, the README's SDK is the published release's own (`publication.sessSdk`:
+  // 0.4.0 is on 0.9.0), not the prepared package's dependency, which this transition moved to 0.10.0.
   it('the openclaw README installs and names its published release, on the SDK it depends on', () => {
     const manifest = json('adapters/openclaw/package.json');
     const compatibility = json('adapters/openclaw/compatibility.json');
@@ -96,7 +99,10 @@ describe('the 0.10.0 release versions', () => {
     for (const version of installs) expect(version).toBe(published);
     const status = readme.split('\n').find((line) => line.startsWith('> **Status:**'))!;
     expect(status).toContain(`\`${published}\` is the current release`);
-    expect(status).toContain(`It depends on \`@sess.si/sdk@${manifest.dependencies['@sess.si/sdk']}\`.`);
+    const publishedSdk = /^(\d+\.\d+\.\d+) \(registry\)$/.exec(compatibility.publication.sessSdk)?.[1];
+    expect(publishedSdk).toBeDefined();
+    if (published === manifest.version) expect(manifest.dependencies['@sess.si/sdk']).toBe(publishedSdk);
+    expect(status).toContain(`It depends on \`@sess.si/sdk@${publishedSdk}\`.`);
   });
 
   // The README's "Check a receipt" lines (founder 2026-12-03 02:52Z item 6): each runs the SDK at
