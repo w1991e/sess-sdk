@@ -1043,7 +1043,7 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
     expect(result.link).toBe(child);
     expect(keeps(s)).toEqual([`${child}/keep`]);
     expect(s.asked()).toEqual(['read', 'answer', 'keep', 'keys']);
-    const [[, grantText]] = await grants();
+    const grantText = (await grants())[0]?.[1];
     expect(JSON.parse(grantText!).public_link).toBe(true);
     expect(grantText).not.toContain(child.split('/').pop()!);
   });
