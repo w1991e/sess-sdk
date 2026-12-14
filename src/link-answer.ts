@@ -11,26 +11,18 @@
 //   verified      the file's signatures check against the issuer's published keys, and a round in
 //                 it is this answer: its question, revision, action and recorded values.
 //   saved         the whole file is on disk at `out`, which never replaces another file.
-// Without an acknowledgment only a verified file shows that the answer was accepted. A later
-// refusal, a failed download or a file that does not verify never shows that it was not.
+// Without an acknowledgment only a verified file that Keep returned for this answer's secret shows
+// that the answer was accepted: never a file found on disk, however good. A later refusal, a failed
+// download or a file that does not verify does not show that it was not; only a 422
+// VALIDATION_FAILED or a 400 ACTION_NOT_FOUND does (see `neverAccepted`).
 //
 // A grant file means "this answer may have been sent". One made in a call is removed when that
-// call's send was definitely refused or never left; an earlier call's is never removed.
+// call's send was definitely refused or never left; an earlier call's only after one of those two.
 //
 // The link is never stored: a grant file holds the SHA-256 of its origin and path, to refuse a
 // grant used on another link. Nothing here prints or logs the link or the secret.
 import { createHash, randomBytes } from 'node:crypto';
-import {
-  constants,
-  copyFile,
-  link as hardLink,
-  lstat,
-  mkdir,
-  open,
-  rename,
-  rm,
-  stat,
-} from 'node:fs/promises';
+import { link as hardLink, lstat, mkdir, open, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { RECEIPT_KEYS_PATH, fetchPublishedKeys } from './cli/keys.js';
@@ -74,7 +66,7 @@ export interface AnswerOptions extends LinkOptions {
   /**
    * Where the signed file is saved. Default `<dir>/kept/<link digest>-r<revision>.json`. A file
    * already there is never replaced: another file refuses the call before anything is sent, and
-   * this answer's own signed file is left as it is. A later call for the same answer may name
+   * the file an earlier call saved for this answer is left as it is. A later call for the same answer may name
    * another path.
    */
   out?: string;
@@ -84,6 +76,7 @@ export interface AnswerOptions extends LinkOptions {
    * The receipt issuer whose published keys check the signed file: an HTTPS origin. Default: the
    * link's own origin, or `https://api.<the link's host>` (for a `sess.si` link,
    * `https://api.sess.si`), whichever the file names. A file of any other issuer is refused.
+   * For a link on another host than Sess's, the check shows only that host's word.
    */
   receiptIssuer?: string;
 }
@@ -91,7 +84,13 @@ export interface AnswerOptions extends LinkOptions {
 export interface AnswerResult {
   /** The acknowledgment, or null when only the signed file shows that the answer was accepted. */
   acknowledgment: LinkAnswerAcknowledgment | null;
-  /** The path of the saved signed file (a kept file), verified as this answer's. */
+  /**
+   * The path of the saved signed file (a kept file), as Sess returned it for this answer's secret
+   * and checked: its signatures, question, revision, action and answer. For a link on another host
+   * than Sess's, the check shows only that host's word. The file itself names no link and no
+   * secret: on its own it cannot be told from the file of another link that asked the very same
+   * question, at the same revision, and got the very same answer.
+   */
   file: string;
   /** The path of the grant file. Keep it: its secret fetches the signed file again. */
   grantFile: string;
@@ -137,11 +136,13 @@ async function makeDirectory(path: string): Promise<string> {
   return dir;
 }
 
-/** A synced owner-only temporary file with this text, in `dir`. Nothing is left when it fails. */
-async function writeTemporary(dir: string, text: string): Promise<string> {
-  const temp = join(dir, `.sess-${randomBytes(8).toString('hex')}.partial`);
+/**
+ * Writes a synced owner-only file where there is none; EEXIST, with nothing touched, where there is
+ * one. Nothing is left of a file whose write or sync fails.
+ */
+async function writeNew(path: string, text: string): Promise<void> {
+  const handle = await open(path, 'wx', 0o600);
   try {
-    const handle = await open(temp, 'wx', 0o600);
     try {
       await handle.writeFile(text, 'utf8');
       await handle.sync();
@@ -149,9 +150,15 @@ async function writeTemporary(dir: string, text: string): Promise<string> {
       await handle.close();
     }
   } catch (e) {
-    await rm(temp, { force: true }).catch(() => undefined);
+    await rm(path, { force: true }).catch(() => undefined);
     throw e;
   }
+}
+
+/** A temporary file with this text, in `dir`. */
+async function writeTemporary(dir: string, text: string): Promise<string> {
+  const temp = join(dir, `.sess-${randomBytes(8).toString('hex')}.partial`);
+  await writeNew(temp, text);
   return temp;
 }
 
@@ -167,10 +174,10 @@ async function createFile(path: string, text: string): Promise<boolean> {
       await hardLink(temp, path);
     } catch (e) {
       if (errno(e) === 'EEXIST') return false;
-      // A filesystem with no hard links: an exclusive copy.
+      // A filesystem with no hard links: an exclusive write of its own.
       if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'].includes(errno(e))) throw e;
       try {
-        await copyFile(temp, path, constants.COPYFILE_EXCL);
+        await writeNew(path, text);
       } catch (copy) {
         if (errno(copy) === 'EEXIST') return false;
         throw copy;
@@ -225,6 +232,20 @@ interface StoredGrant {
   /** True when the file existed before this call: an earlier call may have sent this answer. */
   existed: boolean;
   accepted: AcceptedBy | undefined;
+  /**
+   * The files Keep returned for this secret that verified as this answer's: the digest of the round
+   * receipt they all carry, and of each one's bytes. Only these make a file on disk this answer's
+   * own: a file that merely verifies may be another link's, with the same question and answer.
+   */
+  receipt: string | undefined;
+  files: readonly string[];
+}
+
+/** A file Keep returned for this answer's secret, verified as its own. */
+interface SignedFile {
+  text: string;
+  /** The digest of its round receipt for this answer. */
+  receipt: string;
 }
 
 /** Everything one call of `answer` works on, copied from its caller. */
@@ -238,7 +259,11 @@ interface Run {
   options: LinkOptions;
   /** The receipt issuers trusted for this link. */
   issuers: readonly string[];
+  /** The published keys already fetched in this call, by issuer. */
+  keys: Map<string, ReceiptKeySet>;
 }
+
+const sha256 = (bytes: string | Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
 function grantText(run: Run, stored: StoredGrant): string {
   return `${JSON.stringify({
@@ -248,7 +273,16 @@ function grantText(run: Run, stored: StoredGrant): string {
     question_sha256: stored.question,
     secret: stored.grant.secret,
     answer: run.input,
-    ...(stored.accepted !== undefined ? { accepted: { by: stored.accepted } } : {}),
+    ...(stored.accepted !== undefined
+      ? {
+          accepted: {
+            by: stored.accepted,
+            ...(stored.receipt !== undefined
+              ? { receipt_sha256: stored.receipt, files_sha256: stored.files }
+              : {}),
+          },
+        }
+      : {}),
   })}\n`;
 }
 
@@ -276,15 +310,19 @@ async function loadGrant(run: Run): Promise<StoredGrant | undefined> {
   } catch {
     throw invalid();
   }
-  const by = isRecord(stored.accepted) ? stored.accepted.by : stored.accepted;
+  const accepted = isRecord(stored.accepted) ? stored.accepted : undefined;
+  const { by, receipt_sha256: receipt, files_sha256: files = [] } = accepted ?? {};
   const question = stored.question_sha256;
+  const digest = (v: unknown): v is string => typeof v === 'string' && DIGEST.test(v);
   if (
     stored.type !== GRANT_TYPE ||
     stored.version !== 1 ||
     typeof stored.link_sha256 !== 'string' ||
-    typeof question !== 'string' ||
-    !DIGEST.test(question) ||
-    !(by === 'acknowledgment' || by === 'file' || (by === undefined && stored.accepted === undefined))
+    !digest(question) ||
+    !(by === 'acknowledgment' || by === 'file' || (by === undefined && stored.accepted === undefined)) ||
+    !(receipt === undefined || digest(receipt)) ||
+    !Array.isArray(files) ||
+    !files.every(digest)
   )
     throw invalid();
   let same = false;
@@ -298,43 +336,79 @@ async function loadGrant(run: Run): Promise<StoredGrant | undefined> {
       'This grant file holds a different answer or link. Use a new grant file for a new answer.',
       { code: 'GRANT_MISMATCH' },
     );
-  return { grant, question, existed: true, accepted: by };
-}
-
-/** A new grant for this answer, whole, owner-only and durable before any send. */
-async function createGrant(run: Run, question: string): Promise<StoredGrant> {
-  const stored: StoredGrant = { grant: newLinkGrant(), question, existed: false, accepted: undefined };
-  let created = false;
-  try {
-    created = await createFile(run.grantFile, grantText(run, stored));
-  } catch {
-    /* nothing is left of it */
-  }
-  if (!created)
-    throw configuration('The grant file cannot be written. Nothing was sent.', {
-      code: 'INVALID_GRANT_FILE',
-    });
-  return stored;
+  return { grant, question, existed: true, accepted: by, receipt, files };
 }
 
 /**
- * Writes beside the grant that the answer was accepted, whole or not at all. Best effort: the fact
- * holds for this call either way, and without the record a later call sends the same answer again.
+ * A new grant for this answer, whole, owner-only and durable before any send. Where another call
+ * made the grant first, that one is loaded: it may have sent this answer already.
  */
-async function recordAccepted(run: Run, stored: StoredGrant, by: AcceptedBy): Promise<void> {
-  stored.accepted = by;
+async function createGrant(run: Run, question: string): Promise<StoredGrant> {
+  const stored: StoredGrant = {
+    grant: newLinkGrant(),
+    question,
+    existed: false,
+    accepted: undefined,
+    receipt: undefined,
+    files: [],
+  };
+  // Again only when the other call's grant is gone by the time it is read.
+  for (let tries = 0; tries < 3; tries++) {
+    try {
+      if (await createFile(run.grantFile, grantText(run, stored))) return stored;
+    } catch {
+      break; // nothing is left of it
+    }
+    const other = await loadGrant(run);
+    if (other !== undefined) return other;
+  }
+  throw configuration('The grant file cannot be written. Nothing was sent.', {
+    code: 'INVALID_GRANT_FILE',
+  });
+}
+
+/**
+ * Writes beside the grant that the answer was accepted and, with `file`, that this file is its own:
+ * whole or not at all, keeping what another call for the same answer has recorded. False when it
+ * could not be written; the fact holds for this call either way.
+ */
+async function recordAccepted(
+  run: Run,
+  stored: StoredGrant,
+  by: AcceptedBy,
+  file?: SignedFile,
+): Promise<boolean> {
+  stored.accepted ??= by;
   let temp: string | undefined;
   try {
+    const now = await loadGrant(run);
+    if (now !== undefined && now.grant.secret !== stored.grant.secret) return false;
+    if (now?.accepted === 'acknowledgment') stored.accepted = now.accepted;
+    stored.receipt = file?.receipt ?? stored.receipt ?? now?.receipt;
+    // Bounded, so that the grant file stays within the size it is read back at.
+    stored.files = [
+      ...new Set([...(now?.files ?? []), ...stored.files, ...(file ? [sha256(file.text)] : [])]),
+    ].slice(-1000);
     const dir = await makeDirectory(run.grantFile);
     temp = await writeTemporary(dir, grantText(run, stored));
     await rename(temp, run.grantFile);
     await syncDirectory(dir);
+    return true;
   } catch {
     if (temp !== undefined) await rm(temp, { force: true }).catch(() => undefined);
+    return false;
   }
 }
 
-/** Removes the grant this call made, while the file is still exactly as this call wrote it. */
+/**
+ * Puts the grant back where it is gone: another call for the same answer, refused, removes the one
+ * it made. An outcome is only reported unknown with its secret on disk, as far as this can do it.
+ */
+async function keepGrant(run: Run, stored: StoredGrant): Promise<void> {
+  await createFile(run.grantFile, grantText(run, stored)).catch(() => false);
+}
+
+/** Removes the grant of a definitely refused or unsent answer, while the file is still exactly it. */
 async function removeGrant(run: Run, stored: StoredGrant): Promise<void> {
   try {
     const bytes = await bytesAt(run.grantFile, MAX_GRANT_FILE_BYTES);
@@ -418,6 +492,8 @@ function judgedAt(receipt: string): Date {
 }
 
 async function publishedKeys(run: Run, issuer: string): Promise<ReceiptKeySet | undefined> {
+  const known = run.keys.get(issuer);
+  if (known !== undefined) return known;
   const { signal } = run.options;
   const fetchKeys = run.options.fetch ?? globalThis.fetch;
   const published = await fetchPublishedKeys(`${issuer}${RECEIPT_KEYS_PATH}`, (url, init) =>
@@ -426,32 +502,45 @@ async function publishedKeys(run: Run, issuer: string): Promise<ReceiptKeySet | 
       signal && init.signal ? { ...init, signal: AbortSignal.any([signal, init.signal]) } : init,
     ),
   );
+  if (published.ok) run.keys.set(issuer, published.keys);
   return published.ok ? published.keys : undefined;
 }
 
+/** A check's result: the digest of the round receipt that is this answer's, or why there is none. */
+type Checked = { receipt: string; why?: undefined } | { receipt?: undefined; why: string };
+
 /**
- * Why this file is not known to be this answer's signed file, or null when it is: it reads as a
- * kept file, every round that holds its content and the closing receipt verify against the trusted
- * issuer's published keys, and one of those rounds is the question that was read, at this revision,
- * with this action and the values Sess records for this data. A kept file carries no link, no
- * `client_event_id` and no grant, so those cannot be compared: a validly signed file of another
- * link that asked the very same question at the same revision and got the very same answer cannot
- * be told apart here. Sess serves Keep only the rounds whose secret is sent.
+ * Whether this text is a signed file that fits this answer: it reads as a kept file, every round
+ * that holds its content and the closing receipt verify against the trusted issuer's published
+ * keys, and one of those rounds is the question that was read, at this revision, with this action
+ * and the values Sess records for this data.
  *
- * The reason is the verifier's own code, or: `keys_unavailable`, `content_unavailable` (the file
- * holds this revision's round without its content), `other_answer`, `closing_receipt`, `newer`.
+ * That alone never makes a file this answer's own. A kept file carries no link, no
+ * `client_event_id` and no grant: a validly signed file of another link that asked the very same
+ * question at the same revision and got the very same answer fits too. What binds it is where it
+ * came from: Sess serves Keep only the rounds whose secret is sent. So only a file Keep returned in
+ * this call, or one recorded beside the grant when it was, counts.
+ *
+ * `why` is the verifier's own code, or: `keys_unavailable`, `content_unavailable` (the file holds
+ * this revision's round without its content), `other_answer`, `closing_receipt`, `newer`.
  */
-async function unverified(run: Run, stored: StoredGrant, file: unknown): Promise<string | null> {
-  if (!isKeptFile(file)) return 'malformed';
+async function check(run: Run, stored: StoredGrant, text: string): Promise<Checked> {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    return { why: 'malformed' };
+  }
+  if (!isKeptFile(file)) return { why: 'malformed' };
   const read = readKeptFile(file);
-  if (!read.ok) return read.reason;
+  if (!read.ok) return { why: read.reason };
   const { issuer, workspace_id: workspaceId, session_id: sessionId } = file;
-  if (typeof issuer !== 'string' || !run.issuers.includes(issuer)) return 'issuer';
+  if (typeof issuer !== 'string' || !run.issuers.includes(issuer)) return { why: 'issuer' };
   if (typeof workspaceId !== 'string' || !workspaceId || typeof sessionId !== 'string' || !sessionId)
-    return 'malformed';
+    return { why: 'malformed' };
   const keys = await publishedKeys(run, issuer);
-  if (keys === undefined) return 'keys_unavailable';
-  let found = false;
+  if (keys === undefined) return { why: 'keys_unavailable' };
+  let found: string | undefined;
   let withheld = false;
   for (const [i, round] of read.rounds.entries()) {
     const outer = (file.rounds as Record<string, unknown>[])[i]!;
@@ -459,7 +548,7 @@ async function unverified(run: Run, stored: StoredGrant, file: unknown): Promise
       withheld ||= outer.revision === run.input.surface_revision;
       continue;
     }
-    if (typeof outer.event_id !== 'string' || !outer.event_id) return 'malformed';
+    if (typeof outer.event_id !== 'string' || !outer.event_id) return { why: 'malformed' };
     const result = await verifyDecisionBundle(round.bundle, {
       issuer,
       trustedKeys: keys,
@@ -467,20 +556,22 @@ async function unverified(run: Run, stored: StoredGrant, file: unknown): Promise
       now: judgedAt(round.receipt),
     });
     if (!result.valid || result.receipt === null)
-      return result.reason === 'unsupported_version' ? 'newer' : (result.reason ?? 'malformed');
+      return { why: result.reason === 'unsupported_version' ? 'newer' : (result.reason ?? 'malformed') };
     // The verifier matched the bundle's surface and input to the receipt's signed digests.
     const { receipt } = result;
     const { surface, input } = (
       round.bundle as { content: Record<'surface' | 'input', Record<string, unknown>> }
     ).content;
     const recorded = recordedData(surface, run.input.data);
-    found ||=
+    if (
       outer.revision === receipt.surface.revision &&
       receipt.surface.revision === run.input.surface_revision &&
       receipt.surface.hash === stored.question &&
       receipt.action.id === run.input.action_id &&
       recorded !== undefined &&
-      canonicalJson(recorded) === canonicalJson(input);
+      canonicalJson(recorded) === canonicalJson(input)
+    )
+      found ??= sha256(round.receipt);
   }
   if (typeof read.closing === 'string')
     try {
@@ -493,24 +584,22 @@ async function unverified(run: Run, stored: StoredGrant, file: unknown): Promise
         rounds: read.rounds.map((r) => r.receipt),
       });
     } catch (e) {
-      return e instanceof SessError && e.kind === 'receipt_newer' ? 'newer' : 'closing_receipt';
+      return { why: e instanceof SessError && e.kind === 'receipt_newer' ? 'newer' : 'closing_receipt' };
     }
-  return found ? null : withheld ? 'content_unavailable' : 'other_answer';
+  if (found !== undefined) return { receipt: found };
+  return { why: withheld ? 'content_unavailable' : 'other_answer' };
 }
 
-/** The same check of a file already on disk. */
-async function unverifiedBytes(
-  run: Run,
-  stored: StoredGrant,
-  bytes: Buffer | null | undefined,
-): Promise<string | null> {
-  let file: unknown;
-  try {
-    file = JSON.parse(bytes?.toString('utf8') ?? '');
-  } catch {
-    return 'malformed';
-  }
-  return unverified(run, stored, file);
+/**
+ * This answer's file from Keep, or why what Keep returned is not known to be it. The same bytes as
+ * a file recorded before need no second check, and no keys. A Keep that fails throws.
+ */
+async function fetchFile(run: Run, stored: StoredGrant): Promise<SignedFile | { why: string }> {
+  const { text } = (await keepLink(run.link, stored.grant, run.options)).data;
+  if (stored.receipt !== undefined && stored.files.includes(sha256(text)))
+    return { text, receipt: stored.receipt };
+  const checked = await check(run, stored, text);
+  return checked.why === undefined ? { text, receipt: checked.receipt } : { why: checked.why };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -538,11 +627,11 @@ function notWritten(reason: 'out_exists' | 'save_failed'): SessError {
   );
 }
 
-/** Accepted; what Sess returned is not known to be this answer's signed file. */
+/** Accepted; what Sess returned now is not known to be its file. An earlier copy may be saved. */
 function notVerified(reason: string): SessError {
   return new SessError(
     reason === 'newer' ? 'receipt_newer' : 'receipt_verification',
-    'The answer was accepted; its signed file could not be checked, so it is not saved. Call answer again with the same answer to try again.',
+    'The answer was accepted; the file Sess returned could not be checked, so that copy is not saved. Call answer again with the same answer to try again.',
     { code: 'FILE_NOT_VERIFIED', reason },
   );
 }
@@ -595,18 +684,55 @@ async function checkWritable(run: Run): Promise<void> {
   }
 }
 
-/** Saves the verified file where nothing is, or finds it there already; else it stays unsaved. */
-async function save(run: Run, stored: StoredGrant, text: string): Promise<void> {
+/**
+ * Records the file Keep returned as this answer's own, then saves it where nothing is. A file that
+ * appeared there meanwhile is this answer's when it is the same bytes, or verifies and carries the
+ * very same round receipt (another call saved its own copy); any other file is left as it is. A
+ * file that cannot be recorded is not saved: a later call could not tell that it is this answer's.
+ */
+async function save(run: Run, stored: StoredGrant, file: SignedFile): Promise<void> {
+  if (!(await recordAccepted(run, stored, 'file', file))) throw notSaved(undefined);
   let there: Buffer | null | undefined;
   try {
-    if (await createFile(run.out, text)) return;
+    if (await createFile(run.out, file.text)) return;
     there = await bytesAt(run.out, MAX_KEPT_FILE_BYTES);
   } catch {
     throw notWritten('save_failed');
   }
-  if (there?.equals(Buffer.from(text, 'utf8'))) return;
-  if ((await unverifiedBytes(run, stored, there)) !== null) throw notWritten('out_exists');
+  if (there?.equals(Buffer.from(file.text, 'utf8'))) return;
+  const text = there?.toString('utf8') ?? '';
+  if ((await check(run, stored, text)).receipt !== file.receipt) throw notWritten('out_exists');
+  await recordAccepted(run, stored, 'file', { text, receipt: file.receipt });
 }
+
+/**
+ * Whether Sess refused the answer in a way that proves this grant has no accepted answer and never
+ * will, whatever was sent before: 422 VALIDATION_FAILED and 400 ACTION_NOT_FOUND. On a link's JSON
+ * answer both come only from one decision (Sess packages/core/src/interactive.ts decideSubmission,
+ * 1527 and 1533-1540), which first looks for an accepted answer with this `client_event_id`
+ * (1508-1512: it is replayed or 409 IDEMPOTENCY_CONFLICT), read under the Session's row lock
+ * (packages/db/src/index.ts submitHumanAction, 2412 and 2422-2429) from append-only Events. The
+ * same request on the same immutable revision is refused again, so one still on its way cannot be
+ * accepted either. 400 INVALID_SCHEMA is not one: it is also answered before that lookup
+ * (apps/api/src/link-answer.ts 423-426 and 442-446).
+ */
+const neverAccepted = (e: unknown): e is SessError =>
+  e instanceof SessError &&
+  ((e.status === 422 && e.code === 'VALIDATION_FAILED') ||
+    (e.status === 400 && e.code === 'ACTION_NOT_FOUND'));
+
+/** That refusal, also where an earlier attempt was lost and the send itself was left uncertain. */
+const refused = (e: SessError) =>
+  new SessError('api', 'The Sess API returned an error. See the status and code fields.', {
+    code: e.code,
+    status: e.status,
+    field: e.field,
+    reason: e.reason,
+    requestId: e.requestId,
+    operation: 'links.answer',
+    attempts: e.attempts,
+    outcome: 'rejected',
+  });
 
 /** The trusted receipt issuers of a link: the one given, else its own origin and its `api.` host. */
 function issuersOf(origin: string, options: AnswerOptions): string[] {
@@ -645,8 +771,8 @@ function issuersOf(origin: string, options: AnswerOptions): string[] {
  * - `api` `LINK_NOT_ACTIVE` (with `reason`, the link's state), `SESSION_REVISION_CONFLICT` (with
  *   `revision`, the current one) or `ACTION_NOT_FOUND`, with `outcome` `not_sent`: found on the
  *   read, so nothing was sent. Read the link again.
- * - `api` with Sess's own code: Sess refused the answer (see `answerLink`). Its grant is removed,
- *   so a corrected answer can be sent.
+ * - `api` with Sess's own code: Sess refused the answer (see `answerLink`), and no earlier send of it
+ *   was accepted. Its grant is removed, so a corrected answer can be sent.
  * - `unknown_outcome`: whether the answer was accepted is not known, and no verified file shows
  *   it. `code` and `status` are what Sess answered last, if it did; they are not proof that an
  *   earlier send was refused. Call `answer` again with the same answer: the same grant is sent
@@ -692,6 +818,7 @@ export async function answer(
     out: options.out ?? join(dir, 'kept', name),
     options: { ...options },
     issuers: issuersOf(origin, options),
+    keys: new Map(),
   };
   const done = (grant: StoredGrant): AnswerResult => ({
     acknowledgment:
@@ -702,18 +829,12 @@ export async function answer(
 
   let stored = await loadGrant(run);
 
-  // `out` before anything is sent. Only a file that verifies as this answer's own may be there.
+  // `out` before anything is sent. What is there is this answer's file only when its bytes are ones
+  // Keep returned for this secret, as recorded then; any other file, however good, shows nothing.
   const there = await atOut(run);
   if (there !== undefined) {
-    if (stored === undefined) throw outExists();
-    const why = await unverifiedBytes(run, stored, there);
-    if (why === null) {
-      if (stored.accepted === undefined) await recordAccepted(run, stored, 'file');
-      return done(stored);
-    }
-    if (stored.accepted !== undefined)
-      throw why === 'keys_unavailable' ? notVerified(why) : notWritten('out_exists');
-    throw why === 'keys_unavailable' ? unknownOutcome(undefined, why) : outExists();
+    if (stored !== undefined && there !== null && stored.files.includes(sha256(there))) return done(stored);
+    throw stored?.accepted !== undefined ? notWritten('out_exists') : outExists();
   }
   // Once accepted nothing is sent, and a path that fails leaves the answer accepted.
   if (stored?.accepted === undefined) await checkWritable(run);
@@ -760,6 +881,10 @@ export async function answer(
       failure = e;
     }
     if (failure !== undefined) {
+      if (neverAccepted(failure)) {
+        await removeGrant(run, stored);
+        throw refused(failure);
+      }
       const local = failure instanceof SessError && failure.kind === 'configuration';
       const outcome = failure instanceof SessError ? failure.outcome : undefined;
       if (!stored.existed && (local || outcome === 'rejected' || outcome === 'not_sent')) {
@@ -770,33 +895,24 @@ export async function answer(
       // Not acknowledged, and it may have been accepted, now or by an earlier call. Only a file
       // that verifies as this answer's shows that it was: not a fresh grant, an answered page, a
       // later refusal or a failed download.
-      let text: string;
-      let why: string | null;
-      try {
-        const kept = await keepLink(run.link, stored.grant, run.options);
-        text = kept.data.text;
-        why = await unverified(run, stored, kept.data.file);
-      } catch {
-        throw unknownOutcome(failure);
+      const file = await fetchFile(run, stored).catch(() => ({ why: undefined }));
+      if (!('text' in file)) {
+        await keepGrant(run, stored);
+        throw unknownOutcome(failure, file.why);
       }
-      if (why !== null) throw unknownOutcome(failure, why);
-      await recordAccepted(run, stored, 'file');
-      await save(run, stored, text);
+      await save(run, stored, file);
       return done(stored);
     }
   }
 
   // Accepted, whatever happens to the file from here on.
-  let text: string;
-  let why: string | null;
+  let file: SignedFile | { why: string };
   try {
-    const kept = await keepLink(run.link, stored.grant, run.options);
-    text = kept.data.text;
-    why = await unverified(run, stored, kept.data.file);
+    file = await fetchFile(run, stored);
   } catch (e) {
     throw notSaved(e);
   }
-  if (why !== null) throw notVerified(why);
-  await save(run, stored, text);
+  if (!('text' in file)) throw notVerified(file.why);
+  await save(run, stored, file);
   return done(stored);
 }

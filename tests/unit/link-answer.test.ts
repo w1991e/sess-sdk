@@ -34,6 +34,19 @@ import {
   jcsDigest,
 } from '../fixtures/bundle/corpus-vectors.js';
 
+/** What happens first when a hard link is made (tests of the save, and of filesystems without). */
+const hooks = vi.hoisted(() => ({
+  link: undefined as ((from: string, to: string) => Promise<void>) | undefined,
+}));
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  const link = async (from: string, to: string) => {
+    await hooks.link?.(from, to);
+    return fs.link(from, to);
+  };
+  return { ...fs, default: { ...fs, link }, link };
+});
+
 const CODE = 'SyntheticLinkCode00001';
 const LINK = `https://sess.example/n/${CODE}`;
 /** A link on `sess.example` trusts its own origin and `api.sess.example`, as sess.si does. */
@@ -98,6 +111,7 @@ const RECORDED = {
 };
 
 interface FileOptions {
+  session?: string;
   question?: Record<string, unknown>;
   revision?: number;
   action?: string;
@@ -113,6 +127,7 @@ interface FileOptions {
 /** A kept file (keep-v4) of one answer, validly signed unless `key` says otherwise. */
 async function keptText(o: FileOptions = {}): Promise<string> {
   const question = o.question ?? QUESTION;
+  const session = o.session ?? SESSION;
   const revision = o.revision ?? 1;
   const input = o.recorded ?? RECORDED;
   const action = QUESTION.actions.find((a) => a.id === (o.action ?? 'submit'))!;
@@ -121,11 +136,11 @@ async function keptText(o: FileOptions = {}): Promise<string> {
     ...claimsOf({ issuer: o.issuer ?? ISSUER, input, acceptedAt }),
     jti: EVENT,
     event_id: EVENT,
-    session_id: SESSION,
+    session_id: session,
     step_id: `rev_${revision}`,
     surface: { revision, hash: jcsDigest(question), renderer_version: 'sess-html-form-3' },
     action: { id: action.id, label: action.label, summary: action.intent },
-    actor: { assurance: 'link_holder', subject: `${CORPUS_AUDIENCE}:human_link:${SESSION}` },
+    actor: { assurance: 'link_holder', subject: `${CORPUS_AUDIENCE}:human_link:${session}` },
   };
   const key = o.key ?? 'current';
   const receipt = await new CompactSign(new TextEncoder().encode(canonicalJson(claims)))
@@ -136,7 +151,7 @@ async function keptText(o: FileOptions = {}): Promise<string> {
     version: 4,
     issuer: o.issuer ?? ISSUER,
     workspace_id: CORPUS_AUDIENCE,
-    session_id: SESSION,
+    session_id: session,
     snapshot: { cutoff_sequence: 1, taken_at: acceptedAt.toISOString() },
     coverage: 'every_accepted_round',
     inventory: [],
@@ -246,8 +261,26 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'sess-link-answer-'));
 });
 afterEach(async () => {
+  hooks.link = undefined;
   await rm(dir, { recursive: true, force: true });
 });
+
+/** Makes the nth sync of any file or directory fail from here on; returns how many were asked. */
+async function failSync(nth: number): Promise<() => number> {
+  const handle = await open(join(dir, 'probe'), 'w');
+  const prototype = Object.getPrototypeOf(handle) as { sync: () => Promise<void> };
+  await handle.close();
+  await rm(join(dir, 'probe'));
+  const real = prototype.sync;
+  let n = 0;
+  vi.spyOn(prototype, 'sync').mockImplementation(function (this: unknown) {
+    n += 1;
+    return n === nth
+      ? Promise.reject(Object.assign(new Error('disk'), { code: 'EIO' }))
+      : real.call(this as never);
+  });
+  return () => n;
+}
 
 /** Every file under the directory, as its path and text. */
 async function written(): Promise<[string, string][]> {
@@ -351,26 +384,15 @@ describe('answer', () => {
   });
 
   it('a grant whose write or directory sync fails leaves no file and sends no answer', async () => {
-    const handle = await open(join(dir, 'probe'), 'w');
-    const prototype = Object.getPrototypeOf(handle) as { sync: () => Promise<void> };
-    await handle.close();
-    await rm(join(dir, 'probe'));
     await mkdir(join(dir, 'grants'));
     await mkdir(join(dir, 'kept'));
-    const real = prototype.sync;
     // Syncs, in order: the check of `out`, then the grant's bytes, then the grant's directory.
     for (const failing of [2, 3]) {
-      let n = 0;
-      const spy = vi.spyOn(prototype, 'sync').mockImplementation(function (this: unknown) {
-        n += 1;
-        return n === failing
-          ? Promise.reject(Object.assign(new Error('disk'), { code: 'EIO' }))
-          : real.call(this as never);
-      });
+      const syncs = await failSync(failing);
       const s = sess();
       const e = await failure(run(s));
-      spy.mockRestore();
-      expect(n, 'the failing sync was reached').toBe(failing);
+      vi.restoreAllMocks();
+      expect(syncs(), 'the failing sync was reached').toBe(failing);
       expect(facts(e)).toEqual(['configuration', 'INVALID_GRANT_FILE', 'not_sent']);
       expect(s.asked()).toEqual(['read']);
       expect(await written()).toEqual([]);
@@ -535,7 +557,8 @@ describe('an outcome that is not known', () => {
     [409, 'SESSION_REVISION_CONFLICT'],
     [409, 'SESSION_COMPLETED'],
     [409, 'RESPONSE_LIMIT_REACHED'],
-    [422, 'VALIDATION_FAILED'],
+    // Also answered before Sess looks for an accepted answer, so it proves nothing.
+    [400, 'INVALID_SCHEMA'],
   ])('a later %i %s with no file stays unknown, with its code; the grant stays', async (status, code) => {
     await earlierLostSend();
     const before = await grants();
@@ -545,6 +568,66 @@ describe('an outcome that is not known', () => {
     expect(e.status).toBe(status);
     expect(s.asked()).toEqual(['answer', 'keep']);
     expect(await grants()).toEqual(before);
+  });
+
+  // Sess answers these two only after it found no accepted answer for the client_event_id, under the
+  // Session's lock (decideSubmission 1508, then 1527 and 1533; submitHumanAction 2412 and 2422).
+  it.each([
+    [422, 'VALIDATION_FAILED'],
+    [400, 'ACTION_NOT_FOUND'],
+  ])('a %i %s proves that no earlier send was accepted either', async (status, code) => {
+    await earlierLostSend();
+    const later = sess({ answer: () => refusal(status, code) });
+    const e = await failure(run(later));
+    expect([...facts(e), e.status]).toEqual(['api', code, 'rejected', status]);
+    expect(later.asked()).toEqual(['answer']);
+    expect(await written()).toEqual([]);
+    // The same within one call, after a lost attempt.
+    let n = 0;
+    const s = sess({ answer: () => (n++ === 0 ? lost() : refusal(status, code)) });
+    expect(facts(await failure(run(s, { maxRetries: 1 })))).toEqual(['api', code, 'rejected']);
+    expect(await written()).toEqual([]);
+  });
+
+  it('is never reported without the grant on disk, though another call removed it', async () => {
+    await earlierLostSend();
+    const before = await grants();
+    const s = sess({
+      answer: async () => {
+        await rm(before[0]![0]);
+        return lost();
+      },
+      keep: noRounds,
+    });
+    expect((await failure(run(s))).kind).toBe('unknown_outcome');
+    expect(await grants()).toEqual(before);
+  });
+
+  it('a grant another call made first is loaded and used, or refused as another answer’s', async () => {
+    let made: string | undefined;
+    const s = sess({
+      read: async () => {
+        await earlierLostSend();
+        made = (JSON.parse((await grants())[0]![1]) as { secret: string }).secret;
+        return json(ACTIVE);
+      },
+      answer: () => refusal(409, 'RESPONSE_LIMIT_REACHED'),
+      keep: noRounds,
+    });
+    const e = await failure(run(s));
+    expect(facts(e)).toEqual(['unknown_outcome', 'RESPONSE_LIMIT_REACHED', 'unknown']);
+    expect(s.calls[1]!.body!.client_event_id).toBe(commitment(made!));
+    await rm((await grants())[0]![0]);
+    const other = sess({
+      read: async () => {
+        await earlierLostSend();
+        return json(ACTIVE);
+      },
+    });
+    const mismatch = await failure(run(other, {}, { ...INPUT, data: { amount: 5 } }));
+    expect(mismatch.code).toBe('GRANT_MISMATCH');
+    expect(mismatch.message).not.toContain('Nothing was sent');
+    expect(other.asked()).toEqual(['read']);
   });
 
   it('sends the same body again, and its acknowledgment settles it', async () => {
@@ -640,11 +723,11 @@ describe('the grant file', () => {
   it('is kept when a refusal follows an uncertain attempt', async () => {
     let n = 0;
     const s = sess({
-      answer: () => (n++ === 0 ? lost() : refusal(422, 'VALIDATION_FAILED')),
+      answer: () => (n++ === 0 ? lost() : refusal(409, 'SESSION_REVISION_CONFLICT')),
       keep: noRounds,
     });
     const e = await failure(run(s, { maxRetries: 1 }));
-    expect(facts(e)).toEqual(['unknown_outcome', 'VALIDATION_FAILED', 'unknown']);
+    expect(facts(e)).toEqual(['unknown_outcome', 'SESSION_REVISION_CONFLICT', 'unknown']);
     expect(await grants()).toHaveLength(1);
   });
 });
@@ -735,19 +818,130 @@ describe('out', () => {
     expect((await run(s, { out })).file).toBe(out);
   });
 
-  it('this answer’s own file there settles a rerun, and another file refuses it before a resend', async () => {
+  // A daily question with fixed words: another link's file, validly signed, same question and answer.
+  it('a file of another session with the same question and answer settles nothing after a lost send', async () => {
     await earlierLostSend();
-    const out = join(dir, 'kept.json');
-    await writeFile(out, await keptText({ action: 'decline' }));
+    const before = await grants();
+    const out = join(dir, 'yesterday.json');
+    const yesterday = await keptText({ session: 'ses_synthetic_2' });
+    await writeFile(out, yesterday);
     const s = sess();
-    expect((await failure(run(s, { out }))).code).toBe('OUT_EXISTS');
-    expect(s.asked()).toEqual(['keys']);
-    const own = await keptText();
-    await writeFile(out, own);
-    const s2 = sess();
-    expect((await run(s2, { out })).acknowledgment).toBeNull();
-    expect(s2.asked()).toEqual(['keys']);
-    expect(await readFile(out, 'utf8')).toBe(own);
+    expect(facts(await failure(run(s, { out })))).toEqual(['configuration', 'OUT_EXISTS', 'not_sent']);
+    expect(s.calls).toHaveLength(0);
+    expect(await grants()).toEqual(before);
+    // With another out the answer is sent again, not taken as accepted.
+    const again = sess();
+    await run(again, { out: join(dir, 'today.json') });
+    expect(again.asked()).toEqual(['answer', 'keep', 'keys']);
+    expect(await readFile(out, 'utf8')).toBe(yesterday);
+  });
+
+  it('nor is it the saved file of an acknowledged answer, there before or appearing meanwhile', async () => {
+    await earlierAcknowledged();
+    const out = join(dir, 'yesterday.json');
+    const yesterday = await keptText({ session: 'ses_synthetic_2' });
+    const meanwhile = sess({
+      keep: async () => {
+        await writeFile(out, yesterday);
+        return keptText();
+      },
+    });
+    for (const s of [meanwhile, sess()]) {
+      const e = await failure(run(s, { out }));
+      expect([e.code, e.reason]).toEqual(['FILE_NOT_SAVED', 'out_exists']);
+      expect(await readFile(out, 'utf8')).toBe(yesterday);
+    }
+  });
+
+  it('the file Keep returned is recorded beside the grant before it is saved', async () => {
+    const text = await keptText();
+    const out = join(dir, 'kept.json');
+    hooks.link = async (_from, to) => {
+      if (to !== out) return;
+      const { accepted } = JSON.parse((await grants())[0]![1]) as { accepted: Record<string, unknown> };
+      const receipt = (JSON.parse(text) as { rounds: { receipt: string }[] }).rounds[0]!.receipt;
+      const sha256 = (t: string) => `sha256:${createHash('sha256').update(t).digest('hex')}`;
+      expect(accepted).toEqual({
+        by: 'acknowledgment',
+        receipt_sha256: sha256(receipt),
+        files_sha256: [sha256(text)],
+      });
+      hooks.link = undefined;
+    };
+    await run(sess({ keep: () => text }), { out });
+    expect(hooks.link).toBeUndefined();
+  });
+
+  it('a recorded file is known by its bytes, with nothing asked, whichever copy it is', async () => {
+    const one = await run(sess());
+    const newer = JSON.stringify({ ...(JSON.parse(await keptText()) as object), inventory: [] }, null, 1);
+    const two = await run(sess({ keep: () => newer }), { out: join(dir, 'two.json') });
+    const offline = () => lost();
+    const s = sess({ read: offline, answer: offline, keep: offline, keys: offline });
+    expect(await run(s)).toEqual(one);
+    expect(await run(s, { out: two.file })).toEqual(two);
+    expect(s.calls).toHaveLength(0);
+    // Its bytes fetched again need no keys either.
+    const third = join(dir, 'three.json');
+    const noKeys = sess({ keep: () => newer, keys: offline });
+    await run(noKeys, { out: third });
+    expect(noKeys.asked()).toEqual(['keep']);
+    // Changed on disk, it is some file again.
+    await writeFile(third, `${newer} `);
+    expect((await failure(run(s, { out: third }))).reason).toBe('out_exists');
+  });
+
+  it('a copy of the same round saved meanwhile by another call is this answer’s, and recorded', async () => {
+    const out = join(dir, 'kept.json');
+    const text = await keptText();
+    const copy = JSON.stringify(JSON.parse(text), null, 2);
+    const s = sess({
+      keep: async () => {
+        await writeFile(out, copy);
+        return text;
+      },
+    });
+    await run(s, { out });
+    expect(await readFile(out, 'utf8')).toBe(copy);
+    const again = sess();
+    await run(again, { out });
+    expect(again.calls).toHaveLength(0);
+  });
+
+  it('a file that cannot be recorded is not saved', async () => {
+    const s = sess({
+      keep: async () => {
+        // The grant's place is taken by something that cannot be replaced by a file.
+        const [[path]] = (await grants()) as [[string, string]];
+        await rm(path);
+        await mkdir(join(path, 'in the way'), { recursive: true });
+        return keptText();
+      },
+    });
+    const e = await failure(run(s));
+    expect([e.code, e.reason]).toEqual(['FILE_NOT_SAVED', undefined]);
+    expect(await keptFiles()).toEqual([]);
+  });
+
+  it('without hard links a file is still created whole, synced and exclusively', async () => {
+    hooks.link = () => Promise.reject(Object.assign(new Error('no links'), { code: 'ENOTSUP' }));
+    const text = await keptText();
+    const result = await run(sess({ keep: () => text }));
+    expect(await readFile(result.file, 'utf8')).toBe(text);
+    expect((await stat(result.file)).mode & 0o777).toBe(0o600);
+    expect(await written()).toHaveLength(2);
+    await rm(join(dir, 'grants'), { recursive: true });
+    await rm(join(dir, 'kept'), { recursive: true });
+    await mkdir(join(dir, 'grants'));
+    await mkdir(join(dir, 'kept'));
+    // Syncs, in order: the check of `out`, the temporary grant, then the grant itself.
+    const syncs = await failSync(3);
+    const s = sess();
+    const e = await failure(run(s));
+    expect(syncs()).toBe(3);
+    expect(e.code).toBe('INVALID_GRANT_FILE');
+    expect(s.asked()).toEqual(['read']);
+    expect(await written()).toEqual([]);
   });
 });
 
@@ -786,6 +980,22 @@ describe('sess answer', () => {
     const r = await command(sess({ keep: () => text }), '--out', out);
     expect([r.exit, r.stdout]).toEqual([ANSWER_EXIT.ok, `${ANSWER_WORDS.saved(out)}\n`]);
     expect(await readFile(out, 'utf8')).toBe(text);
+  });
+
+  it('a rerun with the file saved says so again, though Sess and its keys cannot be reached', async () => {
+    const out = join(dir, 'answer.json');
+    await command(sess(), '--out', out);
+    const s = sess({ read: lost, answer: lost, keep: lost, keys: lost });
+    const r = await command(s, '--out', out);
+    expect([r.exit, r.stdout]).toEqual([ANSWER_EXIT.ok, `${ANSWER_WORDS.saved(out)}\n`]);
+    expect(s.calls).toHaveLength(0);
+  });
+
+  it('a later 422 to a lost answer is a plain refusal, exit 1', async () => {
+    await command(sess({ answer: lost, keep: lost }));
+    const r = await command(sess({ answer: () => refusal(422, 'VALIDATION_FAILED') }));
+    expect(r.exit).toBe(ANSWER_EXIT.refused);
+    expect(r.stdout).toContain(`${ANSWER_WORDS.notAnswered} ${ANSWER_WORDS.invalid}\n`);
   });
 
   it('a stale revision is refused with its code, exit 1', async () => {

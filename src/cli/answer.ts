@@ -70,7 +70,7 @@ export const ANSWER_WORDS = Object.freeze({
   notWritten:
     'Answered. The signed file could not be saved: a file is already at that path, or the path cannot be used. Run the same command again with another --out.',
   notVerified:
-    'Answered. The signed file could not be checked, so it is not saved. Run the same command again to try again.',
+    'Answered. The file Sess returned could not be checked, so that copy is not saved. Run the same command again to try again.',
   unknown:
     'It is not known whether the answer was accepted. Run the same command again: it sends the same answer, never a second one.',
   notAnswered: 'Not answered.',
