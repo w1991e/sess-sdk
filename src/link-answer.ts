@@ -770,6 +770,75 @@ function issuersOf(origin: string, options: AnswerOptions): string[] {
   return [given];
 }
 
+/** What `checkKeptAnswer` checks a kept file against: one decision, as it was read and sent. */
+export interface KeptAnswerExpectation {
+  /** `sha256:` and the hex SHA-256 of the canonical JSON of the question read (its `interaction`). */
+  question_sha256: string;
+  /** The revision the answer was sent for. */
+  surface_revision: number;
+  /** The action sent. */
+  action_id: string;
+  /** The data sent, exactly as sent. */
+  data: Record<string, unknown>;
+}
+
+/** The result of `checkKeptAnswer`: the round receipt's digest, or why the file is not this decision's. */
+export type KeptAnswerCheck = { ok: true; receipt_sha256: string } | { ok: false; reason: string };
+
+/**
+ * Checks a kept file, as `keepLink` returned it, against one decision, by the same check `answer`
+ * makes: every round with content and the closing receipt verify against the trusted issuer's
+ * published keys, and one round is this question, at this revision, with this action and the
+ * values Sess records for this data. `receipt_sha256` is that round receipt's digest; otherwise
+ * `reason` is the verifier's code or `keys_unavailable`, `content_unavailable`, `other_answer`,
+ * `closing_receipt`, `newer`, `issuer` or `malformed`. It sends nothing but the key fetch.
+ *
+ * A kept file names no link and no grant: a file of another link that asked the very same question
+ * and got the very same answer passes too. It is this decision's only when Keep returned it for
+ * this decision's grant on this link; bind it that way.
+ */
+export async function checkKeptAnswer(
+  link: string | URL,
+  text: string,
+  expected: KeptAnswerExpectation,
+  options: LinkOptions & Pick<AnswerOptions, 'receiptIssuer'> = {},
+): Promise<KeptAnswerCheck> {
+  if (typeof options !== 'object' || options === null)
+    throw configuration('Options must be an object.', { code: 'INVALID_ANSWER' });
+  const { origin, path } = parseLink(link, options.allowInsecureLocalhost === true);
+  if (typeof text !== 'string') return { ok: false, reason: 'malformed' };
+  const { question_sha256: question, surface_revision: revision, action_id: actionId, data } = expected ?? {};
+  if (
+    typeof question !== 'string' ||
+    !DIGEST.test(question) ||
+    !Number.isSafeInteger(revision) ||
+    typeof actionId !== 'string' ||
+    !isRecord(data)
+  )
+    throw configuration('Give the question’s digest, the revision, the action and the data sent.', {
+      code: 'INVALID_ANSWER',
+    });
+  const run: Run = {
+    link: `${origin}${path}`,
+    digest: '',
+    input: {
+      surface_revision: revision,
+      action_id: actionId,
+      data: JSON.parse(serializeBody(data)) as Record<string, unknown>,
+    },
+    grantFile: '',
+    out: '',
+    options: { ...options },
+    issuers: issuersOf(origin, options),
+    keys: new Map(),
+  };
+  const stored = { question, files: [] as string[] } as unknown as StoredGrant;
+  const checked = await check(run, stored, text);
+  return checked.why === undefined
+    ? { ok: true, receipt_sha256: checked.receipt }
+    : { ok: false, reason: checked.why };
+}
+
 /**
  * Answers a Sess link and saves the signed file of the answer: reads the link, stores the grant,
  * sends the answer, fetches the file, checks that it is this answer's, saves it, and returns only

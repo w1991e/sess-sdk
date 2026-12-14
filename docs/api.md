@@ -366,6 +366,10 @@ const { file } = await answer(link, {
 - `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
   reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
   is completed or the wait ends (ten minutes unless `waitMs` is given). It sends nothing.
+- `checkKeptAnswer(link, text, { question_sha256, surface_revision, action_id, data })` makes
+  `answer`'s own check of a signed file you fetched with `keepLink`: its signatures, and a round
+  that is this question, revision, action and answer. It does not say which link the file came
+  from: trust it only for a file Keep returned for your answer's grant on that link.
 
 From a terminal: `npx @sess.si/sdk answer <link>` reads the link, and the same command with
 `--revision`, `--action` and `--data` answers it.

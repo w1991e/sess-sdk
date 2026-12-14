@@ -21,7 +21,14 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { answer, newLinkGrant, SessError, type AnswerInput, type AnswerOptions } from '../../src/index.js';
+import {
+  answer,
+  checkKeptAnswer,
+  newLinkGrant,
+  SessError,
+  type AnswerInput,
+  type AnswerOptions,
+} from '../../src/index.js';
 import { ANSWER_EXIT, ANSWER_WORDS, runAnswer } from '../../src/cli/answer.js';
 import { json } from '../fixtures/api.js';
 import {
@@ -958,6 +965,46 @@ describe('out', () => {
       expect(s.asked()).toEqual(['read']);
       expect(await written()).toEqual([]);
     }
+  });
+});
+
+describe('checkKeptAnswer', () => {
+  const expected = {
+    question_sha256: jcsDigest(QUESTION),
+    surface_revision: 1,
+    action_id: 'submit',
+    data: INPUT.data,
+  };
+  const check = (text: string, s = sess(), over: Partial<typeof expected> = {}) =>
+    checkKeptAnswer(LINK, text, { ...expected, ...over }, { fetch: s.fetch, maxRetries: 0 });
+
+  it('passes this decision’s signed file, with its round receipt’s digest, fetching only the keys', async () => {
+    const s = sess();
+    const result = await check(await keptText(), s);
+    expect(result).toEqual({ ok: true, receipt_sha256: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) });
+    expect(s.asked()).toEqual(['keys']);
+  });
+
+  it('refuses a file of another question, revision, action or answer, and one that does not verify', async () => {
+    const other = { ...QUESTION, title: 'Another question' };
+    expect(await check(await keptText({ question: other }))).toEqual({ ok: false, reason: 'other_answer' });
+    expect(await check(await keptText({ revision: 2 }))).toMatchObject({ ok: false });
+    expect(await check(await keptText({ action: 'decline' }))).toEqual({ ok: false, reason: 'other_answer' });
+    expect(await check(await keptText(), sess(), { data: { ...INPUT.data, amount: 121 } })).toEqual({
+      ok: false,
+      reason: 'other_answer',
+    });
+    expect(await check(await keptText({ key: 'stranger' }))).toMatchObject({ ok: false });
+    expect(await check('{"not":"a kept file"}')).toEqual({ ok: false, reason: 'malformed' });
+  });
+
+  it('refuses a file of an untrusted issuer, and an expectation it cannot read, never echoing the link', async () => {
+    expect(await check(await keptText({ issuer: 'https://api.elsewhere.example' }))).toEqual({
+      ok: false,
+      reason: 'issuer',
+    });
+    const e = await failure(check(await keptText(), sess(), { question_sha256: 'nope' }));
+    expect(facts(e)).toEqual(['configuration', 'INVALID_ANSWER', 'not_sent']);
   });
 });
 
