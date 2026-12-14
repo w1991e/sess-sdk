@@ -8,6 +8,8 @@
   `--data` does the same from a terminal. It needs no API key. `answer` uses `readLink`,
   `answerLink` and `keepLink`, and each works on its own. `linkStatus` reads where a link stands,
   and `waitLink` waits until the sender asks again or the exchange is completed.
+- `checkKeptAnswer` checks a signed file you fetched with `keepLink` the way `answer` does: it
+  verifies and is the answer you sent.
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
   nothing.
 

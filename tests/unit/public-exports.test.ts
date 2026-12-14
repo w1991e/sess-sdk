@@ -178,6 +178,10 @@ const ADDED = {
     'AnswerResult',
     'answer',
     'answerLink',
+    // For the connector's sess_answer (Sess car e): answer's own check of a kept file.
+    'KeptAnswerCheck',
+    'KeptAnswerExpectation',
+    'checkKeptAnswer',
     'keepLink',
     'linkGrant',
     'linkStatus',
@@ -313,6 +317,7 @@ describe('public exports', () => {
       'SessError',
       'answer',
       'answerLink',
+      'checkKeptAnswer',
       'invoice',
       'isInteractiveSession',
       'isInteractiveSurface',
