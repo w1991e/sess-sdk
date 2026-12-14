@@ -1,0 +1,116 @@
+// sess_answer, the connector's answering tool (Sess Decision 0022 §4 A3, car e): the store
+// contract and the design's scenarios, for the local profile store and a hosted-style store.
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseAnswerLink } from '../src/answer.js';
+import { ProfileAnswerStore } from '../src/answer-store.js';
+import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
+import { API_ORIGIN, MemoryAnswerBackend, newLink } from './answer-fakes.js';
+import { answerStoreContract } from './answer-store-contract.js';
+import { answerScenarios, type AnswerHarness } from './answer-suite.js';
+import { tempDir } from './helpers.js';
+
+const profile = (name: string, generation: string): ProfileBinding => ({
+  profile: name,
+  origin: API_ORIGIN,
+  credentialGeneration: `cg1_${generation.padEnd(22, 'x')}`,
+});
+const grant = (grantId: string, grantGeneration: string) =>
+  grantBinding({
+    origin: API_ORIGIN,
+    workspaceId: 'wks_synthetic',
+    principalId: 'usr_synthetic',
+    clientId: 'client_synthetic',
+    grantId,
+    grantGeneration,
+  });
+
+async function walk(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const name of await readdir(dir)) {
+    const path = join(dir, name);
+    if ((await stat(path)).isDirectory()) out.push(...(await walk(path)));
+    else out.push(await readFile(path, 'utf8'));
+  }
+  return out;
+}
+
+async function localHarness(): Promise<AnswerHarness & { cleanup(): void }> {
+  const dir = tempDir();
+  return {
+    // Each open is a new instance, as a restarted process would make: no lock survives it.
+    open: (binding: Binding) => {
+      const p = binding as ProfileBinding;
+      return ProfileAnswerStore.open(dir.path, p.profile, binding);
+    },
+    bindings: { a: profile('default', 'genone'), b: profile('work', 'gentwo'), aLater: profile('default', 'genthree') },
+    savesFiles: true,
+    dump: async () => (await walk(dir.path)).join('\n'),
+    cleanup: () => dir.cleanup(),
+  };
+}
+
+async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
+  const backend = new MemoryAnswerBackend();
+  return {
+    open: async (binding: Binding) => backend.view(binding),
+    bindings: { a: grant('grant_one', 'g1'), b: grant('grant_two', 'g1'), aLater: grant('grant_one', 'g2') },
+    savesFiles: false,
+    dump: async () => [...backend.intents.values(), ...backend.reads.values()].join('\n'),
+    cleanup: () => undefined,
+  };
+}
+
+answerStoreContract('local profile store', localHarness);
+answerStoreContract('hosted-style store', hostedHarness);
+answerScenarios('local profile store', localHarness);
+answerScenarios('hosted-style store', hostedHarness);
+
+describe('sess_answer link check', () => {
+  it('takes a private Sess link on the API host or the host it is the api. host of, and nothing else', () => {
+    const ok = newLink();
+    expect(parseAnswerLink(ok, API_ORIGIN, false).href).toBe(ok);
+    const code = ok.split('/').pop()!;
+    for (const bad of [
+      `https://evil.test/n/${code}`,
+      `https://api.sess.test.evil.test/n/${code}`,
+      `http://sess.test/n/${code}`,
+      `https://sess.test/n/${code}?x=1`,
+      `https://sess.test/n/${code}#x`,
+      `https://user@sess.test/n/${code}`,
+      `https://sess.test/a/some-inbox`,
+      `https://sess.test/n/${code}/keep`,
+      ` ${ok}`,
+    ]) {
+      let message = '';
+      expect(() => {
+        try {
+          parseAnswerLink(bad, API_ORIGIN, false);
+        } catch (error) {
+          message = (error as Error).message;
+          throw error;
+        }
+      }).toThrow();
+      expect(message).not.toContain(code);
+    }
+    expect(parseAnswerLink(`https://api.sess.test/n/${code}`, API_ORIGIN, false).origin).toBe(API_ORIGIN);
+    expect(parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', true).path).toBe(`/n/${code}`);
+    expect(() => parseAnswerLink(`http://localhost:8787/n/${code}`, 'http://localhost:8787', false)).toThrow();
+  });
+
+  it('the local store keeps its files owner-only', async () => {
+    const h = await localHarness();
+    try {
+      const store = await h.open(h.bindings.a);
+      const path = await store.saveFile!(`sa_${'k'.repeat(43)}`, '{"x":1}');
+      expect((await stat(path)).mode & 0o777).toBe(0o600);
+      // The same bytes again are the same file; other bytes are refused, never replacing it.
+      expect(await store.saveFile!(`sa_${'k'.repeat(43)}`, '{"x":1}')).toBe(path);
+      await expect(store.saveFile!(`sa_${'k'.repeat(43)}`, '{"x":2}')).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+      expect(await readFile(path, 'utf8')).toBe('{"x":1}');
+    } finally {
+      h.cleanup();
+    }
+  });
+});

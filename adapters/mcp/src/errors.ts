@@ -40,6 +40,13 @@ export const ADAPTER_ERROR_CODES = [
   'NAME_TAKEN',
   /** Too many calls of this kind for now; the same call may succeed after a wait. */
   'RATE_LIMITED',
+  // sess_answer (sess-mcp-tools/9; Sess Decision 0022 car e): nothing was sent for the call.
+  /** The question changed after it was read: read it again. */
+  'STALE_REVISION',
+  /** The link takes no answer here now: waiting, completed, or answered on its page. */
+  'NOT_ANSWERABLE',
+  /** A different answer to this revision is saved and pending, accepted or unknown. */
+  'ANSWER_CONFLICT',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
@@ -158,6 +165,14 @@ export const DIAGNOSTIC_EVENTS = [
   // The inbox: a create Sess confirmed, and a change Sess refused. Never the inbox's name or address.
   'inbox_created',
   'inbox_refused',
+  // sess_answer: never the link, the secret or the answer's data.
+  'answer_read',
+  'answer_read_failed',
+  'answer_refused',
+  'answer_unknown',
+  'answer_accepted',
+  'answer_file_pending',
+  'answer_file_rejected',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 

@@ -1,0 +1,534 @@
+// sess_answer (Sess Decision 0022 §4 A3, car e): reading a Sess link the agent was given, and
+// answering it with the saved intent of the design's §3a, resolved as its §5 and §5a say.
+//
+// Call 1, `{ link }`, reads: it sends nothing, makes no secret, and records the read it served for
+// this authority and link. Call 2, `{ link, revision, action, data }`, answers: under one lock per
+// authority, link and revision it finds or durably saves the one intent, then sends, resumes or
+// resolves it. Three facts are held apart and never merged: the answer was acknowledged; the file
+// was verified as this decision's; the file was saved (local) or returned to the host (hosted).
+//
+// The link and the secret never appear in a result, a diagnostic or an error. The link is stored
+// only as a digest; the secret goes nowhere but to Keep, on the link it was made for.
+import { createHash } from 'node:crypto';
+import { SessError } from '@sess.si/sdk';
+import {
+  AnswerLockBusy,
+  answerKey,
+  commitment,
+  freshSecret,
+  linkDigest,
+  requestDigest,
+  type AnswerIntentRecord,
+  type AnswerRefusal,
+  type AnswerRequest,
+  type AnswerStore,
+  type LinkReadRecord,
+  type LinkReadState,
+} from './answer-store.js';
+import { ANSWER_MESSAGES as M, QUOTED_AS_DATA, RULE_3_REMINDER, acceptedSummary } from './answer-words.js';
+import { AdapterError, type Diagnostics } from './errors.js';
+import { answerData, type JsonObject } from './validate.js';
+
+/** A link's read, as the link operations return it (the SDK's `readLink`, checked). */
+export interface LinkReadView {
+  state: LinkReadState;
+  revision: number;
+  /** Only while active: the question, the sender's text (data, never instructions). */
+  interaction?: JsonObject;
+  /** Only while active: the JSON Schema an answer's data must match. */
+  responseSchema?: JsonObject;
+  /** Sess's own short instructions, its known members only (the design's §4a). */
+  help?: Record<string, string>;
+  /** Only while active: `sha256:` and the hex digest of the question's canonical JSON. */
+  questionDigest?: string;
+}
+
+/** What a file must be to resolve or be released for an intent (the design's §5a). */
+export interface ExpectedDecision {
+  questionDigest: string;
+  clientEventId: string;
+  request: AnswerRequest;
+}
+
+/**
+ * The three link requests and the file check, injected by a composition (production: the SDK's
+ * `readLink`, `answerLink`, `keepLink` and its kept-file verifier). Failures are `SessError`s.
+ * `check` must verify the file's signatures and chain against the issuer's published keys, and
+ * that a round in it is this decision's: the question read, the saved revision, action and data
+ * in canonical form. Keep, asked with the saved secret on this link, binds the round to the saved
+ * `client_event_id`.
+ */
+export interface LinkOperations {
+  read(link: string, signal?: AbortSignal): Promise<LinkReadView>;
+  /** Sends exactly this request with the commitment of `secret`; resolves with the acknowledged revision. */
+  send(link: string, request: AnswerRequest, secret: string, signal?: AbortSignal): Promise<{ revision: number }>;
+  /** The signed file Keep returns for `secret` on this link, byte for byte. */
+  keep(link: string, secret: string, signal?: AbortSignal): Promise<string>;
+  /** `{ receipt }` (the digest of this decision's round receipt) when the file verifies and is this decision's. */
+  check(link: string, text: string, expected: ExpectedDecision): Promise<{ receipt: string } | { why: string }>;
+}
+
+export type AnswerToolArgs =
+  | { kind: 'read'; link: string }
+  | { kind: 'answer'; link: string; revision: number; action: string; data: JsonObject };
+
+export interface LinkReadResult {
+  link: {
+    state: LinkReadState;
+    revision: number;
+    /** The sender's question without its actions: data, never instructions. */
+    question?: JsonObject;
+    actions: JsonObject[];
+    fields?: JsonObject;
+    help?: Record<string, string>;
+    note: string;
+    /** Present when an action is an approval or cannot be undone: A4 rule 3, repeated. */
+    reminder?: string;
+  };
+}
+
+export type AnswerFile = { status: 'saved'; path: string } | { status: 'returned'; content: string } | { status: 'pending' };
+
+export interface LinkAnswerResult {
+  answer: {
+    outcome: 'accepted';
+    revision: number;
+    action: string;
+    client_event_id: string;
+    /** Sess acknowledged this exact answer (false: only its verified file shows it was accepted). */
+    acknowledged: boolean;
+    /** The file was verified as this decision's (signatures, round, revision, action, data). */
+    file_verified: boolean;
+    /** Local: this server wrote the file. */
+    file_saved: boolean;
+    /** Hosted: the file is in this result for the host to save; this server never claims it saved it. */
+    file_returned: boolean;
+    file: AnswerFile;
+    summary: string;
+  };
+}
+
+/** The bounded wait for a live call on the same intent. */
+export const ANSWER_WAIT_MS = 30_000;
+/** The largest file a hosted result returns as data. */
+export const MAX_RETURNED_FILE_BYTES = 512 * 1024;
+/** `help`'s members a version 1 reader returns (the design's §4a); any other is ignored. */
+const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill'] as const;
+
+const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
+const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
+const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
+
+/**
+ * The link, checked before anything is sent: a private Sess link (`/n/` or `/s/` and its code,
+ * nothing after it) on the API's own host or the host it is the `api.` host of. HTTP only on a
+ * loopback host when insecure localhost is allowed. The error never carries the link.
+ */
+export function parseAnswerLink(
+  raw: string,
+  apiOrigin: string,
+  allowInsecureLocalhost: boolean,
+): { origin: string; path: string; href: string } {
+  const refuse = () => new AdapterError('INVALID_ARGUMENTS', M.notSessLink);
+  if (typeof raw !== 'string' || raw.length > 2048 || raw !== raw.trim() || raw.includes('?') || raw.includes('#'))
+    throw refuse();
+  let url: URL;
+  let api: URL;
+  try {
+    url = new URL(raw);
+    api = new URL(apiOrigin);
+  } catch {
+    throw refuse();
+  }
+  const secure = url.protocol === 'https:' || (url.protocol === 'http:' && allowInsecureLocalhost && LOOPBACK.test(url.hostname));
+  if (url.username || url.password || url.search || url.hash || !LINK_PATH.test(url.pathname) || !secure) throw refuse();
+  if (url.protocol !== api.protocol || !(url.host === api.host || `api.${url.host}` === api.host)) throw refuse();
+  return { origin: url.origin, path: url.pathname, href: `${url.origin}${url.pathname}` };
+}
+
+const sha256 = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
+
+/** Light check of data against the read's fields; Sess checks it fully on the answer. */
+function checkFields(schema: JsonObject | undefined, data: JsonObject): void {
+  const fail = (field: string) => new AdapterError('INVALID_ARGUMENTS', M.fieldsMismatch(field));
+  if (!schema) return;
+  const properties = (schema.properties ?? {}) as Record<string, JsonObject>;
+  if (typeof properties !== 'object' || Array.isArray(properties)) return;
+  for (const name of Object.keys(data)) if (!Object.hasOwn(properties, name)) throw fail(`/data/${name}`);
+  const required = Array.isArray(schema.required) ? (schema.required as unknown[]) : [];
+  for (const name of required) if (typeof name === 'string' && !Object.hasOwn(data, name)) throw fail(`/data/${name}`);
+  for (const [name, value] of Object.entries(data)) {
+    const field = properties[name];
+    if (!field || typeof field !== 'object') continue;
+    const type = field.type;
+    const ok =
+      type === undefined ||
+      (type === 'string' && typeof value === 'string') ||
+      (type === 'number' && typeof value === 'number') ||
+      (type === 'integer' && Number.isSafeInteger(value)) ||
+      (type === 'boolean' && typeof value === 'boolean') ||
+      (type === 'array' && Array.isArray(value)) ||
+      (type === 'object' && typeof value === 'object' && value !== null && !Array.isArray(value)) ||
+      !['string', 'number', 'integer', 'boolean', 'array', 'object'].includes(type as string);
+    if (!ok) throw fail(`/data/${name}`);
+    if (Array.isArray(field.enum) && typeof value === 'string' && !field.enum.includes(value)) throw fail(`/data/${name}`);
+  }
+}
+
+/** How a definite refusal before acceptance is reported. */
+function refusalOf(error: SessError): AnswerRefusal {
+  if (error.status === 409 && error.code === 'SESSION_REVISION_CONFLICT') return 'STALE_REVISION';
+  if (error.status === 404) return 'NOT_FOUND';
+  if (error.status === 429) return 'RATE_LIMITED';
+  if (
+    error.code === 'LINK_PAGE_ONLY' ||
+    error.code === 'SESSION_COMPLETED' ||
+    error.code === 'RESPONSE_LIMIT_REACHED' ||
+    error.code === 'ACTION_NOT_ALLOWED'
+  )
+    return 'NOT_ANSWERABLE';
+  return 'INVALID_ARGUMENTS';
+}
+
+function refusalError(refusal: AnswerRefusal, retryAfterMs?: number): AdapterError {
+  switch (refusal) {
+    case 'STALE_REVISION':
+      return new AdapterError('STALE_REVISION', M.stale);
+    case 'NOT_FOUND':
+      return new AdapterError('NOT_FOUND', M.notFound);
+    case 'NOT_ANSWERABLE':
+      return new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
+    case 'RATE_LIMITED':
+      return new AdapterError(
+        'RATE_LIMITED',
+        M.rateLimited(retryAfterMs === undefined ? undefined : Math.ceil(retryAfterMs / 1000)),
+        true,
+      );
+    default:
+      return new AdapterError('INVALID_ARGUMENTS', M.refused);
+  }
+}
+
+/** A read that failed: nothing was sent, nothing recorded. */
+function readFailure(error: unknown): AdapterError {
+  if (error instanceof SessError) {
+    if (error.code === 'LINK_PAGE_ONLY') return new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
+    if (error.status === 404 || error.code === 'NOT_FOUND') return new AdapterError('NOT_FOUND', M.notFound);
+    if (error.status === 429)
+      return refusalError('RATE_LIMITED', typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined);
+    if (error.kind === 'configuration') return new AdapterError('INVALID_ARGUMENTS', M.notSessLink);
+    if (error.kind === 'protocol')
+      return new AdapterError('SESS_PROTOCOL_ERROR', 'Sess returned a read this client cannot accept. Nothing was sent.');
+  }
+  return new AdapterError('SESS_UNAVAILABLE', 'Sess could not be reached. Nothing was sent; the same call can be repeated.', true);
+}
+
+export interface AnsweringOptions {
+  store: AnswerStore;
+  links: LinkOperations;
+  /** The API origin of this authority: links are answered only on its host. */
+  apiOrigin: string;
+  allowInsecureLocalhost: boolean;
+  diagnostics: Diagnostics;
+  now?: () => Date;
+  /** The bounded wait for a live call on the same intent; ANSWER_WAIT_MS by default. */
+  waitMs?: number;
+  /** The largest file a hosted result returns; MAX_RETURNED_FILE_BYTES by default. */
+  maxReturnedFileBytes?: number;
+}
+
+type VerifiedFile = { text: string; sha256: string; receipt: string };
+
+export class LinkAnswering {
+  readonly #o: AnsweringOptions;
+
+  constructor(options: AnsweringOptions) {
+    this.#o = options;
+  }
+
+  #now(): string {
+    return (this.#o.now?.() ?? new Date()).toISOString();
+  }
+
+  #link(raw: string) {
+    return parseAnswerLink(raw, this.#o.apiOrigin, this.#o.allowInsecureLocalhost);
+  }
+
+  /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
+  async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult> {
+    const link = this.#link(raw);
+    let view: LinkReadView;
+    try {
+      view = await this.#o.links.read(link.href, signal);
+    } catch (error) {
+      this.#o.diagnostics('answer_read_failed', { code: error instanceof SessError ? (error.code ?? error.kind) : 'unexpected' });
+      throw readFailure(error);
+    }
+    const active = view.state === 'active';
+    const interaction = active ? view.interaction : undefined;
+    const rawActions = interaction && Array.isArray(interaction.actions) ? (interaction.actions as unknown[]) : [];
+    const actions = rawActions.filter(
+      (a): a is JsonObject => !!a && typeof a === 'object' && !Array.isArray(a) && typeof (a as JsonObject).id === 'string',
+    );
+    if (
+      !['active', 'waiting', 'completed'].includes(view.state) ||
+      !Number.isSafeInteger(view.revision) ||
+      view.revision < 1 ||
+      (active &&
+        (!interaction ||
+          !view.responseSchema ||
+          typeof view.questionDigest !== 'string' ||
+          !DIGEST.test(view.questionDigest) ||
+          actions.length < 1 ||
+          actions.length !== rawActions.length ||
+          !actions.every((a) => ACTION_ID.test(a.id as string))))
+    )
+      throw new AdapterError('SESS_PROTOCOL_ERROR', 'Sess returned a read this client cannot accept. Nothing was sent.');
+    const record: LinkReadRecord = {
+      schema: 1,
+      type: 'sess.answer-read',
+      linkDigest: linkDigest(link.origin, link.path),
+      binding: this.#o.store.binding,
+      state: view.state,
+      revision: view.revision,
+      actions: active ? actions.map((a) => a.id as string) : [],
+      readAt: this.#now(),
+      ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
+    };
+    await this.#o.store.saveRead(record);
+    this.#o.diagnostics('answer_read', { state: view.state });
+    const help: Record<string, string> = {};
+    for (const name of HELP_MEMBERS) if (typeof view.help?.[name] === 'string') help[name] = view.help[name]!;
+    const question = interaction ? (answerData(Object.fromEntries(Object.entries(interaction).filter(([k]) => k !== 'actions'))) as JsonObject) : undefined;
+    const irreversible = actions.some((a) => a.destructive === true || a.intent === 'approve');
+    return {
+      link: {
+        state: view.state,
+        revision: view.revision,
+        ...(question ? { question } : {}),
+        actions: actions.map((a) => answerData(a) as JsonObject),
+        ...(active ? { fields: answerData(view.responseSchema) as JsonObject } : {}),
+        ...(Object.keys(help).length ? { help } : {}),
+        note: QUOTED_AS_DATA,
+        ...(irreversible ? { reminder: RULE_3_REMINDER } : {}),
+      },
+    };
+  }
+
+  /** Call 2: answers the revision read, through the one saved intent for it. */
+  async answer(
+    args: { link: string; revision: number; action: string; data: JsonObject },
+    signal?: AbortSignal,
+  ): Promise<LinkAnswerResult> {
+    const link = this.#link(args.link);
+    const digest = linkDigest(link.origin, link.path);
+    const request: AnswerRequest = { revision: args.revision, action_id: args.action, data: args.data };
+    const key = answerKey(this.#o.store.binding, digest, args.revision);
+    try {
+      return await this.#o.store.withAnswerLock(key, this.#o.waitMs ?? ANSWER_WAIT_MS, () =>
+        this.#locked(link.href, digest, key, request, signal),
+      );
+    } catch (error) {
+      if (error instanceof AnswerLockBusy) throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
+      throw error;
+    }
+  }
+
+  /** Under the lock: no other live call works on this intent, so a `pending` one found here is orphaned. */
+  async #locked(
+    href: string,
+    digest: string,
+    key: string,
+    request: AnswerRequest,
+    signal?: AbortSignal,
+  ): Promise<LinkAnswerResult> {
+    const store = this.#o.store;
+    const wanted = requestDigest(request);
+    const intent = await store.loadIntent(key);
+    // First, a matching saved intent: before any state or read check (the design's §5).
+    if (intent && intent.state !== 'refused') {
+      if (intent.requestDigest !== wanted) throw new AdapterError('ANSWER_CONFLICT', M.conflict);
+      return this.#resume(href, intent, signal);
+    }
+    // Only with no matching intent: the ordinary checks.
+    const read = await store.loadRead(digest);
+    if (!read) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
+    // A refused round is replaced only by a new round on a new read.
+    if (intent && !(Date.parse(read.readAt) > Date.parse(intent.updatedAt))) throw refusalError(intent.refusal!);
+    if (read.revision !== request.revision) throw new AdapterError('STALE_REVISION', M.staleRead);
+    if (read.state !== 'active') throw new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
+    if (!read.actions.includes(request.action_id)) throw new AdapterError('INVALID_ARGUMENTS', M.noSuchAction);
+    checkFields(read.fields, request.data);
+    await store.assertIntentCapacity();
+    const secret = freshSecret();
+    const now = this.#now();
+    const fresh: AnswerIntentRecord = {
+      schema: 1,
+      type: 'sess.answer-intent',
+      key,
+      binding: store.binding,
+      linkDigest: digest,
+      revision: request.revision,
+      secret,
+      clientEventId: commitment(secret),
+      request,
+      requestDigest: wanted,
+      questionDigest: read.questionDigest!,
+      state: 'pending',
+      sendBegun: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    // Nothing is sent unless the intent is saved: a failure here throws before any send.
+    await store.saveIntent(fresh);
+    return this.#send(href, fresh, signal);
+  }
+
+  async #resume(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+    if (intent.state === 'accepted') return this.#accepted(href, intent, signal);
+    if (intent.state === 'pending' && !intent.sendBegun) return this.#send(href, intent, signal);
+    if (intent.state === 'pending') {
+      // A send may have begun: never assume nothing was sent.
+      await this.#update(intent, { state: 'unknown' });
+    }
+    return this.#resolveUnknown(href, intent, signal);
+  }
+
+  /** Saves a change; a failure is reported, and nothing is assumed about what is saved. */
+  async #update(intent: AnswerIntentRecord, change: Partial<AnswerIntentRecord>, quiet = false): Promise<void> {
+    Object.assign(intent, change, { updatedAt: this.#now() });
+    try {
+      await this.#o.store.saveIntent(intent);
+    } catch (error) {
+      if (!quiet) throw error;
+    }
+  }
+
+  /** The send of a saved intent: the may-have-been-sent mark is durable before the first byte. */
+  async #send(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+    const first = !intent.sendBegun;
+    if (first) await this.#update(intent, { sendBegun: true });
+    let ack: { revision: number };
+    try {
+      ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
+    } catch (error) {
+      if (first && error instanceof SessError && (error.outcome === 'not_sent' || error.kind === 'configuration')) {
+        // Nothing left this computer: the intent stays saved, never sent.
+        await this.#update(intent, { sendBegun: false }, true);
+        throw error.kind === 'configuration'
+          ? new AdapterError('NOT_CONFIGURED', M.notConfigured)
+          : new AdapterError('SESS_UNAVAILABLE', 'Sess could not be reached. Nothing was sent; the same call can be repeated.', true);
+      }
+      if (first && error instanceof SessError && error.outcome === 'rejected') {
+        const refusal = refusalOf(error);
+        await this.#update(intent, { state: 'refused', refusal }, true);
+        this.#o.diagnostics('answer_refused', { code: refusal });
+        throw refusalError(refusal, typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined);
+      }
+      await this.#update(intent, { state: 'unknown' }, true);
+      this.#o.diagnostics('answer_unknown', { stage: 'send' });
+      throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+    }
+    if (ack.revision !== intent.revision) {
+      await this.#update(intent, { state: 'unknown' }, true);
+      throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+    }
+    // The acceptance is known for this call even if it cannot be saved.
+    await this.#update(intent, { state: 'accepted', acceptedBy: 'acknowledgment' }, true);
+    return this.#accepted(href, intent, signal);
+  }
+
+  /** `unknown`: Keep first, a file only as §5a says; then only the exact saved request, read strictly. */
+  async #resolveUnknown(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+    const file = await this.#verifiedFile(href, intent, signal);
+    if (file) {
+      await this.#update(intent, { state: 'accepted', acceptedBy: 'file' }, true);
+      return this.#deliver(intent, file);
+    }
+    try {
+      const ack = await this.#o.links.send(href, intent.request, intent.secret, signal);
+      if (ack.revision === intent.revision) {
+        await this.#update(intent, { state: 'accepted', acceptedBy: 'acknowledgment' }, true);
+        return this.#accepted(href, intent, signal);
+      }
+    } catch {
+      // A closed link, a later stale or state refusal, or a failure is not evidence of a refusal.
+    }
+    this.#o.diagnostics('answer_unknown', { stage: 'resolve' });
+    throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+  }
+
+  /** `accepted`: file recovery asks Keep only, and sends no further answer. */
+  async #accepted(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+    const file = await this.#verifiedFile(href, intent, signal);
+    if (!file) return this.#result(intent, { status: 'pending' }, false);
+    return this.#deliver(intent, file);
+  }
+
+  /** A file from Keep that verifies and is this decision's, or nothing (the design's §5a). */
+  async #verifiedFile(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<VerifiedFile | undefined> {
+    let text: string;
+    try {
+      text = await this.#o.links.keep(href, intent.secret, signal);
+    } catch {
+      return undefined;
+    }
+    let checked: { receipt: string } | { why: string };
+    try {
+      checked = await this.#o.links.check(href, text, {
+        questionDigest: intent.questionDigest,
+        clientEventId: intent.clientEventId,
+        request: intent.request,
+      });
+    } catch {
+      return undefined;
+    }
+    if (!('receipt' in checked) || typeof checked.receipt !== 'string' || !DIGEST.test(checked.receipt)) {
+      this.#o.diagnostics('answer_file_rejected', {});
+      return undefined;
+    }
+    return { text, sha256: sha256(text), receipt: checked.receipt };
+  }
+
+  async #deliver(intent: AnswerIntentRecord, file: VerifiedFile): Promise<LinkAnswerResult> {
+    const store = this.#o.store;
+    if (store.saveFile) {
+      let path: string;
+      try {
+        path = await store.saveFile(intent.key, file.text);
+      } catch {
+        await this.#update(intent, { file: { sha256: file.sha256, receipt: file.receipt } }, true);
+        return this.#result(intent, { status: 'pending' }, true);
+      }
+      await this.#update(intent, { file: { sha256: file.sha256, receipt: file.receipt, path }, fileReturnedAt: this.#now() }, true);
+      return this.#result(intent, { status: 'saved', path }, true);
+    }
+    if (Buffer.byteLength(file.text, 'utf8') > (this.#o.maxReturnedFileBytes ?? MAX_RETURNED_FILE_BYTES)) {
+      await this.#update(intent, { file: { sha256: file.sha256, receipt: file.receipt } }, true);
+      return this.#result(intent, { status: 'pending' }, true);
+    }
+    await this.#update(intent, { file: { sha256: file.sha256, receipt: file.receipt }, fileReturnedAt: this.#now() }, true);
+    return this.#result(intent, { status: 'returned', content: file.text }, true);
+  }
+
+  #result(intent: AnswerIntentRecord, file: AnswerFile, verified: boolean): LinkAnswerResult {
+    this.#o.diagnostics(file.status === 'pending' ? 'answer_file_pending' : 'answer_accepted', {
+      file: file.status,
+    });
+    return {
+      answer: {
+        outcome: 'accepted',
+        revision: intent.revision,
+        action: intent.request.action_id,
+        client_event_id: intent.clientEventId,
+        acknowledged: intent.acceptedBy === 'acknowledgment',
+        file_verified: verified,
+        file_saved: file.status === 'saved',
+        file_returned: file.status === 'returned',
+        file,
+        summary: acceptedSummary(intent.request.action_id, intent.revision, file.status),
+      },
+    };
+  }
+}

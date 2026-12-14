@@ -1,0 +1,483 @@
+// sess_answer's durable records (Sess Decision 0022 §4 A3, car e; the design's §3, §3a and §7 item
+// 4): the read served per authority and link, and one intent per authority, link and revision.
+//
+// The link is never stored. Records are keyed by the authority's binding, the link's digest and the
+// revision. An intent holds the round's fresh random secret (never derived from a grant or a key),
+// its commitment, the exact canonical request, its state and whether a send may have begun. The
+// secret never leaves the store except to Keep, on the link it was made for.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { link, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { AdapterError } from './errors.js';
+import { canonicalJson } from './internal/shared.js';
+import { assertBindingAccess, atomicWrite, checkBinding, syncDirectory, type Binding } from './store.js';
+import type { JsonObject } from './validate.js';
+
+/** The answer records' format version. Records of any other version stop before anything is sent. */
+export const ANSWER_RECORD_SCHEMA = 1;
+/** At most this many unresolved intents (pending, unknown, or accepted with no file returned yet). */
+export const MAX_UNRESOLVED_ANSWERS = 100;
+/** Resolved intents and reads older than this are removed when room is needed. */
+export const ANSWER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+/** The largest saved record. */
+const MAX_ANSWER_RECORD_BYTES = 256 * 1024;
+
+export type AnswerIntentState = 'pending' | 'unknown' | 'accepted' | 'refused';
+export const ANSWER_INTENT_STATES: readonly AnswerIntentState[] = ['pending', 'unknown', 'accepted', 'refused'];
+
+/** What a server refusal before acceptance is reported as, saved on a `refused` intent. */
+export type AnswerRefusal = 'STALE_REVISION' | 'INVALID_ARGUMENTS' | 'NOT_ANSWERABLE' | 'NOT_FOUND' | 'RATE_LIMITED';
+const REFUSALS: readonly string[] = [
+  'STALE_REVISION',
+  'INVALID_ARGUMENTS',
+  'NOT_ANSWERABLE',
+  'NOT_FOUND',
+  'RATE_LIMITED',
+];
+
+/** The exact request of one decision, as sent: the revision read, an action and the typed data. */
+export interface AnswerRequest {
+  revision: number;
+  action_id: string;
+  data: JsonObject;
+}
+
+/** The verified file of an accepted intent: its digest, its round receipt's digest, and where it was saved. */
+export interface AnswerFileRecord {
+  /** `sha256:` and the hex digest of the file's bytes as Keep returned them. */
+  sha256: string;
+  /** `sha256:` and the hex digest of the round receipt that is this decision's. */
+  receipt: string;
+  /** Local store only: the saved file's path. */
+  path?: string;
+}
+
+/** One intent per authority, link and revision (the design's §3a). */
+export interface AnswerIntentRecord {
+  schema: typeof ANSWER_RECORD_SCHEMA;
+  type: 'sess.answer-intent';
+  /** `answerKey(binding, linkDigest, revision)`. */
+  key: string;
+  binding: Binding;
+  linkDigest: string;
+  revision: number;
+  /** The round's fresh secret: 32 random bytes, base64url. Never shown, logged or returned. */
+  secret: string;
+  /** Its commitment (`kg-…`): the answer's `client_event_id`. */
+  clientEventId: string;
+  request: AnswerRequest;
+  /** SHA-256 (hex) of the canonical request. */
+  requestDigest: string;
+  /** The digest of the question read (`sha256:` hex of its canonical JSON): what the receipt signs. */
+  questionDigest: string;
+  state: AnswerIntentState;
+  /** Committed before the first byte is sent: true means the answer may have been sent. */
+  sendBegun: boolean;
+  /** With `accepted`: Sess's acknowledgment, or only a verified file that is this decision's. */
+  acceptedBy?: 'acknowledgment' | 'file';
+  /** With `refused`: how the refusal is reported. */
+  refusal?: AnswerRefusal;
+  file?: AnswerFileRecord;
+  /** When the verified file was last saved (local) or returned to the host (hosted). */
+  fileReturnedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LinkReadState = 'active' | 'waiting' | 'completed';
+
+/** The latest read this connector served, per authority and link (the design's §2). */
+export interface LinkReadRecord {
+  schema: typeof ANSWER_RECORD_SCHEMA;
+  type: 'sess.answer-read';
+  linkDigest: string;
+  binding: Binding;
+  state: LinkReadState;
+  revision: number;
+  /** While active: the question's digest, its action IDs and the answer's JSON Schema. */
+  questionDigest?: string;
+  actions: string[];
+  fields?: JsonObject;
+  readAt: string;
+}
+
+const LINK_DIGEST = /^ld_[A-Za-z0-9_-]{43}$/;
+const ANSWER_KEY = /^sa_[A-Za-z0-9_-]{43}$/;
+const SECRET = /^[A-Za-z0-9_-]{43}$/;
+const COMMITMENT = /^kg-[A-Za-z0-9_-]{43}$/;
+const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
+const HEX = /^[0-9a-f]{64}$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/** The Keep grant's domain tag (Sess keep.ts): the commitment is SHA-256 over `<tag>\0<secret>`. */
+const KEEP_GRANT_DOMAIN = 'sess.keep-grant/v1';
+
+const b64 = (bytes: Buffer) => bytes.toString('base64url');
+const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest();
+
+/** The digest a link is stored under: never the link itself. */
+export function linkDigest(origin: string, path: string): string {
+  return `ld_${b64(sha(`sess.answer-link/v1\u0000${origin}${path}`))}`;
+}
+
+/** The identity of an authority, as the answer keys bind it (its generation included). */
+function authorityId(binding: Binding): string {
+  return 'kind' in binding
+    ? canonicalJson({ kind: 'grant', origin: binding.origin, generation: binding.credentialGeneration })
+    : canonicalJson({ kind: 'profile', profile: binding.profile, origin: binding.origin, generation: binding.credentialGeneration });
+}
+
+/**
+ * The key of the one intent per authority, link and revision. An authority's later generation (a
+ * re-issued grant, a changed key) has other keys, so an earlier generation's intent is never resumed.
+ */
+export function answerKey(binding: Binding, digest: string, revision: number): string {
+  return `sa_${b64(sha(`sess.answer-intent/v1\u0000${authorityId(binding)}\u0000${digest}\u0000${revision}`))}`;
+}
+
+/**
+ * The key of an authority's read of a link: another authority, or a later generation, has another
+ * key, so it never finds this read.
+ */
+export function readKey(binding: Binding, digest: string): string {
+  return `sr_${b64(sha(`sess.answer-read/v1\u0000${authorityId(binding)}\u0000${digest}`))}`;
+}
+
+/** The commitment of a secret:`kg-` and SHA-256 under the Keep grant's domain (Sess keep.ts). */
+export function commitment(secret: string): string {
+  return `kg-${b64(createHash('sha256').update(`${KEEP_GRANT_DOMAIN}\u0000${secret}`, 'utf8').digest())}`;
+}
+
+/** A fresh round secret: 32 random bytes, made for this round only. */
+export function freshSecret(): string {
+  return b64(randomBytes(32));
+}
+
+/** SHA-256 (hex) of a request's canonical form. */
+export function requestDigest(request: AnswerRequest): string {
+  return createHash('sha256').update(canonicalJson(request), 'utf8').digest('hex');
+}
+
+function corrupt(): never {
+  throw new AdapterError(
+    'STATE_STORE_ERROR',
+    'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
+  );
+}
+function str(value: unknown, regex?: RegExp): value is string {
+  return typeof value === 'string' && (!regex || regex.test(value));
+}
+function obj(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) corrupt();
+  return value as Record<string, unknown>;
+}
+function revisionOk(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 999_999_999;
+}
+
+/** Version-checked decode of a saved intent, before anything is sent. */
+export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerIntentRecord {
+  const r = obj(raw);
+  if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.answer-intent')
+    throw new AdapterError(
+      'STATE_STORE_ERROR',
+      'A saved answer record uses an unsupported format version. It was left unchanged and nothing was sent.',
+    );
+  if (r.key !== expectedKey || !str(r.key, ANSWER_KEY)) corrupt();
+  checkBinding(r.binding);
+  if (!str(r.linkDigest, LINK_DIGEST) || !revisionOk(r.revision)) corrupt();
+  if (r.key !== answerKey(r.binding as Binding, r.linkDigest, r.revision)) corrupt();
+  if (!str(r.secret, SECRET) || r.clientEventId !== commitment(r.secret)) corrupt();
+  const q = obj(r.request);
+  if (Object.keys(q).length !== 3 || q.revision !== r.revision || !str(q.action_id, ACTION_ID)) corrupt();
+  obj(q.data);
+  let digest: string;
+  try {
+    digest = requestDigest(q as unknown as AnswerRequest);
+  } catch {
+    return corrupt();
+  }
+  if (r.requestDigest !== digest || !str(r.questionDigest, DIGEST)) corrupt();
+  if (!ANSWER_INTENT_STATES.includes(r.state as AnswerIntentState) || typeof r.sendBegun !== 'boolean') corrupt();
+  if (!str(r.createdAt, INSTANT) || !str(r.updatedAt, INSTANT)) corrupt();
+  const state = r.state as AnswerIntentState;
+  // A send has begun before anything is unknown or accepted.
+  if ((state === 'unknown' || state === 'accepted') && !r.sendBegun) corrupt();
+  if (state === 'accepted' ? r.acceptedBy !== 'acknowledgment' && r.acceptedBy !== 'file' : r.acceptedBy !== undefined)
+    corrupt();
+  if (state === 'refused' ? !REFUSALS.includes(r.refusal as string) : r.refusal !== undefined) corrupt();
+  if (r.file !== undefined) {
+    if (state !== 'accepted') corrupt();
+    const f = obj(r.file);
+    if (!str(f.sha256, DIGEST) || !str(f.receipt, DIGEST) || (f.path !== undefined && !str(f.path))) corrupt();
+  }
+  if (r.fileReturnedAt !== undefined && (r.file === undefined || !str(r.fileReturnedAt, INSTANT))) corrupt();
+  return JSON.parse(JSON.stringify(r)) as AnswerIntentRecord;
+}
+
+/** Version-checked decode of a saved read. */
+export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRecord {
+  const r = obj(raw);
+  if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.answer-read') corrupt();
+  if (r.linkDigest !== expectedDigest || !str(r.linkDigest, LINK_DIGEST)) corrupt();
+  checkBinding(r.binding);
+  if (!['active', 'waiting', 'completed'].includes(r.state as string) || !revisionOk(r.revision)) corrupt();
+  if (!Array.isArray(r.actions) || !r.actions.every((a) => str(a, ACTION_ID))) corrupt();
+  if (r.state === 'active') {
+    if (!str(r.questionDigest, DIGEST) || r.actions.length < 1) corrupt();
+    obj(r.fields);
+  } else if (r.questionDigest !== undefined || r.fields !== undefined || r.actions.length !== 0) corrupt();
+  if (!str(r.readAt, INSTANT)) corrupt();
+  return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
+}
+
+/** True for an intent that counts toward the bounded capacity. */
+export function unresolved(intent: Pick<AnswerIntentRecord, 'state' | 'fileReturnedAt'>): boolean {
+  return (
+    intent.state === 'pending' ||
+    intent.state === 'unknown' ||
+    (intent.state === 'accepted' && intent.fileReturnedAt === undefined)
+  );
+}
+
+/** Raised by `withAnswerLock` when a live call still holds the lock after the bounded wait. */
+export class AnswerLockBusy extends Error {
+  constructor() {
+    super('Another call is still working on this answer.');
+    this.name = 'AnswerLockBusy';
+  }
+}
+
+/**
+ * The answer store one authority's calls use (local: the profile directory; hosted: the Sess
+ * runtime's sealed, grant-bound handle store). One instance is a view bound to `binding`; every
+ * record it returns has passed the decoder above and belongs to that authority.
+ *
+ * Its contract, proven for any implementation by `answerStoreContract` (tests/answer-store-contract.ts):
+ * - `loadIntent`/`loadRead` return undefined when there is none, and never another authority's
+ *   record; a record of another authority under the same key is not disclosed.
+ * - `saveIntent`/`saveRead` are durable before they return, whole or not at all; a failure is an
+ *   AdapterError `STATE_STORE_ERROR`, and the caller sends nothing.
+ * - `assertIntentCapacity` refuses (`STATE_STORE_FULL`) when `MAX_UNRESOLVED_ANSWERS` unresolved
+ *   intents of this authority are kept; it never evicts an unresolved one.
+ * - `withAnswerLock(key, waitMs, fn)` runs `fn` exclusively for `key` across every process that
+ *   shares the store. The lock is held for the whole of `fn` (the live operation) and is released
+ *   when `fn` ends or its process dies, never while `fn` is alive. A waiter that does not get it
+ *   within `waitMs` gets `AnswerLockBusy`, and `fn` does not run.
+ * - `saveFile` (local only) saves a verified file whole, owner-only, never replacing another file,
+ *   and returns its path. A hosted store has none: the file is returned to the host.
+ */
+export interface AnswerStore {
+  readonly binding: Binding;
+  loadRead(linkDigest: string): Promise<LinkReadRecord | undefined>;
+  saveRead(record: LinkReadRecord): Promise<void>;
+  loadIntent(key: string): Promise<AnswerIntentRecord | undefined>;
+  saveIntent(record: AnswerIntentRecord): Promise<void>;
+  assertIntentCapacity(): Promise<void>;
+  withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T>;
+  saveFile?(key: string, text: string): Promise<string>;
+}
+
+/**
+ * A per-key, in-process lock with a bounded wait. A waiter that gives up never runs and never
+ * breaks the queue: its turn passes at once to the next.
+ */
+export class KeyedLock {
+  #tails = new Map<string, Promise<void>>();
+
+  async run<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T> {
+    const previous = this.#tails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const mine = new Promise<void>((resolve) => (release = resolve));
+    const tail = previous.then(() => mine);
+    this.#tails.set(key, tail);
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<'busy'>((resolve) => {
+      timer = setTimeout(() => resolve('busy'), Math.max(0, waitMs));
+    });
+    const got = await Promise.race([previous.then(() => 'ok' as const), timedOut]);
+    clearTimeout(timer);
+    if (got === 'busy') {
+      // Its turn passes on; the queue still waits for the live holder before the next waiter.
+      release();
+      void tail.then(() => {
+        if (this.#tails.get(key) === tail) this.#tails.delete(key);
+      });
+      throw new AnswerLockBusy();
+    }
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.#tails.get(key) === tail) this.#tails.delete(key);
+    }
+  }
+}
+
+function errno(error: unknown): string {
+  return (error as NodeJS.ErrnoException | null)?.code ?? '';
+}
+
+/**
+ * The local store: `<stateDir>/profiles/<profile>/answers/`, owner-only, beside the handle records.
+ * Owner-private, not encrypted (the design's §3). One server process per profile is the supported
+ * boundary, as for handles: the lock is held in this process, so a process that stops holds nothing.
+ */
+export class ProfileAnswerStore implements AnswerStore {
+  readonly binding: Binding;
+  readonly #intents: string;
+  readonly #reads: string;
+  readonly #files: string;
+  readonly #lock = new KeyedLock();
+  readonly #now: () => Date;
+
+  private constructor(binding: Binding, root: string, now: () => Date) {
+    this.binding = binding;
+    this.#intents = join(root, 'intents');
+    this.#reads = join(root, 'reads');
+    this.#files = join(root, 'files');
+    this.#now = now;
+  }
+
+  /** Opens the answer store of the profile whose handle store has this binding. */
+  static async open(
+    stateDir: string,
+    profile: string,
+    binding: Binding,
+    now: () => Date = () => new Date(),
+  ): Promise<ProfileAnswerStore> {
+    const root = join(stateDir, 'profiles', profile, 'answers');
+    const store = new ProfileAnswerStore(binding, root, now);
+    try {
+      for (const dir of [store.#intents, store.#reads, store.#files]) await mkdir(dir, { recursive: true, mode: 0o700 });
+    } catch {
+      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be prepared.');
+    }
+    return store;
+  }
+
+  async #read(path: string): Promise<unknown | undefined> {
+    let text: string;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch (error) {
+      if (errno(error) === 'ENOENT') return undefined;
+      throw new AdapterError('STATE_STORE_ERROR', 'The saved answer could not be read.', true);
+    }
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return corrupt();
+    }
+  }
+
+  async #write(directory: string, path: string, value: unknown): Promise<void> {
+    const content = JSON.stringify(value);
+    if (Buffer.byteLength(content) > MAX_ANSWER_RECORD_BYTES)
+      throw new AdapterError('STATE_STORE_ERROR', 'The answer record exceeds the local size limit.');
+    try {
+      await atomicWrite(path, directory, content);
+    } catch {
+      throw new AdapterError('STATE_STORE_ERROR', 'The answer could not be saved durably.', true);
+    }
+  }
+
+  async loadRead(digest: string): Promise<LinkReadRecord | undefined> {
+    if (!LINK_DIGEST.test(digest)) return undefined;
+    const raw = await this.#read(join(this.#reads, `${readKey(this.binding, digest)}.json`));
+    if (raw === undefined) return undefined;
+    const record = decodeLinkRead(raw, digest);
+    assertBindingAccess(record.binding, this.binding);
+    return record;
+  }
+
+  async saveRead(record: LinkReadRecord): Promise<void> {
+    const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
+    assertBindingAccess(snapshot.binding, this.binding);
+    await this.#write(this.#reads, join(this.#reads, `${readKey(this.binding, snapshot.linkDigest)}.json`), snapshot);
+  }
+
+  async loadIntent(key: string): Promise<AnswerIntentRecord | undefined> {
+    if (!ANSWER_KEY.test(key)) return undefined;
+    const raw = await this.#read(join(this.#intents, `${key}.json`));
+    if (raw === undefined) return undefined;
+    const record = decodeAnswerIntent(raw, key);
+    assertBindingAccess(record.binding, this.binding);
+    return record;
+  }
+
+  async saveIntent(record: AnswerIntentRecord): Promise<void> {
+    const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
+    assertBindingAccess(snapshot.binding, this.binding);
+    await this.#write(this.#intents, join(this.#intents, `${snapshot.key}.json`), snapshot);
+  }
+
+  /** Counts unresolved intents; removes resolved ones and reads past the retention first. */
+  async assertIntentCapacity(): Promise<void> {
+    const cutoff = this.#now().getTime() - ANSWER_RETENTION_MS;
+    let open = 0;
+    try {
+      for (const name of await readdir(this.#intents)) {
+        const match = /^(sa_[A-Za-z0-9_-]{43})\.json$/.exec(name);
+        if (!match) continue;
+        let intent: AnswerIntentRecord;
+        try {
+          intent = decodeAnswerIntent(JSON.parse(await readFile(join(this.#intents, name), 'utf8')), match[1]!);
+        } catch {
+          open++; // an unreadable record is kept for inspection and counts
+          continue;
+        }
+        if (unresolved(intent)) open++;
+        else if (Date.parse(intent.updatedAt) < cutoff) await rm(join(this.#intents, name), { force: true });
+      }
+      for (const name of await readdir(this.#reads)) {
+        if (!/^sr_[A-Za-z0-9_-]{43}\.json$/.test(name)) continue;
+        try {
+          const raw = JSON.parse(await readFile(join(this.#reads, name), 'utf8')) as { linkDigest?: unknown };
+          const read = decodeLinkRead(raw, String(raw.linkDigest));
+          if (Date.parse(read.readAt) < cutoff) await rm(join(this.#reads, name), { force: true });
+        } catch {
+          /* left for inspection */
+        }
+      }
+    } catch {
+      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
+    }
+    if (open >= MAX_UNRESOLVED_ANSWERS)
+      throw new AdapterError(
+        'STATE_STORE_FULL',
+        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. Nothing was sent.`,
+      );
+  }
+
+  withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T> {
+    return this.#lock.run(key, waitMs, fn);
+  }
+
+  /**
+   * Saves the verified file at `files/<key>.json`, owner-only, whole or not at all, never replacing
+   * another file: the same bytes already there are this file; anything else there is refused.
+   */
+  async saveFile(key: string, text: string): Promise<string> {
+    if (!ANSWER_KEY.test(key)) throw new AdapterError('STATE_STORE_ERROR', 'The answer file could not be saved.');
+    const path = join(this.#files, `${key}.json`);
+    const temporary = join(this.#files, `.${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, text, { mode: 0o600, flag: 'wx', flush: true });
+      try {
+        await link(temporary, path);
+        await syncDirectory(this.#files);
+      } catch (error) {
+        if (errno(error) !== 'EEXIST') throw error;
+        if ((await readFile(path, 'utf8')) !== text)
+          throw new AdapterError('STATE_STORE_ERROR', 'Another file is where the answer file would be saved.');
+      }
+      return path;
+    } catch (error) {
+      if (error instanceof AdapterError) throw error;
+      throw new AdapterError('STATE_STORE_ERROR', 'The answer file could not be saved.', true);
+    } finally {
+      await rm(temporary, { force: true }).catch(() => undefined);
+    }
+  }
+}
