@@ -23,7 +23,11 @@ const readBytes = (path: string) =>
 const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 const SIGNED = {
-  'ask-a-person': 'c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4',
+  // Changed expectation (Sess founder 2026-12-14 01:37Z, item (a) as replaced at 01:39Z): one rule
+  // replaced before the claude-plugin tag moves, "Give the link only to whoever is meant to answer.
+  // Never open, fetch or submit a link you created." (was c8aeabec…, "Only the person answers. Never
+  // open, fetch or submit the link yourself.").
+  'ask-a-person': '1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60',
   // ask-a-group v4 (founder 2026-12-13 18:54Z item 2): one rule added, the closing time as a length of
   // time; then one sentence added to its description, pointing to keep-an-inbox (Sess founder
   // 2026-12-13 19:47Z item 2).

@@ -108,6 +108,11 @@ The one-liner and the seven keywords stay everywhere else (his item 4): `check:l
 Claude's manifest carries anything but A and B, or if any other file carries A or the keywords B
 adds.
 
+Before the claude-plugin tag moves, so the one submission carries it (Sess founder 2026-12-14
+01:37Z, its item (a) replaced at 01:39Z): ask-a-person's rule "Only the person answers. Never open,
+fetch or submit the link yourself." becomes "Give the link only to whoever is meant to answer. Never
+open, fetch or submit a link you created." `skills/ask-a-person/SKILL.md` is now sha256 `1674497b…`.
+
 Earlier, signed by the founder on 2026-11-06 for the Cursor submission and superseded by the copy
 above: a two-paragraph long description that opened with the one-liner of 2026-11-05. With it, the plugin `README.md` lists `sess_ask` first, and its Connect bullet no longer says how
 to sign in; the copy says it.
