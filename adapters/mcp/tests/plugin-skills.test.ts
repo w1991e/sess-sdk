@@ -32,8 +32,9 @@ const SIGNED = {
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
   'keep-an-inbox': '561d30abbeaa789f6b0cad5094a92f5b5cf46870e6cf2a6be37feaf57dd099e9',
   // The receiving skill, for sess_answer (Sess founder 2026-12-14 about 23:13Z item 1): section 2 of
-  // the v2 sheet car-e-and-receiving-skill-v2-2026-12-14, its file taken exactly.
-  'answer-a-link': '91bec73c6baa5a4c9d2b09d982e146006eeea828168b37519550cef1c8d72208',
+  // the final sheet car-e-and-receiving-skill-final-2026-12-14 (v2 with his three clarifications),
+  // its file taken exactly.
+  'answer-a-link': '81c35f94d30125951ea394d2f6030fa1e804162e892f89f020538f978063c762',
 } as const;
 
 /** The tools a skill may name: the listed ones and sess_answer (check:listing's skillToolNames). */
