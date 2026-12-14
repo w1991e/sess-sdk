@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseDocument } from 'yaml';
 import { checkSkillFiles, skillFiles } from '../scripts/listing.mjs';
 import { AdapterError } from '../src/errors.js';
 import { INTERACTION_EXAMPLE, TOOL_NAMES } from '../src/tools.js';
@@ -31,6 +32,20 @@ const SIGNED = {
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
   'keep-an-inbox': '561d30abbeaa789f6b0cad5094a92f5b5cf46870e6cf2a6be37feaf57dd099e9',
 } as const;
+
+/**
+ * A skill file's header, parsed as YAML 1.2 (strict, unique keys, one document), as a host's loader
+ * would read it. Throws on anything that does not parse to a mapping.
+ */
+function skillHeader(text: string): Record<string, unknown> {
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  if (!match) throw new Error('no YAML header');
+  const doc = parseDocument(match[1]!, { strict: true, uniqueKeys: true, prettyErrors: false });
+  if (doc.errors.length) throw doc.errors[0]!;
+  const value: unknown = doc.toJS();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('header is not a mapping');
+  return value as Record<string, unknown>;
+}
 
 /**
  * keep-an-inbox labels each example by the step it shows (steps 2, 3 and 5 name its tool): a check
@@ -93,6 +108,27 @@ describe('the plugin skills', () => {
     for (const name of Object.keys(SIGNED))
       expect(readdirSync(join(base, SKILLS_DIR, name))).toEqual(['SKILL.md']);
     expect(checkSkillFiles(listing, TOOL_NAMES, readBytes)).toEqual([]);
+  });
+
+  it('every packaged skill header parses as YAML to exactly its name and description (ASTRA #1920 finding 1)', () => {
+    // Every skill folder present, signed or not yet, so a new skill's header is parsed the day it lands.
+    const folders = readdirSync(join(base, SKILLS_DIR)).sort();
+    expect(folders.length).toBeGreaterThan(0);
+    for (const name of folders) {
+      const parsed = skillHeader(read(`${SKILLS_DIR}/${name}/SKILL.md`));
+      expect(Object.keys(parsed), name).toEqual(['name', 'description']);
+      expect(parsed.name, name).toBe(name);
+      expect(typeof parsed.description, name).toBe('string');
+      expect((parsed.description as string).length, name).toBeLessThanOrEqual(1024);
+    }
+    // The parse is real: the plain-scalar colon ASTRA reproduced fails, a quoted description passes.
+    expect(() => skillHeader('---\nname: x\ndescription: Answers a link: reads it.\n---\n')).toThrow();
+    expect(skillHeader('---\nname: x\ndescription: "Answers a link: reads it."\n---\n')).toEqual({
+      name: 'x',
+      description: 'Answers a link: reads it.',
+    });
+    expect(() => skillHeader('---\nname: x\nname: y\n---\n')).toThrow();
+    expect(() => skillHeader('no header\n')).toThrow();
   });
 
   it('carry name and description only in their headers, each name its folder’s', () => {
