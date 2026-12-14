@@ -449,7 +449,7 @@ describe('answer', () => {
     const s = sess();
     const e = await failure(run(s, {}, { ...INPUT, data: { ...INPUT.data, amount: 1 } }));
     expect(facts(e)).toEqual(['configuration', 'GRANT_MISMATCH', 'not_sent']);
-    expect(e.message).toBe('This grant file belongs to another answer or link.');
+    expect(e.message).toBe('This grant file belongs to another answer or link. This call sent nothing.');
     expect(s.calls).toHaveLength(0);
   });
 });

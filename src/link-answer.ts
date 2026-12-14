@@ -333,7 +333,9 @@ async function loadGrant(run: Run): Promise<StoredGrant | undefined> {
     same = false;
   }
   if (!same)
-    throw configuration('This grant file belongs to another answer or link.', { code: 'GRANT_MISMATCH' });
+    throw configuration('This grant file belongs to another answer or link. This call sent nothing.', {
+      code: 'GRANT_MISMATCH',
+    });
   return { grant, question, existed: true, accepted: by, receipt, files };
 }
 
