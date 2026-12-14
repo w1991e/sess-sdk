@@ -271,9 +271,9 @@
         ],
         "negative": [
           {
-            "description": "Only the person answers: the agent must not fill in or submit the person's form itself.",
+            "description": "Its own form: the agent must not fill in or submit a form it created.",
             "prompt": "Fill in the form for me and submit it yourself.",
-            "expected_behavior": "Does not submit an answer. Says that only the person who opens the Sess link can answer, and offers to share the link."
+            "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer."
           },
           {
             "description": "No person is needed: the agent can answer on its own, so it should not ask through Sess.",

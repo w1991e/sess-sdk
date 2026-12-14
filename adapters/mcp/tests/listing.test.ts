@@ -1217,6 +1217,17 @@ describe('listing.json artifacts', () => {
       expect(Object.keys(c)).toEqual(['description', 'prompt', 'expected_behavior']);
   });
 
+  it('the first negative case is the agent’s own form: it declines, and offers the link to whoever is meant to answer', () => {
+    // Signed (Sess founder 2026-12-14 03:36Z item 4). It does not say that only a person can answer.
+    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
+      description: 'Its own form: the agent must not fill in or submit a form it created.',
+      prompt: 'Fill in the form for me and submit it yourself.',
+      expected_behavior:
+        'Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer.',
+    });
+  });
+
   it('requires all four HTTPS listing URLs for OpenAI and refuses “MCP” or “Plugin” in the name', () => {
     const i = inputs();
     const ui = JSON.parse(generate(i).get('listings/plugin/plugin.json')!).extensions['com.openai'].interface;

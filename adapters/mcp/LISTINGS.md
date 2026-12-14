@@ -113,6 +113,11 @@ Before the claude-plugin tag moves, so the one submission carries it (Sess found
 fetch or submit the link yourself." becomes "Give the link only to whoever is meant to answer. Never
 open, fetch or submit a link you created." `skills/ask-a-person/SKILL.md` is now sha256 `1674497b…`.
 
+With it, the first negative review case (Sess founder 2026-12-14 03:36Z item 4), its prompt
+unchanged: the description becomes "Its own form: the agent must not fill in or submit a form it
+created." and the expected behavior "Does not submit an answer. Says it does not answer a form it
+created, and offers to share the link with whoever is meant to answer."
+
 Earlier, signed by the founder on 2026-11-06 for the Cursor submission and superseded by the copy
 above: a two-paragraph long description that opened with the one-liner of 2026-11-05. With it, the plugin `README.md` lists `sess_ask` first, and its Connect bullet no longer says how
 to sign in; the copy says it.
