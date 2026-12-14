@@ -56,7 +56,8 @@ at that tag and publishes only those bytes.
 
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
-published pin until the registry transition. No version is prepared now. The last published
+published pin until the registry transition. `0.11.0` is prepared now (answering a Sess link); consumers stay on
+0.10.0 until its registry transition. It is published once Sess production answers links as JSON. The last published
 version's packet is [`release/v0.10.0-packet.md`](../release/v0.10.0-packet.md).
 
 ## Selected publishing mode

@@ -11,7 +11,7 @@
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
   nothing.
 
-## 0.10.0 — unreleased
+## 0.10.0 — 2026-12-14
 
 - Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
   are unchanged. sess_complete is now titled "Finish the Sess exchange".

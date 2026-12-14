@@ -1,13 +1,13 @@
-// The 0.10.0 release's versions (Sess Decision 0012 Amendment 5 §6, the inbox; L-588 car 2): the
-// SDK 0.10.0; @sess.si/mcp bumped in the same release (0.10.0, which ships only on the SDK 0.10.0).
-// @sess.si/create-agent (0.3.3) is not bumped in this release. The openclaw adapter is prepared as
-// 0.4.1 (Sess L-892, the word "exchange"), on the published SDK pin, and not yet published.
-// Consumers install only published SDK versions, so the template's and the adapters' dependency
-// stayed on the published pin (release/sdk-candidate.json) while 0.10.0 was a prepared successor
-// (release/sdk-next-candidate.json), and moved to 0.10.0 at the registry transition
-// (`npm run pin:update`, docs/releasing.md). These tests hold both states. They name this
-// release's numbers on purpose: the next release's version bump updates them (was 0.9.0, 0.9.0,
-// create-agent 0.3.3 and openclaw 0.4.0, both then released with it).
+// The 0.11.0 release's versions (Sess L-853, car d: answering a Sess link): the SDK 0.11.0 alone.
+// @sess.si/mcp (0.10.0), @sess.si/create-agent (0.3.3) and the openclaw adapter (0.4.1) are not
+// bumped in this release; each depends exactly on the published pin. Consumers install only
+// published SDK versions, so the template's and the adapters' dependency stays on the published pin
+// (release/sdk-candidate.json) while 0.11.0 is a prepared successor (release/sdk-next-candidate.json),
+// and moves to 0.11.0 only at the registry transition (`npm run pin:update`, docs/releasing.md).
+// These tests hold both states. They name this release's numbers on purpose: the next release's
+// version bump updates them (was the SDK 0.10.0 with @sess.si/mcp 0.10.0 released with it; mcp's
+// test below now holds it to the published pin instead of to the package version, since this
+// release does not bump it).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,9 +23,9 @@ const next = existsSync(join(ROOT, 'release/sdk-next-candidate.json'))
   ? json('release/sdk-next-candidate.json')
   : undefined;
 
-describe('the 0.10.0 release versions', () => {
-  it('the SDK is 0.10.0, and the root packs it as the prepared successor or as the pin', () => {
-    expect(sdk).toBe('0.10.0');
+describe('the 0.11.0 release versions', () => {
+  it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
+    expect(sdk).toBe('0.11.0');
     expect(SDK_VERSION).toBe(sdk);
     expect((next ?? pin).version).toBe(sdk);
   });
@@ -41,7 +41,7 @@ describe('the 0.10.0 release versions', () => {
     expect(template).toBe(pin.version);
   });
 
-  it('@sess.si/mcp is 0.10.0 in every record, and ships only on the SDK 0.10.0', () => {
+  it('@sess.si/mcp is not bumped in this release (0.10.0, on the SDK 0.10.0), and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
     expect(mcp.version).toBe('0.10.0');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
@@ -52,7 +52,9 @@ describe('the 0.10.0 release versions', () => {
     const entry = [compatibility.release.prepared, compatibility.release.published].find(
       (e) => e?.version === mcp.version,
     );
-    expect(entry.sessSdkVersion).toBe(sdk);
+    // mcp 0.10.0 was released on the SDK 0.10.0; its dependency is whatever the published pin is.
+    expect(entry.sessSdkVersion).toBe('0.10.0');
+    expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(
       new RegExp(`^## ${mcp.version.replace(/\./g, '\\.')}`, 'm'),
     );
