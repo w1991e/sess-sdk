@@ -1,13 +1,12 @@
 // sess_answer's words, in one place (Sess Decision 0022 car e; the design's §4, §5 and §6).
 //
 // Everything here is PROPOSED and NOT SIGNED, except A4_RULES, which are A4's four rules quoted
-// word for word from Sess Decision 0022 §4 A4. The scope's name and its consent line come to the
-// founder on Fable's sheet (the design's §7 item 3); the developer lines are Fable's to sign. Change
-// a word only here.
+// word for word from Sess Decision 0022 §4 A4. The scope's name, its consent line and every other
+// line here are signed by Sess's maintainers before release. Change a word only here.
 
 /**
  * The OAuth scope that lists and allows sess_answer on a hosted connection, beside `sess:interact`.
- * PROVISIONAL: the founder has not signed the name. This is the one place it is written.
+ * PROVISIONAL: its name is not signed yet. This is the one place it is written.
  */
 export const ANSWER_SCOPE = 'sess:answer.provisional';
 
