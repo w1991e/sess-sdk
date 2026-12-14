@@ -94,6 +94,14 @@ export interface AnswerResult {
   file: string;
   /** The path of the grant file. Keep it: its secret fetches the signed file again. */
   grantFile: string;
+  /**
+   * Only for a public link (an Ask's link or an inbox's address), where the answer started your own
+   * exchange: that exchange's private link, when this call sent or resent the answer. Read, wait and
+   * answer later questions there, never at the public link. It is a secret: keep it as privately as
+   * the grant file. The grant file does not hold it; another call with the same answer gets it again
+   * by an exact resend, never a second start.
+   */
+  link?: string;
 }
 
 const GRANT_TYPE = 'sess.link-grant';
@@ -262,6 +270,10 @@ interface Run {
   issuers: readonly string[];
   /** The published keys already fetched in this call, by issuer. */
   keys: Map<string, ReceiptKeySet>;
+  /** A public link: the answer is the start of a private exchange, where Keep is asked. */
+  public?: boolean;
+  /** The private link of the exchange this answer started (public links only); never stored. */
+  started?: string;
 }
 
 const sha256 = (bytes: string | Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -274,6 +286,7 @@ function grantText(run: Run, stored: StoredGrant): string {
     question_sha256: stored.question,
     secret: stored.grant.secret,
     answer: run.input,
+    ...(run.public === true ? { public_link: true } : {}),
     ...(stored.accepted !== undefined
       ? {
           accepted: {
@@ -323,9 +336,12 @@ async function loadGrant(run: Run): Promise<StoredGrant | undefined> {
     !(by === 'acknowledgment' || by === 'file' || (by === undefined && stored.accepted === undefined)) ||
     !(receipt === undefined || digest(receipt)) ||
     !Array.isArray(files) ||
-    !files.every(digest)
+    !files.every(digest) ||
+    !(stored.public_link === undefined || stored.public_link === true)
   )
     throw invalid();
+  // A public link's grant: its file is kept in the exchange the answer started.
+  if (stored.public_link === true) run.public = true;
   let same = false;
   try {
     same = stored.link_sha256 === run.digest && canonicalJson(stored.answer) === canonicalJson(run.input);
@@ -597,11 +613,27 @@ async function check(run: Run, stored: StoredGrant, text: string): Promise<Check
 }
 
 /**
+ * Where Keep is asked: the link itself, or for a public link the private link of the exchange the
+ * answer started, learnt from its acknowledgment or, in a later call, by an exact resend of the
+ * same answer with the same grant (it returns the same private link and never starts a second
+ * exchange). A resend that fails throws: nothing is known.
+ */
+async function keepAt(run: Run, stored: StoredGrant): Promise<string> {
+  if (run.public !== true) return run.link;
+  if (run.started === undefined) {
+    const { data } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+    if (data.link === undefined) throw new SessError('protocol', 'Sess did not return the exchange.', {});
+    run.started = data.link;
+  }
+  return run.started;
+}
+
+/**
  * This answer's file from Keep, or why what Keep returned is not known to be it. The same bytes as
  * a file recorded before need no second check, and no keys. A Keep that fails throws.
  */
 async function fetchFile(run: Run, stored: StoredGrant): Promise<SignedFile | { why: string }> {
-  const { text } = (await keepLink(run.link, stored.grant, run.options)).data;
+  const { text } = (await keepLink(await keepAt(run, stored), stored.grant, run.options)).data;
   if (stored.receipt !== undefined && stored.files.includes(sha256(text)))
     return { text, receipt: stored.receipt };
   const checked = await check(run, stored, text);
@@ -871,7 +903,7 @@ export async function answer(
     throw configuration('Give the answer as an object.', { code: 'INVALID_ANSWER' });
   if (typeof options !== 'object' || options === null)
     throw configuration('Answer options must be an object.', { code: 'INVALID_ANSWER' });
-  const { origin, path } = parseLink(link, options.allowInsecureLocalhost === true);
+  const { origin, path } = parseLink(link, options.allowInsecureLocalhost === true, true);
   const { surface_revision: revision, action_id: actionId, data } = input;
   if (!Number.isSafeInteger(revision) || revision < 1 || revision > 999_999_999)
     throw configuration('surface_revision must be the revision the link was read at.', {
@@ -896,12 +928,15 @@ export async function answer(
     options: { ...options },
     issuers: issuersOf(origin, options),
     keys: new Map(),
+    // An inbox's address is always public; an Ask's link (a /n/ link) shows it in its read.
+    ...(path.startsWith('/a/') ? { public: true } : {}),
   };
   const done = (grant: StoredGrant): AnswerResult => ({
     acknowledgment:
       grant.accepted === 'acknowledgment' ? { status: 'accepted', surface_revision: revision } : null,
     file: run.out,
     grantFile: run.grantFile,
+    ...(run.started !== undefined ? { link: run.started } : {}),
   });
 
   let stored = await loadGrant(run);
@@ -946,13 +981,17 @@ export async function answer(
         code: 'ACTION_NOT_FOUND',
         outcome: 'not_sent',
       });
+    if (read.help?.start !== undefined) run.public = true;
     stored = await createGrant(run, jsonDigest(read.interaction));
   }
 
   if (stored.accepted === undefined) {
     let failure: unknown;
     try {
-      await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+      const { data: ack } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+      // At a public link the answer started an exchange: its private link is where Keep is asked.
+      if (ack.link !== undefined) run.started = ack.link;
+      else if (run.public === true) throw new SessError('protocol', 'Sess did not return the exchange.', {});
       await recordAccepted(run, stored, 'acknowledgment');
     } catch (e) {
       failure = e;

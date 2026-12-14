@@ -56,6 +56,11 @@ export interface LinkHelp {
    * this link or what may be done with it, and answering needs nothing from it.
    */
   sess_uses?: string;
+  /**
+   * Only on a public link (an Ask's link or an inbox's address): the answer there also starts the
+   * answerer's own exchange, whose private link the acknowledgment carries (`link`).
+   */
+  start?: string;
 }
 
 /** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
@@ -80,6 +85,12 @@ export interface LinkAnswerAcknowledgment {
   status: 'accepted';
   /** The revision the answer was accepted on. */
   surface_revision: number;
+  /**
+   * Only at a public link, where the answer is the start: the private link of the exchange it
+   * started, on the same origin. Every later read, wait and Keep happens there, never at the public
+   * link. It is a secret: store it as privately as the grant. An exact resend returns the same one.
+   */
+  link?: string;
 }
 
 /** One answer: what was decided, for the revision that was read, under one grant. */
@@ -104,9 +115,17 @@ export interface LinkKeptFile {
 
 const LINK_ERROR =
   'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, with nothing after it.';
+const PUBLIC_LINK_ERROR =
+  'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, or /a/ and an inbox’s name, with nothing after it.';
 const PAGE_ONLY = 'This link is answered on its page, not here. Give it to your owner.';
 /** `/n/` and the 22-character code, or `/s/` and the 43-character one (Sess ids.ts). */
 const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
+/**
+ * An inbox's address, `/a/` and its name (Sess address-names.ts: a letter, then letters and digits,
+ * single hyphens between; at most 40 characters). A public link: it is read and answered (the answer
+ * starts an exchange), never kept, waited on or asked for status.
+ */
+const ADDRESS_PATH = /^\/a\/(?=[A-Za-z0-9-]{1,40}$)[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/;
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const REVISION_MAX = 999_999_999;
@@ -128,16 +147,20 @@ interface ParsedLink {
   path: string;
 }
 
-/** Internal: the link's origin and path, checked. Errors never carry the link. */
-export function parseLink(link: unknown, allowInsecureLocalhost: boolean): ParsedLink {
+/**
+ * Internal: the link's origin and path, checked. Errors never carry the link. `addresses`: an
+ * inbox's address is taken too (reads and answers only).
+ */
+export function parseLink(link: unknown, allowInsecureLocalhost: boolean, addresses = false): ParsedLink {
+  const error = addresses ? PUBLIC_LINK_ERROR : LINK_ERROR;
   const text = link instanceof URL ? link.href : link;
   if (typeof text !== 'string' || text.length > 2048 || text !== text.trim())
-    throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
+    throw configuration(error, { code: 'INVALID_LINK' });
   let url: URL;
   try {
     url = new URL(text);
   } catch {
-    throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
+    throw configuration(error, { code: 'INVALID_LINK' });
   }
   const loopback = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(url.hostname);
   if (
@@ -147,10 +170,10 @@ export function parseLink(link: unknown, allowInsecureLocalhost: boolean): Parse
     url.hash ||
     text.includes('?') ||
     text.includes('#') ||
-    !LINK_PATH.test(url.pathname) ||
+    !(LINK_PATH.test(url.pathname) || (addresses && ADDRESS_PATH.test(url.pathname))) ||
     !(url.protocol === 'https:' || (url.protocol === 'http:' && allowInsecureLocalhost && loopback))
   )
-    throw configuration(LINK_ERROR, { code: 'INVALID_LINK' });
+    throw configuration(error, { code: 'INVALID_LINK' });
   return { origin: url.origin, path: url.pathname };
 }
 
@@ -184,15 +207,16 @@ function requestOptions(options: LinkOptions): RequestOptions {
 async function linkRequest<T>(
   link: string | URL,
   options: LinkOptions | undefined,
-  operation: (path: string) => Operation<T>,
+  operation: (path: string, origin: string) => Operation<T>,
   defaults: RequestOptions = {},
+  addresses = false,
 ): Promise<ApiResult<T>> {
   const opts: LinkOptions = options ?? {};
   if (typeof opts !== 'object')
     throw new SessError('configuration', 'Link options must be an object.', { outcome: 'not_sent' });
-  const { origin, path } = parseLink(link, opts.allowInsecureLocalhost === true);
+  const { origin, path } = parseLink(link, opts.allowInsecureLocalhost === true, addresses);
   return transportFor(origin, opts).request(
-    { ...operation(path), authenticated: false },
+    { ...operation(path, origin), authenticated: false },
     { ...defaults, ...requestOptions(opts) },
   );
 }
@@ -248,7 +272,17 @@ function isGrant(value: unknown): value is LinkGrant {
 }
 
 const STATES: readonly string[] = ['active', 'waiting', 'completed'];
-const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill', 'sess_uses'] as const;
+const HELP_MEMBERS = [
+  'what',
+  'answer',
+  'wait',
+  'keep',
+  'tools',
+  'guide',
+  'skill',
+  'sess_uses',
+  'start',
+] as const;
 
 function decodeLinkRead(value: unknown): LinkRead {
   const v = object(value);
@@ -280,28 +314,57 @@ function decodeLinkHelp(value: unknown): LinkHelp {
   return help;
 }
 
-/** An acknowledgment of another revision than the one sent acknowledges nothing that was sent. */
-function decodeAcknowledgment(value: unknown, revision: number): LinkAnswerAcknowledgment {
+/**
+ * An acknowledgment of another revision than the one sent acknowledges nothing that was sent. At a
+ * public link it must carry the started exchange's private link, on the link's own origin; at a
+ * private link it must not carry one. Nothing else is passed on.
+ */
+function decodeAcknowledgment(
+  value: unknown,
+  revision: number,
+  origin: string,
+  publicLink: boolean | undefined,
+): LinkAnswerAcknowledgment {
   const v = object(value);
   if (v.status !== 'accepted' || v.surface_revision !== revision) protocol();
-  return value as LinkAnswerAcknowledgment;
+  if (v.link === undefined) {
+    if (publicLink === true) protocol();
+    return { status: 'accepted', surface_revision: revision };
+  }
+  if (publicLink === false || typeof v.link !== 'string') protocol();
+  let started: ParsedLink;
+  try {
+    started = parseLink(v.link, origin.startsWith('http:'));
+  } catch {
+    return protocol();
+  }
+  if (started.origin !== origin) protocol();
+  return { status: 'accepted', surface_revision: revision, link: `${started.origin}${started.path}` };
 }
 
 /**
  * Reads a Sess link as data: `GET LINK` with `Accept: application/json`, no credential. Reading
  * changes nothing. A link answered only on its page is refused `LINK_PAGE_ONLY`; an unknown,
- * closed or ineligible link is the API's 404 `NOT_FOUND`.
+ * closed or ineligible link is the API's 404 `NOT_FOUND`. A public link (an Ask's link, or an
+ * inbox's address `/a/name`) reads as its stored question, with `help.start`: reading it starts
+ * nothing.
  */
 export function readLink(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkRead>> {
-  return linkRequest(link, options, (path) => ({
-    name: 'links.read',
-    method: 'GET',
-    path,
-    status: 200,
-    retry: 'safe',
-    parse: decodeLinkRead,
-    pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
-  }));
+  return linkRequest(
+    link,
+    options,
+    (path) => ({
+      name: 'links.read',
+      method: 'GET',
+      path,
+      status: 200,
+      retry: 'safe',
+      parse: decodeLinkRead,
+      pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
+    }),
+    {},
+    true,
+  );
 }
 
 /**
@@ -315,6 +378,12 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
  * 400 `ACTION_NOT_FOUND` (the question has no such action),
  * 409 `IDEMPOTENCY_CONFLICT` (this grant was used for a different answer), 409 `SESSION_COMPLETED`
  * or `RESPONSE_LIMIT_REACHED`, 403 `ACTION_NOT_ALLOWED`, and 404 `NOT_FOUND`.
+ *
+ * At a public link (an Ask's link or an inbox's address) the answer is the start of the answerer's
+ * own exchange: the acknowledgment's `link` is that exchange's private link, on the same origin.
+ * Read, wait and Keep there from then on, never at the public link. A lost reply is recovered by
+ * sending the same answer with the same grant again, which returns the same private link and never
+ * starts a second exchange.
  */
 export function answerLink(
   link: string | URL,
@@ -347,18 +416,31 @@ export function answerLink(
     data,
     client_event_id: grant.clientEventId,
   };
-  return linkRequest(link, options, (path) => ({
-    name: 'links.answer',
-    method: 'POST',
-    path,
-    status: 200,
-    body,
-    // An exact resend is the replay of the first send, never a second answer.
-    retry: 'safe',
-    parse: (value) => decodeAcknowledgment(value, revision),
-    pointer: true,
-    rejects: ANSWER_REJECTS,
-  }));
+  return linkRequest(
+    link,
+    options,
+    (path, origin) => ({
+      name: 'links.answer',
+      method: 'POST',
+      path,
+      status: 200,
+      body,
+      // An exact resend is the replay of the first send, never a second answer or a second start.
+      retry: 'safe',
+      // An address is always public, a /s/ link always private; a /n/ link may be either.
+      parse: (value) =>
+        decodeAcknowledgment(
+          value,
+          revision,
+          origin,
+          path.startsWith('/a/') ? true : path.startsWith('/s/') ? false : undefined,
+        ),
+      pointer: true,
+      rejects: ANSWER_REJECTS,
+    }),
+    {},
+    true,
+  );
 }
 
 /** `GET LINK/status`: the link's state and current revision, nothing else. */

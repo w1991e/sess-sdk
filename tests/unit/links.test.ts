@@ -202,7 +202,9 @@ describe('readLink', () => {
     ['credentials', `https://u:p@sess.example/n/${CODE}`],
     ['a short code', 'https://sess.example/n/short'],
     ['a sub-path', `${LINK}/keep`],
-    ['an Ask link', `https://sess.example/a/${CODE}`],
+    // Changed expectation (car e's public start): `/a/` and an inbox's name is now a public link that
+    // reads; an `/a/` path that is not an inbox's name is still refused.
+    ['an /a/ path that is not an inbox’s name', `https://sess.example/a/${CODE}_x`],
     ['spaces', ` ${LINK}`],
   ])('refuses a link with %s before sending, without echoing it', async (_why, link) => {
     const { fetch, calls } = mockFetch();
