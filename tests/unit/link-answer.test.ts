@@ -23,8 +23,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   answer,
+  answerLink,
   checkKeptAnswer,
+  keepLink,
   newLinkGrant,
+  readLink,
   SessError,
   type AnswerInput,
   type AnswerOptions,
@@ -965,6 +968,109 @@ describe('out', () => {
       expect(s.asked()).toEqual(['read']);
       expect(await written()).toEqual([]);
     }
+  });
+});
+
+describe('a public link: the answer starts a private exchange (Decision 0022 §15.3 to §15.5)', () => {
+  const ASK = `https://sess.example/n/${'A'.repeat(22)}`;
+  const ADDRESS = 'https://sess.example/a/chem-4b';
+  const childOf = (commitment: string) =>
+    `https://sess.example/n/${createHash('sha256').update(commitment).digest('base64url').slice(0, 22)}`;
+  /** Sess at a public link: one child per commitment, the same one on an exact resend. */
+  function publicSess(over: { lose?: number; keep?: Handler; startLink?: (child: string) => unknown } = {}) {
+    const children = new Map<string, string>();
+    let lose = over.lose ?? 0;
+    const s = sess({
+      read: (call) =>
+        call.url.startsWith(ASK) || call.url.startsWith(ADDRESS)
+          ? json({ ...ACTIVE, help: { what: 'w', start: 'This answer also starts your own exchange.' } })
+          : json(ACTIVE),
+      answer: (call) => {
+        const commitment = call.body!.client_event_id as string;
+        if (!children.has(commitment)) children.set(commitment, childOf(commitment));
+        const child = children.get(commitment)!;
+        if (lose > 0) {
+          lose -= 1;
+          return lost();
+        }
+        // startLink: what the reply carries as `link` instead (null: no link at all).
+        const link = over.startLink ? over.startLink(child) : child;
+        return json({ status: 'accepted', surface_revision: 1, ...(link === null ? {} : { link }) });
+      },
+      ...(over.keep ? { keep: over.keep } : {}),
+    });
+    return { ...s, children };
+  }
+  const keeps = (s: ReturnType<typeof sess>) =>
+    s.calls.filter((c) => c.url.endsWith('/keep')).map((c) => c.url);
+
+  it('reads an Ask’s link and an inbox’s address with help.start, and starts nothing', async () => {
+    for (const link of [ASK, ADDRESS]) {
+      const s = publicSess();
+      const { data } = await readLink(link, { fetch: s.fetch, maxRetries: 0 });
+      expect(data.help?.start).toBe('This answer also starts your own exchange.');
+      expect(s.asked()).toEqual(['read']);
+      expect(s.children.size).toBe(0);
+    }
+    // An address is read and answered only: Keep and status are a private link's.
+    const s = publicSess();
+    await expect(keepLink(ADDRESS, newLinkGrant(), { fetch: s.fetch })).rejects.toMatchObject({
+      code: 'INVALID_LINK',
+    });
+    expect(s.calls).toEqual([]);
+  });
+
+  it('answerLink at a public link returns the started exchange’s private link, and refuses a reply without one or off its origin', async () => {
+    const grant = newLinkGrant();
+    const ok = publicSess();
+    const { data } = await answerLink(ADDRESS, { ...INPUT, grant }, { fetch: ok.fetch, maxRetries: 0 });
+    expect(data).toEqual({ status: 'accepted', surface_revision: 1, link: childOf(grant.clientEventId) });
+    for (const startLink of [
+      () => null,
+      () => 'https://elsewhere.example/n/' + 'B'.repeat(22),
+      () => ADDRESS,
+    ])
+      await expect(
+        answerLink(ADDRESS, { ...INPUT, grant }, { fetch: publicSess({ startLink }).fetch, maxRetries: 0 }),
+      ).rejects.toMatchObject({ outcome: 'unknown' }); // a reply it cannot accept: the start may have happened
+  });
+
+  it('answer() at an Ask’s link starts once, keeps at the private link only, and returns that link; the grant file never holds it', async () => {
+    const s = publicSess();
+    const result = await answer(ASK, INPUT, { fetch: s.fetch, dir, maxRetries: 0 });
+    expect(s.children.size).toBe(1);
+    const child = [...s.children.values()][0]!;
+    expect(result.link).toBe(child);
+    expect(keeps(s)).toEqual([`${child}/keep`]);
+    expect(s.asked()).toEqual(['read', 'answer', 'keep', 'keys']);
+    const [[, grantText]] = await grants();
+    expect(JSON.parse(grantText!).public_link).toBe(true);
+    expect(grantText).not.toContain(child.split('/').pop()!);
+  });
+
+  it('a lost reply at a public link is recovered by the identical body: the same private exchange, never a second', async () => {
+    const s = publicSess({ lose: 1 });
+    const result = await answer(ADDRESS, INPUT, { fetch: s.fetch, dir, maxRetries: 0 });
+    const posts = s.calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/keep'));
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.body).toEqual(posts[0]!.body); // the same body, the same commitment
+    expect(s.children.size).toBe(1);
+    expect(result.link).toBe([...s.children.values()][0]);
+    expect(keeps(s)).toEqual([`${result.link}/keep`]);
+  });
+
+  it('a later call for an accepted answer whose file was not saved resends the identical body only to find the exchange, then keeps there', async () => {
+    let keepFails = true;
+    const s = publicSess({ keep: () => (keepFails ? refusal(503, 'SERVICE_UNAVAILABLE') : keptText()) });
+    const e = await failure(answer(ADDRESS, INPUT, { fetch: s.fetch, dir, maxRetries: 0 }));
+    expect(e.code).toBe('FILE_NOT_SAVED');
+    keepFails = false;
+    const result = await answer(ADDRESS, INPUT, { fetch: s.fetch, dir, maxRetries: 0 });
+    expect(s.children.size).toBe(1);
+    const posts = s.calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/keep'));
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.body).toEqual(posts[0]!.body);
+    expect(keeps(s).every((url) => url === `${result.link}/keep`)).toBe(true);
   });
 });
 
