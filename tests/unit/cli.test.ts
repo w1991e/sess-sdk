@@ -382,7 +382,23 @@ describe('sess verify <file>', () => {
       expect(r.stderr, label).not.toContain('NETWORK-ATTEMPT');
       for (const k of corpusTrustedKeys().keys) expect(r.stderr, label).not.toContain(k.x);
     }
-    const help = await sess(['--help']);
+    const both = await sess(['--help']);
+    expect([both.code, both.stderr, both.stdout]).toEqual([
+      0,
+      '',
+      `Usage: sess <command> [options]
+
+Commands:
+  verify <file>   checks a Sess receipt on this computer
+  answer <link>   reads a Sess link someone gave you to answer, or answers it
+
+Run sess <command> --help for its options.
+`,
+    ]);
+    expect(
+      (await sess(['answer', '--help'])).stdout.startsWith('Usage: sess answer <link> [options]\n'),
+    ).toBe(true);
+    const help = await sess(['verify', '--help']);
     expect(help.code).toBe(0);
     expect(help.stdout.startsWith('Usage: sess verify <file> [options]\n')).toBe(true);
     expect(help.stdout).not.toMatch(/without Sess/i);

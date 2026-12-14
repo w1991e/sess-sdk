@@ -200,7 +200,9 @@ describe('the usage errors print their signed rows (SV-02 to SV-12)', () => {
     expect(await usage(['verify', file, '--session', 'a', '--session', 'b'])).toBe(
       '--session is given more than once', // SV-04
     );
-    expect(await usage(['check', file])).toBe('the only command is: verify <file>'); // SV-05
+    expect(await usage(['check', file])).toBe(
+      'the commands are: verify <file> and answer <link>', // SV-05
+    );
     expect(await usage(['verify'])).toBe('give exactly one file'); // SV-06
     expect(await usage(['verify', file, '--session='])).toBe('--session needs a value'); // SV-07
     expect(await usage(['verify', file, '--issuer', 'http://x.test'])).toBe(
