@@ -35,8 +35,8 @@ SHA-256 must equal it). A packed change before the tag updates these values in t
 | Field     | Value                                                                                             |
 | --------- | ------------------------------------------------------------------------------------------------- |
 | Filename  | `sess.si-openclaw-0.4.1.tgz`                                                                      |
-| SHA-256   | `f423ba71c4c88283516a263c8a65fd8c29c5e06d4fc8bd0317a2094fa8bf0db3`                                |
-| Integrity | `sha512-knsDYGffEYVhLvgw5Baasxr8Aa2xauZwWwJk3hnB7kCEzupvapNApUrIfPagoC/nGB5SH9OwF5P76e+bGofKyw==` |
+| SHA-256   | `03693c63c8f847686574c23f2e287b3435f29654b9ae34bb1094423cefd5b721`                                |
+| Integrity | `sha512-vgZb6lJMPf2nYeLF1kJZhC3CUXDw1n/h9Ddzkqjslm2c8v/MsuTV7gLVKDe29ksIk1LkwS4VvdmHZVuVeDpWfQ==` |
 
 ## Prerequisites (owner actions, in order)
 
