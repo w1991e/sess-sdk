@@ -123,6 +123,47 @@ describe('readLink', () => {
     expect((await refusedWith(readLink(LINK, { fetch }))).code).toBe('INVALID_RESPONSE');
   });
 
+  // Sess car c's reader contract (Sess founder 2026-12-14 02:26Z item 16): six string members and an
+  // optional `skill`; an unknown member is tolerated only as a string, and ignored.
+  describe('help, as a version 1 reader takes it', () => {
+    const HELP = {
+      what: 'w',
+      answer: 'a',
+      wait: 'x',
+      keep: 'k',
+      tools: 't',
+      guide: 'https://docs.example/g/',
+    };
+
+    it('takes the six members, with or without skill', async () => {
+      const { fetch } = mockFetch(
+        json({ ...ACTIVE, help: HELP }),
+        json({ ...ACTIVE, help: { ...HELP, skill: 's' } }),
+      );
+      expect((await readLink(LINK, { fetch })).data.help).toEqual(HELP);
+      expect((await readLink(LINK, { fetch })).data.help).toEqual({ ...HELP, skill: 's' });
+    });
+
+    it('ignores an unknown string member: the read is the same as without it', async () => {
+      const { fetch } = mockFetch(json({ ...ACTIVE, help: { ...HELP, a_later_member: 'later words' } }));
+      expect((await readLink(LINK, { fetch })).data).toEqual({ ...ACTIVE, help: HELP });
+    });
+
+    it.each([
+      ['an unknown number', { ...HELP, a_later_member: 1 }],
+      ['an unknown null', { ...HELP, a_later_member: null }],
+      ['an unknown object', { ...HELP, a_later_member: { text: 'x' } }],
+      ['a skill that is not a string', { ...HELP, skill: 1 }],
+      ['a known member that is not a string', { ...HELP, guide: 1 }],
+      ['help that is not an object', 'words'],
+    ])('refuses %s', async (_why, help) => {
+      const { fetch } = mockFetch(json({ ...ACTIVE, help }));
+      const e = await refusedWith(readLink(LINK, { fetch }));
+      expect([e.kind, e.code]).toEqual(['protocol', 'INVALID_RESPONSE']);
+      expectNoLink(e);
+    });
+  });
+
   it('a page in place of JSON is LINK_PAGE_ONLY: answered on its page, not here', async () => {
     const { fetch } = mockFetch(
       new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8' } }),

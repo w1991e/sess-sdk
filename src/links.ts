@@ -50,6 +50,7 @@ export interface LinkHelp {
   keep?: string;
   tools?: string;
   guide?: string;
+  skill?: string;
 }
 
 /** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
@@ -241,7 +242,7 @@ function isGrant(value: unknown): value is LinkGrant {
 }
 
 const STATES: readonly string[] = ['active', 'waiting', 'completed'];
-const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide'] as const;
+const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill'] as const;
 
 function decodeLinkRead(value: unknown): LinkRead {
   const v = object(value);
@@ -260,12 +261,17 @@ function decodeLinkRead(value: unknown): LinkRead {
   } else if (v.interaction !== undefined || v.response_schema !== undefined) protocol();
   if (v.can_receive_next !== undefined && (v.state !== 'waiting' || typeof v.can_receive_next !== 'boolean'))
     protocol();
-  if (v.help !== undefined) {
-    const help = object(v.help);
-    for (const name of HELP_MEMBERS)
-      if (help[name] !== undefined && typeof help[name] !== 'string') protocol();
-  }
-  return value as LinkRead;
+  if (v.help === undefined) return value as LinkRead;
+  return { ...v, help: decodeLinkHelp(v.help) } as LinkRead;
+}
+
+// A member this version does not know is tolerated only as a string, and left out of the read.
+function decodeLinkHelp(value: unknown): LinkHelp {
+  const served = object(value);
+  if (Object.values(served).some((text) => typeof text !== 'string')) protocol();
+  const help: LinkHelp = {};
+  for (const name of HELP_MEMBERS) if (served[name] !== undefined) help[name] = served[name] as string;
+  return help;
 }
 
 function decodeAcknowledgment(value: unknown): LinkAnswerAcknowledgment {

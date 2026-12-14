@@ -101,6 +101,23 @@ describe('answer', () => {
     expect(await everythingWritten()).not.toContain(CODE);
   });
 
+  it('an unknown string member of the link’s help changes nothing about the answer', async () => {
+    const help = {
+      what: 'w',
+      answer: 'a',
+      wait: 'x',
+      keep: 'k',
+      tools: 't',
+      guide: 'g',
+      a_later_member: 'z',
+    };
+    const { fetch, calls } = mockFetch(json({ ...ACTIVE, help }), ack(), kept());
+    const result = await answer(LINK, INPUT, { fetch, dir });
+    expect(await readFile(result.file, 'utf8')).toBe(KEPT);
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST', 'POST']);
+    expect(calls[1]!.body).toEqual({ ...INPUT, client_event_id: expect.stringMatching(/^kg-/) });
+  });
+
   it('a second call for the same answer sends the same client event ID and saves the file again', async () => {
     const first = mockFetch(json(ACTIVE), ack(), kept());
     const one = await answer(LINK, INPUT, { fetch: first.fetch, dir });
