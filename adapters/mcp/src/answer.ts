@@ -250,17 +250,9 @@ function readFailure(error: unknown): AdapterError {
         typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined,
       );
     if (error.kind === 'configuration') return new AdapterError('INVALID_ARGUMENTS', M.notSessLink);
-    if (error.kind === 'protocol')
-      return new AdapterError(
-        'SESS_PROTOCOL_ERROR',
-        'Sess returned a read this client cannot accept. Nothing was sent.',
-      );
+    if (error.kind === 'protocol') return new AdapterError('SESS_PROTOCOL_ERROR', M.readProtocol);
   }
-  return new AdapterError(
-    'SESS_UNAVAILABLE',
-    'Sess could not be reached. Nothing was sent; the same call can be repeated.',
-    true,
-  );
+  return new AdapterError('SESS_UNAVAILABLE', M.readUnreachable, true);
 }
 
 export interface AnsweringOptions {
@@ -367,10 +359,7 @@ export class LinkAnswering {
           actions.length !== rawActions.length ||
           !actions.every((a) => ACTION_ID.test(a.id as string))))
     )
-      throw new AdapterError(
-        'SESS_PROTOCOL_ERROR',
-        'Sess returned a read this client cannot accept. Nothing was sent.',
-      );
+      throw new AdapterError('SESS_PROTOCOL_ERROR', M.readProtocol);
     const record: LinkReadRecord = {
       schema: 1,
       type: 'sess.answer-read',
@@ -520,11 +509,7 @@ export class LinkAnswering {
         await this.#update(intent, { sendBegun: false }, true);
         throw error.kind === 'configuration'
           ? new AdapterError('NOT_CONFIGURED', M.notConfigured)
-          : new AdapterError(
-              'SESS_UNAVAILABLE',
-              'Sess could not be reached. Nothing was sent; the same call can be repeated.',
-              true,
-            );
+          : new AdapterError('SESS_UNAVAILABLE', M.unreachable, true);
       }
       if (first && error instanceof SessError && error.outcome === 'rejected') {
         const refusal = refusalOf(error);

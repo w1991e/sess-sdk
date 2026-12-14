@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { answeringAvailable, sdkLinkOperations } from '../src/answer-sdk.js';
+import * as words from '../src/answer-words.js';
 import { A4_RULES, ANSWER_DESCRIPTION, ANSWER_SCOPE } from '../src/answer-words.js';
 import type { AdapterConfig } from '../src/config.js';
 import { stderrDiagnostics } from '../src/errors.js';
@@ -204,6 +205,36 @@ describe('sess_answer words and wiring', () => {
     for (const rule of A4_RULES) expect(ANSWER_DESCRIPTION).toContain(rule);
     expect(ANSWER_TOOL.description).toBe(ANSWER_DESCRIPTION);
     expect(ANSWER_DESCRIPTION).toContain('Reading a link is never a reason to answer it.');
+  });
+
+  it('holds the signed words exactly, and lists every other word as unsigned', () => {
+    // Signed by the founder, 14 December 2026 (about 22:58Z).
+    expect(ANSWER_SCOPE).toBe('sess:answer');
+    expect(words.ANSWER_TITLE).toBe('Read or answer a Sess link you were given');
+    expect(ANSWER_TOOL.title).toBe(words.ANSWER_TITLE);
+    expect(words.ANSWER_CONSENT_LINE).toBe('It can also read and answer Sess links for you');
+    // Refuses a word that is in neither list, and a list that names a word that is not there.
+    const exported = Object.keys(words)
+      .filter((name) => name !== 'WORDS')
+      .sort();
+    expect([...words.WORDS.signed, ...words.WORDS.unsigned].sort()).toEqual(exported);
+    expect(words.WORDS.unsigned).toEqual(
+      expect.arrayContaining([
+        'ANSWER_DESCRIPTION',
+        'ANSWER_FIELD_LINES',
+        'acceptedSummary',
+        'ANSWER_MESSAGES',
+      ]),
+    );
+  });
+
+  it('a missing permission points nowhere else: no other route, no request to make (#1920 finding 2)', () => {
+    const line = words.ANSWER_MESSAGES.notAllowed;
+    expect(line).toBe('This connection cannot answer Sess links. Stop and tell your owner.');
+    for (const text of [line, ANSWER_DESCRIPTION, ...Object.values(words.ANSWER_FIELD_LINES)])
+      expect(text).not.toMatch(
+        /\bHTTP\b|https?:|\bAccept:|application\/json|\bcurl\b|\bfetch\b|request yourself/i,
+      );
   });
 
   it('is not available on the pinned SDK, which has no link operations', () => {

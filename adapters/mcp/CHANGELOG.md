@@ -18,7 +18,7 @@ inputs and results.
   `ANSWER_CONFLICT`. An answer with no read before it is refused.
 - `sess_answer` never reads or answers a link this server created for the same key or connection
   (`NOT_ANSWERABLE`). A question that has changed since it was read is `STALE_REVISION`.
-- On a hosted connection, `sess_answer` needs its own permission, `sess:answer.provisional`, asked
+- On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
   for beside `sess:interact`.
 
 ## 0.10.0
