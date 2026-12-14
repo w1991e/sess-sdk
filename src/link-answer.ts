@@ -164,7 +164,8 @@ async function writeTemporary(dir: string, text: string): Promise<string> {
 
 /**
  * Creates a file whole or not at all, and only where there is none: true once it is durable, false
- * when something is already at the path (then nothing there is touched).
+ * when something is already at the path (then nothing there is touched). Where the filesystem has no
+ * hard links, a power cut during the write can leave part of it.
  */
 async function createFile(path: string, text: string): Promise<boolean> {
   const dir = await makeDirectory(path);
@@ -403,16 +404,22 @@ async function recordAccepted(
 /**
  * Puts the grant back where it is gone: another call for the same answer, refused, removes the one
  * it made. An outcome is only reported unknown with its secret on disk, as far as this can do it.
+ * The gap: if the other call removes the grant and this process is killed before it reports, the
+ * secret is gone. An answer Sess accepted then reads as not answered on the next run, and its signed
+ * file cannot be fetched; Sess still takes one answer a revision, never two.
  */
 async function keepGrant(run: Run, stored: StoredGrant): Promise<void> {
   await createFile(run.grantFile, grantText(run, stored)).catch(() => false);
 }
 
-/** Removes the grant of a definitely refused or unsent answer, while the file is still exactly it. */
+/**
+ * Removes the grant of a definitely refused or unsent answer, while the file still holds its secret
+ * and no acceptance.
+ */
 async function removeGrant(run: Run, stored: StoredGrant): Promise<void> {
   try {
-    const bytes = await bytesAt(run.grantFile, MAX_GRANT_FILE_BYTES);
-    if (bytes?.toString('utf8') !== grantText(run, stored)) return;
+    const now = await loadGrant(run);
+    if (now?.grant.secret !== stored.grant.secret || now.accepted !== undefined) return;
     await rm(run.grantFile);
     await syncDirectory(dirname(resolve(run.grantFile)));
   } catch {
@@ -653,7 +660,7 @@ function unknownOutcome(cause: unknown, reason?: string): SessError {
 }
 
 const outExists = () =>
-  configuration('There is already a file where the signed file would be saved. Give another path as out.', {
+  configuration('Something is already where the signed file would be saved. Give another path as out.', {
     code: 'OUT_EXISTS',
   });
 const outUnusable = () =>

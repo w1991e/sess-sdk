@@ -589,6 +589,18 @@ describe('an outcome that is not known', () => {
     expect(await written()).toEqual([]);
   });
 
+  it('a refused answer’s grant is removed whatever order its file holds the answer in', async () => {
+    await earlierLostSend();
+    const [path, text] = (await grants())[0]!;
+    const stored = JSON.parse(text) as { answer: Record<string, unknown> };
+    const reordered = { ...stored, answer: Object.fromEntries(Object.entries(stored.answer).reverse()) };
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(stored));
+    await writeFile(path, `${JSON.stringify(reordered)}\n`);
+    const later = sess({ answer: () => refusal(422, 'VALIDATION_FAILED') });
+    expect(facts(await failure(run(later)))).toEqual(['api', 'VALIDATION_FAILED', 'rejected']);
+    expect(await written()).toEqual([]);
+  });
+
   it('is never reported without the grant on disk, though another call removed it', async () => {
     await earlierLostSend();
     const before = await grants();
