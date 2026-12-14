@@ -28,7 +28,13 @@ import {
   type LinkReadRecord,
   type LinkReadState,
 } from './answer-store.js';
-import { ANSWER_MESSAGES as M, QUOTED_AS_DATA, RULE_3_REMINDER, acceptedSummary } from './answer-words.js';
+import {
+  ANSWER_MESSAGES as M,
+  PROPOSED_MESSAGES as P,
+  QUOTED_AS_DATA,
+  RULE_3_REMINDER,
+  acceptedSummary,
+} from './answer-words.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { answerData, type JsonObject } from './validate.js';
 
@@ -224,10 +230,11 @@ function refusalError(refusal: AnswerRefusal, retryAfterMs?: number): AdapterErr
   switch (refusal) {
     case 'STALE_REVISION':
       return new AdapterError('STALE_REVISION', M.stale);
+    // A send Sess refused: the request left, so never "Nothing was sent".
     case 'NOT_FOUND':
-      return new AdapterError('NOT_FOUND', M.notFound);
+      return new AdapterError('NOT_FOUND', P.notFoundRefused);
     case 'NOT_ANSWERABLE':
-      return new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
+      return new AdapterError('NOT_ANSWERABLE', P.notAnswerableRefused);
     case 'RATE_LIMITED':
       return new AdapterError(
         'RATE_LIMITED',
@@ -250,9 +257,9 @@ function readFailure(error: unknown): AdapterError {
         typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined,
       );
     if (error.kind === 'configuration') return new AdapterError('INVALID_ARGUMENTS', M.notSessLink);
-    if (error.kind === 'protocol') return new AdapterError('SESS_PROTOCOL_ERROR', M.readProtocol);
+    if (error.kind === 'protocol') return new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
   }
-  return new AdapterError('SESS_UNAVAILABLE', M.readUnreachable, true);
+  return new AdapterError('SESS_UNAVAILABLE', P.readUnreachable, true);
 }
 
 export interface AnsweringOptions {
@@ -359,7 +366,7 @@ export class LinkAnswering {
           actions.length !== rawActions.length ||
           !actions.every((a) => ACTION_ID.test(a.id as string))))
     )
-      throw new AdapterError('SESS_PROTOCOL_ERROR', M.readProtocol);
+      throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
     const digest = linkDigest(link.origin, link.path);
     // Reads of one link are saved with strictly increasing readAt, so "a later read" is never a tie.
     const previous = await this.#o.store.loadRead(digest).catch(() => undefined);
@@ -472,7 +479,12 @@ export class LinkAnswering {
       updatedAt: now,
     };
     // Nothing is sent unless the intent is saved: a failure here throws before any send.
-    await store.saveIntent(fresh);
+    try {
+      await store.saveIntent(fresh);
+    } catch (error) {
+      if (error instanceof AdapterError) throw new AdapterError('STATE_STORE_ERROR', M.notSaved, true);
+      throw error;
+    }
     return this.#send(href, fresh, signal);
   }
 
@@ -517,7 +529,7 @@ export class LinkAnswering {
         await this.#update(intent, { sendBegun: false }, true);
         throw error.kind === 'configuration'
           ? new AdapterError('NOT_CONFIGURED', M.notConfigured)
-          : new AdapterError('SESS_UNAVAILABLE', M.unreachable, true);
+          : new AdapterError('SESS_UNAVAILABLE', P.unreachable, true);
       }
       if (first && error instanceof SessError && error.outcome === 'rejected') {
         const refusal = refusalOf(error);

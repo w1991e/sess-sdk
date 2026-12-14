@@ -134,12 +134,16 @@ export function answerScenarios(
           link.nextSend = { status: 429, code: 'RATE_LIMITED', retryAfterMs: 5_000 };
           const limited = await failure(run().answer(answerArgs(link)));
           expect(limited.code).toBe('RATE_LIMITED');
-          expect(limited.message).toBe('Wait 5 seconds. Read again before deciding whether to answer.');
+          expect(limited.message).toBe(
+            'Sess asked for a pause. Wait 5 seconds, then read the link again before answering.',
+          );
           expect(link.sends).toBe(1);
           // The identical call without a new read: refused here, nothing sent to Sess.
           const blind = await failure(run().answer(answerArgs(link)));
           expect(blind.code).toBe('RATE_LIMITED');
-          expect(blind.message).toMatch(/^Wait for the delay shown/);
+          expect(blind.message).toBe(
+            'Sess asked for a pause. Wait a little, then read the link again before answering.',
+          );
           expect(link.sends).toBe(1);
           t += delayMs;
           await run().read(link.href);
