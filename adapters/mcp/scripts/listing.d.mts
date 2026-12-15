@@ -2,8 +2,8 @@
 export interface ListingInputs {
   listing: any;
   manifest: any;
+  /** Every tool of the release, from src/tools.ts TOOL_CATALOG (catalogTools): scopes and listedWith. */
   tools: readonly any[];
-  toolNames: readonly string[];
   envNames: readonly string[];
   /** The signed receipt-check sentences (CD-09 with R21-I2) after the one-liner in package.json. */
   receiptCheck: string;
@@ -20,6 +20,10 @@ export const PRICING_WORDS: RegExp[];
 export const NAME_IS_FREE: RegExp;
 export const PRODUCTION_REMOTE: string;
 export function registryListsPackage(listing: any): boolean;
+export function catalogTools(catalog: readonly any[]): any[];
+export function toolScopes(tools: readonly any[]): string[];
+export function openaiAuth(listing: any): Record<string, unknown>;
+export function checkOpenaiAuth(extensions: any, serverUrl: string): string[];
 export function formatJson(value: unknown): string;
 export function cursorDeeplink(name: string, config: unknown): string;
 export function generate(inputs: ListingInputs): Map<string, string>;
@@ -31,7 +35,13 @@ export function validate(
 ): { errors: string[]; blockers: string[] };
 export function pngSize(bytes: Uint8Array | undefined): { width: number; height: number } | undefined;
 export function checkIconFiles(listing: any, read: (path: string) => Uint8Array | undefined): string[];
-export function skillFiles(listing: any): { name: string; path: string; sha256: string }[];
+export function skillFiles(listing: any): {
+  name: string;
+  path: string;
+  sha256: string;
+  /** Where the skill is also a public web skill (scripts/check-skill.mjs). */
+  published?: { name: string; on: string[]; copies: Record<string, string> };
+}[];
 export function checkSkillFiles(
   listing: any,
   toolNames: readonly string[],

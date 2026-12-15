@@ -64,7 +64,8 @@ export const PRICING_WORDS = [
 export const NAME_IS_FREE = /\ba free name\b|\bname is not free\b/gi;
 
 // Documented submission limits (https://developers.openai.com/apps-sdk/deploy/submission.md and
-// app-submission-guidelines.md, read 2026-10-23). No published JSON schema covers
+// app-submission-guidelines.md, read 2026-10-23; the five-and-three case rule re-read 2026-12-15).
+// No published JSON schema covers
 // extensions.com.openai.
 const OPENAI = {
   displayName: 30,
@@ -132,6 +133,16 @@ function emit(value, indent, prefix, trailing = 0) {
 
 // ---------------------------------------------------------------------------------------------
 // Generation
+
+/**
+ * The scopes a hosted connection is asked for: every scope the catalog's tools need (inputs.tools,
+ * from src/tools.ts TOOL_CATALOG), in catalog order.
+ */
+export const toolScopes = (tools) => [...new Set(tools.flatMap((t) => t.scopes ?? []))];
+
+/** The catalog's entries as the generator reads them: each tool with its scopes and listing rule. */
+export const catalogTools = (catalog) =>
+  catalog.map((e) => ({ ...structuredClone(e.tool), scopes: [...e.scopes], listedWith: e.listedWith }));
 
 const toolRows = (tools) =>
   tools.map((t) => ({
@@ -256,7 +267,7 @@ function pluginJson({ listing, manifest, tools }) {
         interface: defined({
           displayName: listing.displayName,
           shortDescription: listing.copy.short,
-          longDescription: listing.copy.long,
+          longDescription: openaiLong(listing.copy),
           developerName: listing.publisher.name,
           category: openai.category,
           capabilities: tools.map((t) => t.title),
@@ -382,10 +393,34 @@ function claudePluginJson({ listing, manifest }) {
   };
 }
 
+/**
+ * OpenAI's auth declaration for the one remote server (providers.agentPlugin.openaiAuth), from the
+ * hosted server's OAuth facts (remote.auth). The packaging layer only: no other manifest carries it.
+ * `client` (and dcr's registrationUrl) only once an owner has chosen the mode.
+ */
+export function openaiAuth(listing) {
+  const auth = listing.remote.auth;
+  const mode = listing.providers.agentPlugin.openaiAuth?.clientMode ?? null;
+  return defined({
+    type: auth.type,
+    authorizationUrl: auth.authorizationEndpoint,
+    tokenUrl: `${auth.issuer}${auth.tokenPath}`,
+    registrationUrl: mode === 'dcr' ? `${auth.issuer}${auth.registrationPath}` : undefined,
+    resource: listing.remote.url,
+    client: mode === null ? undefined : { mode },
+  });
+}
+
 function mcpJson({ listing }) {
   return {
     $schema: listing.providers.agentPlugin.schemas.mcp.id,
-    mcpServers: { [listing.name]: { type: listing.remote.type, url: listing.remote.url } },
+    mcpServers: {
+      [listing.name]: {
+        type: listing.remote.type,
+        url: listing.remote.url,
+        extensions: { 'com.openai': { auth: openaiAuth(listing) } },
+      },
+    },
   };
 }
 
@@ -394,17 +429,25 @@ const hintLine = (t) => {
   const notes = [a.readOnlyHint ? 'read-only' : 'writes'];
   if (a.destructiveHint) notes.push('cannot be undone');
   if (a.idempotentHint) notes.push('safe to repeat');
-  return `- \`${t.name}\`: ${t.title} (${notes.join(', ')})`;
+  // A tool listed only on a connection holding its own permission says so (PROPOSED words).
+  const listed = t.listedWith ? `; listed only where the connection allows \`${t.listedWith}\`` : '';
+  return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
 
 /**
- * The plugin README's opening paragraphs: the long's, with copy.inboxParagraph as the third (after
- * the long's second). The inbox paragraph is the README's own: the long stays three paragraphs
- * everywhere else it is generated.
+ * The plugin README's opening paragraphs: the long's, with copy.inboxParagraph as the third and
+ * copy.answerParagraph as the fourth (after the long's second). The inbox paragraph is the README's
+ * own; the answer paragraph is also OpenAI's (openaiLong).
  */
 const readmeParagraphs = (copy) => {
   const long = copy.long.split('\n\n');
-  return [...long.slice(0, 2), copy.inboxParagraph, ...long.slice(2)];
+  return [...long.slice(0, 2), copy.inboxParagraph, copy.answerParagraph, ...long.slice(2)];
+};
+
+/** OpenAI's longDescription: the long, with copy.answerParagraph after its second paragraph. */
+const openaiLong = (copy) => {
+  const long = copy.long.split('\n\n');
+  return [...long.slice(0, 2), copy.answerParagraph, ...long.slice(2)].join('\n\n');
 };
 
 function pluginReadme({ listing, tools }) {
@@ -547,7 +590,7 @@ function claudeConnector({ listing, tools }) {
     authentication: {
       type: listing.remote.auth.type,
       authorizationServer: listing.remote.auth.issuer,
-      scopes: listing.remote.auth.scopes,
+      scopes: toolScopes(tools),
       clientRegistration: listing.remote.auth.clientRegistration,
     },
     websiteUrl: url(listing.urls.website),
@@ -1132,8 +1175,67 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
  * @returns {{ errors: string[], blockers: string[] }} errors fail the check; blockers are owner
  *   actions that must be resolved before a submission and never make the check fail.
  */
+/** Keys that would carry a credential: none may appear anywhere in a server's OpenAI settings. */
+const SECRET_KEY = /secret|token(?!Url$|EndpointAuthMethod$)|password|api.?key|bearer|credential/i;
+
+/**
+ * OpenAI's documented auth rules for a public remote server (providers.agentPlugin.openaiAuth.source):
+ * extensions holds `com.openai` only, with `auth` only; type oauth; HTTPS endpoints with no
+ * credentials or fragment; the resource is the server's URL; client absent (an owner blocker) or
+ * one of the modes, dcr with registrationUrl, cimd with nothing else; no secret, token or key.
+ * @returns {string[]} errors
+ */
+export function checkOpenaiAuth(extensions, serverUrl) {
+  const errors = [];
+  const keys = (value) => (value && typeof value === 'object' ? Object.keys(value) : []);
+  if (
+    JSON.stringify(keys(extensions)) !== '["com.openai"]' ||
+    JSON.stringify(keys(extensions['com.openai'])) !== '["auth"]'
+  )
+    return ['mcp.json server must carry extensions["com.openai"].auth and nothing else there'];
+  const auth = extensions['com.openai'].auth;
+  const walk = (value, path) => {
+    for (const [k, v] of Object.entries(value ?? {})) {
+      if (SECRET_KEY.test(k)) errors.push(`mcp.json OpenAI auth must not carry ${path}${k}`);
+      if (v && typeof v === 'object') walk(v, `${path}${k}.`);
+    }
+  };
+  walk(auth, '');
+  const cleanHttps = (u) => {
+    if (!httpsUrl(u)) return false;
+    const parsed = new URL(u);
+    return parsed.username === '' && parsed.password === '' && parsed.hash === '';
+  };
+  if (auth.type !== 'oauth')
+    errors.push('mcp.json OpenAI auth.type must be oauth: every tool needs a connection');
+  for (const field of ['authorizationUrl', 'tokenUrl'])
+    if (!cleanHttps(auth[field]))
+      errors.push(`mcp.json OpenAI auth.${field} must be HTTPS, with no credentials or fragment`);
+  if (auth.resource !== serverUrl) errors.push('mcp.json OpenAI auth.resource must be the server URL');
+  const allowed = ['type', 'authorizationUrl', 'tokenUrl', 'registrationUrl', 'resource', 'client'];
+  for (const k of keys(auth))
+    if (!allowed.includes(k)) errors.push(`mcp.json OpenAI auth must not carry ${k}`);
+  const client = auth.client;
+  if (client !== undefined) {
+    if (client.mode === 'dcr') {
+      if (!cleanHttps(auth.registrationUrl))
+        errors.push('mcp.json OpenAI auth: dcr needs an HTTPS registrationUrl');
+      if (JSON.stringify(keys(client)) !== '["mode"]')
+        errors.push('mcp.json OpenAI auth: dcr takes only client.mode');
+    } else if (client.mode === 'cimd') {
+      if (JSON.stringify(keys(client)) !== '["mode"]')
+        errors.push('mcp.json OpenAI auth: cimd takes only client.mode');
+      if ('registrationUrl' in auth) errors.push('mcp.json OpenAI auth: cimd takes no registrationUrl');
+    } else
+      errors.push('mcp.json OpenAI auth.client.mode must be dcr or cimd (Sess issues no provided client)');
+  } else if ('registrationUrl' in auth)
+    errors.push('mcp.json OpenAI auth: registrationUrl only with client mode dcr');
+  return errors;
+}
+
 export function validate(inputs, files, schemaTexts) {
-  const { listing, manifest, tools, toolNames, envNames } = inputs;
+  const { listing, manifest, tools, envNames } = inputs;
+  const toolNames = tools.map((t) => t.name);
   const errors = [];
   const blockers = [];
   const json = (path) => JSON.parse(files.get(path));
@@ -1148,9 +1250,12 @@ export function validate(inputs, files, schemaTexts) {
   if (listing.copy.registry.length > 100) errors.push('copy.registry is over 100 characters');
   if (listing.copy.long.length > OPENAI.longDescription) errors.push('copy.long is over 4000 characters');
   if (listing.displayName.length > OPENAI.displayName) errors.push('displayName is over 30 characters');
-  if (JSON.stringify(tools.map((t) => t.name)) !== JSON.stringify([...toolNames]))
-    errors.push('tool list does not match TOOL_NAMES');
+  if (new Set(toolNames).size !== toolNames.length) errors.push('the tool catalog names a tool twice');
   for (const t of tools) {
+    if (!Array.isArray(t.scopes) || t.scopes.length === 0 || t.scopes.some((s) => !/^sess:[a-z]+$/.test(s)))
+      errors.push(`${t.name}: the catalog must name the scopes it needs`);
+    if (t.listedWith !== undefined && !t.scopes?.includes(t.listedWith))
+      errors.push(`${t.name}: listed only with a scope it does not need`);
     if (typeof t.title !== 'string' || t.title.length === 0) errors.push(`${t.name}: missing title`);
     if (t.annotations?.title !== t.title) errors.push(`${t.name}: annotations.title must equal its title`);
     for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'])
@@ -1230,14 +1335,28 @@ export function validate(inputs, files, schemaTexts) {
     errors,
     'plugin.json',
   );
-  schemaCheck(compile(Ajv2020, schemaTexts.mcp, ap.schemas.mcp, errors, 'mcp.json'), mcp, errors, 'mcp.json');
+  // The vendored 1.0.0 schema allows no `extensions` on a server entry, where OpenAI's submission
+  // format puts its auth: the schema checks everything else, and OpenAI's rules are encoded below.
+  const mcpWithoutExtensions = structuredClone(mcp);
+  for (const s of Object.values(mcpWithoutExtensions.mcpServers ?? {})) delete s.extensions;
+  schemaCheck(
+    compile(Ajv2020, schemaTexts.mcp, ap.schemas.mcp, errors, 'mcp.json'),
+    mcpWithoutExtensions,
+    errors,
+    'mcp.json',
+  );
   const servers = Object.values(mcp.mcpServers);
   if (servers.length !== 1) errors.push('mcp.json must declare exactly one MCP server');
   for (const s of servers) {
     if (s.type !== 'streamable-http' || !httpsUrl(s.url))
       errors.push('mcp.json server must be remote HTTPS streamable-http');
     if (s.headers && Object.keys(s.headers).length) errors.push('mcp.json server must not carry headers');
+    errors.push(...checkOpenaiAuth(s.extensions, s.url));
   }
+  if ((ap.openaiAuth?.clientMode ?? null) === null)
+    blockers.push(
+      'OpenAI: the auth client mode (dcr or cimd; Sess supports both) is not chosen; mcp.json declares no client until it is',
+    );
   // Cursor's manifest in the same bundle: this server at this version, naming the bundle's own files.
   const cursorPlugin = listing.providers.cursorPlugin;
   if (cursorPlugin.output !== `${PLUGIN_DIR}/.cursor-plugin/plugin.json`)
@@ -1362,6 +1481,16 @@ export function validate(inputs, files, schemaTexts) {
     pluginReadmeText.split('\n## ')[0].split('\n\n')[3] !== listing.copy.inboxParagraph
   )
     errors.push(`${PLUGIN_DIR}/README.md's third paragraph must be listing.json's inboxParagraph`);
+  // What the bundle also does: answering, in the README and OpenAI's long description alike.
+  if (
+    typeof listing.copy.answerParagraph !== 'string' ||
+    pluginReadmeText.split('\n## ')[0].split('\n\n')[4] !== listing.copy.answerParagraph ||
+    plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2] !==
+      listing.copy.answerParagraph
+  )
+    errors.push(
+      `${PLUGIN_DIR}/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph`,
+    );
   // How to use it: listing.json's signed prompts, after Connect and before Tools (founder 2026-12-13
   // 05:29Z item 3, C). Each names Sess (founder 2026-11-05, C-2: a plain "Ask me…" is answered by the
   // host's own question panel).
@@ -1436,7 +1565,9 @@ export function validate(inputs, files, schemaTexts) {
       );
     if ('tools_triggered' in c) errors.push('a negative test case must not name tools');
   }
-  // Initial MCP review needs exactly five positive and three negative cases.
+  // Initial MCP review needs exactly five positive and three negative cases (OpenAI's submission
+  // page, re-read 2026-12-15: "Initial MCP app review requires exactly five positive and three
+  // negative cases.").
   if (
     review.test_cases.positive.length !== OPENAI.positive ||
     review.test_cases.negative.length !== OPENAI.negative
@@ -1563,6 +1694,8 @@ export function validate(inputs, files, schemaTexts) {
   // Owner actions before any submission. These never fail the check.
   if (listing.copy.status !== 'approved')
     blockers.push('all: listing copy is PROPOSED and awaits the founder’s line-by-line sign-off');
+  for (const item of listing.copy.proposed?.items ?? [])
+    blockers.push(`all: PROPOSED words await sign-off: ${item}`);
   if (listing.remote.status !== 'qualified')
     blockers.push(
       `all remote entries: ${listing.remote.url} is ${listing.remote.status} (production host qualification pending)`,
@@ -1659,18 +1792,14 @@ function walk(dir) {
 async function loadInputs() {
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'tools.js'))) throw new Error('dist/ is missing: run npm run build first');
-  const { TOOLS, TOOL_NAMES, RECEIPT_CHECK, ANSWER_TOOL_NAME } = await import(
-    pathToFileURL(join(dist, 'tools.js')).href
-  );
+  const { TOOL_CATALOG, RECEIPT_CHECK } = await import(pathToFileURL(join(dist, 'tools.js')).href);
   const { ENV } = await import(pathToFileURL(join(dist, 'config.js')).href);
   return {
     listing: readJson('listing.json'),
     manifest: readJson('package.json'),
-    tools: TOOLS,
-    toolNames: [...TOOL_NAMES],
-    // sess_answer is listed only where the SDK can answer links, so it is not in TOOL_NAMES; a skill
-    // may still name it (the receiving skill, answer-a-link).
-    skillToolNames: [...TOOL_NAMES, ANSWER_TOOL_NAME],
+    // Every tool of the release, sess_answer included, with the scopes it needs and where it is
+    // listed: the one catalog (src/tools.ts TOOL_CATALOG) every host's output derives from.
+    tools: catalogTools(TOOL_CATALOG),
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
@@ -1719,8 +1848,10 @@ async function main(mode) {
     ),
   );
   problems.push(
-    ...checkSkillFiles(inputs.listing, inputs.skillToolNames ?? inputs.toolNames, (path) =>
-      existsSync(join(root, path)) ? readFileSync(join(root, path)) : undefined,
+    ...checkSkillFiles(
+      inputs.listing,
+      inputs.tools.map((t) => t.name),
+      (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path)) : undefined),
     ),
   );
   problems.push(...checkPackets(inputs.listing, readFileSync(join(root, 'LISTINGS.md'), 'utf8')));

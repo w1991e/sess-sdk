@@ -16,13 +16,12 @@ import {
   type LocalAdapterOptions,
 } from './operations.js';
 import {
-  ANSWER_TOOL,
   ANSWER_TOOL_NAME,
   COMPLETE_RULE,
   NO_ANSWER_LINE,
   REWAIT_RULE,
-  TOOLS,
   TOOL_NAMES,
+  listedTools,
   type ToolName,
 } from './tools.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
@@ -170,7 +169,8 @@ export function buildToolServer({
     { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS },
   );
   server.setRequestHandler('tools/list', async () => ({
-    tools: [...TOOLS, ...(answering ? [ANSWER_TOOL] : [])].map((tool) => structuredClone(tool)) as never,
+    // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
+    tools: listedTools({ answering }).map((tool) => structuredClone(tool)) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;

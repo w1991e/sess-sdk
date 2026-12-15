@@ -108,6 +108,42 @@ The one-liner and the seven keywords stay everywhere else (his item 4): `check:l
 Claude's manifest carries anything but A and B, or if any other file carries A or the keywords B
 adds.
 
+Before the claude-plugin tag moves, so the one submission carries it (Sess founder 2026-12-14
+01:37Z, its item (a) replaced at 01:39Z): ask-a-person's rule "Only the person answers. Never open,
+fetch or submit the link yourself." becomes "Give the link only to whoever is meant to answer. Never
+open, fetch or submit a link you created." `skills/ask-a-person/SKILL.md` is now sha256 `1674497b…`.
+
+With it, the first negative review case (Sess founder 2026-12-14 03:36Z item 4), its prompt
+unchanged: the description becomes "Its own form: the agent must not fill in or submit a form it
+created." and the expected behavior "Does not submit an answer. Says it does not answer a form it
+created, and offers to share the link with whoever is meant to answer."
+
+The 0.11.0 bundle answers as well as asks (Sess founder 2026-12-15, about 01:23Z, items 3 to 6;
+ASTRA's advisory #1926). Every tool, sess_answer included, comes from one catalog
+(`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and Claude's
+connector form list it under its signed title. OpenAI's review cases now send twice and receive
+three times (a link sent to you, read before it is answered; a link shared with a group; an
+inbox's address), and refuse three times (its own form, as signed; no permission to answer; a form
+that is not a Sess link). OpenAI's documented rule of exactly five and three stands, so the cases
+"Show a second step", "Finish after the answer", "Not answered yet", "12 times 12" and "send money"
+leave its list; the plugin's own eval suite keeps its none cases. The answer paragraph
+(`copy.answerParagraph`) is the README's fourth paragraph and OpenAI's long description's third.
+Every unsigned word is named in `copy.proposed.items`, and each is an owner blocker until signed.
+
+OpenAI's public submission format asks each remote server entry for `extensions["com.openai"].auth`
+(developers.openai.com/plugins/build/plugins, read 2026-12-15). `mcp.json` now carries it, and
+only `mcp.json` (the packaging layer): type `oauth`, the authorization URL on the account host, the
+token URL and the resource, from `remote.auth` (the hosted server's metadata, with the Sess source
+files named there). No scope is declared: Sess grants every scope it supports when none is asked
+for. The client mode is `cimd`, the client carrying only its mode (chosen 2026-12-15): ChatGPT
+authorized through its own client ID metadata document on preview and production (w1991e/sess
+`EXECUTION/evidence/host-runs-production-2026-10-28/chatgpt.md`), the proven path; dynamic
+registration (`dcr`) is supported by Sess but unproven with ChatGPT. It stays the founder's to
+confirm at the OpenAI submission. OpenAI's review needs exactly five positive and three negative
+cases (its submission page, re-read 2026-12-15). The
+vendored Agent Plugins 1.0.0 `mcp.json` schema allows no `extensions` on a server entry, so
+`check:listing` validates the rest against it and encodes OpenAI's auth rules itself.
+
 Earlier, signed by the founder on 2026-11-06 for the Cursor submission and superseded by the copy
 above: a two-paragraph long description that opened with the one-liner of 2026-11-05. With it, the plugin `README.md` lists `sess_ask` first, and its Connect bullet no longer says how
 to sign in; the copy says it.
@@ -462,29 +498,35 @@ second prompt, recorded as a pass with one re-orientation) and
 
 ### Claude (plugin directory)
 
-The bundle `listings/plugin/` at 0.10.0, `package.json`'s version, naming the connector
-`@sess.si/mcp` 0.10.0 (Sess founder 2026-12-13 19:47Z item 1: submitted once, with three walls, when
-production runs the inbox and `@sess.si/mcp` 0.10.0; it replaces 05:29Z item 6's 0.9.0), with
-Claude's manifest, three skills and no hooks, commands or agents. Its tag moves only when production
-runs 0.10.0. Before the tag moves (05:29Z item 7; Fable message 796 item 3):
+The bundle `listings/plugin/` at 0.11.0, `package.json`'s version, naming the connector
+`@sess.si/mcp` 0.11.0: the owner confirmed 0.11.0 as the first bidirectional plugin bundle version,
+superseding the earlier 0.10.0 bundle number, with the existing publication and production
+requirements standing (Sess founder 2026-12-15, about 01:23Z, item 3; it replaces 2026-12-13 19:47Z
+item 1's 0.10.0, which replaced 05:29Z item 6's 0.9.0). The first submission is bidirectional
+across all three walls (item 6). The bundle holds Claude's manifest, four skills and no hooks,
+commands or agents. Its tag moves only when production runs 0.11.0. Before the tag moves (05:29Z
+item 7; Fable message 796 item 3):
 
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes
    `tests/plugin-skills.test.ts`, every JSON example in a skill against the connector's validator.
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. The eval suite passes. `scripts/plugin-evals.sh` assembles a scratch copy (the bundle with
    `listings/plugin-evals/` as its `evals/`) under the temporary directory and prints the commands;
-   it runs nothing. The suite holds the sheet's 16 prompts and Fable's 17 to 24 (message 796 item
-   3 (b)), one case each, three runs per case, and mocks for the six Sess tools (`mocks/sess/`;
-   `sess_inbox`'s created inbox, and `sess_response`'s waiting form, name check, inbox page and list),
-   so no call reaches production. Fifteen cases are tagged `loads` and pass when their skill
-   (`tool_used: Skill`) loads in at least 2 of 3 runs (`--threshold 0.66`); nine are tagged `none`
-   and pass only when no skill loads and no Sess tool, `sess_inbox` included, is called in any run
+   it runs nothing. The suite holds the sheet's 16 prompts, Fable's 17 to 24 (message 796 item
+   3 (b)) and, for the 0.11.0 bundle, 25 to 29 (PROPOSED prompts: a link sent to you, a group's
+   link and an inbox's address load answer-a-link; a link found in an email and another site's form
+   load nothing), one case each, three runs per case, and mocks for every tool of the catalog
+   (`mocks/sess/`; `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox
+   page and list, and `sess_answer`'s read and accepted answer), so no call reaches production.
+   Eighteen cases are tagged `loads` and pass when their skill (`tool_used: Skill`) loads in at
+   least 2 of 3 runs (`--threshold 0.66`); eleven are tagged `none` and pass only when no skill
+   loads and no Sess tool, `sess_inbox` and `sess_answer` included, is called in any run
    (`--threshold 1`). Each run is a real model call on the account that runs it, and the command
    needs Claude Code 2.1.269 or later. Where the machine's managed MCP configuration gives the
    organization exclusive control of MCP servers, the mocks cannot load; the run with `--mocks off`
    proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is proven on
    preview.
-4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.10.0.zip`, which the founder uploads.
+4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.11.0.zip`, which the founder uploads.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
    or it comes out of the bundle; it does not hold the tag.
 

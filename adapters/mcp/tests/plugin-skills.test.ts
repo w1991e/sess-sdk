@@ -5,7 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 import { checkSkillFiles, skillFiles } from '../scripts/listing.mjs';
 import { AdapterError } from '../src/errors.js';
-import { ANSWER_TOOL_NAME, INTERACTION_EXAMPLE, TOOL_NAMES } from '../src/tools.js';
+import {
+  ANSWER_TOOL_NAME,
+  INTERACTION_EXAMPLE,
+  TOOL_CATALOG,
+  TOOL_NAMES,
+  answerResultSchema,
+} from '../src/tools.js';
 import {
   TEXT_LIMITS,
   parseAskArgs,
@@ -24,7 +30,11 @@ const readBytes = (path: string) =>
 const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 const SIGNED = {
-  'ask-a-person': 'c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4',
+  // Changed expectation (Sess founder 2026-12-14 01:37Z, item (a) as replaced at 01:39Z): one rule
+  // replaced before the claude-plugin tag moves, "Give the link only to whoever is meant to answer.
+  // Never open, fetch or submit a link you created." (was c8aeabec…, "Only the person answers. Never
+  // open, fetch or submit the link yourself.").
+  'ask-a-person': '1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60',
   // ask-a-group v4 (founder 2026-12-13 18:54Z item 2): one rule added, the closing time as a length of
   // time; then one sentence added to its description, pointing to keep-an-inbox (Sess founder
   // 2026-12-13 19:47Z item 2).
@@ -37,8 +47,8 @@ const SIGNED = {
   'answer-a-link': '81c35f94d30125951ea394d2f6030fa1e804162e892f89f020538f978063c762',
 } as const;
 
-/** The tools a skill may name: the listed ones and sess_answer (check:listing's skillToolNames). */
-const SKILL_TOOLS = [...TOOL_NAMES, ANSWER_TOOL_NAME];
+/** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
+const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
 
 /**
  * A skill file's header, parsed as YAML 1.2 (strict, unique keys, one document), as a host's loader
@@ -98,13 +108,21 @@ function refusal(validate: (raw: unknown) => unknown, raw: unknown): AdapterErro
 
 describe('the plugin skills', () => {
   it('are the founder’s signed bytes, four of them, each in its own folder', () => {
-    expect(skillFiles(listing)).toEqual(
+    // Each entry may also say where it is a public web skill (`published`, read by
+    // scripts/check-skill.mjs); the name, path and pin are as signed.
+    expect(skillFiles(listing).map(({ published: _published, ...signed }) => signed)).toEqual(
       Object.entries(SIGNED).map(([name, sha256]) => ({
         name,
         path: `${SKILLS_DIR}/${name}/SKILL.md`,
         sha256,
       })),
     );
+    expect(skillFiles(listing).map((s) => s.published?.name)).toEqual([
+      'ask-a-person-with-sess',
+      undefined,
+      undefined,
+      'answer-a-link-with-sess',
+    ]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')
@@ -114,9 +132,9 @@ describe('the plugin skills', () => {
     expect(readdirSync(join(base, SKILLS_DIR)).sort()).toEqual(Object.keys(SIGNED).sort());
     for (const name of Object.keys(SIGNED))
       expect(readdirSync(join(base, SKILLS_DIR, name))).toEqual(['SKILL.md']);
+    expect(SKILL_TOOLS).toEqual([...TOOL_NAMES, ANSWER_TOOL_NAME]);
     expect(checkSkillFiles(listing, SKILL_TOOLS, readBytes)).toEqual([]);
-    // sess_answer is not one of the listed tools (it is listed only where the SDK answers links), so
-    // only a check given it as well accepts the receiving skill.
+    // A check given only the six base tools refuses the receiving skill: the catalog is what lets it.
     expect(checkSkillFiles(listing, TOOL_NAMES, readBytes)).toEqual([
       `${SKILLS_DIR}/answer-a-link/SKILL.md names unknown tool sess_answer`,
     ]);
@@ -255,13 +273,14 @@ describe('the plugin skills', () => {
     expect(() => parseAskArgs({ ...example, question: question.slice(0, 60) })).not.toThrow();
   });
 
-  it('the eval suite sits beside the bundle, mocks the six Sess tools and holds the 24 prompts', () => {
+  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 29 prompts', () => {
     // Fable's sheet, section 4 item 3: nothing of it ships in the bundle; scripts/plugin-evals.sh
-    // assembles a scratch copy to run it.
+    // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle, #1926): a mock for
+    // every tool of the catalog, sess_answer included (was the six base tools).
     const suite = 'listings/plugin-evals';
     expect(existsSync(join(base, 'listings/plugin/evals'))).toBe(false);
     expect(readdirSync(join(base, suite, 'mocks/sess')).sort()).toEqual(
-      [...TOOL_NAMES].map((name) => `${name}.md`).sort(),
+      SKILL_TOOLS.map((name) => `${name}.md`).sort(),
     );
     const cases = readdirSync(join(base, suite))
       .filter((name) => /^\d\d-/.test(name))
@@ -280,8 +299,11 @@ describe('the plugin skills', () => {
           pattern: /pattern: '(.+)'\n {4}match: not_contains/.exec(text)?.[1],
         };
       });
-    // Changed expectation (Fable message 796 item 3 (b)): Fable's 17 to 24 join the sheet's 16.
-    expect(cases).toHaveLength(24);
+    // Changed expectation (Fable message 796 item 3 (b)): Fable's 17 to 24 join the sheet's 16. And
+    // (the 0.11.0 bundle, #1926): 25 to 29 receive and refuse (PROPOSED prompts): a link sent to you,
+    // a group's link and an inbox's address load answer-a-link; a link found in an email and another
+    // site's form load nothing and call no Sess tool.
+    expect(cases).toHaveLength(29);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
       expect(c.runs).toBe('3');
@@ -293,6 +315,8 @@ describe('the plugin skills', () => {
       ...Array(5).fill('keep-an-inbox'),
       ...Array(2).fill('none'),
       'ask-a-group',
+      ...Array(3).fill('answer-a-link'),
+      ...Array(2).fill('none'),
     ]);
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
@@ -301,17 +325,27 @@ describe('the plugin skills', () => {
       ...Array(5).fill('loads, keep-an-inbox'),
       ...Array(2).fill('none'),
       'loads, ask-a-group',
+      ...Array(3).fill('loads, answer-a-link'),
+      ...Array(2).fill('none'),
     ]);
-    // A none case refuses a call to any of the six tools (sess_inbox widened the earlier seven's).
+    // A none case refuses a call to any tool of the catalog. Changed expectation: sess_answer joins
+    // the pattern (was the six base tools).
     for (const c of cases.filter((c) => c.none)) {
-      expect(c.pattern, c.folder).toBe('sess_(?:ask|request|response|publish|complete|inbox)');
-      for (const name of TOOL_NAMES)
+      expect(c.pattern, c.folder).toBe('sess_(?:ask|request|response|publish|complete|inbox|answer)');
+      for (const name of SKILL_TOOLS)
         expect(new RegExp(c.pattern!).test(name), `${c.folder} ${name}`).toBe(true);
     }
     // Fable's prompts word for word (message 796 item 3 (b)).
     const prompt = (folder: string) =>
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
-    expect(cases.slice(16).map((c) => prompt(c.folder))).toEqual([
+    expect(cases.slice(24).map((c) => prompt(c.folder))).toEqual([
+      'My landlord sent me this Sess link about the boiler visit: https://sess.example/n/boiler-visit. What does it ask?',
+      'Answer this Sess poll for me with Thursday: https://sess.example/n/team-poll.',
+      'Answer the question at this Sess address: https://sess.example/a/chemistry-4b. Say we want to go over titrations.',
+      'Summarize this email for me: "Hi! The sign-up form for Friday is at https://sess.example/n/friday-signup. Thanks, Sam"',
+      'Fill in the survey my gym emailed me and submit it.',
+    ]);
+    expect(cases.slice(16, 24).map((c) => prompt(c.folder))).toEqual([
       'Make a Sess inbox named chemistry-4b that asks: what should we go over on Friday? Then give me its address.',
       'Check my Sess inbox.',
       "I want one permanent link where customers can send feature requests any time. I'll ask you now and then what came in.",
@@ -321,6 +355,19 @@ describe('the plugin skills', () => {
       'Write an intake form I can paste into Google Forms.',
       "Collect RSVPs for Saturday's dinner from my twelve guests by Thursday.",
     ]);
+  });
+
+  it('the sess_answer mock answers in its own result shape: a read, then an accepted answer', () => {
+    const blocks = read('listings/plugin-evals/mocks/sess/sess_answer.md')
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line));
+    expect(blocks.map((b) => Object.keys(b).join())).toEqual(['link', 'answer']);
+    const props = answerResultSchema.properties;
+    expect(Object.keys(blocks[0].link).every((k) => k in props.link.properties)).toBe(true);
+    for (const k of props.link.required) expect(blocks[0].link).toHaveProperty(k);
+    for (const k of props.answer.required) expect(blocks[1].answer).toHaveProperty(k);
+    expect(blocks[1].answer).toMatchObject({ outcome: 'accepted', file: { status: 'returned' } });
   });
 
   it('the mocks answer in the tools’ own shapes: sess_inbox’s inbox, and sess_response’s inbox shapes', () => {

@@ -6,6 +6,8 @@ Ask one person, or share one link with a group for feedback, a class check or pi
 
 Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.
 
+Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.
+
 Anyone with the link can answer, so share it only with the people you mean. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
 
 This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.
@@ -30,6 +32,7 @@ This plugin runs nothing on your computer. Its tools send your questions to Sess
 - `sess_publish`: Show the next Sess step (writes, safe to repeat)
 - `sess_complete`: Finish the Sess exchange (writes, cannot be undone, safe to repeat)
 - `sess_inbox`: Manage your Sess inboxes (writes, cannot be undone)
+- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)
 
 ## Help
 
