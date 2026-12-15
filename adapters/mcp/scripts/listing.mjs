@@ -133,6 +133,16 @@ function emit(value, indent, prefix, trailing = 0) {
 // ---------------------------------------------------------------------------------------------
 // Generation
 
+/**
+ * The scopes a hosted connection is asked for: every scope the catalog's tools need (inputs.tools,
+ * from src/tools.ts TOOL_CATALOG), in catalog order.
+ */
+export const toolScopes = (tools) => [...new Set(tools.flatMap((t) => t.scopes ?? []))];
+
+/** The catalog's entries as the generator reads them: each tool with its scopes and listing rule. */
+export const catalogTools = (catalog) =>
+  catalog.map((e) => ({ ...structuredClone(e.tool), scopes: [...e.scopes], listedWith: e.listedWith }));
+
 const toolRows = (tools) =>
   tools.map((t) => ({
     name: t.name,
@@ -394,7 +404,9 @@ const hintLine = (t) => {
   const notes = [a.readOnlyHint ? 'read-only' : 'writes'];
   if (a.destructiveHint) notes.push('cannot be undone');
   if (a.idempotentHint) notes.push('safe to repeat');
-  return `- \`${t.name}\`: ${t.title} (${notes.join(', ')})`;
+  // A tool listed only on a connection holding its own permission says so (PROPOSED words).
+  const listed = t.listedWith ? `; listed only where the connection allows \`${t.listedWith}\`` : '';
+  return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
 
 /**
@@ -547,7 +559,7 @@ function claudeConnector({ listing, tools }) {
     authentication: {
       type: listing.remote.auth.type,
       authorizationServer: listing.remote.auth.issuer,
-      scopes: listing.remote.auth.scopes,
+      scopes: toolScopes(tools),
       clientRegistration: listing.remote.auth.clientRegistration,
     },
     websiteUrl: url(listing.urls.website),
@@ -1133,7 +1145,8 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
  *   actions that must be resolved before a submission and never make the check fail.
  */
 export function validate(inputs, files, schemaTexts) {
-  const { listing, manifest, tools, toolNames, envNames } = inputs;
+  const { listing, manifest, tools, envNames } = inputs;
+  const toolNames = tools.map((t) => t.name);
   const errors = [];
   const blockers = [];
   const json = (path) => JSON.parse(files.get(path));
@@ -1148,9 +1161,12 @@ export function validate(inputs, files, schemaTexts) {
   if (listing.copy.registry.length > 100) errors.push('copy.registry is over 100 characters');
   if (listing.copy.long.length > OPENAI.longDescription) errors.push('copy.long is over 4000 characters');
   if (listing.displayName.length > OPENAI.displayName) errors.push('displayName is over 30 characters');
-  if (JSON.stringify(tools.map((t) => t.name)) !== JSON.stringify([...toolNames]))
-    errors.push('tool list does not match TOOL_NAMES');
+  if (new Set(toolNames).size !== toolNames.length) errors.push('the tool catalog names a tool twice');
   for (const t of tools) {
+    if (!Array.isArray(t.scopes) || t.scopes.length === 0 || t.scopes.some((s) => !/^sess:[a-z]+$/.test(s)))
+      errors.push(`${t.name}: the catalog must name the scopes it needs`);
+    if (t.listedWith !== undefined && !t.scopes?.includes(t.listedWith))
+      errors.push(`${t.name}: listed only with a scope it does not need`);
     if (typeof t.title !== 'string' || t.title.length === 0) errors.push(`${t.name}: missing title`);
     if (t.annotations?.title !== t.title) errors.push(`${t.name}: annotations.title must equal its title`);
     for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'])
@@ -1659,18 +1675,14 @@ function walk(dir) {
 async function loadInputs() {
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'tools.js'))) throw new Error('dist/ is missing: run npm run build first');
-  const { TOOLS, TOOL_NAMES, RECEIPT_CHECK, ANSWER_TOOL_NAME } = await import(
-    pathToFileURL(join(dist, 'tools.js')).href
-  );
+  const { TOOL_CATALOG, RECEIPT_CHECK } = await import(pathToFileURL(join(dist, 'tools.js')).href);
   const { ENV } = await import(pathToFileURL(join(dist, 'config.js')).href);
   return {
     listing: readJson('listing.json'),
     manifest: readJson('package.json'),
-    tools: TOOLS,
-    toolNames: [...TOOL_NAMES],
-    // sess_answer is listed only where the SDK can answer links, so it is not in TOOL_NAMES; a skill
-    // may still name it (the receiving skill, answer-a-link).
-    skillToolNames: [...TOOL_NAMES, ANSWER_TOOL_NAME],
+    // Every tool of the release, sess_answer included, with the scopes it needs and where it is
+    // listed: the one catalog (src/tools.ts TOOL_CATALOG) every host's output derives from.
+    tools: catalogTools(TOOL_CATALOG),
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
@@ -1719,8 +1731,10 @@ async function main(mode) {
     ),
   );
   problems.push(
-    ...checkSkillFiles(inputs.listing, inputs.skillToolNames ?? inputs.toolNames, (path) =>
-      existsSync(join(root, path)) ? readFileSync(join(root, path)) : undefined,
+    ...checkSkillFiles(
+      inputs.listing,
+      inputs.tools.map((t) => t.name),
+      (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path)) : undefined),
     ),
   );
   problems.push(...checkPackets(inputs.listing, readFileSync(join(root, 'LISTINGS.md'), 'utf8')));

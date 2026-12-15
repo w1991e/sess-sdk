@@ -24,7 +24,8 @@
           "Show the next Sess step",
           "Finish the Sess exchange",
           "Ask a short question through Sess",
-          "Manage your Sess inboxes"
+          "Manage your Sess inboxes",
+          "Read or answer a Sess link you were given"
         ],
         "websiteURL": "https://sess.si",
         "supportURL": "https://docs.sess.si/support/",

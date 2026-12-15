@@ -158,7 +158,6 @@
     "auth": {
       "type": "oauth",
       "issuer": "https://mcp.sess.si",
-      "scopes": ["sess:interact"],
       "clientRegistration": ["client-id-metadata-document", "dynamic-client-registration"]
     }
   },

@@ -30,6 +30,7 @@ This plugin runs nothing on your computer. Its tools send your questions to Sess
 - `sess_publish`: Show the next Sess step (writes, safe to repeat)
 - `sess_complete`: Finish the Sess exchange (writes, cannot be undone, safe to repeat)
 - `sess_inbox`: Manage your Sess inboxes (writes, cannot be undone)
+- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)
 
 ## Help
 

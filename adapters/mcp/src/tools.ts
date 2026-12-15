@@ -11,7 +11,7 @@ import {
   RESPONDENTS_FLOOR,
   TEXT_LIMITS as L,
 } from './validate.js';
-import { ANSWER_DESCRIPTION, ANSWER_FIELD_LINES, ANSWER_TITLE } from './answer-words.js';
+import { ANSWER_DESCRIPTION, ANSWER_FIELD_LINES, ANSWER_SCOPE, ANSWER_TITLE } from './answer-words.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -1138,3 +1138,37 @@ export const ANSWER_TOOL = {
   },
   _meta: meta,
 } as const;
+
+/** The OAuth scope every tool needs on a hosted connection. */
+export const INTERACT_SCOPE = 'sess:interact';
+/** The OAuth scope a hosted connection needs for its inboxes, beside INTERACT_SCOPE. */
+export const INBOX_SCOPE = 'sess:inboxes';
+
+/** One tool as a release has it: what it needs, and where it is listed. */
+export interface CatalogEntry {
+  readonly tool: (typeof TOOLS)[number] | typeof ANSWER_TOOL;
+  /** The OAuth scopes a hosted connection needs for the tool's own operations. */
+  readonly scopes: readonly string[];
+  /** Listed only where the connection holds this scope (absent: listed on every connection). */
+  readonly listedWith?: string;
+}
+
+/**
+ * Every tool this release has, in order: the one declaration the server's tools/list and every
+ * generated listing (each host's tool list, capabilities, permissions and review cases) derive
+ * from. Adding a tool here changes all of them.
+ */
+export const TOOL_CATALOG: readonly CatalogEntry[] = [
+  ...TOOLS.map((tool) => ({
+    tool,
+    scopes: tool.name === 'sess_inbox' ? [INTERACT_SCOPE, INBOX_SCOPE] : [INTERACT_SCOPE],
+  })),
+  { tool: ANSWER_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
+];
+
+/** The tools a connection lists: every catalog entry, less those it lacks the scope to list. */
+export function listedTools(options: { answering: boolean }): readonly CatalogEntry['tool'][] {
+  return TOOL_CATALOG.filter(
+    (entry) => entry.listedWith === undefined || (options.answering && entry.listedWith === ANSWER_SCOPE),
+  ).map((entry) => entry.tool);
+}

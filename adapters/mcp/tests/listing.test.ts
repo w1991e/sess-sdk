@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  catalogTools,
   checkIconFiles,
   checkOneSource,
   checkPackets,
@@ -15,7 +16,14 @@ import {
   type ListingInputs,
 } from '../scripts/listing.mjs';
 import { ENV } from '../src/config.js';
-import { ANSWER_TOOL, RECEIPT_CHECK, TOOLS, TOOL_NAMES, TOOL_SCHEMA_VERSION } from '../src/tools.js';
+import {
+  ANSWER_TOOL,
+  RECEIPT_CHECK,
+  TOOLS,
+  TOOL_CATALOG,
+  TOOL_NAMES,
+  TOOL_SCHEMA_VERSION,
+} from '../src/tools.js';
 
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
@@ -24,8 +32,7 @@ function inputs(): ListingInputs {
   return {
     listing: JSON.parse(read('listing.json')),
     manifest: JSON.parse(read('package.json')),
-    tools: structuredClone(TOOLS) as unknown as any[],
-    toolNames: [...TOOL_NAMES],
+    tools: catalogTools(TOOL_CATALOG),
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
@@ -380,7 +387,14 @@ describe('listing.json artifacts', () => {
     expect(readme).toContain('\n- Server URL: `https://mcp.sess.si/mcp` (Streamable HTTP).\n');
     expect(readme.match(/sign in/gi)).toHaveLength(1);
     const listed = [...readme.matchAll(/^- `(sess_[a-z]+)`/gm)].map((m) => m[1]);
-    expect(listed).toEqual(['sess_ask', ...TOOL_NAMES.filter((n) => n !== 'sess_ask')]);
+    // Changed expectation: every tool of the catalog, sess_answer included (it was the six base
+    // tools); sess_answer says it is listed only where the connection allows answering.
+    const names = TOOL_CATALOG.map((e) => e.tool.name);
+    expect(listed).toEqual(['sess_ask', ...names.filter((n) => n !== 'sess_ask')]);
+    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name]);
+    expect(readme).toContain(
+      '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
   });
 
   it('the plugin README says what it runs, in the signed words, after the long and just before Connect', () => {
