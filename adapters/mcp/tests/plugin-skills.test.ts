@@ -102,13 +102,21 @@ function refusal(validate: (raw: unknown) => unknown, raw: unknown): AdapterErro
 
 describe('the plugin skills', () => {
   it('are the founder’s signed bytes, four of them, each in its own folder', () => {
-    expect(skillFiles(listing)).toEqual(
+    // Each entry may also say where it is a public web skill (`published`, read by
+    // scripts/check-skill.mjs); the name, path and pin are as signed.
+    expect(skillFiles(listing).map(({ published: _published, ...signed }) => signed)).toEqual(
       Object.entries(SIGNED).map(([name, sha256]) => ({
         name,
         path: `${SKILLS_DIR}/${name}/SKILL.md`,
         sha256,
       })),
     );
+    expect(skillFiles(listing).map((s) => s.published?.name)).toEqual([
+      'ask-a-person-with-sess',
+      undefined,
+      undefined,
+      'answer-a-link-with-sess',
+    ]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')

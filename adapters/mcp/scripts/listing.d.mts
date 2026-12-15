@@ -35,7 +35,13 @@ export function validate(
 ): { errors: string[]; blockers: string[] };
 export function pngSize(bytes: Uint8Array | undefined): { width: number; height: number } | undefined;
 export function checkIconFiles(listing: any, read: (path: string) => Uint8Array | undefined): string[];
-export function skillFiles(listing: any): { name: string; path: string; sha256: string }[];
+export function skillFiles(listing: any): {
+  name: string;
+  path: string;
+  sha256: string;
+  /** Where the skill is also a public web skill (scripts/check-skill.mjs). */
+  published?: { name: string; on: string[]; copies: Record<string, string> };
+}[];
 export function checkSkillFiles(
   listing: any,
   toolNames: readonly string[],
