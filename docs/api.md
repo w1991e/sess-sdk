@@ -372,7 +372,7 @@ const { file } = await answer(link, {
   it private. Calling `answer` again with the same answer never starts a second exchange, and gives
   the private link back, even when the file is already saved. If Sess cannot give it back, the
   answer is still accepted: `linkNotRecovered` says why (`unreachable`: call again later;
-  `refused`: the exchange has ended).
+  `refused`: Sess refused the resend).
 - `checkKeptAnswer(link, text, { question_sha256, surface_revision, action_id, data })` makes
   `answer`'s own check of a signed file you fetched with `keepLink`: its signatures, and a round
   that is this question, revision, action and answer. It does not say which link the file came
