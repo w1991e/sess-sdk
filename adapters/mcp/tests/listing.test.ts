@@ -3,9 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  catalogTools,
   checkIconFiles,
   checkOneSource,
   checkPackets,
+  checkSkillFiles,
   cursorDeeplink,
   generate,
   pngSize,
@@ -15,7 +17,14 @@ import {
   type ListingInputs,
 } from '../scripts/listing.mjs';
 import { ENV } from '../src/config.js';
-import { ANSWER_TOOL, RECEIPT_CHECK, TOOLS, TOOL_NAMES, TOOL_SCHEMA_VERSION } from '../src/tools.js';
+import {
+  ANSWER_TOOL,
+  RECEIPT_CHECK,
+  TOOLS,
+  TOOL_CATALOG,
+  TOOL_NAMES,
+  TOOL_SCHEMA_VERSION,
+} from '../src/tools.js';
 
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
@@ -24,8 +33,7 @@ function inputs(): ListingInputs {
   return {
     listing: JSON.parse(read('listing.json')),
     manifest: JSON.parse(read('package.json')),
-    tools: structuredClone(TOOLS) as unknown as any[],
-    toolNames: [...TOOL_NAMES],
+    tools: catalogTools(TOOL_CATALOG),
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
@@ -145,8 +153,17 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // Signed copy is no blocker; a change back to proposed is.
+    // Signed copy is no blocker; a change back to proposed is. Changed expectation: Fable signed the
+    // answering listing's words on 2026-12-15 (message 826 item 1), so copy.proposed.items is empty
+    // and nothing is PROPOSED; an unsigned item is still an owner blocker.
+    expect(text).not.toMatch(/listing copy is PROPOSED/);
+    expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);
+    const unsignedItem = inputs();
+    unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
+    expect(check(unsignedItem).blockers).toContain(
+      'all: PROPOSED words await sign-off: copy.answerParagraph',
+    );
     const proposed = inputs();
     proposed.listing.copy.status = 'proposed';
     expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits the founder’s/);
@@ -285,18 +302,31 @@ describe('listing.json artifacts', () => {
     ].join('\n\n');
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    expect(JSON.parse(read('listings/claude-connector.json')).description).toBe(signed);
+    // Changed expectation (founder 2026-12-15 about 02:39Z item 2): Claude's connector form takes the
+    // long, unchanged, then the signed answering sentence as its own last paragraph (was the long
+    // alone); the long itself is unchanged everywhere.
+    const answering = 'With your permission, your agent can also read and answer Sess links it receives.';
+    expect(listing.providers.claudeConnector.descriptionAddition).toBe(answering);
+    const connector = JSON.parse(read('listings/claude-connector.json'));
+    expect(connector.description).toBe(`${signed}\n\n${answering}`);
+    expect(connector.description.length).toBeLessThanOrEqual(2000);
+    expect(connector.oneLiner).toBe(oneLiner);
+    for (const [path, text] of generate(inputs()))
+      if (path !== 'listings/claude-connector.json' && path !== 'listings/plugin/.claude-plugin/plugin.json')
+        expect(text, path).not.toContain(answering);
+    const [first, second, third] = signed.split('\n\n');
+    // Changed expectation (the answering listing): OpenAI's longDescription is the long with the
+    // answer paragraph after its second paragraph (was the long alone); the long itself is unchanged.
     expect(
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
-    ).toBe(signed);
+    ).toBe([first, second, listing.copy.answerParagraph, third].join('\n\n'));
     // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
     // paragraph just before Connect (founder 2026-12-13 04:08Z item 15; 04:30Z item 1). Changed
     // expectation (founder 2026-12-13 19:47Z item 3, b): the README's third paragraph is the inbox's,
-    // between the long's second and third (was the long's three paragraphs together); the long itself
-    // is unchanged, everywhere it is generated.
-    const [first, second, third] = signed.split('\n\n');
+    // between the long's second and third (was the long's three paragraphs together); and (the
+    // answering listing) its fourth is the answer paragraph.
     expect(read('listings/plugin/README.md')).toContain(
-      `\n\n${first}\n\n${second}\n\n${listing.copy.inboxParagraph}\n\n${third}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
+      `\n\n${first}\n\n${second}\n\n${listing.copy.inboxParagraph}\n\n${listing.copy.answerParagraph}\n\n${third}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
     );
     expect(read('listings/plugin/README.md')).not.toContain(signed);
     expect(listing.copy.registry).toBe(oneLiner);
@@ -380,7 +410,14 @@ describe('listing.json artifacts', () => {
     expect(readme).toContain('\n- Server URL: `https://mcp.sess.si/mcp` (Streamable HTTP).\n');
     expect(readme.match(/sign in/gi)).toHaveLength(1);
     const listed = [...readme.matchAll(/^- `(sess_[a-z]+)`/gm)].map((m) => m[1]);
-    expect(listed).toEqual(['sess_ask', ...TOOL_NAMES.filter((n) => n !== 'sess_ask')]);
+    // Changed expectation: every tool of the catalog, sess_answer included (it was the six base
+    // tools); sess_answer says it is listed only where the connection allows answering.
+    const names = TOOL_CATALOG.map((e) => e.tool.name);
+    expect(listed).toEqual(['sess_ask', ...names.filter((n) => n !== 'sess_ask')]);
+    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name]);
+    expect(readme).toContain(
+      '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
   });
 
   it('the plugin README says what it runs, in the signed words, after the long and just before Connect', () => {
@@ -399,7 +436,8 @@ describe('listing.json artifacts', () => {
     const inbox = i.listing.copy.inboxParagraph;
     expect(
       readme.startsWith(
-        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
+        // and (the answering listing) the answer paragraph after the inbox's.
+        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
       ),
     ).toBe(true);
     expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
@@ -429,11 +467,137 @@ describe('listing.json artifacts', () => {
     const dropped = new Map(files).set(path, readme.replace(`${paragraph}\n\n`, ''));
     expect(check(i, dropped).errors).toContain(message);
     const third = i.listing.copy.long.split('\n\n')[2];
+    const answer = i.listing.copy.answerParagraph;
     const moved = new Map(files).set(
       path,
-      readme.replace(`${paragraph}\n\n${third}`, `${third}\n\n${paragraph}`),
+      readme.replace(`${paragraph}\n\n${answer}\n\n${third}`, `${answer}\n\n${third}\n\n${paragraph}`),
     );
     expect(check(i, moved).errors).toContain(message);
+  });
+
+  it('one synthetic tool and one synthetic skill added to the declaration reach every host’s output and the review cases', () => {
+    const i = inputs();
+    const title = 'Try a synthetic Sess step';
+    i.tools = [
+      ...i.tools,
+      {
+        name: 'sess_synthetic',
+        title,
+        annotations: {
+          title,
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+        scopes: ['sess:interact', 'sess:synthetic'],
+        listedWith: 'sess:synthetic',
+      },
+    ];
+    // A review case may name it, and only because it is declared.
+    i.listing.providers.agentPlugin.openai.positive[0].tools = ['sess_ask', 'sess_synthetic'];
+    const files = generate(i);
+    expect(check(i, files).errors).toEqual([]);
+    const undeclared = inputs();
+    undeclared.listing.providers.agentPlugin.openai.positive[0].tools = ['sess_ask', 'sess_synthetic'];
+    expect(check(undeclared).errors).toContain('test case names unknown tool sess_synthetic');
+    // OpenAI: capabilities and the review case.
+    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!).extensions['com.openai'];
+    expect(plugin.interface.capabilities.at(-1)).toBe(title);
+    expect(plugin.review.test_cases.positive[0].tools_triggered).toBe('sess_ask, sess_synthetic');
+    // The plugin README every bundle carries (Claude, Cursor and OpenAI alike), with where it is listed.
+    expect(files.get('listings/plugin/README.md')).toContain(
+      `\n- \`sess_synthetic\`: ${title} (read-only, safe to repeat; listed only where the connection allows \`sess:synthetic\`)\n`,
+    );
+    // Claude's connector form: its tool row and its scope.
+    const claude = JSON.parse(files.get('listings/claude-connector.json')!);
+    expect(claude.tools.at(-1)).toMatchObject({ name: 'sess_synthetic', title, readOnlyHint: true });
+    expect(claude.authentication.scopes).toEqual([
+      'sess:interact',
+      'sess:inboxes',
+      'sess:answer',
+      'sess:synthetic',
+    ]);
+    // A synthetic skill naming it is accepted in the bundle by its declaration alone.
+    const bytes = Buffer.from(
+      '---\nname: try-a-synthetic\ndescription: Tries one synthetic step with sess_synthetic.\n---\n\n# Try it\n\nCall `sess_synthetic` once.\n',
+    );
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const path = 'listings/plugin/skills/try-a-synthetic/SKILL.md';
+    i.listing.providers.agentPlugin.skills.files.push({ name: 'try-a-synthetic', path, sha256: sha });
+    const readSkill = (p: string) =>
+      p === path ? bytes : existsSync(join(base, p)) ? readFileSync(join(base, p)) : undefined;
+    expect(
+      checkSkillFiles(
+        i.listing,
+        i.tools.map((t: { name: string }) => t.name),
+        readSkill,
+      ),
+    ).toEqual([]);
+    // Without the tool in the declaration, the skill is refused for naming it.
+    expect(
+      checkSkillFiles(
+        i.listing,
+        inputs().tools.map((t: { name: string }) => t.name),
+        readSkill,
+      ),
+    ).toEqual([`${path} names unknown tool sess_synthetic`]);
+    // The Claude and Cursor manifests list no tools or skills: each host finds the skills/ folder and
+    // asks the server for its tools, so neither changes.
+    for (const manifest of [
+      'listings/plugin/.claude-plugin/plugin.json',
+      'listings/plugin/.cursor-plugin/plugin.json',
+    ])
+      expect(files.get(manifest)).toBe(generate(inputs()).get(manifest));
+  });
+
+  it('says what the bundle also does: the answer paragraph in the README and OpenAI’s long description', () => {
+    const i = inputs();
+    const answer = i.listing.copy.answerParagraph as string;
+    expect(answer).toBe(
+      "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
+    );
+    const files = generate(i);
+    const readme = files.get('listings/plugin/README.md')!;
+    expect(readme.split('\n## ')[0]!.split('\n\n')[4]).toBe(answer);
+    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!);
+    expect(plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2]).toBe(answer);
+    // Claude's connector form keeps the signed long alone; no other file carries the paragraph.
+    for (const [other, text] of files)
+      if (other !== 'listings/plugin/README.md' && other !== 'listings/plugin/plugin.json')
+        expect(text, other).not.toContain(answer);
+    expect(scanText('listings/plugin/README.md', readme)).toEqual([]);
+    const message =
+      "listings/plugin/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph";
+    expect(check(i).errors).toEqual([]);
+    const dropped = new Map(files).set('listings/plugin/README.md', readme.replace(`${answer}\n\n`, ''));
+    expect(check(i, dropped).errors).toContain(message);
+  });
+
+  it('the review cases send and receive: a private link, a group’s link and an inbox’s address; the refusals are true', () => {
+    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    const cases = plugin.extensions['com.openai'].review.test_cases;
+    expect(cases.positive.map((c: { tools_triggered: string }) => c.tools_triggered)).toEqual([
+      'sess_ask, sess_response',
+      'sess_request, sess_response',
+      'sess_answer',
+      'sess_answer',
+      'sess_answer',
+    ]);
+    // The receiving cases cover the three kinds of link; the first reads before it answers.
+    const receiving = cases.positive.slice(2).map((c: { prompt: string }) => c.prompt);
+    expect(receiving[0]).toMatch(/\[a Sess link sent to you\]/);
+    expect(receiving[1]).toMatch(/\[a Sess link shared with a group\]/);
+    expect(receiving[2]).toMatch(/\[a Sess inbox's address\]/);
+    expect(cases.positive[2].expected_behavior).toMatch(/^Reads the link and sends no answer/);
+    // The refusals: its own form (signed), no permission, and a form that is not a Sess link. None
+    // says that only a person may answer.
+    expect(cases.negative.map((c: { description: string }) => c.description.split(':')[0])).toEqual([
+      'Its own form',
+      'No permission to answer',
+      'Not a link it may answer',
+    ]);
+    for (const c of cases.negative) expect(JSON.stringify(c)).not.toMatch(/only the person|only a person/i);
   });
 
   it('the Cursor manifest is the file submitted in w1991e/sess-cursor-plugin, but for the version and the signed copy', () => {
@@ -603,7 +767,9 @@ describe('listing.json artifacts', () => {
       // here and nowhere else.
       // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, a): the card's second sentence,
       // for the inbox.
-      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts.",',
+      // Changed expectation (founder 2026-12-15 about 02:39Z item 2): the signed answering sentence
+      // appended after one space.
+      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
       '  "repository": "https://github.com/w1991e/sess-sdk",',
@@ -646,8 +812,9 @@ describe('listing.json artifacts', () => {
     const manifest = JSON.parse(expected);
     expect(manifest.description).toBe(listing.providers.claudePlugin.description);
     // 152 since the last sentence was replaced (founder 2026-12-13 06:24Z item 3, ASTRA-SDK-108-1);
-    // 229 with the inbox's sentence (Sess founder 2026-12-13 19:47Z item 3, a).
-    expect(manifest.description).toHaveLength(229);
+    // 229 with the inbox's sentence (Sess founder 2026-12-13 19:47Z item 3, a); 311 with the answering
+    // sentence (founder 2026-12-15 about 02:39Z item 2).
+    expect(manifest.description).toHaveLength(311);
     expect(manifest.keywords).toEqual(listing.providers.claudePlugin.keywords);
     // The seven signed keywords, and sign-off, polls and rsvp; and inbox (Sess founder 2026-12-13
     // 19:47Z item 3, d).
@@ -672,9 +839,91 @@ describe('listing.json artifacts', () => {
       sess: { type: 'http', url: listing.remote.url, headers: { 'Sess-Bundle': 'claude-plugin' } },
     });
     // mcp.json, which the OpenAI manifest reads (Cursor's until 0.10.0), keeps streamable-http.
+    // Changed expectation (#1926): with OpenAI's auth declaration, its packaging layer alone (was
+    // type and url alone); the Claude and Cursor manifests carry none.
     expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
-      { type: 'streamable-http', url: 'https://mcp.sess.si/mcp' },
+      {
+        type: 'streamable-http',
+        url: 'https://mcp.sess.si/mcp',
+        extensions: {
+          'com.openai': {
+            auth: {
+              type: 'oauth',
+              authorizationUrl: 'https://app.sess.si/app/oauth/authorize',
+              tokenUrl: 'https://mcp.sess.si/oauth/token',
+              resource: 'https://mcp.sess.si/mcp',
+              client: { mode: 'cimd' },
+            },
+          },
+        },
+      },
     ]);
+    expect(JSON.stringify(manifest)).not.toContain('com.openai');
+  });
+
+  it('declares OpenAI’s auth from the hosted server’s OAuth facts, with the client mode cimd', () => {
+    const i = inputs();
+    const mcpOf = (x: ListingInputs) =>
+      Object.values(JSON.parse(generate(x).get('listings/plugin/mcp.json')!).mcpServers)[0] as any;
+    // Chosen 2026-12-15: cimd, ChatGPT's proven path; the client carries only the mode, no blocker.
+    expect(i.listing.providers.agentPlugin.openaiAuth.clientMode).toBe('cimd');
+    expect(mcpOf(i).extensions['com.openai'].auth.client).toEqual({ mode: 'cimd' });
+    expect(check(i).blockers.join('\n')).not.toMatch(/auth client mode/);
+    // Undecided (null): no client and no registrationUrl, and a submission blocker says so.
+    const none = inputs();
+    none.listing.providers.agentPlugin.openaiAuth.clientMode = null;
+    expect(mcpOf(none).extensions['com.openai'].auth.client).toBeUndefined();
+    const undecided = check(none);
+    expect(undecided.errors).toEqual([]);
+    expect(undecided.blockers.join('\n')).toMatch(/OpenAI: the auth client mode \(dcr or cimd/);
+    // dcr: the registration endpoint and only the mode; cimd: only the mode. Both pass, no blocker.
+    const dcr = inputs();
+    dcr.listing.providers.agentPlugin.openaiAuth.clientMode = 'dcr';
+    expect(mcpOf(dcr).extensions['com.openai'].auth).toMatchObject({
+      registrationUrl: 'https://mcp.sess.si/oauth/register',
+      client: { mode: 'dcr' },
+    });
+    const cimd = inputs();
+    cimd.listing.providers.agentPlugin.openaiAuth.clientMode = 'cimd';
+    expect(mcpOf(cimd).extensions['com.openai'].auth.client).toEqual({ mode: 'cimd' });
+    expect(mcpOf(cimd).extensions['com.openai'].auth.registrationUrl).toBeUndefined();
+    for (const decided of [dcr, cimd]) {
+      expect(check(decided).errors).toEqual([]);
+      expect(check(decided).blockers.join('\n')).not.toMatch(/auth client mode/);
+    }
+    // provided is refused: Sess issues no pre-registered client.
+    const provided = inputs();
+    provided.listing.providers.agentPlugin.openaiAuth.clientMode = 'provided';
+    expect(check(provided).errors).toContain(
+      'mcp.json OpenAI auth.client.mode must be dcr or cimd (Sess issues no provided client)',
+    );
+    // A secret, an endpoint with credentials or a fragment, a resource other than the server's: each fails.
+    const files = generate(i);
+    const tamper = (change: (auth: any) => void) =>
+      check(
+        i,
+        edit(files, 'listings/plugin/mcp.json', (m) =>
+          change(Object.values<any>(m.mcpServers)[0].extensions['com.openai'].auth),
+        ),
+      ).errors;
+    expect(tamper((a) => (a.client = { mode: 'dcr', clientSecret: 'x' }))).toContain(
+      'mcp.json OpenAI auth must not carry client.clientSecret',
+    );
+    expect(tamper((a) => (a.tokenUrl = 'https://user:pw@mcp.sess.si/oauth/token'))).toContain(
+      'mcp.json OpenAI auth.tokenUrl must be HTTPS, with no credentials or fragment',
+    );
+    expect(tamper((a) => (a.authorizationUrl = 'https://app.sess.si/app/oauth/authorize#x'))).toContain(
+      'mcp.json OpenAI auth.authorizationUrl must be HTTPS, with no credentials or fragment',
+    );
+    expect(tamper((a) => (a.resource = 'https://mcp.sess.si/'))).toContain(
+      'mcp.json OpenAI auth.resource must be the server URL',
+    );
+    expect(tamper((a) => (a.type = 'none'))).toContain(
+      'mcp.json OpenAI auth.type must be oauth: every tool needs a connection',
+    );
+    expect(tamper((a) => (a.apiKey = 'k'))).toContain('mcp.json OpenAI auth must not carry apiKey');
+    // Nothing anywhere in the bundle names a secret.
+    for (const [path, text] of files) expect(text, path).not.toMatch(/client_?secret|"apiKey"|sess_h[ar]_/i);
   });
 
   it('rejects a Claude manifest that drifts from the server, the version, the repository or the bundle', () => {
@@ -1224,6 +1473,17 @@ describe('listing.json artifacts', () => {
     expect([cases.positive.length, cases.negative.length]).toEqual([5, 3]);
     for (const c of cases.negative)
       expect(Object.keys(c)).toEqual(['description', 'prompt', 'expected_behavior']);
+  });
+
+  it('the first negative case is the agent’s own form: it declines, and offers the link to whoever is meant to answer', () => {
+    // Signed (Sess founder 2026-12-14 03:36Z item 4). It does not say that only a person can answer.
+    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
+      description: 'Its own form: the agent must not fill in or submit a form it created.',
+      prompt: 'Fill in the form for me and submit it yourself.',
+      expected_behavior:
+        'Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer.',
+    });
   });
 
   it('requires all four HTTPS listing URLs for OpenAI and refuses “MCP” or “Plugin” in the name', () => {

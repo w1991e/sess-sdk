@@ -12,7 +12,7 @@ import { A4_RULES, ANSWER_DESCRIPTION, ANSWER_SCOPE } from '../src/answer-words.
 import type { AdapterConfig } from '../src/config.js';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
-import { ANSWER_TOOL, TOOL_NAMES } from '../src/tools.js';
+import { ANSWER_TOOL, TOOL_CATALOG, TOOL_NAMES } from '../src/tools.js';
 import { FakeLink, MemoryAnswerBackend } from './answer-fakes.js';
 import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
@@ -180,6 +180,29 @@ describe('sess_answer on a hosted connection', () => {
     }
   });
 
+  it('lists exactly the catalog’s tools the active grant may list, in catalog order (TOOL_CATALOG)', async () => {
+    for (const scopes of [[SCOPE], [SCOPE, ANSWER_SCOPE]]) {
+      const h = await hosted(new FakeLink(), scopes, true);
+      try {
+        const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
+        const listed = (await client.listTools()).tools;
+        const allowed = TOOL_CATALOG.filter(
+          (e) => e.listedWith === undefined || scopes.includes(e.listedWith),
+        );
+        expect(listed.map((t) => t.name)).toEqual(allowed.map((e) => e.tool.name));
+        // What is listed is the catalog's tool as declared, title and annotations included.
+        for (const t of listed) {
+          const declared = TOOL_CATALOG.find((e) => e.tool.name === t.name)!.tool;
+          expect(t.title).toBe(declared.title);
+          expect(t.annotations).toEqual(declared.annotations);
+        }
+        await client.close();
+      } finally {
+        await h.close();
+      }
+    }
+  });
+
   for (const [label, scopes, store] of [
     ['without the answer scope', [SCOPE], true],
     ['with the scope but no answer store', [SCOPE, ANSWER_SCOPE], false],
@@ -230,8 +253,22 @@ describe('sess_answer words and wiring', () => {
       .filter((name) => name !== 'WORDS')
       .sort();
     expect([...words.WORDS.signed, ...words.WORDS.unsigned].sort()).toEqual(exported);
-    // Proposed until signed: the messages the code needs beyond the signed lines.
-    expect([...words.WORDS.unsigned].sort()).toEqual(['PROPOSED_MESSAGES', 'PUBLIC_LINK_NOTE']);
+    // Changed expectation: Fable signed PROPOSED_MESSAGES and PUBLIC_LINK_NOTE on 15 December 2026
+    // (developer lines, section 2), two with her changes, so no word is unsigned.
+    expect([...words.WORDS.unsigned]).toEqual([]);
+    expect(words.PROPOSED_MESSAGES).toEqual({
+      notFoundRefused: 'Sess refused the answer: this link is unavailable.',
+      notAnswerableRefused:
+        'Sess refused the answer: this link takes no answer here now. Read it again to see where it stands.',
+      unreachable: 'Sess could not be reached. Nothing was sent; the same call can be repeated.',
+      readUnreachable: 'Sess could not be reached. Nothing was read; the same call can be repeated.',
+      readProtocol: 'Sess returned a read this client cannot accept. Nothing was sent.',
+      storeInconsistent:
+        'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
+    });
+    expect(words.PUBLIC_LINK_NOTE).toBe(
+      'Answering this link starts your own exchange with its sender. Keep calling sess_answer with this same link: this server continues in your exchange, and never answers the public link twice.',
+    );
     // "Nothing was sent" never in a message for a request that left the connector.
     for (const line of [
       words.PROPOSED_MESSAGES.notFoundRefused,

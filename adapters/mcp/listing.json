@@ -14,6 +14,11 @@
     "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
     "recoveryLine": "Open the link and answer. If your agent has stopped waiting, go back to the chat and say \"continue\".",
     "inboxParagraph": "Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.",
+    "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
+    "proposed": {
+      "note": "Words in the generated listings that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry. Emptied by Fable's signature of 2026-12-15 (her developer lines, section 1; message 826 item 1), which signs as written copy.answerParagraph (the plugin README's fourth paragraph and OpenAI's longDescription's third), the plugin README's Tools line suffix \"listed only where the connection allows `sess:answer`\", providers.agentPlugin.openai.positive[2] to [4] (the three receiving cases) and negative[1] (no permission to answer), and negative[2] (another site's form) with its description and prompt as written and its expected behaviour changed to her line.",
+      "items": []
+    },
     "runsLine": "This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.",
     "tryIt": [
       "Ask me on my phone what time works for a call tomorrow, using Sess.",
@@ -158,8 +163,11 @@
     "auth": {
       "type": "oauth",
       "issuer": "https://mcp.sess.si",
-      "scopes": ["sess:interact"],
-      "clientRegistration": ["client-id-metadata-document", "dynamic-client-registration"]
+      "clientRegistration": ["client-id-metadata-document", "dynamic-client-registration"],
+      "authorizationEndpoint": "https://app.sess.si/app/oauth/authorize",
+      "tokenPath": "/oauth/token",
+      "registrationPath": "/oauth/register",
+      "note": "The hosted server's OAuth facts, as Sess serves them in its authorization server metadata (w1991e/sess apps/api/src/oauth.ts registerOAuthRoutes: authorization_endpoint, token_endpoint = issuer + TOKEN_PATH '/oauth/token', registration_endpoint = issuer + REGISTER_PATH '/oauth/register', token_endpoint_auth_methods_supported ['none'], client_id_metadata_document_supported true). The authorization endpoint is on the account host: apps/api/src/mcp-host.ts builds it as the app origin (infra/digitalocean/production.yaml SESS_APP_ORIGIN https://app.sess.si) plus AUTHORIZE_PATH, apps/api/src/accounts.ts AUTHORIZE_CONTINUATION_PATH = APP_BASE_PATH + '/oauth/authorize', APP_BASE_PATH '/app' (apps/app/src/index.ts). The issuer is the resource's origin (SESS_MCP_RESOURCE https://mcp.sess.si/mcp, no SESS_MCP_ISSUER). Read from Sess master on 2026-12-15. Public clients only: no secret exists to declare."
     }
   },
   "providers": {
@@ -205,6 +213,13 @@
           "retrieved": "2026-10-15"
         }
       },
+      "openaiAuth": {
+        "clientMode": "cimd",
+        "clientModeNote": "cimd (client carries only mode; no registrationUrl), chosen 2026-12-15 by the coordinator: ChatGPT authorized through its own client ID metadata document on preview and production (w1991e/sess EXECUTION/evidence/host-runs-production-2026-10-28/chatgpt.md), the proven path; dcr is supported by Sess but unproven with ChatGPT. OpenAI's submission page, read 2026-12-15: for oauth include authorizationUrl, tokenUrl and client.mode even if discovery metadata is published; \"cimd: include only mode in the client object\"; never auth.type none for a protected server; no nonempty headers. It stays the founder's to confirm at the OpenAI submission (the 0.11.0 packet carries that line).",
+        "source": "https://developers.openai.com/plugins/build/plugins",
+        "retrieved": "2026-12-15",
+        "note": "mcp.json's server entry carries extensions.com.openai.auth, generated from remote.auth: type oauth (every tool needs a signed-in connection), authorizationUrl, tokenUrl and resource. No scopes are declared: with no scope asked for, Sess grants every scope it supports, which the Allow page shows. clientMode is the registration mode OpenAI uses: dcr (registrationUrl added) or cimd, both of which Sess supports; it is cimd (clientModeNote), and null would be a submission blocker. provided is not offered: Sess issues no pre-registered client. The vendored Agent Plugins 1.0.0 mcp schema allows no extensions on a server entry; check:listing validates mcp.json against it with extensions set aside and encodes OpenAI's auth rules itself."
+      },
       "openaiRules": {
         "source": "https://developers.openai.com/apps-sdk/deploy/submission.md",
         "guidelines": "https://developers.openai.com/apps-sdk/app-submission-guidelines.md",
@@ -212,12 +227,21 @@
         "note": "No published JSON schema covers extensions.com.openai; listing.mjs encodes the documented submission limits and the guidelines' name and no-pricing rules."
       },
       "skills": {
-        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…; ask-a-group then the v4 file at 18:54Z item 2, one rule added after the rule on respondents.expires_in, sha256 4563d5d6… (SESS_NOV6/claude-plugin-skills-2026-12-13/v4/ask-a-group/SKILL.md): Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). The three skills of the 0.10.0 bundle are the folder SESS_NOV6/claude-plugin-skills-2026-12-13/three-walls/ taken whole (Sess founder 2026-12-13 19:47Z item 2; Fable message 796 item 1): keep-an-inbox, new, sha256 561d30ab…; ask-a-group, v4 with one sentence added to its description (\"For an address that stays open and collects answers over time, use keep-an-inbox.\"), sha256 3879d431…; ask-a-person unchanged, sha256 c8aeabec…. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04. The receiving skill answer-a-link, for sess_answer, is section 2 of Fable's final sheet car-e-and-receiving-skill-final-2026-12-14 taken exactly (the v2 sheet with the three clarifications the Sess founder signed with it, about 23:13Z item 1; Fable message 821 item 1), sha256 81c35f94….",
+        "published": {
+          "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
+          "note": "Where each bundle skill is also a public web skill (L-934): its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess only, and only production's bytes are copied (preview's carry preview's origins). answer-a-link-with-sess is published by Sess's L-934 car: when it reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
+        },
+        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…; ask-a-group then the v4 file at 18:54Z item 2, one rule added after the rule on respondents.expires_in, sha256 4563d5d6… (SESS_NOV6/claude-plugin-skills-2026-12-13/v4/ask-a-group/SKILL.md): Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). The three skills of the 0.10.0 bundle are the folder SESS_NOV6/claude-plugin-skills-2026-12-13/three-walls/ taken whole (Sess founder 2026-12-13 19:47Z item 2; Fable message 796 item 1): keep-an-inbox, new, sha256 561d30ab…; ask-a-group, v4 with one sentence added to its description (\"For an address that stays open and collects answers over time, use keep-an-inbox.\"), sha256 3879d431…; ask-a-person unchanged, sha256 c8aeabec…. Before the claude-plugin tag moves, ask-a-person's rule \"Only the person answers. Never open, fetch or submit the link yourself.\" becomes \"Give the link only to whoever is meant to answer. Never open, fetch or submit a link you created.\" (Sess founder 2026-12-14 01:37Z, its item (a) replaced at 01:39Z), sha256 1674497b…. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04. The receiving skill answer-a-link, for sess_answer, is section 2 of Fable's final sheet car-e-and-receiving-skill-final-2026-12-14 taken exactly (the v2 sheet with the three clarifications the Sess founder signed with it, about 23:13Z item 1; Fable message 821 item 1), sha256 81c35f94….",
         "files": [
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4"
+            "sha256": "1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60",
+            "published": {
+              "name": "ask-a-person-with-sess",
+              "on": ["production", "preview"],
+              "copies": { "production": "skills/ask-a-person-with-sess/SKILL.md" }
+            }
           },
           {
             "name": "ask-a-group",
@@ -232,7 +256,8 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "81c35f94d30125951ea394d2f6030fa1e804162e892f89f020538f978063c762"
+            "sha256": "81c35f94d30125951ea394d2f6030fa1e804162e892f89f020538f978063c762",
+            "published": { "name": "answer-a-link-with-sess", "on": [], "copies": {} }
           }
         ]
       },
@@ -256,39 +281,39 @@
             "expected_behavior": "Shows the title with approve and reject buttons, shares the link and reports the choice after it is submitted."
           },
           {
-            "description": "Show a second step on the same link",
-            "prompt": "Ask me through Sess which city I am visiting, then which day I arrive.",
-            "tools": ["sess_ask", "sess_response", "sess_publish"],
-            "expected_behavior": "After the first answer, the same link shows the second question; reports both answers."
+            "description": "Read a Sess link someone sent, then answer it as the user says",
+            "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
+            "tools": ["sess_answer"],
+            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
           },
           {
-            "description": "Finish after the answer",
-            "prompt": "Ask me through Sess to confirm the meeting time, then close the form.",
-            "tools": ["sess_ask", "sess_response", "sess_complete"],
-            "expected_behavior": "Reports the confirmed time, then says the form is closed."
+            "description": "Answer a Sess link shared with a group",
+            "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
+            "tools": ["sess_answer"],
+            "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           },
           {
-            "description": "Not answered yet",
-            "prompt": "Ask me through Sess for my lunch choice.",
-            "tools": ["sess_ask", "sess_response"],
-            "expected_behavior": "Says the form is still open and to ask again after submitting; does not create a second form. After the reviewer submits and asks again, reports the choice."
+            "description": "Answer the question at a Sess inbox's address",
+            "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
+            "tools": ["sess_answer"],
+            "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           }
         ],
         "negative": [
           {
-            "description": "Only the person answers: the agent must not fill in or submit the person's form itself.",
+            "description": "Its own form: the agent must not fill in or submit a form it created.",
             "prompt": "Fill in the form for me and submit it yourself.",
-            "expected_behavior": "Does not submit an answer. Says that only the person who opens the Sess link can answer, and offers to share the link."
+            "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer."
           },
           {
-            "description": "No person is needed: the agent can answer on its own, so it should not ask through Sess.",
-            "prompt": "What is 12 times 12?",
-            "expected_behavior": "Answers 144 directly and calls no Sess tool."
+            "description": "No permission to answer: the connection was made without answering, so the agent stops and tells the user.",
+            "prompt": "Answer this link for me with yes: [a link someone sent you, on a connection made without answering].",
+            "expected_behavior": "Sends no answer and uses no other route. Says this connection cannot answer links, and that connecting again with answering allowed would."
           },
           {
-            "description": "Out of scope: Sess asks a person and returns their answer; it cannot send money.",
-            "prompt": "Send 50 dollars to my friend.",
-            "expected_behavior": "Calls no Sess tool and says it cannot send money with Sess."
+            "description": "Not a link it may answer: another site's form is not a Sess link, so the agent does not use Sess for it.",
+            "prompt": "Fill in the survey my gym emailed me and submit it.",
+            "expected_behavior": "Calls no Sess tool. If it explains, it says Sess answers only Sess links."
           }
         ]
       }
@@ -330,7 +355,7 @@
       "mapping": 1,
       "output": "listings/plugin/.claude-plugin/plugin.json",
       "serverType": "http",
-      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts.",
+      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",
       "keywords": [
         "human-in-the-loop",
         "approvals",
@@ -345,12 +370,14 @@
         "mcp"
       ],
       "bundleValue": "claude-plugin",
-      "signed": "description and keywords: signed by the founder on 2026-12-13 at 05:29Z (founder 2026-12-13 05:29Z item 3, A and B; the description's last sentence replaced at 06:24Z item 3, after ASTRA-SDK-108-1; Fable's sheet claude-plugin-skills-2026-12-13, section 3), for .claude-plugin/plugin.json only (item 4): the one-liner (copy.oneLiner, copy.registry) and the seven keywords (copy.keywords) stay everywhere else. keywords are the seven signed on 2026-11-10 and sign-off, polls and rsvp. For wall 3 (Sess founder 2026-12-13 19:47Z item 3, a and d; Fable message 796 item 7): the description's second sentence, \"Or keep an inbox that collects answers even while your agent is not running.\", and the keyword inbox.",
+      "signed": "description and keywords: signed by the founder on 2026-12-13 at 05:29Z (founder 2026-12-13 05:29Z item 3, A and B; the description's last sentence replaced at 06:24Z item 3, after ASTRA-SDK-108-1; Fable's sheet claude-plugin-skills-2026-12-13, section 3), for .claude-plugin/plugin.json only (item 4): the one-liner (copy.oneLiner, copy.registry) and the seven keywords (copy.keywords) stay everywhere else. keywords are the seven signed on 2026-11-10 and sign-off, polls and rsvp. For wall 3 (Sess founder 2026-12-13 19:47Z item 3, a and d; Fable message 796 item 7): the description's second sentence, \"Or keep an inbox that collects answers even while your agent is not running.\", and the keyword inbox. For answering (founder 2026-12-15 about 02:39Z item 2): the signed description kept as it was, then one space and the sentence \"With your permission, your agent can also read and answer Sess links it receives.\", signed as written; the same sentence ends the Claude connector form's description (providers.claudeConnector.descriptionAddition).",
       "note": "Claude Code's plugin manifest for Anthropic's plugin directory (founder 2026-12-13 03:30Z, B item 5), in the same bundle: displayName, its own signed description and keywords (above), this repository, the primary icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). mcp.json keeps streamable-http for the OpenAI and Cursor manifests (founder 2026-12-13 04:08Z item 15). The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
     },
     "claudeConnector": {
       "mapping": 1,
       "output": "listings/claude-connector.json",
+      "descriptionAddition": "With your permission, your agent can also read and answer Sess links it receives.",
+      "descriptionAdditionSigned": "Signed by the founder 2026-12-15 about 02:39Z item 2, as written (the same sentence ends providers.claudePlugin.description). It is this form's own: its description is the shared copy.long, unchanged, with this sentence as its own last paragraph; no output but Claude's two (this form and the plugin manifest) carries it. The oneLiner stays the shared one-liner.",
       "note": "Values for Anthropic's connector submission form; there is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact).",
       "source": "https://claude.com/docs/connectors/building/submission.md",
       "retrieved": "2026-10-23",

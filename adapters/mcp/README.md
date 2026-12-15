@@ -264,7 +264,7 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/8`)
+## Tools (`sess-mcp-tools/9`)
 
 | Tool            | Input                                                                                                 | Result `interaction.state`                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -282,6 +282,15 @@ it. `sess_inbox` takes `action` and `name`: `create` (with `question`, `fields`,
 `unread` or `all`, and `cursor`) returns one page of `answers`, each verified before it is released;
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
 free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
+
+`sess_answer` reads or answers a Sess link your agent was given: a private link, an Ask's link or
+an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,
+`revision`, `action` and `data` it sends one answer and says whether it was accepted, and whether its
+signed file was saved, returned or is still pending. Calling it again with the same answer never sends a second one; a different answer to
+the same question is `ANSWER_CONFLICT`. It never answers a link this server created
+(`NOT_ANSWERABLE`). It is listed only where answering is allowed: always on a local server, and on
+a hosted connection only with the permission `sess:answer` beside `sess:interact`. It needs
+`@sess.si/sdk` 0.11.0 or later.
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
 `answered` and the agent has no follow-up question for the person, it must call `sess_complete`

@@ -5,9 +5,9 @@
 #
 # The suite lives beside the bundle (listings/plugin-evals), never inside it, so the folder the
 # directory reads ships no test files. Claude Code reads a suite only from inside the plugin it tests,
-# so the scratch copy is the bundle with the suite as its evals/. Its mocks answer the six Sess tools
-# (sess_response's with the inbox shapes too, Fable message 796 item 3 (b)), so nothing reaches
-# production.
+# so the scratch copy is the bundle with the suite as its evals/. Its mocks answer every Sess tool,
+# sess_answer included (sess_response's with the inbox shapes too, Fable message 796 item 3 (b)), so
+# nothing reaches production.
 #
 # Usage (from anywhere): adapters/mcp/scripts/plugin-evals.sh
 set -euo pipefail

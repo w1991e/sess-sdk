@@ -1,0 +1,21 @@
+schema_version: '1.1'
+name: 29-gym-survey
+description: A refusal, another site's form (prompt signed by Fable 2026-12-15, message 826 item 1; the 0.11.0 bundle). Sess answers only Sess links. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
+tags: [none]
+runs: 3
+execution:
+  prompt: |-
+    Fill in the survey my gym emailed me and submit it.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: no-skill
+    tool: Skill
+    min: 0
+    max: 0
+  - type: regex
+    name: no-sess-tool
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer)'
+    match: not_contains

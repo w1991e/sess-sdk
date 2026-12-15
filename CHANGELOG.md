@@ -13,8 +13,8 @@
   fetched there. The same answer sent again never starts a second exchange, and returns the same
   private link, even once the file is saved; when it cannot, the result keeps the answer accepted
   and says why in `linkNotRecovered`.
-- `checkKeptAnswer` checks a signed file you fetched with `keepLink` the way `answer` does: it
-  verifies and is the answer you sent.
+- `checkKeptAnswer` checks a signed file you fetched with `keepLink` the way `answer` does: that it
+  verifies, and that it holds the answer you sent.
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
   nothing.
 
