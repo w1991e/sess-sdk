@@ -1,9 +1,11 @@
 name: Skill file
 
-# skills/ask-a-person-with-sess/SKILL.md must be the bytes production serves (Sess ledger L-125).
-# Two public GETs to sess.si, no secret and no install: scripts/check-skill.mjs. It skips with a
-# message while production answers 404 for the skill, and fails on any difference once it is
-# published. The daily run catches a production release that changes the skill without a change here.
+# Every public skill production is expected to publish (Sess ledger L-125, L-934; the expected set is
+# adapters/mcp/listing.json's providers.agentPlugin.skills `published`) must be listed in its skills
+# index and in both catalogs, and served at its own path with the bytes of its copy under skills/.
+# Public GETs to sess.si, no secret and no install: scripts/check-skill.mjs. Any skill missing,
+# unexpected or different fails, naming it. The daily run catches a production release that
+# changes a skill without a change here.
 on:
   pull_request:
   push:

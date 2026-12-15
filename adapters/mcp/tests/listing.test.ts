@@ -836,6 +836,7 @@ describe('listing.json artifacts', () => {
               authorizationUrl: 'https://app.sess.si/app/oauth/authorize',
               tokenUrl: 'https://mcp.sess.si/oauth/token',
               resource: 'https://mcp.sess.si/mcp',
+              client: { mode: 'cimd' },
             },
           },
         },
@@ -844,14 +845,19 @@ describe('listing.json artifacts', () => {
     expect(JSON.stringify(manifest)).not.toContain('com.openai');
   });
 
-  it('declares OpenAI’s auth from the hosted server’s OAuth facts, with the client mode an owner choice', () => {
+  it('declares OpenAI’s auth from the hosted server’s OAuth facts, with the client mode cimd', () => {
     const i = inputs();
     const mcpOf = (x: ListingInputs) =>
       Object.values(JSON.parse(generate(x).get('listings/plugin/mcp.json')!).mcpServers)[0] as any;
-    // Undecided: no client and no registrationUrl, and a submission blocker says so.
-    expect(i.listing.providers.agentPlugin.openaiAuth.clientMode).toBeNull();
-    expect(mcpOf(i).extensions['com.openai'].auth.client).toBeUndefined();
-    const undecided = check(i);
+    // Chosen 2026-12-15: cimd, ChatGPT's proven path; the client carries only the mode, no blocker.
+    expect(i.listing.providers.agentPlugin.openaiAuth.clientMode).toBe('cimd');
+    expect(mcpOf(i).extensions['com.openai'].auth.client).toEqual({ mode: 'cimd' });
+    expect(check(i).blockers.join('\n')).not.toMatch(/auth client mode/);
+    // Undecided (null): no client and no registrationUrl, and a submission blocker says so.
+    const none = inputs();
+    none.listing.providers.agentPlugin.openaiAuth.clientMode = null;
+    expect(mcpOf(none).extensions['com.openai'].auth.client).toBeUndefined();
+    const undecided = check(none);
     expect(undecided.errors).toEqual([]);
     expect(undecided.blockers.join('\n')).toMatch(/OpenAI: the auth client mode \(dcr or cimd/);
     // dcr: the registration endpoint and only the mode; cimd: only the mode. Both pass, no blocker.

@@ -10,7 +10,10 @@
             "type": "oauth",
             "authorizationUrl": "https://app.sess.si/app/oauth/authorize",
             "tokenUrl": "https://mcp.sess.si/oauth/token",
-            "resource": "https://mcp.sess.si/mcp"
+            "resource": "https://mcp.sess.si/mcp",
+            "client": {
+              "mode": "cimd"
+            }
           }
         }
       }

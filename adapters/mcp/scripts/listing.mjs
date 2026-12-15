@@ -64,7 +64,8 @@ export const PRICING_WORDS = [
 export const NAME_IS_FREE = /\ba free name\b|\bname is not free\b/gi;
 
 // Documented submission limits (https://developers.openai.com/apps-sdk/deploy/submission.md and
-// app-submission-guidelines.md, read 2026-10-23). No published JSON schema covers
+// app-submission-guidelines.md, read 2026-10-23; the five-and-three case rule re-read 2026-12-15).
+// No published JSON schema covers
 // extensions.com.openai.
 const OPENAI = {
   displayName: 30,
@@ -1564,7 +1565,9 @@ export function validate(inputs, files, schemaTexts) {
       );
     if ('tools_triggered' in c) errors.push('a negative test case must not name tools');
   }
-  // Initial MCP review needs exactly five positive and three negative cases.
+  // Initial MCP review needs exactly five positive and three negative cases (OpenAI's submission
+  // page, re-read 2026-12-15: "Initial MCP app review requires exactly five positive and three
+  // negative cases.").
   if (
     review.test_cases.positive.length !== OPENAI.positive ||
     review.test_cases.negative.length !== OPENAI.negative

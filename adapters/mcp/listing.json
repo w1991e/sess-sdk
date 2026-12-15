@@ -219,10 +219,11 @@
         }
       },
       "openaiAuth": {
-        "clientMode": null,
+        "clientMode": "cimd",
+        "clientModeNote": "cimd (client carries only mode; no registrationUrl), chosen 2026-12-15 by the coordinator: ChatGPT authorized through its own client ID metadata document on preview and production (w1991e/sess EXECUTION/evidence/host-runs-production-2026-10-28/chatgpt.md), the proven path; dcr is supported by Sess but unproven with ChatGPT. OpenAI's submission page, read 2026-12-15: for oauth include authorizationUrl, tokenUrl and client.mode even if discovery metadata is published; \"cimd: include only mode in the client object\"; never auth.type none for a protected server; no nonempty headers. It stays the founder's to confirm at the OpenAI submission (the 0.11.0 packet carries that line).",
         "source": "https://developers.openai.com/plugins/build/plugins",
         "retrieved": "2026-12-15",
-        "note": "mcp.json's server entry carries extensions.com.openai.auth, generated from remote.auth: type oauth (every tool needs a signed-in connection), authorizationUrl, tokenUrl and resource. No scopes are declared: with no scope asked for, Sess grants every scope it supports, which the Allow page shows. clientMode is the registration mode OpenAI uses: dcr (registrationUrl added) or cimd; both are what Sess supports, so the code alone does not choose, and it stays null, a submission blocker, until an owner decides. provided is not offered: Sess issues no pre-registered client. The vendored Agent Plugins 1.0.0 mcp schema allows no extensions on a server entry; check:listing validates mcp.json against it with extensions set aside and encodes OpenAI's auth rules itself."
+        "note": "mcp.json's server entry carries extensions.com.openai.auth, generated from remote.auth: type oauth (every tool needs a signed-in connection), authorizationUrl, tokenUrl and resource. No scopes are declared: with no scope asked for, Sess grants every scope it supports, which the Allow page shows. clientMode is the registration mode OpenAI uses: dcr (registrationUrl added) or cimd, both of which Sess supports; it is cimd (clientModeNote), and null would be a submission blocker. provided is not offered: Sess issues no pre-registered client. The vendored Agent Plugins 1.0.0 mcp schema allows no extensions on a server entry; check:listing validates mcp.json against it with extensions set aside and encodes OpenAI's auth rules itself."
       },
       "openaiRules": {
         "source": "https://developers.openai.com/apps-sdk/deploy/submission.md",

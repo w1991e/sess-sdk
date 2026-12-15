@@ -135,9 +135,12 @@ OpenAI's public submission format asks each remote server entry for `extensions[
 only `mcp.json` (the packaging layer): type `oauth`, the authorization URL on the account host, the
 token URL and the resource, from `remote.auth` (the hosted server's metadata, with the Sess source
 files named there). No scope is declared: Sess grants every scope it supports when none is asked
-for. The client mode is not chosen: Sess supports both dynamic registration (`dcr`, which adds the
-registration URL) and client ID metadata documents (`cimd`), so it is an owner's choice, and until
-it is made `providers.agentPlugin.openaiAuth.clientMode` is null and a submission blocker. The
+for. The client mode is `cimd`, the client carrying only its mode (chosen 2026-12-15): ChatGPT
+authorized through its own client ID metadata document on preview and production (w1991e/sess
+`EXECUTION/evidence/host-runs-production-2026-10-28/chatgpt.md`), the proven path; dynamic
+registration (`dcr`) is supported by Sess but unproven with ChatGPT. It stays the founder's to
+confirm at the OpenAI submission. OpenAI's review needs exactly five positive and three negative
+cases (its submission page, re-read 2026-12-15). The
 vendored Agent Plugins 1.0.0 `mcp.json` schema allows no `extensions` on a server entry, so
 `check:listing` validates the rest against it and encodes OpenAI's auth rules itself.
 
