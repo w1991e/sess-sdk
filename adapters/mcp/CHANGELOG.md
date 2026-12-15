@@ -31,8 +31,6 @@ inputs and results.
   link.
 - At the limit of 100 unfinished exchanges, two new requests made at the same moment can no longer
   both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
-- A handle whose Session or Ask has been deleted at the end of its retention, or whose connection
-  was removed, now answers HANDLE_NOT_FOUND.
 
 ## 0.10.0
 

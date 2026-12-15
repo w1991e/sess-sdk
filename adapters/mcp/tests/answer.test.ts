@@ -4,7 +4,9 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAnswerLink } from '../src/answer.js';
-import { ProfileAnswerStore } from '../src/answer-store.js';
+import { ProfileAnswerStore, commitment, freshSecret } from '../src/answer-store.js';
+import { PROPOSED_MESSAGES } from '../src/answer-words.js';
+import { intentFor } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
 import { API_ORIGIN, MemoryAnswerBackend, newLink } from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
@@ -78,6 +80,24 @@ answerStoreContract('local profile store', localHarness, vitest);
 answerStoreContract('hosted-style store', hostedHarness, vitest);
 answerScenarios('local profile store', localHarness, vitest);
 answerScenarios('hosted-style store', hostedHarness, vitest);
+
+describe('the local answer store’s refusal of an inconsistent record', () => {
+  it('says the signed storeInconsistent message, from its one source', async () => {
+    const h = await localHarness();
+    try {
+      const store = await h.open(h.bindings.a);
+      const bad = { ...intentFor(h.bindings.a, 4), clientEventId: commitment(freshSecret()) };
+      await expect(store.saveIntent(bad)).rejects.toMatchObject({
+        code: 'STATE_STORE_ERROR',
+        message:
+          'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
+      });
+      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/Tell your owner\.$/);
+    } finally {
+      h.cleanup();
+    }
+  });
+});
 
 describe('sess_answer link check', () => {
   it('takes a private Sess link on the API host or the host it is the api. host of, and nothing else', () => {

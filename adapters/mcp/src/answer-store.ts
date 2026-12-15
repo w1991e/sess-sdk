@@ -9,7 +9,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { link, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ANSWER_MESSAGES } from './answer-words.js';
+import { ANSWER_MESSAGES, PROPOSED_MESSAGES } from './answer-words.js';
 import { AdapterError } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import { assertBindingAccess, atomicWrite, checkBinding, syncDirectory, type Binding } from './store.js';
@@ -256,11 +256,9 @@ export function requestDigest(request: AnswerRequest): string {
   return createHash('sha256').update(canonicalJson(request), 'utf8').digest('hex');
 }
 
+/** An unreadable or inconsistent answer record: the signed message, from its one source. */
 function corrupt(): never {
-  throw new AdapterError(
-    'STATE_STORE_ERROR',
-    'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
-  );
+  throw new AdapterError('STATE_STORE_ERROR', PROPOSED_MESSAGES.storeInconsistent);
 }
 function str(value: unknown, regex?: RegExp): value is string {
   return typeof value === 'string' && (!regex || regex.test(value));
