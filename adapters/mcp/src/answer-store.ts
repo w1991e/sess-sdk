@@ -336,9 +336,18 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
  * again: those keep the secret until they age out.
  */
 export function settled(
-  intent: Pick<AnswerIntentRecord, 'state'> & { file?: { path?: string } | undefined },
+  intent: Pick<AnswerIntentRecord, 'state' | 'door' | 'privateLink'> & {
+    file?: { path?: string } | undefined;
+  },
 ): boolean {
-  return intent.state === 'refused' || (intent.state === 'accepted' && typeof intent.file?.path === 'string');
+  if (intent.state === 'refused') return true; // a refused start started no exchange: nothing to reach
+  return (
+    intent.state === 'accepted' &&
+    typeof intent.file?.path === 'string' &&
+    // An accepted public start keeps its secret until its continuation is saved with it: the secret's
+    // exact resend is the only other way back to the exchange.
+    (intent.door !== 'public' || intent.privateLink !== undefined)
+  );
 }
 
 /** True for an intent that counts toward the bounded capacity. */

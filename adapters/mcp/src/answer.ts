@@ -23,6 +23,7 @@ import {
   type OwnLinkRecord,
   type OwnLinkReservation,
   requestDigest,
+  settled,
   type AnswerIntentRecord,
   type AnswerRefusal,
   type AnswerRequest,
@@ -767,11 +768,12 @@ export class LinkAnswering {
       await this.#update(
         intent,
         // Settled: the file is saved here, so its secret and its answer's data are dropped (a repeat
-        // returns this path, and its requestDigest still tells it from another answer).
+        // returns this path, and its requestDigest still tells it from another answer). A public
+        // start drops them only with its continuation on this same record (see `settled`).
         {
           file: { sha256: file.sha256, receipt: file.receipt, path },
           fileReturnedAt: this.#now(),
-          ...settling(intent),
+          ...(settled({ ...intent, file: { path } }) ? settling(intent) : {}),
         },
         true,
       );

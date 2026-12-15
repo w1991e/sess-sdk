@@ -271,6 +271,41 @@ export function answerStoreContract(
     );
 
     it(
+      'a public start settles only with its continuation: without one, an accepted start must keep its secret',
+      withHarness(async (h, a) => {
+        const file = {
+          sha256: `sha256:${'3'.repeat(64)}`,
+          receipt: `sha256:${'4'.repeat(64)}`,
+          path: '/x/f.json',
+        };
+        const continuation = `${TEST_ORIGIN}/n/${'c'.repeat(22)}`;
+        const start = (n: number, state: AnswerIntentRecord['state']) => ({
+          ...intentFor(h.bindings.a, n, state),
+          door: 'public' as const,
+        });
+        const bare = (i: AnswerIntentRecord): AnswerIntentRecord => {
+          const { secret: _secret, ...rest } = i;
+          return { ...rest, request: { revision: i.request.revision, action_id: i.request.action_id } };
+        };
+        // Settled: accepted with its file saved and its continuation; or refused (no exchange began).
+        const kept = bare({ ...start(40, 'accepted'), file, fileReturnedAt: NOW, privateLink: continuation });
+        const refused = bare(start(41, 'refused'));
+        for (const one of [kept, refused]) {
+          await a.saveIntent(one);
+          expect(await (await h.open(h.bindings.a)).loadIntent(one.key)).toEqual(one);
+        }
+        // Accepted with its file saved but no continuation: neither the secret nor the continuation
+        // would be left to reach the exchange, so it is refused; with its secret it is kept.
+        const lost = { ...start(42, 'accepted'), file, fileReturnedAt: NOW };
+        await expect(a.saveIntent(bare(lost))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        const { secret: _s, ...noSecret } = lost;
+        await expect(a.saveIntent(noSecret)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await a.saveIntent(lost);
+        expect((await a.loadIntent(lost.key))?.secret).toBe(lost.secret);
+      }),
+    );
+
+    it(
       'keeps a settled intent without its answer’s data (its digest alone), and refuses that form for any other intent',
       withHarness(async (h, a) => {
         const minimal = (i: AnswerIntentRecord): AnswerIntentRecord => {

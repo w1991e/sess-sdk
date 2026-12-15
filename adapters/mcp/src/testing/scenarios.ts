@@ -876,6 +876,30 @@ export function answerScenarios(
 
     for (const kind of ['ask', 'address'] as const)
       it(
+        `${kind}: an accepted start drops its secret only with its continuation saved beside it, and still reaches the exchange`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          await engine(store, link).read(link.href);
+          expectAccepted(await engine(store, link).answer(publicArgs(link)), h.savesFiles);
+          const url = new URL(link.href);
+          const start = await (
+            await h.open(h.bindings.a)
+          ).loadIntent(answerKey(store.binding, linkDigest(url.origin, url.pathname), 1));
+          const child = [...link.children.values()][0]!;
+          expect(start?.privateLink).toBe(child.href);
+          expect(start?.secret === undefined).toBe(h.savesFiles); // settled only where the file is saved
+          // A later process still reaches the exchange through the saved continuation, nothing started.
+          child.askAgain();
+          const follow = await engine(await h.open(h.bindings.a), link).read(link.href);
+          expect(follow.link.revision).toBe(2);
+          expect(link.children.size).toBe(1);
+          expect(link.starts).toBe(1);
+        }),
+      );
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
         `${kind}: the card and the start carry no token hash; every save in the exchange carries the continuation’s`,
         withHarness(async (h) => {
           const link = new FakePublicLink(kind);
