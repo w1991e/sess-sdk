@@ -253,8 +253,22 @@ describe('sess_answer words and wiring', () => {
       .filter((name) => name !== 'WORDS')
       .sort();
     expect([...words.WORDS.signed, ...words.WORDS.unsigned].sort()).toEqual(exported);
-    // Proposed until signed: the messages the code needs beyond the signed lines.
-    expect([...words.WORDS.unsigned].sort()).toEqual(['PROPOSED_MESSAGES', 'PUBLIC_LINK_NOTE']);
+    // Changed expectation: Fable signed PROPOSED_MESSAGES and PUBLIC_LINK_NOTE on 15 December 2026
+    // (developer lines, section 2), two with her changes, so no word is unsigned.
+    expect([...words.WORDS.unsigned]).toEqual([]);
+    expect(words.PROPOSED_MESSAGES).toEqual({
+      notFoundRefused: 'Sess refused the answer: this link is unavailable.',
+      notAnswerableRefused:
+        'Sess refused the answer: this link takes no answer here now. Read it again to see where it stands.',
+      unreachable: 'Sess could not be reached. Nothing was sent; the same call can be repeated.',
+      readUnreachable: 'Sess could not be reached. Nothing was read; the same call can be repeated.',
+      readProtocol: 'Sess returned a read this client cannot accept. Nothing was sent.',
+      storeInconsistent:
+        'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
+    });
+    expect(words.PUBLIC_LINK_NOTE).toBe(
+      'Answering this link starts your own exchange with its sender. Keep calling sess_answer with this same link: this server continues in your exchange, and never answers the public link twice.',
+    );
     // "Nothing was sent" never in a message for a request that left the connector.
     for (const line of [
       words.PROPOSED_MESSAGES.notFoundRefused,

@@ -513,7 +513,7 @@ item 7; Fable message 796 item 3):
 3. The eval suite passes. `scripts/plugin-evals.sh` assembles a scratch copy (the bundle with
    `listings/plugin-evals/` as its `evals/`) under the temporary directory and prints the commands;
    it runs nothing. The suite holds the sheet's 16 prompts, Fable's 17 to 24 (message 796 item
-   3 (b)) and, for the 0.11.0 bundle, 25 to 29 (PROPOSED prompts: a link sent to you, a group's
+   3 (b)) and, for the 0.11.0 bundle, 25 to 29 (prompts signed by Fable 2026-12-15: a link sent to you, a group's
    link and an inbox's address load answer-a-link; a link found in an email and another site's form
    load nothing), one case each, three runs per case, and mocks for every tool of the catalog
    (`mocks/sess/`; `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox

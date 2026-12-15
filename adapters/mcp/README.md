@@ -285,8 +285,8 @@ free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 o
 
 `sess_answer` reads or answers a Sess link your agent was given: a private link, an Ask's link or
 an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,
-`revision`, `action` and `data` it sends one answer, and returns once the signed file of that answer
-is checked. Calling it again with the same answer never sends a second one; a different answer to
+`revision`, `action` and `data` it sends one answer and says whether it was accepted, and whether its
+signed file was saved, returned or is still pending. Calling it again with the same answer never sends a second one; a different answer to
 the same question is `ANSWER_CONFLICT`. It never answers a link this server created
 (`NOT_ANSWERABLE`). It is listed only where answering is allowed: always on a local server, and on
 a hosted connection only with the permission `sess:answer` beside `sess:interact`. It needs

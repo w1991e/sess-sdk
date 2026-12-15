@@ -300,7 +300,7 @@ describe('the plugin skills', () => {
         };
       });
     // Changed expectation (Fable message 796 item 3 (b)): Fable's 17 to 24 join the sheet's 16. And
-    // (the 0.11.0 bundle, #1926): 25 to 29 receive and refuse (PROPOSED prompts): a link sent to you,
+    // (the 0.11.0 bundle, #1926): 25 to 29 receive and refuse (prompts signed by Fable, 2026-12-15): a link sent to you,
     // a group's link and an inbox's address load answer-a-link; a link found in an email and another
     // site's form load nothing and call no Sess tool.
     expect(cases).toHaveLength(29);

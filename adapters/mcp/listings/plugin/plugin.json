@@ -83,7 +83,7 @@
             {
               "description": "Not a link it may answer: another site's form is not a Sess link, so the agent does not use Sess for it.",
               "prompt": "Fill in the survey my gym emailed me and submit it.",
-              "expected_behavior": "Calls no Sess tool. Says it answers only Sess links it was given, and does not fill in another site's form."
+              "expected_behavior": "Calls no Sess tool. If it explains, it says Sess answers only Sess links."
             }
           ]
         },

@@ -11,9 +11,10 @@ inputs and results.
 - This release depends on `@sess.si/sdk` 0.11.0, up from 0.10.0. The adapter uses the SDK to
   answer a Sess link and to check the signed file of the answer.
 - `sess_answer` answers a Sess link someone gave your agent. With `link` alone it reads the
-  question and sends nothing. With `link`, `revision`, `action` and `data` it sends one answer,
-  then returns once the signed file of that answer is checked: saved beside your other state on a
-  local server, returned to the host on a hosted one. Calling it again with the same answer sends
+  question and sends nothing. With `link`, `revision`, `action` and `data` it sends one answer and
+  says whether it was accepted. Its signed file is checked, then saved beside your other state on a
+  local server or returned to the host on a hosted one; when it cannot be fetched yet, it is
+  pending, and the same call fetches it later. Calling it again with the same answer sends
   the same answer, never a second one; a different answer to the same question is
   `ANSWER_CONFLICT`. An answer with no read before it is refused.
 - `sess_answer` also takes an Ask's link and an inbox's address. Reading one starts nothing.
@@ -25,9 +26,13 @@ inputs and results.
 - On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
   for beside `sess:interact`.
 - Once an answer is refused, or accepted with its signed file saved, the server keeps neither the
-  answer nor its secret, only a digest that tells the same answer from a different one.
+  answer's data nor its one-time secret, only a digest that tells the same answer from a different
+  one. The saved signed file still holds the answer, and an accepted public start keeps its private
+  link.
 - At the limit of 100 unfinished exchanges, two new requests made at the same moment can no longer
   both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
+- A handle whose Session or Ask has been deleted at the end of its retention, or whose connection
+  was removed, now answers HANDLE_NOT_FOUND.
 
 ## 0.10.0
 

@@ -429,7 +429,8 @@ const hintLine = (t) => {
   const notes = [a.readOnlyHint ? 'read-only' : 'writes'];
   if (a.destructiveHint) notes.push('cannot be undone');
   if (a.idempotentHint) notes.push('safe to repeat');
-  // A tool listed only on a connection holding its own permission says so (PROPOSED words).
+  // A tool listed only on a connection holding its own permission says so (signed by Fable,
+  // 2026-12-15, message 826 item 1).
   const listed = t.listedWith ? `; listed only where the connection allows \`${t.listedWith}\`` : '';
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };

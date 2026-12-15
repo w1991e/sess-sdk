@@ -2,9 +2,10 @@
 //
 // SIGNED, 14 December 2026, word for word: the scope's name, the tool's title, the Allow page's
 // line, the tool's description and A4's four rules; and the developer lines: the arguments, the
-// accepted summary and the refusals in ANSWER_MESSAGES. PROPOSED, NOT SIGNED: PROPOSED_MESSAGES and
-// PUBLIC_LINK_NOTE, which this code needs and the signed files do not have. WORDS lists which is
-// which, and a test refuses an export that is in neither list. Change a word only here.
+// accepted summary and the refusals in ANSWER_MESSAGES. SIGNED, 15 December 2026 (Fable's developer
+// lines, section 2): PROPOSED_MESSAGES (still named for how they came) and PUBLIC_LINK_NOTE, with her
+// two changes. WORDS lists which is which, and a test refuses an export that is in neither list.
+// Change a word only here.
 //
 // One rule for every message (#1920): "Nothing was sent" only where no request left the connector.
 
@@ -103,8 +104,9 @@ export const ANSWER_MESSAGES = {
 } as const;
 
 /**
- * PROPOSED, NOT SIGNED: messages the code needs that the signed lines do not have. Where Sess
- * refused a send, the message says so and never "Nothing was sent".
+ * The messages the code needs beyond the first signed lines, signed by Fable on 15 December 2026
+ * (developer lines, section 2; `storeInconsistent` with her change). Where Sess refused a send, the
+ * message says so and never "Nothing was sent".
  */
 export const PROPOSED_MESSAGES = {
   /** A send Sess refused 404. */
@@ -120,15 +122,16 @@ export const PROPOSED_MESSAGES = {
   readProtocol: 'Sess returned a read this client cannot accept. Nothing was sent.',
   /** A public link's saved continuation that cannot be used (before any request). */
   storeInconsistent:
-    'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
+    'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
 } as const;
 
 /**
- * PROPOSED, NOT SIGNED: the read's note at a public link (an Ask's link or an inbox's address),
- * where the answer starts the answerer's own exchange and this server continues in it.
+ * The read's note at a public link (an Ask's link or an inbox's address), where the answer starts
+ * the answerer's own exchange and this server continues in it. Signed by Fable on 15 December 2026,
+ * with her change ("the public link" for "here").
  */
 export const PUBLIC_LINK_NOTE =
-  'Answering this link starts your own exchange with its sender. Keep calling sess_answer with this same link: this server continues in your exchange, and never answers here twice.';
+  'Answering this link starts your own exchange with its sender. Keep calling sess_answer with this same link: this server continues in your exchange, and never answers the public link twice.';
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
 export const WORDS = {
@@ -143,6 +146,8 @@ export const WORDS = {
     'RULE_3_REMINDER',
     'acceptedSummary',
     'ANSWER_MESSAGES',
+    'PROPOSED_MESSAGES',
+    'PUBLIC_LINK_NOTE',
   ],
-  unsigned: ['PROPOSED_MESSAGES', 'PUBLIC_LINK_NOTE'],
+  unsigned: [] as string[],
 } as const;

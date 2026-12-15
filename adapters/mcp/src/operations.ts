@@ -470,14 +470,18 @@ export const INBOX_RETIRED_LINE =
   'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
 /** A retire Sess answered without the inbox retired (signed 12 Dec): unconfirmed, safe to repeat. */
 /**
- * Proposed, not signed: a read of an inbox whose question Sess no longer holds (retired, its
- * question removed) and that still has answers. Nothing is released.
+ * Signed by Fable, 15 December 2026 (developer lines, section 3): a read of an inbox whose question
+ * Sess no longer holds (retired, its question removed) and that still has answers. Nothing is
+ * released.
  */
 export const INBOX_QUESTION_UNAVAILABLE_LINE =
   'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released. Tell the user.';
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
   'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
-/** PROPOSED copy: Sess made the change, but its address could not be remembered as this agent's own. */
+/**
+ * Signed by Fable, 15 December 2026 (developer lines, section 3): Sess made the change, but its
+ * address could not be remembered as this agent's own.
+ */
 export const INBOX_NOT_REMEMBERED_LINE =
   'Sess made the change, but this server could not save the inbox address locally, so it is not shown. Do not repeat the call: ask the owner to check the local state directory.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
@@ -1189,7 +1193,7 @@ export class SessMcpAdapter {
     const saved = this.#rememberOwn(answers, created.link, 'link', place).then(() => store.save(record));
     await saved.catch(() => {
       // Unlike a Session, the Ask's remedy is the same call again: its link is lost here, and an
-      // unused Ask reserves nothing. PROPOSED copy.
+      // unused Ask reserves nothing. Signed by Fable, 15 December 2026 (developer lines, section 3).
       throw new AdapterError(
         'CREATED_NOT_SAVED',
         'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',

@@ -976,7 +976,8 @@ export const TOOLS = [
   },
   {
     name: 'sess_inbox',
-    // Row 2 of the inbox door's lines (the consent page's title for this tool): proposed, not yet signed.
+    // Row 2 of the inbox door's lines (the consent page's title for this tool): signed on
+    // 2026-12-12 at 21:00Z, item 12 of the inbox sitting (recorded in the 0.10.0 release packet).
     title: 'Manage your Sess inboxes',
     description: INBOX_DESCRIPTION,
     // No `required` beyond action and name: each action takes only its own fields, and
