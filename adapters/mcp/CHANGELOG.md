@@ -24,6 +24,10 @@ inputs and results.
   (`NOT_ANSWERABLE`). A question that has changed since it was read is `STALE_REVISION`.
 - On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
   for beside `sess:interact`.
+- Once an answer is refused, or accepted with its signed file saved, the server keeps neither the
+  answer nor its secret, only a digest that tells the same answer from a different one.
+- At the limit of 100 unfinished exchanges, two new requests made at the same moment can no longer
+  both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
 
 ## 0.10.0
 

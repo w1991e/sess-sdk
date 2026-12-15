@@ -94,8 +94,8 @@
   },
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
-    "status": "published",
-    "note": "@sess.si/mcp@0.10.0 (package.json's version) is on npm latest since 2026-12-14T22:35:36Z, from the tag mcp-v0.10.0 (release run 49409126415, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.10.0. A read-only npm view on 2026-12-14 read dist-tags latest 0.10.0, next 0.1.0-rc.4, and mcpName si.sess/sess. The MCP Registry entry si.sess/sess lists 0.9.0 as latest (the founder submitted it about 21:24Z on 2026-12-09; the Registry's public API read on 2026-12-13 at 15:06Z: isLatest true, packages [@sess.si/mcp 0.9.0]; see providers.mcpRegistry.npmPackage.note); the entry takes 0.10.0 only when the owner submits server.json, after the hosted server runs it and Fable has checked the listings. Published is not host qualification.",
+    "status": "unpublished",
+    "note": "@sess.si/mcp@0.11.0 (package.json's version) is prepared, not on npm: it is staged by the tag mcp-v0.11.0 only after @sess.si/sdk 0.11.0 is published and the registry transition moves the dependency to it. 0.10.0 stays on latest until then: @sess.si/mcp@0.10.0 is on npm latest since 2026-12-14T22:35:36Z, from the tag mcp-v0.10.0 (release run 49409126415, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.10.0. A read-only npm view on 2026-12-14 read dist-tags latest 0.10.0, next 0.1.0-rc.4, and mcpName si.sess/sess. The MCP Registry entry si.sess/sess lists 0.9.0 as latest (the founder submitted it about 21:24Z on 2026-12-09; the Registry's public API read on 2026-12-13 at 15:06Z: isLatest true, packages [@sess.si/mcp 0.9.0]; see providers.mcpRegistry.npmPackage.note); the entry takes 0.10.0 only when the owner submits server.json, after the hosted server runs it and Fable has checked the listings. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {

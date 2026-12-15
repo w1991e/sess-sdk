@@ -173,9 +173,10 @@ describe('the plugin skills', () => {
     const version = JSON.parse(read('package.json')).version;
     for (const manifest of ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', 'plugin.json'])
       expect(JSON.parse(read(`listings/plugin/${manifest}`)).version, manifest).toBe(version);
-    // Changed expectation (Sess founder 2026-12-13 19:47Z item 1): the bundle is 0.10.0, the release
-    // car's connector, whose validators these are (was 0.9.0).
-    expect(version).toBe('0.10.0');
+    // Changed expectation (0.11.0 prep): the bundle's manifests take package.json's version, now
+    // 0.11.0, the connector whose validators these are and whose sess_answer the receiving skill
+    // answer-a-link names (was 0.10.0, Sess founder 2026-12-13 19:47Z item 1).
+    expect(version).toBe('0.11.0');
     const found = Object.keys(SIGNED).flatMap((name) =>
       examples(read(`${SKILLS_DIR}/${name}/SKILL.md`)).map((e) => ({ name, ...e })),
     );

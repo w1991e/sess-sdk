@@ -7,6 +7,11 @@ version.
 
 ## This release
 
+- `@sess.si/mcp@0.11.0`, tool schema `sess-mcp-tools/9` (a seventh tool, `sess_answer`), on
+  `@sess.si/sdk@0.11.0`, is prepared and not yet published. It ships only on `@sess.si/sdk@0.11.0`,
+  which is prepared and not yet published; until the SDK's registry transition its dependency stays
+  on `@sess.si/sdk@0.10.0` and the release guard holds it (`release.prepared` in
+  `compatibility.json`, dated 2026-12-15). Until it is published, npm `latest` is `0.10.0`.
 - `@sess.si/mcp@0.10.0`, tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, is on npm
   `latest` since 2026-12-14 (tag `mcp-v0.10.0`, release run 49409126415, read back from the
   registry). It replaced `0.9.0` (tool schema `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, `latest`
@@ -16,8 +21,8 @@ version.
   2026-11-29T21:23:26Z), which replaced `0.6.0` (on `@sess.si/sdk@0.6.0`, `latest` since
   2026-11-24T01:00:55Z), which replaced `0.5.0` (on `@sess.si/sdk@0.5.0`, `latest` since
   2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema `sess-mcp-tools/5`, on
-  `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at `0.1.0-rc.4`. No
-  version is prepared. `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
+  `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at `0.1.0-rc.4`.
+  `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
 - The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the founder submitted it on
   2026-12-09; read 2026-12-13). Submitting `server.json` 0.10.0 is the owner's step, after the
   hosted server runs mcp 0.10.0.
@@ -25,8 +30,10 @@ version.
   (`release.published`, with 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0 and 0.1.1 in
   `release.earlier`). The copy packed in the 0.10.0 tarball is the snapshot dated at the artifact's
   preparation (2026-12-14), which records 0.10.0 as prepared and not yet published; it stays true of
-  that moment.
-- The README names `@sess.si/mcp@0.10.0` in every install line; the line is bumped on each release.
+  that moment. It now records 0.11.0 as prepared and not yet published (`release.prepared`), as a
+  snapshot dated at the artifact's preparation (2026-12-15).
+- The README names `@sess.si/mcp@0.11.0` in every install line; the line is bumped on each release.
+  Until 0.11.0 is published, that line does not install.
 
 ## Node
 
