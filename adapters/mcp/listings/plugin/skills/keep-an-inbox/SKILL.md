@@ -51,7 +51,7 @@ Read:
 Each of these is `sess_inbox` with the `action` and the `name`.
 
 - `pause` stops new answers and keeps the ones it has. `share` opens the address again.
-- `retire` closes the inbox for good and frees its address. Ask the user first, every time.
+- `retire` closes the inbox for good and frees a place on the user's plan. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. Ask the user first, every time.
 
 To see the user's inboxes, call `sess_response` with `list_inboxes: true`. To read answers again after they were marked read, add `view: "all"` to the read. Marking read deletes nothing.
 

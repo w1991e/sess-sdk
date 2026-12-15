@@ -27,8 +27,8 @@ export class Sess {
   /** Advanced: read or close an Ask by its ID. Create one with `sess.ask({ ..., respondents })`. */
   readonly asks: Asks;
   /**
-   * An inbox: a permanent address that asks one question and keeps what people send until you
-   * read it. `sess.inbox({ name, question, fields })` creates one; `sess.inbox.read` and
+   * An inbox: a permanent address that asks one question and collects what people send.
+   * `sess.inbox({ name, question, fields })` creates one; `sess.inbox.read` and
    * `sess.inbox.ack` read and mark its answers.
    */
   readonly inbox: InboxResource;

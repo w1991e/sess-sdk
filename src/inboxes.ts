@@ -77,8 +77,8 @@ export interface InboxReadOptions extends RequestOptions {
 /** `sess.inbox`: create an inbox by calling it, and manage and read one with its methods. */
 export interface InboxResource {
   /**
-   * Creates an inbox: a permanent address that asks one question and keeps what people send until
-   * you read it. Returns the inbox with its address.
+   * Creates an inbox: a permanent address that asks one question and collects what people send.
+   * Returns the inbox with its address.
    */
   <const F extends readonly AskField[]>(input: InboxInput<F>, options?: InboxCreateOptions): Promise<Inbox>;
   /** Lists this workspace's inboxes. */
@@ -105,8 +105,9 @@ export interface InboxResource {
   /** Closes the address to new visitors; the inbox keeps what it has. */
   pause(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /**
-   * Closes the inbox for good and frees its address: it cannot be shared again. Its name stays your
-   * workspace's and can name a new inbox.
+   * Closes the inbox for good and frees a place on your plan: it cannot be shared again. Its name
+   * stays taken, so a new inbox needs another available name. To use the address again later,
+   * pause instead.
    */
   retire(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /**

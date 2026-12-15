@@ -653,7 +653,7 @@ export const INBOX_READ_RULE =
 
 /** sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. */
 export const INBOX_DESCRIPTION = [
-  'Create and manage an inbox: a permanent address that asks one question and keeps what people send until you read it. ' +
+  'Create and manage an inbox: a permanent address that asks one question and collects what people send. ' +
     'Use it when the person wants to collect answers over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
     'To ask one person now, use sess_request or sess_ask; to ask a known group once, use sess_ask with respondents.',
   'create makes an inbox from a name and one question, and returns its address. ' +
@@ -661,7 +661,9 @@ export const INBOX_DESCRIPTION = [
     'The question is shaped as in sess_ask and cannot be changed later. ' +
     'Anyone with the address can answer, so share it only where the person asks you to. ' +
     'share turns the address on and pause turns it off; a paused inbox keeps what it has. ' +
-    "retire closes the inbox for good and frees its address, so ask the person first; its name stays the workspace's and can name a new inbox. " +
+    // Signed by Fable, 2026-12-15 (message 829 item 1): the retire sentences, and "collects what
+    // people send" in the first paragraph.
+    'retire closes the inbox for good and frees a place on the plan, so ask the person first. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +
     'mark_read marks answers read by their event IDs; nothing is deleted.',
   "To list this workspace's inboxes or read what people sent, call sess_response with inbox. " +
     "An inbox's name or address lets nobody read it. " +

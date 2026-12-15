@@ -155,7 +155,9 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/production host qualification pending/);
     // Signed copy is no blocker; a change back to proposed is. Changed expectation: Fable signed the
     // answering listing's words on 2026-12-15 (message 826 item 1), so copy.proposed.items is empty
-    // and nothing is PROPOSED; an unsigned item is still an owner blocker.
+    // and nothing of it is PROPOSED; an unsigned item is still an owner blocker. The correction of
+    // retirement's four items are signed too (Fable 2026-12-15, message 829 item 1), so the list is
+    // empty again.
     expect(text).not.toMatch(/listing copy is PROPOSED/);
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);

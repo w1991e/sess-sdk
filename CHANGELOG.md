@@ -17,6 +17,9 @@
   verifies, and that it holds the answer you sent.
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
   nothing.
+- The documentation of `sess.inbox.retire` said a retired inbox's name can name a new inbox. It
+  cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
+  another available name. To use its address again later, pause the inbox instead.
 
 ## 0.10.0 — 2026-12-14
 

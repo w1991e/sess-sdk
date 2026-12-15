@@ -104,8 +104,7 @@ after the answer is verified and before the Session completes
 
 ## An inbox
 
-An inbox is a permanent address that asks one question and keeps what people send until your agent
-reads it. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
+An inbox is a permanent address that asks one question and collects what people send. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
 exchange with its own signed receipt. Free has one address; paid plans have more.
 
 <!-- example:inbox -->
@@ -174,7 +173,7 @@ async function askShort(question: string) {
      paragraph as it stood. -->
 
 **Release status:** `0.11.0` is the current release, served under the `latest` dist-tag. An inbox
-is a permanent address that asks one question and keeps what people send until you read it. When
+is a permanent address that asks one question and collects what people send. When
 you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.

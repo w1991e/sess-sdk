@@ -128,10 +128,11 @@ export const PROPOSED_MESSAGES = {
 /**
  * The read's note at a public link (an Ask's link or an inbox's address), where the answer starts
  * the answerer's own exchange and this server continues in it. Signed by Fable on 15 December 2026,
- * with her change ("the public link" for "here").
+ * with her change ("the public link" for "here"), then in her shorter form (message 829 item 1 h):
+ * it reads the exchange again and promises no follow-up.
  */
 export const PUBLIC_LINK_NOTE =
-  'Answering this link starts your own exchange with its sender. Keep calling sess_answer with this same link: this server continues in your exchange, and never answers the public link twice.';
+  'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.';
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
 export const WORDS = {

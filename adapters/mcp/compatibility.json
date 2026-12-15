@@ -180,7 +180,7 @@
       "distTag": "latest",
       "tag": "mcp-v0.11.0",
       "toolSchema": "sess-mcp-tools/9",
-      "sessSdk": "0.11.0 (prepared, not yet published: release/sdk-next-candidate.json, sha256 ba4ae280b7fd0cf1f3999223747757a617936e953889ddc0f6d5a0c91a2c2fc3 at its preparation; the registry transition records the published tarball's integrity)",
+      "sessSdk": "0.11.0 (prepared, not yet published: release/sdk-next-candidate.json, sha256 459e75c6b020e907c961257d2fc5c9a28afa7218d9b238230e5fc714d97d9e93 at its preparation; the registry transition records the published tarball's integrity)",
       "sessSdkVersion": "0.11.0",
       "mcpName": "si.sess/sess",
       "note": "At this artifact's preparation (2026-12-15), prepared and not yet published. The release guard derives latest for a version without -rc.N. @sess.si/mcp 0.11.0 must never ship on @sess.si/sdk 0.10.0: sess_answer needs the SDK's link answering (answerLink, keepLink, checkKeptAnswer). The release guard refuses to prepare it, and records the packed artifact as not releasable, unless package.json, package-lock.json and sessSdk all resolve sessSdkVersion; at this preparation all three still resolve the published @sess.si/sdk 0.10.0, so it is held until the SDK's registry transition. Once the stage is approved and read back, the record update makes this entry release.published, and the published 0.10.0 moves to the front of release.earlier."

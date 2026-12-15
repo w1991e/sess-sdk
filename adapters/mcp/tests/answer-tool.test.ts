@@ -266,8 +266,9 @@ describe('sess_answer words and wiring', () => {
       storeInconsistent:
         'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
     });
+    // Changed expectation: Fable's shorter form (message 829 item 1 h), which promises no follow-up.
     expect(words.PUBLIC_LINK_NOTE).toBe(
-      'Answering this link starts your own exchange with its sender. Keep calling sess_answer with this same link: this server continues in your exchange, and never answers the public link twice.',
+      'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.',
     );
     // "Nothing was sent" never in a message for a request that left the connector.
     for (const line of [
