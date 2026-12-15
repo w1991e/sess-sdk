@@ -3,7 +3,17 @@
   "mcpServers": {
     "sess": {
       "type": "streamable-http",
-      "url": "https://mcp.sess.si/mcp"
+      "url": "https://mcp.sess.si/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://app.sess.si/app/oauth/authorize",
+            "tokenUrl": "https://mcp.sess.si/oauth/token",
+            "resource": "https://mcp.sess.si/mcp"
+          }
+        }
+      }
     }
   }
 }

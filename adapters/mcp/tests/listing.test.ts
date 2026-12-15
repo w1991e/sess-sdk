@@ -746,9 +746,85 @@ describe('listing.json artifacts', () => {
       sess: { type: 'http', url: listing.remote.url, headers: { 'Sess-Bundle': 'claude-plugin' } },
     });
     // mcp.json, which the OpenAI manifest reads (Cursor's until 0.10.0), keeps streamable-http.
+    // Changed expectation (#1926): with OpenAI's auth declaration, its packaging layer alone (was
+    // type and url alone); the Claude and Cursor manifests carry none.
     expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
-      { type: 'streamable-http', url: 'https://mcp.sess.si/mcp' },
+      {
+        type: 'streamable-http',
+        url: 'https://mcp.sess.si/mcp',
+        extensions: {
+          'com.openai': {
+            auth: {
+              type: 'oauth',
+              authorizationUrl: 'https://app.sess.si/app/oauth/authorize',
+              tokenUrl: 'https://mcp.sess.si/oauth/token',
+              resource: 'https://mcp.sess.si/mcp',
+            },
+          },
+        },
+      },
     ]);
+    expect(JSON.stringify(manifest)).not.toContain('com.openai');
+  });
+
+  it('declares OpenAI’s auth from the hosted server’s OAuth facts, with the client mode an owner choice', () => {
+    const i = inputs();
+    const mcpOf = (x: ListingInputs) =>
+      Object.values(JSON.parse(generate(x).get('listings/plugin/mcp.json')!).mcpServers)[0] as any;
+    // Undecided: no client and no registrationUrl, and a submission blocker says so.
+    expect(i.listing.providers.agentPlugin.openaiAuth.clientMode).toBeNull();
+    expect(mcpOf(i).extensions['com.openai'].auth.client).toBeUndefined();
+    const undecided = check(i);
+    expect(undecided.errors).toEqual([]);
+    expect(undecided.blockers.join('\n')).toMatch(/OpenAI: the auth client mode \(dcr or cimd/);
+    // dcr: the registration endpoint and only the mode; cimd: only the mode. Both pass, no blocker.
+    const dcr = inputs();
+    dcr.listing.providers.agentPlugin.openaiAuth.clientMode = 'dcr';
+    expect(mcpOf(dcr).extensions['com.openai'].auth).toMatchObject({
+      registrationUrl: 'https://mcp.sess.si/oauth/register',
+      client: { mode: 'dcr' },
+    });
+    const cimd = inputs();
+    cimd.listing.providers.agentPlugin.openaiAuth.clientMode = 'cimd';
+    expect(mcpOf(cimd).extensions['com.openai'].auth.client).toEqual({ mode: 'cimd' });
+    expect(mcpOf(cimd).extensions['com.openai'].auth.registrationUrl).toBeUndefined();
+    for (const decided of [dcr, cimd]) {
+      expect(check(decided).errors).toEqual([]);
+      expect(check(decided).blockers.join('\n')).not.toMatch(/auth client mode/);
+    }
+    // provided is refused: Sess issues no pre-registered client.
+    const provided = inputs();
+    provided.listing.providers.agentPlugin.openaiAuth.clientMode = 'provided';
+    expect(check(provided).errors).toContain(
+      'mcp.json OpenAI auth.client.mode must be dcr or cimd (Sess issues no provided client)',
+    );
+    // A secret, an endpoint with credentials or a fragment, a resource other than the server's: each fails.
+    const files = generate(i);
+    const tamper = (change: (auth: any) => void) =>
+      check(
+        i,
+        edit(files, 'listings/plugin/mcp.json', (m) =>
+          change(Object.values<any>(m.mcpServers)[0].extensions['com.openai'].auth),
+        ),
+      ).errors;
+    expect(tamper((a) => (a.client = { mode: 'dcr', clientSecret: 'x' }))).toContain(
+      'mcp.json OpenAI auth must not carry client.clientSecret',
+    );
+    expect(tamper((a) => (a.tokenUrl = 'https://user:pw@mcp.sess.si/oauth/token'))).toContain(
+      'mcp.json OpenAI auth.tokenUrl must be HTTPS, with no credentials or fragment',
+    );
+    expect(tamper((a) => (a.authorizationUrl = 'https://app.sess.si/app/oauth/authorize#x'))).toContain(
+      'mcp.json OpenAI auth.authorizationUrl must be HTTPS, with no credentials or fragment',
+    );
+    expect(tamper((a) => (a.resource = 'https://mcp.sess.si/'))).toContain(
+      'mcp.json OpenAI auth.resource must be the server URL',
+    );
+    expect(tamper((a) => (a.type = 'none'))).toContain(
+      'mcp.json OpenAI auth.type must be oauth: every tool needs a connection',
+    );
+    expect(tamper((a) => (a.apiKey = 'k'))).toContain('mcp.json OpenAI auth must not carry apiKey');
+    // Nothing anywhere in the bundle names a secret.
+    for (const [path, text] of files) expect(text, path).not.toMatch(/client_?secret|"apiKey"|sess_h[ar]_/i);
   });
 
   it('rejects a Claude manifest that drifts from the server, the version, the repository or the bundle', () => {

@@ -130,6 +130,17 @@ leave its list; the plugin's own eval suite keeps its none cases. The answer par
 (`copy.answerParagraph`) is the README's fourth paragraph and OpenAI's long description's third.
 Every unsigned word is named in `copy.proposed.items`, and each is an owner blocker until signed.
 
+OpenAI's public submission format asks each remote server entry for `extensions["com.openai"].auth`
+(developers.openai.com/plugins/build/plugins, read 2026-12-15). `mcp.json` now carries it, and
+only `mcp.json` (the packaging layer): type `oauth`, the authorization URL on the account host, the
+token URL and the resource, from `remote.auth` (the hosted server's metadata, with the Sess source
+files named there). No scope is declared: Sess grants every scope it supports when none is asked
+for. The client mode is not chosen: Sess supports both dynamic registration (`dcr`, which adds the
+registration URL) and client ID metadata documents (`cimd`), so it is an owner's choice, and until
+it is made `providers.agentPlugin.openaiAuth.clientMode` is null and a submission blocker. The
+vendored Agent Plugins 1.0.0 `mcp.json` schema allows no `extensions` on a server entry, so
+`check:listing` validates the rest against it and encodes OpenAI's auth rules itself.
+
 Earlier, signed by the founder on 2026-11-06 for the Cursor submission and superseded by the copy
 above: a two-paragraph long description that opened with the one-liner of 2026-11-05. With it, the plugin `README.md` lists `sess_ask` first, and its Connect bullet no longer says how
 to sign in; the copy says it.

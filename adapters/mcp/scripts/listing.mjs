@@ -392,10 +392,34 @@ function claudePluginJson({ listing, manifest }) {
   };
 }
 
+/**
+ * OpenAI's auth declaration for the one remote server (providers.agentPlugin.openaiAuth), from the
+ * hosted server's OAuth facts (remote.auth). The packaging layer only: no other manifest carries it.
+ * `client` (and dcr's registrationUrl) only once an owner has chosen the mode.
+ */
+export function openaiAuth(listing) {
+  const auth = listing.remote.auth;
+  const mode = listing.providers.agentPlugin.openaiAuth?.clientMode ?? null;
+  return defined({
+    type: auth.type,
+    authorizationUrl: auth.authorizationEndpoint,
+    tokenUrl: `${auth.issuer}${auth.tokenPath}`,
+    registrationUrl: mode === 'dcr' ? `${auth.issuer}${auth.registrationPath}` : undefined,
+    resource: listing.remote.url,
+    client: mode === null ? undefined : { mode },
+  });
+}
+
 function mcpJson({ listing }) {
   return {
     $schema: listing.providers.agentPlugin.schemas.mcp.id,
-    mcpServers: { [listing.name]: { type: listing.remote.type, url: listing.remote.url } },
+    mcpServers: {
+      [listing.name]: {
+        type: listing.remote.type,
+        url: listing.remote.url,
+        extensions: { 'com.openai': { auth: openaiAuth(listing) } },
+      },
+    },
   };
 }
 
@@ -1150,6 +1174,64 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
  * @returns {{ errors: string[], blockers: string[] }} errors fail the check; blockers are owner
  *   actions that must be resolved before a submission and never make the check fail.
  */
+/** Keys that would carry a credential: none may appear anywhere in a server's OpenAI settings. */
+const SECRET_KEY = /secret|token(?!Url$|EndpointAuthMethod$)|password|api.?key|bearer|credential/i;
+
+/**
+ * OpenAI's documented auth rules for a public remote server (providers.agentPlugin.openaiAuth.source):
+ * extensions holds `com.openai` only, with `auth` only; type oauth; HTTPS endpoints with no
+ * credentials or fragment; the resource is the server's URL; client absent (an owner blocker) or
+ * one of the modes, dcr with registrationUrl, cimd with nothing else; no secret, token or key.
+ * @returns {string[]} errors
+ */
+export function checkOpenaiAuth(extensions, serverUrl) {
+  const errors = [];
+  const keys = (value) => (value && typeof value === 'object' ? Object.keys(value) : []);
+  if (
+    JSON.stringify(keys(extensions)) !== '["com.openai"]' ||
+    JSON.stringify(keys(extensions['com.openai'])) !== '["auth"]'
+  )
+    return ['mcp.json server must carry extensions["com.openai"].auth and nothing else there'];
+  const auth = extensions['com.openai'].auth;
+  const walk = (value, path) => {
+    for (const [k, v] of Object.entries(value ?? {})) {
+      if (SECRET_KEY.test(k)) errors.push(`mcp.json OpenAI auth must not carry ${path}${k}`);
+      if (v && typeof v === 'object') walk(v, `${path}${k}.`);
+    }
+  };
+  walk(auth, '');
+  const cleanHttps = (u) => {
+    if (!httpsUrl(u)) return false;
+    const parsed = new URL(u);
+    return parsed.username === '' && parsed.password === '' && parsed.hash === '';
+  };
+  if (auth.type !== 'oauth')
+    errors.push('mcp.json OpenAI auth.type must be oauth: every tool needs a connection');
+  for (const field of ['authorizationUrl', 'tokenUrl'])
+    if (!cleanHttps(auth[field]))
+      errors.push(`mcp.json OpenAI auth.${field} must be HTTPS, with no credentials or fragment`);
+  if (auth.resource !== serverUrl) errors.push('mcp.json OpenAI auth.resource must be the server URL');
+  const allowed = ['type', 'authorizationUrl', 'tokenUrl', 'registrationUrl', 'resource', 'client'];
+  for (const k of keys(auth))
+    if (!allowed.includes(k)) errors.push(`mcp.json OpenAI auth must not carry ${k}`);
+  const client = auth.client;
+  if (client !== undefined) {
+    if (client.mode === 'dcr') {
+      if (!cleanHttps(auth.registrationUrl))
+        errors.push('mcp.json OpenAI auth: dcr needs an HTTPS registrationUrl');
+      if (JSON.stringify(keys(client)) !== '["mode"]')
+        errors.push('mcp.json OpenAI auth: dcr takes only client.mode');
+    } else if (client.mode === 'cimd') {
+      if (JSON.stringify(keys(client)) !== '["mode"]')
+        errors.push('mcp.json OpenAI auth: cimd takes only client.mode');
+      if ('registrationUrl' in auth) errors.push('mcp.json OpenAI auth: cimd takes no registrationUrl');
+    } else
+      errors.push('mcp.json OpenAI auth.client.mode must be dcr or cimd (Sess issues no provided client)');
+  } else if ('registrationUrl' in auth)
+    errors.push('mcp.json OpenAI auth: registrationUrl only with client mode dcr');
+  return errors;
+}
+
 export function validate(inputs, files, schemaTexts) {
   const { listing, manifest, tools, envNames } = inputs;
   const toolNames = tools.map((t) => t.name);
@@ -1252,14 +1334,28 @@ export function validate(inputs, files, schemaTexts) {
     errors,
     'plugin.json',
   );
-  schemaCheck(compile(Ajv2020, schemaTexts.mcp, ap.schemas.mcp, errors, 'mcp.json'), mcp, errors, 'mcp.json');
+  // The vendored 1.0.0 schema allows no `extensions` on a server entry, where OpenAI's submission
+  // format puts its auth: the schema checks everything else, and OpenAI's rules are encoded below.
+  const mcpWithoutExtensions = structuredClone(mcp);
+  for (const s of Object.values(mcpWithoutExtensions.mcpServers ?? {})) delete s.extensions;
+  schemaCheck(
+    compile(Ajv2020, schemaTexts.mcp, ap.schemas.mcp, errors, 'mcp.json'),
+    mcpWithoutExtensions,
+    errors,
+    'mcp.json',
+  );
   const servers = Object.values(mcp.mcpServers);
   if (servers.length !== 1) errors.push('mcp.json must declare exactly one MCP server');
   for (const s of servers) {
     if (s.type !== 'streamable-http' || !httpsUrl(s.url))
       errors.push('mcp.json server must be remote HTTPS streamable-http');
     if (s.headers && Object.keys(s.headers).length) errors.push('mcp.json server must not carry headers');
+    errors.push(...checkOpenaiAuth(s.extensions, s.url));
   }
+  if ((ap.openaiAuth?.clientMode ?? null) === null)
+    blockers.push(
+      'OpenAI: the auth client mode (dcr or cimd; Sess supports both) is not chosen; mcp.json declares no client until it is',
+    );
   // Cursor's manifest in the same bundle: this server at this version, naming the bundle's own files.
   const cursorPlugin = listing.providers.cursorPlugin;
   if (cursorPlugin.output !== `${PLUGIN_DIR}/.cursor-plugin/plugin.json`)

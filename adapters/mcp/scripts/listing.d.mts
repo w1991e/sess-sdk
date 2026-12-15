@@ -22,6 +22,8 @@ export const PRODUCTION_REMOTE: string;
 export function registryListsPackage(listing: any): boolean;
 export function catalogTools(catalog: readonly any[]): any[];
 export function toolScopes(tools: readonly any[]): string[];
+export function openaiAuth(listing: any): Record<string, unknown>;
+export function checkOpenaiAuth(extensions: any, serverUrl: string): string[];
 export function formatJson(value: unknown): string;
 export function cursorDeeplink(name: string, config: unknown): string;
 export function generate(inputs: ListingInputs): Map<string, string>;
