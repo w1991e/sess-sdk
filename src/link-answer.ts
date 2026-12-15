@@ -99,9 +99,18 @@ export interface AnswerResult {
    * exchange: that exchange's private link, when this call sent or resent the answer. Read, wait and
    * answer later questions there, never at the public link. It is a secret: keep it as privately as
    * the grant file. The grant file does not hold it; another call with the same answer gets it again
-   * by an exact resend, never a second start.
+   * by an exact resend, never a second start. Sess answers that resend with the same private link
+   * until the exchange is revoked or purged.
    */
   link?: string;
+  /**
+   * Only for a public link, when the answer is known accepted (its file is saved and checked) but
+   * this call could not get the exchange's private link again: `reason` `unreachable` (Sess could
+   * not be reached, or did not answer clearly: call again with the same answer), or `refused` (Sess
+   * refused the exact resend, as it does once the exchange is revoked or purged; `code` and
+   * `status` are what it answered). The answer stays accepted and its file saved either way.
+   */
+  linkNotRecovered?: { reason: 'refused' | 'unreachable'; code?: string; status?: number };
 }
 
 const GRANT_TYPE = 'sess.link-grant';
@@ -628,6 +637,24 @@ async function keepAt(run: Run, stored: StoredGrant): Promise<string> {
   return run.started;
 }
 
+/** Why the exact resend did not give a public link's exchange back (see `linkNotRecovered`). */
+function notRecovered(e: unknown): NonNullable<AnswerResult['linkNotRecovered']> {
+  // Sess answered the resend with a 4xx of its own (a write's refusal comes as `unknown_outcome`
+  // with Sess's status and code): refused. No answer, a 5xx, 408, 429 or a reply that cannot be
+  // read: unreachable for now.
+  if (
+    !(e instanceof SessError) ||
+    (e.kind !== 'api' && e.kind !== 'unknown_outcome') ||
+    e.status === undefined ||
+    e.status < 400 ||
+    e.status >= 500 ||
+    e.status === 408 ||
+    e.status === 429
+  )
+    return { reason: 'unreachable' };
+  return { reason: 'refused', ...(e.code !== undefined ? { code: e.code } : {}), status: e.status };
+}
+
 /**
  * This answer's file from Keep, or why what Keep returned is not known to be it. The same bytes as
  * a file recorded before need no second check, and no keys. A Keep that fails throws.
@@ -892,6 +919,9 @@ export async function checkKeptAnswer(
  *   checked as this answer's signed file (`reason` says why), and is not saved.
  *
  * Once the answer is known to be accepted, another call sends no answer: it only fetches the file.
+ * At a public link it resends the identical body with the same grant only to find the exchange's
+ * private link again (never a second start), even when the file is already saved; when that fails,
+ * the result is still the accepted answer, with `linkNotRecovered` in place of `link`.
  */
 export async function answer(
   link: string | URL,
@@ -945,7 +975,18 @@ export async function answer(
   // Keep returned for this secret, as recorded then; any other file, however good, shows nothing.
   const there = await atOut(run);
   if (there !== undefined) {
-    if (stored !== undefined && there !== null && stored.files.includes(sha256(there))) return done(stored);
+    if (stored !== undefined && there !== null && stored.files.includes(sha256(there))) {
+      // Accepted, its file saved. A public link's exchange is found again by the exact resend of the
+      // same body with the same grant: the grant file never holds the private link. A resend that
+      // fails leaves the answer accepted: the result says the link was not recovered, and why.
+      if (run.public !== true) return done(stored);
+      try {
+        await keepAt(run, stored);
+      } catch (e) {
+        return { ...done(stored), linkNotRecovered: notRecovered(e) };
+      }
+      return done(stored);
+    }
     throw stored?.accepted !== undefined ? notWritten('out_exists') : outExists();
   }
   // Once accepted nothing is sent, and a path that fails leaves the answer accepted.
