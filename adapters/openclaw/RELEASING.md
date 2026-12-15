@@ -7,12 +7,11 @@ maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`
 never to `latest`; a stable version (`X.Y.Z`) goes to `latest`, the same rule as the SDK, the MCP
 adapter and create-agent (owner decision 2026-10-31).
 
-`0.4.1` is prepared for `latest`, on `@sess.si/sdk` 0.10.0, and not yet published. Its SDK
-dependency moved to 0.10.0 at the SDK's registry transition (`npm run pin:update`, which rewrote this
-adapter's dependency and lock, and the hand-written `sdk.evidence` in `compatibility.json`); tag
-`openclaw-v0.4.1` only after that has merged. The current release, `0.4.0`, is published on `latest` (tag `openclaw-v0.4.0`, on `@sess.si/sdk`
-0.9.0, since 2026-12-04T23:20:23Z; release run 47445249316;
-[release/v0.4.0-packet.md](release/v0.4.0-packet.md) is its published record). It replaced `0.3.0`
+The current release, `0.4.1`, is published on `latest` (tag `openclaw-v0.4.1`, on `@sess.si/sdk`
+0.10.0, since 2026-12-14T22:43:57Z; release run 49410904548; tarball below;
+[release/v0.4.1-packet.md](release/v0.4.1-packet.md) is its published record). It replaced `0.4.0`
+(on `@sess.si/sdk` 0.9.0, published 2026-12-04; release run 47445249316;
+[release/v0.4.0-packet.md](release/v0.4.0-packet.md); not deprecated), which replaced `0.3.0`
 (on `@sess.si/sdk` 0.5.0, published 2026-11-22; release run 44971548345;
 [release/v0.3.0-packet.md](release/v0.3.0-packet.md); not deprecated), which replaced `0.2.0`
 (on `@sess.si/sdk` 0.4.0, published 2026-11-19; [release/v0.2.0-packet.md](release/v0.2.0-packet.md)),
@@ -25,12 +24,9 @@ not move it. `0.1.0-rc.4` ([release/rc4-packet.md](release/rc4-packet.md)), `0.1
 ([release/rc1-packet.md](release/rc1-packet.md)) are published as well. Each candidate gets such a
 packet, `release/rc<N>-packet.md`, updated in the same PR as any packed change.
 
-[release/v0.4.1-packet.md](release/v0.4.1-packet.md) is the maintainer's order for `0.4.1`. Until
-it is approved, `latest` stays at `0.4.0`. `@sess.si/openclaw` 0.4.1 must never ship on
-`@sess.si/sdk` 0.9.0. The `0.4.0`, `0.3.0` and `0.2.0` tarballs are recorded in their packets.
-
-Expected `0.4.1` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run's
-SHA-256 must equal it). A packed change before the tag updates these values in the same PR:
+The `0.4.1` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run's staged
+artifact and the registry integrity equal it). The `0.4.0`, `0.3.0` and `0.2.0` tarballs are
+recorded in their packets. No version is prepared.
 
 | Field     | Value                                                                                             |
 | --------- | ------------------------------------------------------------------------------------------------- |
