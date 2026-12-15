@@ -1068,18 +1068,78 @@ export function answerScenarios(
           .read(link.href)
           .then(
             () => 'read',
-            (e: AdapterError) => e.code,
+            (e: AdapterError) => `${e.code}:${e.retryable}`,
           );
         await asked;
         expectAccepted(await engine(store, link).answer(answerArgs(link)), h.savesFiles);
         const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
         await h.purgeIntent(h.bindings.a, key);
         release();
-        expect(await late).toBe('OUTCOME_UNKNOWN');
+        // Changed expectation (the reviewer of #1955's connector side): the crossed read is refused
+        // as not retryable (was OUTCOME_UNKNOWN, retryable), so a host does not re-read on its own.
+        expect(await late).toBe('NOT_ANSWERABLE:false');
         expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
         expect(link.sends).toBe(1);
       }),
     );
+
+    // The same at a public link, where a re-read would otherwise be a new card: after a crossed read,
+    // a host that repeats the read on its own (while the answer's intent lives, as it does long after
+    // an answer: a child is purged only with its retention) reads the exchange, not the card; the
+    // delayed identical answer that arrives after the child's purge then sends nothing.
+    for (const kind of ['address', 'ask'] as const)
+      it(
+        `a crossed read at a public link (${kind}), repeated by its host, re-arms nothing: the delayed identical answer after the purge sends nothing`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          await engine(store, link).read(link.href);
+          let release!: () => void;
+          const held = new Promise<void>((r) => (release = r));
+          let reached!: () => void;
+          const asked = new Promise<void>((r) => (reached = r));
+          const ops = link.operations();
+          const late = new LinkAnswering({
+            store,
+            links: {
+              ...ops,
+              read: async (url, signal) => {
+                const view = await ops.read(url, signal);
+                reached();
+                await held;
+                return view;
+              },
+            },
+            apiOrigin: API_ORIGIN,
+            allowInsecureLocalhost: false,
+            diagnostics: () => {},
+          })
+            .read(link.href)
+            .then(
+              () => undefined,
+              (e: AdapterError) => e,
+            );
+          await asked;
+          const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'ok' } };
+          expectAccepted(await engine(store, link).answer(args), h.savesFiles);
+          release();
+          const crossed = await late;
+          expect(crossed?.code).toBe('NOT_ANSWERABLE');
+          expect(crossed?.retryable).toBe(false);
+          // The host repeats the read anyway: it reads the started exchange, never the card.
+          const publicReads = link.reads;
+          const again = await engine(store, link).read(link.href);
+          expect(again.link.start).toBeUndefined();
+          expect(link.reads).toBe(publicReads);
+          // Later the child is purged; the delayed identical answer arrives.
+          const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
+          await h.purgeIntent(h.bindings.a, key);
+          const starts = link.starts;
+          expect(await code(engine(store, link).answer(args))).toBe('INVALID_ARGUMENTS');
+          expect(link.starts).toBe(starts);
+          expect(link.children.size).toBe(1);
+        }),
+      );
 
     it(
       'missing state is never authority: with the intent and the read gone (aged out, or the link purged), or under a revoked grant’s next generation, nothing is sent',

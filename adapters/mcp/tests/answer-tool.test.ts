@@ -254,8 +254,10 @@ describe('sess_answer words and wiring', () => {
       .sort();
     expect([...words.WORDS.signed, ...words.WORDS.unsigned].sort()).toEqual(exported);
     // Changed expectation: Fable signed PROPOSED_MESSAGES and PUBLIC_LINK_NOTE on 15 December 2026
-    // (developer lines, section 2), two with her changes, so no word is unsigned.
-    expect([...words.WORDS.unsigned]).toEqual([]);
+    // (developer lines, section 2), two with her changes. Changed again (L-1031): one line is
+    // proposed for her signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
+    expect([...words.WORDS.unsigned]).toEqual(['UNSIGNED_MESSAGES']);
+    expect(Object.keys(words.UNSIGNED_MESSAGES)).toEqual(['readCrossedAnswer']);
     expect(words.PROPOSED_MESSAGES).toEqual({
       notFoundRefused: 'Sess refused the answer: this link is unavailable.',
       notAnswerableRefused:

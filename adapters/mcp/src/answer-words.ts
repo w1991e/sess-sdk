@@ -134,6 +134,19 @@ export const PROPOSED_MESSAGES = {
 export const PUBLIC_LINK_NOTE =
   'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.';
 
+/**
+ * Proposed, not signed (L-1031, for Fable): lines the code needs that no signed line says truly.
+ * Replace a line here once it is signed, and move it to a signed table.
+ */
+export const UNSIGNED_MESSAGES = {
+  /**
+   * A read that crossed an answer's admission (its read is consumed): not kept, and not to be
+   * repeated by a host on its own, since a new read is a new chance to answer.
+   */
+  readCrossedAnswer:
+    'An answer to this link was saved while this read was in progress, so the read was not kept and nothing was sent. Read the link again only if your owner asks you to answer it again.',
+} as const;
+
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
 export const WORDS = {
   signed: [
@@ -150,5 +163,5 @@ export const WORDS = {
     'PROPOSED_MESSAGES',
     'PUBLIC_LINK_NOTE',
   ],
-  unsigned: [] as string[],
+  unsigned: ['UNSIGNED_MESSAGES'] as string[],
 } as const;

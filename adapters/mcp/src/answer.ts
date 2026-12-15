@@ -41,6 +41,7 @@ import {
   PUBLIC_LINK_NOTE,
   QUOTED_AS_DATA,
   RULE_3_REMINDER,
+  UNSIGNED_MESSAGES as U,
   acceptedSummary,
 } from './answer-words.js';
 import { AdapterError, type Diagnostics } from './errors.js';
@@ -525,7 +526,16 @@ export class LinkAnswering {
       const current = observeRead(await store.loadRead(digest));
       const crossedAdmission =
         current?.consumed === true && !(seen?.consumed === true && seen.readAt === current.readAt);
-      if (crossedAdmission || attempt >= 1) {
+      if (crossedAdmission) {
+        // Not retryable: the store cannot tell a host's automatic re-read from the agent's
+        // deliberate one, and a later read is a new chance to answer, so only the agent, on its
+        // owner's word, may read again. (While the answer's intent lives, a re-read goes to its
+        // exchange and re-arms nothing; it is a re-read after the intent is gone that would.)
+        this.#o.diagnostics('answer_read_failed', { code: 'crossed_answer' });
+        throw new AdapterError('NOT_ANSWERABLE', U.readCrossedAnswer, false);
+      }
+      if (attempt >= 1) {
+        // Crossed only other reads, twice: nothing was admitted, and the same read may be repeated.
         this.#o.diagnostics('answer_read_failed', { code: 'crossed' });
         throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
       }

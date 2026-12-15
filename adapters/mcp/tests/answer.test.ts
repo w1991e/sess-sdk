@@ -224,7 +224,7 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
               .read(link.href)
               .then(
                 () => 'read',
-                (e: { code?: string }) => e.code,
+                (e: { code?: string; retryable?: boolean }) => `${e.code}:${e.retryable}`,
               )
           : undefined;
       if (delayed) await started;
@@ -242,7 +242,9 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
       } finally {
         release();
       }
-      if (delayed) await delayed;
+      // Added (the reviewer of #1955's connector side): the read that crossed the admission is not
+      // kept and is not retryable, so a host does not repeat it on its own.
+      if (delayed) expect(await delayed).toBe('NOT_ANSWERABLE:false');
       const before = link.starts;
       const outcome = await open()
         .answer(submit())
