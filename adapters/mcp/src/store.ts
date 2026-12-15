@@ -548,7 +548,7 @@ export class ProfileHandleStore implements HandleStore {
       }
     };
     if (snapshot.state === 'completed' || existsSync(path)) return write();
-    // A new unfinished record: count and insert as one step per profile directory (ASTRA-SDK-HANDLES-1).
+    // A new unfinished record: count and insert as one step per profile directory.
     await admitted(this.#handles, async () => {
       if (!existsSync(path)) await this.#refuseWhenFull(record.handle);
       await write();
