@@ -26,7 +26,6 @@ export class Sess {
   readonly receipts: ReturnType<typeof createReceiptResource>;
   /** Advanced: read or close an Ask by its ID. Create one with `sess.ask({ ..., respondents })`. */
   readonly asks: Asks;
-  // Proposed wording, not yet signed (2026-12-15): "collects what people send".
   /**
    * An inbox: a permanent address that asks one question and collects what people send.
    * `sess.inbox({ name, question, fields })` creates one; `sess.inbox.read` and

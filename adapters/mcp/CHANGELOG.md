@@ -33,7 +33,7 @@ inputs and results.
   both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
 - `sess_inbox`'s description said a retired inbox's name can name a new inbox. It cannot: retiring
   closes the inbox for good and frees a place on the plan, and a new inbox needs another available
-  name. To use an address again later, pause the inbox instead.
+  name. To use its address again later, pause the inbox instead.
 
 ## 0.10.0
 

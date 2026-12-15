@@ -155,17 +155,17 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/production host qualification pending/);
     // Signed copy is no blocker; a change back to proposed is. Changed expectation: Fable signed the
     // answering listing's words on 2026-12-15 (message 826 item 1), so copy.proposed.items is empty
-    // and nothing of it is PROPOSED; an unsigned item is still an owner blocker. Changed expectation
-    // (2026-12-15): the correction of retirement's words is proposed, four items, each a blocker
-    // until signed; with them signed, nothing is PROPOSED.
+    // and nothing of it is PROPOSED; an unsigned item is still an owner blocker. The correction of
+    // retirement's four items are signed too (Fable 2026-12-15, message 829 item 1), so the list is
+    // empty again.
     expect(text).not.toMatch(/listing copy is PROPOSED/);
-    const items = inputs().listing.copy.proposed.items as string[];
-    expect(items).toHaveLength(4);
-    for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
-    expect(items.join('\n')).not.toMatch(/answerParagraph|answer-a-link|sess_answer/);
-    const signedAll = inputs();
-    signedAll.listing.copy.proposed.items = [];
-    expect(check(signedAll).blockers.join('\n')).not.toMatch(/PROPOSED/);
+    expect(inputs().listing.copy.proposed.items).toEqual([]);
+    expect(text).not.toMatch(/PROPOSED/);
+    const unsignedItem = inputs();
+    unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
+    expect(check(unsignedItem).blockers).toContain(
+      'all: PROPOSED words await sign-off: copy.answerParagraph',
+    );
     const proposed = inputs();
     proposed.listing.copy.status = 'proposed';
     expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits the founder’s/);

@@ -40,8 +40,8 @@ const SIGNED = {
   // 2026-12-13 19:47Z item 2).
   'ask-a-group': '3879d431aa38c9baa7fb65a635b5381adc50cd4d501906834754c9f88bc93abf',
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
-  // Changed expectation: its retire line proposed anew (2026-12-15, not yet signed; listing.json
-  // copy.proposed.items): it said retiring frees the address, and a retired name stays taken.
+  // Changed expectation: its retire line corrected (it said retiring frees the address, and a
+  // retired name stays taken), signed by Fable 2026-12-15, message 829 item 1.
   'keep-an-inbox': '2e78d5112f302ae1c92e6546258f28f18d8be4f7cf26a09fcb8bafc7ca384cb8',
   // The receiving skill, for sess_answer (Sess founder 2026-12-14 about 23:13Z item 1): section 2 of
   // the final sheet car-e-and-receiving-skill-final-2026-12-14 (v2 with his three clarifications),

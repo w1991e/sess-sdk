@@ -76,7 +76,6 @@ export interface InboxReadOptions extends RequestOptions {
 
 /** `sess.inbox`: create an inbox by calling it, and manage and read one with its methods. */
 export interface InboxResource {
-  // Proposed wording, not yet signed (2026-12-15): "collects what people send".
   /**
    * Creates an inbox: a permanent address that asks one question and collects what people send.
    * Returns the inbox with its address.
@@ -105,7 +104,6 @@ export interface InboxResource {
   share(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /** Closes the address to new visitors; the inbox keeps what it has. */
   pause(inbox: string, options?: RequestOptions): Promise<Inbox>;
-  // Proposed wording, not yet signed (2026-12-15): the whole of retire's comment.
   /**
    * Closes the inbox for good and frees a place on your plan: it cannot be shared again. Its name
    * stays taken, so a new inbox needs another available name. To use the address again later,

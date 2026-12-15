@@ -104,8 +104,6 @@ after the answer is verified and before the Session completes
 
 ## An inbox
 
-<!-- Proposed wording, not yet signed (2026-12-15): "collects what people send". -->
-
 An inbox is a permanent address that asks one question and collects what people send. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
 exchange with its own signed receipt. Free has one address; paid plans have more.
 

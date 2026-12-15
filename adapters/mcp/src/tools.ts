@@ -661,8 +661,8 @@ export const INBOX_DESCRIPTION = [
     'The question is shaped as in sess_ask and cannot be changed later. ' +
     'Anyone with the address can answer, so share it only where the person asks you to. ' +
     'share turns the address on and pause turns it off; a paused inbox keeps what it has. ' +
-    // PROPOSED, NOT SIGNED (2026-12-15; listing.json copy.proposed.items): the retire sentences,
-    // and "collects what people send" in the first paragraph.
+    // Signed by Fable, 2026-12-15 (message 829 item 1): the retire sentences, and "collects what
+    // people send" in the first paragraph.
     'retire closes the inbox for good and frees a place on the plan, so ask the person first. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +
     'mark_read marks answers read by their event IDs; nothing is deleted.',
   "To list this workspace's inboxes or read what people sent, call sess_response with inbox. " +

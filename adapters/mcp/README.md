@@ -274,9 +274,6 @@ line breaks are kept in multiline fields.
 | `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                 | `completed`                                                                                     |
 | `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents` | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
 
-<!-- Proposed wording, not yet signed (2026-12-15): "collects what people send", and what retire
-     does. -->
-
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
 and `shared`), `share`, `pause`, `retire` (for good: it frees a place on the plan, and its name stays
