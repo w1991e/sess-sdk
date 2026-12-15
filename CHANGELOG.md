@@ -2,13 +2,13 @@
 
 ## 0.10.1 — unreleased
 
-- `verifyWebhook` now accepts `accepted_through` (`form` or `json`), the route member Sess sends
-  on `response.accepted` from 16 December 2026; earlier versions refuse those correctly signed
-  deliveries with `WEBHOOK_INVALID_PAYLOAD`. Session, Ask and Event reads keep it too, and refuse
-  any other value with `INVALID_RESPONSE`; an answer without it has no recorded route.
-- Nothing else changes: unknown members are still refused, and the signature, timestamp and body
-  rules are as before. The runtime dependencies are unchanged. The default `User-Agent` names the
-  new version.
+- `verifyWebhook` now accepts the optional `accepted_through` field on `response.accepted`
+  deliveries. Its values are `form` and `json`. Earlier versions reject signed deliveries
+  containing this field with `WEBHOOK_INVALID_PAYLOAD`.
+- Session, Ask and Event reads preserve the field and reject unsupported values with
+  `INVALID_RESPONSE`. Event reads also reject the field on events other than `response.accepted`.
+- Webhook signature, timestamp and unknown-field validation remain in force. Runtime dependencies
+  are unchanged. The default `User-Agent` names the new version.
 
 ## 0.10.0 — 2026-12-14
 
