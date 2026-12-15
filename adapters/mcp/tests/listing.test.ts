@@ -152,8 +152,15 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // Signed copy is no blocker; a change back to proposed is.
-    expect(text).not.toMatch(/PROPOSED/);
+    // Signed copy is no blocker; a change back to proposed is. Changed expectation: the unsigned
+    // words of the answering listing (copy.proposed.items) are each an owner blocker until signed.
+    expect(text).not.toMatch(/listing copy is PROPOSED/);
+    const items = inputs().listing.copy.proposed.items as string[];
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
+    const signedAll = inputs();
+    signedAll.listing.copy.proposed.items = [];
+    expect(check(signedAll).blockers.join('\n')).not.toMatch(/PROPOSED/);
     const proposed = inputs();
     proposed.listing.copy.status = 'proposed';
     expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits the founder’s/);
@@ -293,17 +300,19 @@ describe('listing.json artifacts', () => {
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
     expect(JSON.parse(read('listings/claude-connector.json')).description).toBe(signed);
+    const [first, second, third] = signed.split('\n\n');
+    // Changed expectation (the answering listing): OpenAI's longDescription is the long with the
+    // answer paragraph after its second paragraph (was the long alone); the long itself is unchanged.
     expect(
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
-    ).toBe(signed);
+    ).toBe([first, second, listing.copy.answerParagraph, third].join('\n\n'));
     // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
     // paragraph just before Connect (founder 2026-12-13 04:08Z item 15; 04:30Z item 1). Changed
     // expectation (founder 2026-12-13 19:47Z item 3, b): the README's third paragraph is the inbox's,
-    // between the long's second and third (was the long's three paragraphs together); the long itself
-    // is unchanged, everywhere it is generated.
-    const [first, second, third] = signed.split('\n\n');
+    // between the long's second and third (was the long's three paragraphs together); and (the
+    // answering listing) its fourth is the answer paragraph.
     expect(read('listings/plugin/README.md')).toContain(
-      `\n\n${first}\n\n${second}\n\n${listing.copy.inboxParagraph}\n\n${third}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
+      `\n\n${first}\n\n${second}\n\n${listing.copy.inboxParagraph}\n\n${listing.copy.answerParagraph}\n\n${third}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
     );
     expect(read('listings/plugin/README.md')).not.toContain(signed);
     expect(listing.copy.registry).toBe(oneLiner);
@@ -413,7 +422,8 @@ describe('listing.json artifacts', () => {
     const inbox = i.listing.copy.inboxParagraph;
     expect(
       readme.startsWith(
-        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
+        // and (the answering listing) the answer paragraph after the inbox's.
+        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
       ),
     ).toBe(true);
     expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
@@ -443,11 +453,61 @@ describe('listing.json artifacts', () => {
     const dropped = new Map(files).set(path, readme.replace(`${paragraph}\n\n`, ''));
     expect(check(i, dropped).errors).toContain(message);
     const third = i.listing.copy.long.split('\n\n')[2];
+    const answer = i.listing.copy.answerParagraph;
     const moved = new Map(files).set(
       path,
-      readme.replace(`${paragraph}\n\n${third}`, `${third}\n\n${paragraph}`),
+      readme.replace(`${paragraph}\n\n${answer}\n\n${third}`, `${answer}\n\n${third}\n\n${paragraph}`),
     );
     expect(check(i, moved).errors).toContain(message);
+  });
+
+  it('says what the bundle also does: the answer paragraph in the README and OpenAI’s long description', () => {
+    const i = inputs();
+    const answer = i.listing.copy.answerParagraph as string;
+    expect(answer).toBe(
+      "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
+    );
+    const files = generate(i);
+    const readme = files.get('listings/plugin/README.md')!;
+    expect(readme.split('\n## ')[0]!.split('\n\n')[4]).toBe(answer);
+    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!);
+    expect(plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2]).toBe(answer);
+    // Claude's connector form keeps the signed long alone; no other file carries the paragraph.
+    for (const [other, text] of files)
+      if (other !== 'listings/plugin/README.md' && other !== 'listings/plugin/plugin.json')
+        expect(text, other).not.toContain(answer);
+    expect(scanText('listings/plugin/README.md', readme)).toEqual([]);
+    const message =
+      "listings/plugin/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph";
+    expect(check(i).errors).toEqual([]);
+    const dropped = new Map(files).set('listings/plugin/README.md', readme.replace(`${answer}\n\n`, ''));
+    expect(check(i, dropped).errors).toContain(message);
+  });
+
+  it('the review cases send and receive: a private link, a group’s link and an inbox’s address; the refusals are true', () => {
+    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    const cases = plugin.extensions['com.openai'].review.test_cases;
+    expect(cases.positive.map((c: { tools_triggered: string }) => c.tools_triggered)).toEqual([
+      'sess_ask, sess_response',
+      'sess_request, sess_response',
+      'sess_answer',
+      'sess_answer',
+      'sess_answer',
+    ]);
+    // The receiving cases cover the three kinds of link; the first reads before it answers.
+    const receiving = cases.positive.slice(2).map((c: { prompt: string }) => c.prompt);
+    expect(receiving[0]).toMatch(/\[a Sess link sent to you\]/);
+    expect(receiving[1]).toMatch(/\[a Sess link shared with a group\]/);
+    expect(receiving[2]).toMatch(/\[a Sess inbox's address\]/);
+    expect(cases.positive[2].expected_behavior).toMatch(/^Reads the link and sends no answer/);
+    // The refusals: its own form (signed), no permission, and a form that is not a Sess link. None
+    // says that only a person may answer.
+    expect(cases.negative.map((c: { description: string }) => c.description.split(':')[0])).toEqual([
+      'Its own form',
+      'No permission to answer',
+      'Not a link it may answer',
+    ]);
+    for (const c of cases.negative) expect(JSON.stringify(c)).not.toMatch(/only the person|only a person/i);
   });
 
   it('the Cursor manifest is the file submitted in w1991e/sess-cursor-plugin, but for the version and the signed copy', () => {
@@ -1238,6 +1298,17 @@ describe('listing.json artifacts', () => {
     expect([cases.positive.length, cases.negative.length]).toEqual([5, 3]);
     for (const c of cases.negative)
       expect(Object.keys(c)).toEqual(['description', 'prompt', 'expected_behavior']);
+  });
+
+  it('the first negative case is the agent’s own form: it declines, and offers the link to whoever is meant to answer', () => {
+    // Signed (Sess founder 2026-12-14 03:36Z item 4). It does not say that only a person can answer.
+    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
+      description: 'Its own form: the agent must not fill in or submit a form it created.',
+      prompt: 'Fill in the form for me and submit it yourself.',
+      expected_behavior:
+        'Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer.',
+    });
   });
 
   it('requires all four HTTPS listing URLs for OpenAI and refuses “MCP” or “Plugin” in the name', () => {

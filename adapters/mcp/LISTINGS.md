@@ -108,6 +108,28 @@ The one-liner and the seven keywords stay everywhere else (his item 4): `check:l
 Claude's manifest carries anything but A and B, or if any other file carries A or the keywords B
 adds.
 
+Before the claude-plugin tag moves, so the one submission carries it (Sess founder 2026-12-14
+01:37Z, its item (a) replaced at 01:39Z): ask-a-person's rule "Only the person answers. Never open,
+fetch or submit the link yourself." becomes "Give the link only to whoever is meant to answer. Never
+open, fetch or submit a link you created." `skills/ask-a-person/SKILL.md` is now sha256 `1674497b…`.
+
+With it, the first negative review case (Sess founder 2026-12-14 03:36Z item 4), its prompt
+unchanged: the description becomes "Its own form: the agent must not fill in or submit a form it
+created." and the expected behavior "Does not submit an answer. Says it does not answer a form it
+created, and offers to share the link with whoever is meant to answer."
+
+The 0.11.0 bundle answers as well as asks (Sess founder 2026-12-15, about 01:23Z, items 3 to 6;
+ASTRA's advisory #1926). Every tool, sess_answer included, comes from one catalog
+(`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and Claude's
+connector form list it under its signed title. OpenAI's review cases now send twice and receive
+three times (a link sent to you, read before it is answered; a link shared with a group; an
+inbox's address), and refuse three times (its own form, as signed; no permission to answer; a form
+that is not a Sess link). OpenAI's documented rule of exactly five and three stands, so the cases
+"Show a second step", "Finish after the answer", "Not answered yet", "12 times 12" and "send money"
+leave its list; the plugin's own eval suite keeps its none cases. The answer paragraph
+(`copy.answerParagraph`) is the README's fourth paragraph and OpenAI's long description's third.
+Every unsigned word is named in `copy.proposed.items`, and each is an owner blocker until signed.
+
 Earlier, signed by the founder on 2026-11-06 for the Cursor submission and superseded by the copy
 above: a two-paragraph long description that opened with the one-liner of 2026-11-05. With it, the plugin `README.md` lists `sess_ask` first, and its Connect bullet no longer says how
 to sign in; the copy says it.

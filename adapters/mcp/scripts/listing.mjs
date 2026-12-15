@@ -266,7 +266,7 @@ function pluginJson({ listing, manifest, tools }) {
         interface: defined({
           displayName: listing.displayName,
           shortDescription: listing.copy.short,
-          longDescription: listing.copy.long,
+          longDescription: openaiLong(listing.copy),
           developerName: listing.publisher.name,
           category: openai.category,
           capabilities: tools.map((t) => t.title),
@@ -410,13 +410,19 @@ const hintLine = (t) => {
 };
 
 /**
- * The plugin README's opening paragraphs: the long's, with copy.inboxParagraph as the third (after
- * the long's second). The inbox paragraph is the README's own: the long stays three paragraphs
- * everywhere else it is generated.
+ * The plugin README's opening paragraphs: the long's, with copy.inboxParagraph as the third and
+ * copy.answerParagraph as the fourth (after the long's second). The inbox paragraph is the README's
+ * own; the answer paragraph is also OpenAI's (openaiLong).
  */
 const readmeParagraphs = (copy) => {
   const long = copy.long.split('\n\n');
-  return [...long.slice(0, 2), copy.inboxParagraph, ...long.slice(2)];
+  return [...long.slice(0, 2), copy.inboxParagraph, copy.answerParagraph, ...long.slice(2)];
+};
+
+/** OpenAI's longDescription: the long, with copy.answerParagraph after its second paragraph. */
+const openaiLong = (copy) => {
+  const long = copy.long.split('\n\n');
+  return [...long.slice(0, 2), copy.answerParagraph, ...long.slice(2)].join('\n\n');
 };
 
 function pluginReadme({ listing, tools }) {
@@ -1378,6 +1384,16 @@ export function validate(inputs, files, schemaTexts) {
     pluginReadmeText.split('\n## ')[0].split('\n\n')[3] !== listing.copy.inboxParagraph
   )
     errors.push(`${PLUGIN_DIR}/README.md's third paragraph must be listing.json's inboxParagraph`);
+  // What the bundle also does: answering, in the README and OpenAI's long description alike.
+  if (
+    typeof listing.copy.answerParagraph !== 'string' ||
+    pluginReadmeText.split('\n## ')[0].split('\n\n')[4] !== listing.copy.answerParagraph ||
+    plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2] !==
+      listing.copy.answerParagraph
+  )
+    errors.push(
+      `${PLUGIN_DIR}/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph`,
+    );
   // How to use it: listing.json's signed prompts, after Connect and before Tools (founder 2026-12-13
   // 05:29Z item 3, C). Each names Sess (founder 2026-11-05, C-2: a plain "Ask me…" is answered by the
   // host's own question panel).
@@ -1579,6 +1595,8 @@ export function validate(inputs, files, schemaTexts) {
   // Owner actions before any submission. These never fail the check.
   if (listing.copy.status !== 'approved')
     blockers.push('all: listing copy is PROPOSED and awaits the founder’s line-by-line sign-off');
+  for (const item of listing.copy.proposed?.items ?? [])
+    blockers.push(`all: PROPOSED words await sign-off: ${item}`);
   if (listing.remote.status !== 'qualified')
     blockers.push(
       `all remote entries: ${listing.remote.url} is ${listing.remote.status} (production host qualification pending)`,

@@ -66,7 +66,7 @@ Go ahead only when `actionId` is the button that approves. Any other answer is a
 ## Rules
 
 - Keep the form short: a person reads it on a phone. A title is a question or a task of about 40 characters; a button is a verb of one to three words. A value over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the limit: shorten that value and call again, unless it is something the person must approve (see Approvals).
-- Only the person answers. Never open, fetch or submit the link yourself.
+- Give the link only to whoever is meant to answer. Never open, fetch or submit a link you created.
 - A receipt records what was shown and chosen, not who answered. Do not claim to know who answered.
 - An answer is one decision. It approves what the form showed and nothing more.
 - State `expired` means the link closed with no answer. It is final: create a new form only if the user still wants one.

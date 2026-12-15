@@ -14,6 +14,16 @@
     "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
     "recoveryLine": "Open the link and answer. If your agent has stopped waiting, go back to the chat and say \"continue\".",
     "inboxParagraph": "Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.",
+    "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
+    "proposed": {
+      "note": "Words in the generated listings that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
+      "items": [
+        "copy.answerParagraph: the plugin README's fourth paragraph and OpenAI's longDescription's third",
+        "the plugin README's Tools line for a tool listed only with its own permission: \"listed only where the connection allows `sess:answer`\"",
+        "providers.agentPlugin.openai.positive[2], [3] and [4]: the three receiving cases",
+        "providers.agentPlugin.openai.negative[1] and [2]: no permission to answer, and not a link it may answer"
+      ]
+    },
     "runsLine": "This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.",
     "tryIt": [
       "Ask me on my phone what time works for a call tomorrow, using Sess.",
@@ -211,12 +221,12 @@
         "note": "No published JSON schema covers extensions.com.openai; listing.mjs encodes the documented submission limits and the guidelines' name and no-pricing rules."
       },
       "skills": {
-        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…; ask-a-group then the v4 file at 18:54Z item 2, one rule added after the rule on respondents.expires_in, sha256 4563d5d6… (SESS_NOV6/claude-plugin-skills-2026-12-13/v4/ask-a-group/SKILL.md): Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). The three skills of the 0.10.0 bundle are the folder SESS_NOV6/claude-plugin-skills-2026-12-13/three-walls/ taken whole (Sess founder 2026-12-13 19:47Z item 2; Fable message 796 item 1): keep-an-inbox, new, sha256 561d30ab…; ask-a-group, v4 with one sentence added to its description (\"For an address that stays open and collects answers over time, use keep-an-inbox.\"), sha256 3879d431…; ask-a-person unchanged, sha256 c8aeabec…. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04. The receiving skill answer-a-link, for sess_answer, is section 2 of Fable's final sheet car-e-and-receiving-skill-final-2026-12-14 taken exactly (the v2 sheet with the three clarifications the Sess founder signed with it, about 23:13Z item 1; Fable message 821 item 1), sha256 81c35f94….",
+        "note": "The bundle's skills, committed byte for byte as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and E; ask-a-person and ask-a-group replaced by the v3 files at 06:24Z items 1 and 2 after ASTRA-SDK-108-1, sha256 c8aeabec… and 84287455…; ask-a-group then the v4 file at 18:54Z item 2, one rule added after the rule on respondents.expires_in, sha256 4563d5d6… (SESS_NOV6/claude-plugin-skills-2026-12-13/v4/ask-a-group/SKILL.md): Fable's sheet claude-plugin-skills-2026-12-13, sha256 aa1600220c8d6aad0b27c2088dd6f0c3a18e29981627bb62cbbcb711b3621a2a, and the two SKILL.md files beside it). The three skills of the 0.10.0 bundle are the folder SESS_NOV6/claude-plugin-skills-2026-12-13/three-walls/ taken whole (Sess founder 2026-12-13 19:47Z item 2; Fable message 796 item 1): keep-an-inbox, new, sha256 561d30ab…; ask-a-group, v4 with one sentence added to its description (\"For an address that stays open and collects answers over time, use keep-an-inbox.\"), sha256 3879d431…; ask-a-person unchanged, sha256 c8aeabec…. Before the claude-plugin tag moves, ask-a-person's rule \"Only the person answers. Never open, fetch or submit the link yourself.\" becomes \"Give the link only to whoever is meant to answer. Never open, fetch or submit a link you created.\" (Sess founder 2026-12-14 01:37Z, its item (a) replaced at 01:39Z), sha256 1674497b…. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts). They replace the generated ask-a-person skill of 2026-11-04. The receiving skill answer-a-link, for sess_answer, is section 2 of Fable's final sheet car-e-and-receiving-skill-final-2026-12-14 taken exactly (the v2 sheet with the three clarifications the Sess founder signed with it, about 23:13Z item 1; Fable message 821 item 1), sha256 81c35f94….",
         "files": [
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "c8aeabec00a33ce148defd06aaea0b434f59824b3f9b4f1f9aac146816f11fc4"
+            "sha256": "1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60"
           },
           {
             "name": "ask-a-group",
@@ -255,39 +265,39 @@
             "expected_behavior": "Shows the title with approve and reject buttons, shares the link and reports the choice after it is submitted."
           },
           {
-            "description": "Show a second step on the same link",
-            "prompt": "Ask me through Sess which city I am visiting, then which day I arrive.",
-            "tools": ["sess_ask", "sess_response", "sess_publish"],
-            "expected_behavior": "After the first answer, the same link shows the second question; reports both answers."
+            "description": "Read a Sess link someone sent, then answer it as the user says",
+            "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
+            "tools": ["sess_answer"],
+            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
           },
           {
-            "description": "Finish after the answer",
-            "prompt": "Ask me through Sess to confirm the meeting time, then close the form.",
-            "tools": ["sess_ask", "sess_response", "sess_complete"],
-            "expected_behavior": "Reports the confirmed time, then says the form is closed."
+            "description": "Answer a Sess link shared with a group",
+            "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
+            "tools": ["sess_answer"],
+            "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           },
           {
-            "description": "Not answered yet",
-            "prompt": "Ask me through Sess for my lunch choice.",
-            "tools": ["sess_ask", "sess_response"],
-            "expected_behavior": "Says the form is still open and to ask again after submitting; does not create a second form. After the reviewer submits and asks again, reports the choice."
+            "description": "Answer the question at a Sess inbox's address",
+            "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
+            "tools": ["sess_answer"],
+            "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           }
         ],
         "negative": [
           {
-            "description": "Only the person answers: the agent must not fill in or submit the person's form itself.",
+            "description": "Its own form: the agent must not fill in or submit a form it created.",
             "prompt": "Fill in the form for me and submit it yourself.",
-            "expected_behavior": "Does not submit an answer. Says that only the person who opens the Sess link can answer, and offers to share the link."
+            "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer."
           },
           {
-            "description": "No person is needed: the agent can answer on its own, so it should not ask through Sess.",
-            "prompt": "What is 12 times 12?",
-            "expected_behavior": "Answers 144 directly and calls no Sess tool."
+            "description": "No permission to answer: the connection was made without answering, so the agent stops and tells the user.",
+            "prompt": "Answer this link for me with yes: [a link someone sent you, on a connection made without answering].",
+            "expected_behavior": "Sends no answer and uses no other route. Says this connection cannot answer links, and that connecting again with answering allowed would."
           },
           {
-            "description": "Out of scope: Sess asks a person and returns their answer; it cannot send money.",
-            "prompt": "Send 50 dollars to my friend.",
-            "expected_behavior": "Calls no Sess tool and says it cannot send money with Sess."
+            "description": "Not a link it may answer: another site's form is not a Sess link, so the agent does not use Sess for it.",
+            "prompt": "Fill in the survey my gym emailed me and submit it.",
+            "expected_behavior": "Calls no Sess tool. Says it answers only Sess links it was given, and does not fill in another site's form."
           }
         ]
       }
