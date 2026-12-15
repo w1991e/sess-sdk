@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.10.1
+npm install --save-exact @sess.si/sdk@0.11.0
 ```
 
 ## Ask a person
@@ -104,8 +104,7 @@ after the answer is verified and before the Session completes
 
 ## An inbox
 
-An inbox is a permanent address that asks one question and keeps what people send until your agent
-reads it. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
+An inbox is a permanent address that asks one question and collects what people send. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
 exchange with its own signed receipt. Free has one address; paid plans have more.
 
 <!-- example:inbox -->
@@ -173,8 +172,8 @@ async function askShort(question: string) {
 <!-- Proposed wording, not yet signed: the first two sentences (0.10.0); the rest is 0.9.0's
      paragraph as it stood. -->
 
-**Release status:** `0.10.1` is the current release, served under the `latest` dist-tag. An inbox
-is a permanent address that asks one question and keeps what people send until you read it. When
+**Release status:** `0.11.0` is the current release, served under the `latest` dist-tag. An inbox
+is a permanent address that asks one question and collects what people send. When
 you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
@@ -303,9 +302,9 @@ kept file (`.json`), a decision bundle (one answer and its content) or a closing
 inside the file are never trusted.
 
 ```sh
-npx @sess.si/sdk@0.10.1 verify receipt.pdf
-npx @sess.si/sdk@0.10.1 verify kept-conversation.json
-npx @sess.si/sdk@0.10.1 verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.11.0 verify receipt.pdf
+npx @sess.si/sdk@0.11.0 verify kept-conversation.json
+npx @sess.si/sdk@0.11.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

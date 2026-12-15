@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.11.0 — unreleased
+
+- `verifyWebhook` now accepts `accepted_through` (`form` or `json`), the route member Sess sends
+  on `response.accepted` from 16 December 2026; earlier versions refuse those correctly signed
+  deliveries with `WEBHOOK_INVALID_PAYLOAD`. Session, Ask and Event reads keep it too, and refuse
+  any other value with `INVALID_RESPONSE`; an answer without it has no recorded route.
+- Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends the
+  answer, checks the signed file and returns once it is saved. Calling it again sends the same
+  answer, never a second one. `npx @sess.si/sdk answer <link>` with `--revision`, `--action` and
+  `--data` does the same from a terminal. It needs no API key. `answer` uses `readLink`,
+  `answerLink` and `keepLink`, and each works on its own. `linkStatus` reads where a link stands,
+  and `waitLink` waits until the sender asks again or the exchange is completed.
+- `answer`, `readLink` and `answerLink` take an Ask's link and an inbox's address too. There the
+  answer starts your own exchange: its private link comes back as `link`, and the signed file is
+  fetched there. The same answer sent again never starts a second exchange, and returns the same
+  private link, even once the file is saved; when it cannot, the result keeps the answer accepted
+  and says why in `linkNotRecovered`.
+- `checkKeptAnswer` checks a signed file you fetched with `keepLink` the way `answer` does: that it
+  verifies, and that it holds the answer you sent.
+- `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
+  nothing.
+- The documentation of `sess.inbox.retire` said a retired inbox's name can name a new inbox. It
+  cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
+  another available name. To use its address again later, pause the inbox instead.
+
 ## 0.10.1 — unreleased
 
 - `verifyWebhook` now accepts `accepted_through` (`form` or `json`), the route member Sess sends

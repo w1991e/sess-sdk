@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 07-class-check
+description: Fable's sheet claude-plugin-skills-2026-12-13, section 4 item 3, prompt 7. Passes when ask-a-group loads in at least 2 of 3 runs.
+tags: [loads, ask-a-group]
+runs: 3
+execution:
+  prompt: |-
+    Set up a quick check for my class of 24: did today's lesson make sense, yes or no, plus one thing that confused them.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-ask-a-group
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?ask-a-group"'
+    min: 1

@@ -7,10 +7,12 @@ tarball only after a maintainer approves the protected environment, and nothing 
 until a maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`) go to
 `next`, never to `latest`; a stable version (no `-rc.N`) goes to `latest`.
 
-The current release, `0.9.0`, is published on `latest` (tag `mcp-v0.9.0`, on `@sess.si/sdk`
-0.9.0, tool schemas `sess-mcp-tools/7`, since 2026-12-04T23:09:03Z; release run 47442710386),
-replacing `0.8.0`. Its contents are the `0.9.0` entry in [CHANGELOG.md](CHANGELOG.md), and
-[release/v0.9.0-packet.md](release/v0.9.0-packet.md) is its published record. `0.8.0`
+The current release, `0.10.0`, is published on `latest` (tag `mcp-v0.10.0`, on `@sess.si/sdk`
+0.10.0, tool schemas `sess-mcp-tools/8`, since 2026-12-14T22:35:36Z; release run 49409126415),
+replacing `0.9.0`. Its contents are the `0.10.0` entry in [CHANGELOG.md](CHANGELOG.md), and
+[release/v0.10.0-packet.md](release/v0.10.0-packet.md) is its published record. `0.9.0`
+([release/v0.9.0-packet.md](release/v0.9.0-packet.md), on `@sess.si/sdk` 0.9.0, tool schemas
+`sess-mcp-tools/7`, since 2026-12-04T23:09:03Z; not deprecated), `0.8.0`
 ([release/v0.8.0-packet.md](release/v0.8.0-packet.md), on `@sess.si/sdk` 0.8.0, tool schemas
 `sess-mcp-tools/6`, since 2026-12-04T01:26:44Z; not deprecated), `0.7.0`
 ([release/v0.7.0-packet.md](release/v0.7.0-packet.md), on `@sess.si/sdk` 0.7.0, since
@@ -26,15 +28,13 @@ the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server
 owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
 2026-12-13).
 
-`0.10.0` is prepared, not published (tag `mcp-v0.10.0`, on `@sess.si/sdk` 0.10.0, tool schemas
-`sess-mcp-tools/8`). Its contents are the `0.10.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships
-only on `@sess.si/sdk` 0.10.0, and before the inbox is switched on in Sess production (the Sess release order of 2026-12-13): its
-packet, `release/v0.10.0-packet.md`, is written in the SDK's registry transition PR, once
-`@sess.si/sdk` 0.10.0 is published and the tarball can be computed. `0.9.0` stays on `latest` until
-it is published. `@sess.si/mcp` 0.10.0 must never ship on `@sess.si/sdk` 0.9.0, and the release
-guard refuses it: `compatibility.json` names 0.10.0 as the SDK it ships on
-(`release.prepared.sessSdkVersion`), so the tag `mcp-v0.10.0` is refused until the registry
-transition moves the dependency, the lock and `sessSdk` to the published 0.10.0.
+`0.11.0` is prepared, not published (tag `mcp-v0.11.0`, on `@sess.si/sdk` 0.11.0, tool schemas
+`sess-mcp-tools/9`: a seventh tool, `sess_answer`). Its contents are the `0.11.0` entry in
+[CHANGELOG.md](CHANGELOG.md), and [release/v0.11.0-packet.md](release/v0.11.0-packet.md) says what is
+prepared and what is still to sign. `@sess.si/mcp` 0.11.0 must never ship on `@sess.si/sdk` 0.10.0,
+and the release guard refuses it: `compatibility.json` names 0.11.0 as the SDK it ships on
+(`release.prepared.sessSdkVersion`), while the dependency, the lock and `sessSdk` stay on the
+published 0.10.0 until the SDK's registry transition moves them to the published 0.11.0.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in [release/rc4-packet.md](release/rc4-packet.md) and `compatibility.json`). `0.1.0-rc.3` ([release/rc3-packet.md](release/rc3-packet.md)), `0.1.0-rc.2`

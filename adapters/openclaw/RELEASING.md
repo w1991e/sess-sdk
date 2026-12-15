@@ -7,10 +7,11 @@ maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`
 never to `latest`; a stable version (`X.Y.Z`) goes to `latest`, the same rule as the SDK, the MCP
 adapter and create-agent (owner decision 2026-10-31).
 
-`0.4.1` is prepared for `latest`, on `@sess.si/sdk` 0.9.0, and not yet published; tag
-`openclaw-v0.4.1` only when it is released. The current release, `0.4.0`, is published on `latest` (tag `openclaw-v0.4.0`, on `@sess.si/sdk`
-0.9.0, since 2026-12-04T23:20:23Z; release run 47445249316; tarball below;
-[release/v0.4.0-packet.md](release/v0.4.0-packet.md) is its published record). It replaced `0.3.0`
+The current release, `0.4.1`, is published on `latest` (tag `openclaw-v0.4.1`, on `@sess.si/sdk`
+0.10.0, since 2026-12-14T22:43:57Z; release run 49410904548; tarball below;
+[release/v0.4.1-packet.md](release/v0.4.1-packet.md) is its published record). It replaced `0.4.0`
+(on `@sess.si/sdk` 0.9.0, published 2026-12-04; release run 47445249316;
+[release/v0.4.0-packet.md](release/v0.4.0-packet.md); not deprecated), which replaced `0.3.0`
 (on `@sess.si/sdk` 0.5.0, published 2026-11-22; release run 44971548345;
 [release/v0.3.0-packet.md](release/v0.3.0-packet.md); not deprecated), which replaced `0.2.0`
 (on `@sess.si/sdk` 0.4.0, published 2026-11-19; [release/v0.2.0-packet.md](release/v0.2.0-packet.md)),
@@ -23,15 +24,15 @@ not move it. `0.1.0-rc.4` ([release/rc4-packet.md](release/rc4-packet.md)), `0.1
 ([release/rc1-packet.md](release/rc1-packet.md)) are published as well. Each candidate gets such a
 packet, `release/rc<N>-packet.md`, updated in the same PR as any packed change.
 
-The `0.4.0` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run and the
-registry tarball equal it). The `0.3.0` and `0.2.0` tarballs are recorded in their packets. The
-prepared `0.4.1` has no recorded tarball yet.
+The `0.4.1` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run's staged
+artifact and the registry integrity equal it). The `0.4.0`, `0.3.0` and `0.2.0` tarballs are
+recorded in their packets. No version is prepared.
 
 | Field     | Value                                                                                             |
 | --------- | ------------------------------------------------------------------------------------------------- |
-| Filename  | `sess.si-openclaw-0.4.0.tgz`                                                                      |
-| SHA-256   | `2610e5a80e4999824410ff88fa7a73b08aad6f57649c1b9176c2f7fe6eeeabac`                                |
-| Integrity | `sha512-JYIhZ3E5F3S+B4+tYWDUXC4moOWQ8UMQjMe3M3VpkjDbYO/ENug02c6ASmNOeb/tUN3snA4W/B2Hf78bDtFQXw==` |
+| Filename  | `sess.si-openclaw-0.4.1.tgz`                                                                      |
+| SHA-256   | `03693c63c8f847686574c23f2e287b3435f29654b9ae34bb1094423cefd5b721`                                |
+| Integrity | `sha512-vgZb6lJMPf2nYeLF1kJZhC3CUXDw1n/h9Ddzkqjslm2c8v/MsuTV7gLVKDe29ksIk1LkwS4VvdmHZVuVeDpWfQ==` |
 
 ## Prerequisites (owner actions, in order)
 
@@ -44,7 +45,7 @@ prepared `0.4.1` has no recorded tarball yet.
 1. **SDK publication.** `@sess.si/sdk` at the exact version in `package.json` (the repository pin
    `release/sdk-candidate.json`) must be published on the public npm registry with the same bytes
    the lockfile pins (`package-lock.json` integrity); the release guard refuses otherwise.
-   `@sess.si/sdk@0.9.0` is published under the `latest` dist-tag with those bytes. CI and
+   `@sess.si/sdk@0.10.0` is published under the `latest` dist-tag with those bytes. CI and
    `npm run check` install it from the registry and verify it against the pin
    (`scripts/registry-sdk.mjs`). A future SDK pin must be published before the adapter adopts it.
 2. **GitHub environment `npm-openclaw-release` — exists.** It has a required reviewer (the

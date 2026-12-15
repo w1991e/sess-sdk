@@ -80,6 +80,7 @@ describe('no public package or listing names UppaGo', { timeout: 60_000 }, () =>
     expect(files).toContain('adapters/mcp/server.json');
     expect(files).toContain('adapters/mcp/listings/plugin/plugin.json');
     expect(files).toContain('adapters/mcp/listings/plugin/.cursor-plugin/plugin.json');
+    expect(files).toContain('adapters/mcp/listings/plugin/.claude-plugin/plugin.json');
     expect(hits(files)).toEqual([]);
   });
 

@@ -40,6 +40,13 @@ export const ADAPTER_ERROR_CODES = [
   'NAME_TAKEN',
   /** Too many calls of this kind for now; the same call may succeed after a wait. */
   'RATE_LIMITED',
+  // sess_answer (sess-mcp-tools/9; Sess Decision 0022 car e): nothing was sent for the call.
+  /** The question changed after it was read: read it again. */
+  'STALE_REVISION',
+  /** The link takes no answer here now: waiting, completed, or answered on its page. */
+  'NOT_ANSWERABLE',
+  /** A different answer to this revision is saved and pending, accepted or unknown. */
+  'ANSWER_CONFLICT',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
@@ -158,6 +165,14 @@ export const DIAGNOSTIC_EVENTS = [
   // The inbox: a create Sess confirmed, and a change Sess refused. Never the inbox's name or address.
   'inbox_created',
   'inbox_refused',
+  // sess_answer: never the link, the secret or the answer's data.
+  'answer_read',
+  'answer_read_failed',
+  'answer_refused',
+  'answer_unknown',
+  'answer_accepted',
+  'answer_file_pending',
+  'answer_file_rejected',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 
@@ -186,19 +201,31 @@ export const SESS_ERROR_CODES = [
   'CREDENTIAL_PROVIDER_FAILED',
   'EVIDENCE_DELETED',
   'EVIDENCE_RESTRICTED',
+  'FILE_NOT_SAVED',
+  'FILE_NOT_VERIFIED',
+  'GRANT_MISMATCH',
   'HOLDER_ENROLLMENT_REFUSED',
   'IDEMPOTENCY_CONFLICT',
   'INTERNAL',
+  'INVALID_ANSWER',
   'INVALID_API_KEY',
   'INVALID_ETAG',
+  'INVALID_GRANT',
+  'INVALID_GRANT_FILE',
   'INVALID_IF_MATCH',
   'INVALID_JSON',
+  'INVALID_LINK',
+  'INVALID_OUT',
   'INVALID_QUESTION',
   'INVALID_RESPONSE',
   'INVALID_SCHEMA',
+  'INVALID_WAIT',
   'INVALID_WORKSPACE_CONTEXT',
   'INVOCATION_TERMINAL',
+  'LINK_NOT_ACTIVE',
+  'LINK_PAGE_ONLY',
   'NOT_FOUND',
+  'OUT_EXISTS',
   'PAYLOAD_TOO_LARGE',
   'PAYMENT_IN_PROGRESS',
   'PLAN_LIMIT_REACHED',
@@ -227,6 +254,7 @@ export const SESS_ERROR_CODES = [
   'UNAUTHORIZED',
   'UNKNOWN_COMPONENT',
   'VALIDATION_FAILED',
+  'WAIT_TIMEOUT',
   'WEBHOOK_INVALID_URL',
   'WEBHOOK_NOT_CONFIGURED',
   'WEBHOOK_VERIFICATION_FAILED',

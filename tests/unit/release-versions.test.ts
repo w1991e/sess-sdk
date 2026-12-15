@@ -1,13 +1,14 @@
-// The 0.10.0 release's versions (Sess Decision 0012 Amendment 5 §6, the inbox; L-588 car 2): the
-// SDK 0.10.0; @sess.si/mcp bumped in the same release (0.10.0, which ships only on the SDK 0.10.0).
-// @sess.si/create-agent (0.3.3) is not bumped in this release. The openclaw adapter is prepared as
-// 0.4.1 (Sess L-892, the word "exchange"), on the published SDK pin, and not yet published.
-// Consumers install only published SDK versions, so the template's and the adapters' dependency
-// stays on the published pin (release/sdk-candidate.json) while 0.10.0 is a prepared successor
-// (release/sdk-next-candidate.json), and moves to 0.10.0 at the registry transition
-// (`npm run pin:update`, docs/releasing.md). These tests hold both states. They name this
-// release's numbers on purpose: the next release's version bump updates them (was 0.9.0, 0.9.0,
-// create-agent 0.3.3 and openclaw 0.4.0, both then released with it).
+// The 0.11.0 release's versions (Sess L-853, cars d and e: answering a Sess link): the SDK 0.11.0
+// and @sess.si/mcp 0.11.0, released on it (sess_answer). @sess.si/create-agent (0.3.3) and the
+// openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
+// exactly on the published pin until the registry transition. Consumers install only
+// published SDK versions, so the template's and the adapters' dependency stays on the published pin
+// (release/sdk-candidate.json) while 0.11.0 is a prepared successor (release/sdk-next-candidate.json),
+// and moves to 0.11.0 only at the registry transition (`npm run pin:update`, docs/releasing.md).
+// These tests hold both states. They name this release's numbers on purpose: the next release's
+// version bump updates them (was the SDK 0.10.0 with @sess.si/mcp 0.10.0 released with it; mcp's
+// test below now holds it to the published pin instead of to the package version, since this
+// release does not bump it).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,12 +24,9 @@ const next = existsSync(join(ROOT, 'release/sdk-next-candidate.json'))
   ? json('release/sdk-next-candidate.json')
   : undefined;
 
-// Changed expectation (0.10.1, a patch of the released 0.10.0: verifyWebhook accepts Sess's
-// `accepted_through`): only the SDK is bumped, to 0.10.1. @sess.si/mcp stays 0.10.0, released on
-// the SDK 0.10.0, which is why its release entry's SDK is named literally below.
-describe('the 0.10.1 release versions', () => {
-  it('the SDK is 0.10.1, and the root packs it as the prepared successor or as the pin', () => {
-    expect(sdk).toBe('0.10.1');
+describe('the 0.11.0 release versions', () => {
+  it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
+    expect(sdk).toBe('0.11.0');
     expect(SDK_VERSION).toBe(sdk);
     expect((next ?? pin).version).toBe(sdk);
   });
@@ -44,9 +42,12 @@ describe('the 0.10.1 release versions', () => {
     expect(template).toBe(pin.version);
   });
 
-  it('@sess.si/mcp is 0.10.0 in every record, and ships only on the SDK 0.10.0', () => {
+  // Changed expectation (the 0.11.0 connector prep, release-prep/0.11.0): mcp is bumped to 0.11.0,
+  // released on the SDK 0.11.0 (its release entry's sessSdkVersion); its dependency stays the
+  // published pin until the registry transition, so the release guard holds it until then.
+  it('@sess.si/mcp is 0.11.0, released on the SDK 0.11.0, and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
-    expect(mcp.version).toBe('0.10.0');
+    expect(mcp.version).toBe('0.11.0');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
     const server = json('adapters/mcp/server.json');
     expect([server.version, server.packages[0].version]).toEqual([mcp.version, mcp.version]);
@@ -55,7 +56,9 @@ describe('the 0.10.1 release versions', () => {
     const entry = [compatibility.release.prepared, compatibility.release.published].find(
       (e) => e?.version === mcp.version,
     );
-    expect(entry.sessSdkVersion).toBe('0.10.0');
+    // mcp 0.11.0 ships only on the SDK 0.11.0; its dependency is whatever the published pin is.
+    expect(entry.sessSdkVersion).toBe('0.11.0');
+    expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(
       new RegExp(`^## ${mcp.version.replace(/\./g, '\\.')}`, 'm'),
     );
@@ -87,6 +90,9 @@ describe('the 0.10.1 release versions', () => {
   // ASTRA-SDK-105-1: the README installs and names the published release (the record's
   // `publication`), never a version that is only prepared; at publication the record and the
   // README move together to the package version.
+  // Changed expectation (the SDK 0.10.0 registry transition): while the package version is ahead of
+  // the published release, the README's SDK is the published release's own (`publication.sessSdk`:
+  // 0.4.0 is on 0.9.0), not the prepared package's dependency, which this transition moved to 0.10.0.
   it('the openclaw README installs and names its published release, on the SDK it depends on', () => {
     const manifest = json('adapters/openclaw/package.json');
     const compatibility = json('adapters/openclaw/compatibility.json');
@@ -99,7 +105,10 @@ describe('the 0.10.1 release versions', () => {
     for (const version of installs) expect(version).toBe(published);
     const status = readme.split('\n').find((line) => line.startsWith('> **Status:**'))!;
     expect(status).toContain(`\`${published}\` is the current release`);
-    expect(status).toContain(`It depends on \`@sess.si/sdk@${manifest.dependencies['@sess.si/sdk']}\`.`);
+    const publishedSdk = /^(\d+\.\d+\.\d+) \(registry\)$/.exec(compatibility.publication.sessSdk)?.[1];
+    expect(publishedSdk).toBeDefined();
+    if (published === manifest.version) expect(manifest.dependencies['@sess.si/sdk']).toBe(publishedSdk);
+    expect(status).toContain(`It depends on \`@sess.si/sdk@${publishedSdk}\`.`);
   });
 
   // The README's "Check a receipt" lines (founder 2026-12-03 02:52Z item 6): each runs the SDK at

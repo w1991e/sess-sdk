@@ -20,6 +20,27 @@ export type {
   InboxResource,
 } from './inboxes.js';
 export * from './types.js';
+export { answerLink, keepLink, linkGrant, linkStatus, newLinkGrant, readLink, waitLink } from './links.js';
+export type {
+  LinkAnswerAcknowledgment,
+  LinkAnswerInput,
+  LinkGrant,
+  LinkHelp,
+  LinkKeptFile,
+  LinkOptions,
+  LinkRead,
+  LinkReadState,
+  LinkStatus,
+  WaitLinkOptions,
+} from './links.js';
+export { answer, checkKeptAnswer } from './link-answer.js';
+export type {
+  AnswerInput,
+  AnswerOptions,
+  AnswerResult,
+  KeptAnswerCheck,
+  KeptAnswerExpectation,
+} from './link-answer.js';
 export { ITEMS_DEFAULT_LABELS, ITEMS_LIMITS, items, money } from './commerce/items.js';
 export type {
   Amount,

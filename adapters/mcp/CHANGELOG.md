@@ -1,11 +1,46 @@
 # Changelog
 
+## 0.11.0
+
+Prepared, not yet published.
+
+Tool schemas are `sess-mcp-tools/9` (was `sess-mcp-tools/8`). There is a seventh tool,
+`sess_answer`, listed only where your agent may answer; the other six tools keep their names,
+inputs and results.
+
+- This release depends on `@sess.si/sdk` 0.11.0, up from 0.10.0. The adapter uses the SDK to
+  answer a Sess link and to check the signed file of the answer.
+- `sess_answer` answers a Sess link someone gave your agent. With `link` alone it reads the
+  question and sends nothing. With `link`, `revision`, `action` and `data` it sends one answer and
+  says whether it was accepted. Its signed file is checked, then saved beside your other state on a
+  local server or returned to the host on a hosted one; when it cannot be fetched yet, it is
+  pending, and the same call fetches it later. Calling it again with the same answer sends
+  the same answer, never a second one; a different answer to the same question is
+  `ANSWER_CONFLICT`. An answer with no read before it is refused.
+- `sess_answer` also takes an Ask's link and an inbox's address. Reading one starts nothing.
+  Answering one starts your agent's own exchange with its sender; keep calling `sess_answer` with
+  the same link, and it reads and answers in that exchange. Its private link stays with the
+  server and is never in a result.
+- `sess_answer` never reads or answers a link this server created for the same key or connection
+  (`NOT_ANSWERABLE`). A question that has changed since it was read is `STALE_REVISION`.
+- On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
+  for beside `sess:interact`.
+- Once an answer is refused, or accepted with its signed file saved, the server keeps neither the
+  answer's data nor its one-time secret, only a digest that tells the same answer from a different
+  one. The saved signed file still holds the answer, and an accepted public start keeps its private
+  link.
+- At the limit of 100 unfinished exchanges, two new requests made at the same moment can no longer
+  both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
+- `sess_inbox`'s description said a retired inbox's name can name a new inbox. It cannot: retiring
+  closes the inbox for good and frees a place on the plan, and a new inbox needs another available
+  name. To use its address again later, pause the inbox instead.
+
 ## 0.10.0
 
-Prepared, not yet published. Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;
-the other five tool names are unchanged. The inbox needs `@sess.si/sdk` 0.10.0 or later;
-on `@sess.si/sdk` 0.9.0 both inbox paths refuse with `NOT_CONFIGURED` before anything is sent.
+Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;
+the other five tool names are unchanged.
 
+- This release depends on `@sess.si/sdk` 0.10.0, up from 0.9.0, installed from the npm registry. The SDK package's SHA-256 is `168d4a1ab3b269cbdd41677a6bcb3126c73abd96274d2ee371ab6dfece002daa`. The adapter uses the SDK to verify the receipts Sess issues and, from this release, to keep an inbox.
 - An inbox: a permanent address that asks one question and keeps what people send until you read
   it. `sess_inbox` creates one (`name`, and the question as in
   `sess_ask`: `question`, `details`, `fields`, `submit_label`; `shared` to open it at once), and

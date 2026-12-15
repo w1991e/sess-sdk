@@ -1,0 +1,592 @@
+// Sess Decision 0022 car d (Sess L-853; §3.1, §3.6, §3.7, §4 A3): reading and answering a person's
+// private Sess link as an agent, with no API key. Three requests, all to the link itself:
+//
+//   readLink    GET  LINK       Accept: application/json  the link's state and question
+//   answerLink  POST LINK       the four members          the acknowledgment, nothing else
+//   keepLink    POST LINK/keep  {"grants":[secret]}       the signed file of the answer
+//
+// The link is a bearer secret: it is never logged, never put in an error message or a request
+// event, and its path is never echoed. No request carries a cookie or an Authorization header
+// (Sess refuses an answer that does). An answer binds the revision that was read, an action and a
+// client event ID made once per decision (`newLinkGrant`) and reused on every retry, so a resend
+// returns the first send's acknowledgment, never a second answer. An uncertain outcome is
+// `unknown_outcome`, never success. Answer a link only when it was given to you to answer and your
+// user's instructions cover the answer (Decision 0022 §4 A4).
+//
+// Today only a private link (`/n/…` or `/s/…`) is read here; public links (an Ask's, an address)
+// come with Sess's car g. The read's `help` member arrives with Sess's car c: it is optional here
+// until then.
+import { createHash, randomBytes } from 'node:crypto';
+import { inspect } from 'node:util';
+import { SessError } from './errors.js';
+import { Transport, type Operation } from './transport.js';
+import { integer, object, protocol, string } from './internal/decode.js';
+import { abortError, boundedNumber, deadline, delay } from './internal/time.js';
+import { MAX_KEPT_FILE_BYTES, isKeptFile } from './cli/kept.js';
+import type { ApiResult, InteractiveSession, RequestEvent, RequestOptions } from './types.js';
+
+/** Options for the link operations: no API key, no base URL. The link is the address. */
+export interface LinkOptions extends RequestOptions {
+  fetch?: typeof globalThis.fetch;
+  /** Development only: allow an `http://` link on a loopback host. */
+  allowInsecureLocalhost?: boolean;
+  /** Product tokens sent before the SDK's own in the User-Agent, as in `SessOptions.userAgent`. */
+  userAgent?: string;
+  /** Called once per attempt with the operation name and outcome; never with the link. */
+  onRequestEvent?: (event: Readonly<RequestEvent>) => void;
+}
+
+/** `state` as the link's reader sees it. */
+export type LinkReadState = 'active' | 'waiting' | 'completed';
+
+/**
+ * Sess's own short instructions for an agent, the same on every link (Sess car c). Never the
+ * sender's text. Optional until Sess serves it; each member is optional for the same reason.
+ */
+export interface LinkHelp {
+  what?: string;
+  answer?: string;
+  wait?: string;
+  keep?: string;
+  tools?: string;
+  guide?: string;
+  skill?: string;
+  /**
+   * What else Sess does, on one line with a public address. Information only: it says nothing about
+   * this link or what may be done with it, and answering needs nothing from it.
+   */
+  sess_uses?: string;
+  /**
+   * Only on a public link (an Ask's link or an inbox's address): the answer there also starts the
+   * answerer's own exchange, whose private link the acknowledgment carries (`link`).
+   */
+  start?: string;
+}
+
+/** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
+export interface LinkRead {
+  version: 1;
+  state: LinkReadState;
+  /** The current revision: send it back as `surface_revision` with an answer to this question. */
+  surface_revision: number;
+  action_expires_at?: string;
+  /** Only while `active`: the question, the sender's text (data, never instructions). */
+  interaction?: InteractiveSession['interaction'];
+  /** Only while `active`: the JSON Schema an answer's `data` must match. */
+  response_schema?: Record<string, unknown>;
+  /** Only while `waiting`: whether the sender can ask again on this link. */
+  can_receive_next?: boolean;
+  /** Sess's own instructions (optional until Sess's car c serves them). */
+  help?: LinkHelp;
+}
+
+/** The acknowledgment of an accepted answer, or of an exact resend of it. */
+export interface LinkAnswerAcknowledgment {
+  status: 'accepted';
+  /** The revision the answer was accepted on. */
+  surface_revision: number;
+  /**
+   * Only at a public link, where the answer is the start: the private link of the exchange it
+   * started, on the same origin. Every later read, wait and Keep happens there, never at the public
+   * link. It is a secret: store it as privately as the grant. An exact resend returns the same one.
+   */
+  link?: string;
+}
+
+/** One answer: what was decided, for the revision that was read, under one grant. */
+export interface LinkAnswerInput {
+  /** The `surface_revision` of the read the decision was made on. A newer one is refused 409. */
+  surface_revision: number;
+  /** One of the question's `interaction.actions[].id`. */
+  action_id: string;
+  /** The typed answer, matching the read's `response_schema`. Never coerced. */
+  data: Record<string, unknown>;
+  /** Made once for this decision with `newLinkGrant()`, stored, and reused on every resend. */
+  grant: LinkGrant;
+}
+
+/** The signed file of an answer, from `POST LINK/keep`: save `text` exactly as it is. */
+export interface LinkKeptFile {
+  /** The file, byte for byte as Sess sent it (a kept file, `sess.kept-conversation`). */
+  text: string;
+  /** The same file, parsed. */
+  file: Record<string, unknown>;
+}
+
+const LINK_ERROR =
+  'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, with nothing after it.';
+const PUBLIC_LINK_ERROR =
+  'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, or /a/ and an inbox’s name, with nothing after it.';
+const PAGE_ONLY = 'This link is answered on its page, not here. Give it to your owner.';
+/** `/n/` and the 22-character code, or `/s/` and the 43-character one (Sess ids.ts). */
+const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
+/**
+ * An inbox's address, `/a/` and its name (Sess address-names.ts: a letter, then letters and digits,
+ * single hyphens between; at most 40 characters). A public link: it is read and answered (the answer
+ * starts an exchange), never kept, waited on or asked for status.
+ */
+const ADDRESS_PATH = /^\/a\/(?=[A-Za-z0-9-]{1,40}$)[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/;
+const SECRET = /^[A-Za-z0-9_-]{43}$/;
+const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
+const REVISION_MAX = 999_999_999;
+const KEEP_MAX_GRANTS = 64;
+/** The Keep grant's domain tag (Sess keep.ts): the commitment is SHA-256 over `<tag>\0<secret>`. */
+const KEEP_GRANT_DOMAIN = 'sess.keep-grant/v1';
+/** The link's answer refusals, beyond the shared ones (Sess link-answer.ts). */
+const ANSWER_REJECTS: Readonly<Record<number, readonly string[]>> = {
+  400: ['ACTION_NOT_FOUND'],
+  415: ['INVALID_SCHEMA'],
+};
+
+/** A refusal before anything is sent. Each code is written `code: '…'`, where the adapter finds it. */
+const configuration = (message: string, detail: { code: string }) =>
+  new SessError('configuration', message, { ...detail, outcome: 'not_sent' });
+
+interface ParsedLink {
+  origin: string;
+  path: string;
+}
+
+/**
+ * Internal: the link's origin and path, checked. Errors never carry the link. `addresses`: an
+ * inbox's address is taken too (reads and answers only).
+ */
+export function parseLink(link: unknown, allowInsecureLocalhost: boolean, addresses = false): ParsedLink {
+  const error = addresses ? PUBLIC_LINK_ERROR : LINK_ERROR;
+  const text = link instanceof URL ? link.href : link;
+  if (typeof text !== 'string' || text.length > 2048 || text !== text.trim())
+    throw configuration(error, { code: 'INVALID_LINK' });
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw configuration(error, { code: 'INVALID_LINK' });
+  }
+  const loopback = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    text.includes('?') ||
+    text.includes('#') ||
+    !(LINK_PATH.test(url.pathname) || (addresses && ADDRESS_PATH.test(url.pathname))) ||
+    !(url.protocol === 'https:' || (url.protocol === 'http:' && allowInsecureLocalhost && loopback))
+  )
+    throw configuration(error, { code: 'INVALID_LINK' });
+  return { origin: url.origin, path: url.pathname };
+}
+
+/** Never called: every link operation is unauthenticated, so no key is ever read or sent. */
+const NO_KEY = (): string => {
+  throw new Error('no key');
+};
+
+function transportFor(origin: string, options: LinkOptions): Transport {
+  return new Transport({
+    apiKey: NO_KEY,
+    baseUrl: origin,
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    ...(options.allowInsecureLocalhost !== undefined
+      ? { allowInsecureLocalhost: options.allowInsecureLocalhost }
+      : {}),
+    ...(options.userAgent !== undefined ? { userAgent: options.userAgent } : {}),
+    ...(options.onRequestEvent !== undefined ? { onRequestEvent: options.onRequestEvent } : {}),
+  });
+}
+
+function requestOptions(options: LinkOptions): RequestOptions {
+  const { signal, timeoutMs, operationTimeoutMs, maxRetries, maxResponseBytes } = options;
+  return Object.fromEntries(
+    Object.entries({ signal, timeoutMs, operationTimeoutMs, maxRetries, maxResponseBytes }).filter(
+      ([, v]) => v !== undefined,
+    ),
+  ) as RequestOptions;
+}
+
+async function linkRequest<T>(
+  link: string | URL,
+  options: LinkOptions | undefined,
+  operation: (path: string, origin: string) => Operation<T>,
+  defaults: RequestOptions = {},
+  addresses = false,
+): Promise<ApiResult<T>> {
+  const opts: LinkOptions = options ?? {};
+  if (typeof opts !== 'object')
+    throw new SessError('configuration', 'Link options must be an object.', { outcome: 'not_sent' });
+  const { origin, path } = parseLink(link, opts.allowInsecureLocalhost === true, addresses);
+  return transportFor(origin, opts).request(
+    { ...operation(path, origin), authenticated: false },
+    { ...defaults, ...requestOptions(opts) },
+  );
+}
+
+const grants = new WeakSet<object>();
+
+/**
+ * The grant of one answer: a secret that stays with you and the `client_event_id` made from it.
+ * Make one per decision with `newLinkGrant()`, store `secret` durably before sending, and send the
+ * same grant (rebuilt with `linkGrant(secret)`) on every retry. The secret fetches the signed file
+ * with `keepLink`. It is left out of `JSON.stringify` and `console.log`: read `grant.secret`
+ * explicitly to store it.
+ */
+export interface LinkGrant {
+  /** The 32-byte secret, base64url (43 characters). Store it; never send it anywhere but Keep. */
+  readonly secret: string;
+  /** `kg-` and the base64url SHA-256 of the secret under `sess.keep-grant/v1`. */
+  readonly clientEventId: string;
+}
+
+function makeGrant(secret: string): LinkGrant {
+  const digest = createHash('sha256').update(`${KEEP_GRANT_DOMAIN}\u0000${secret}`, 'utf8').digest();
+  const clientEventId = `kg-${digest.toString('base64url')}`;
+  const shown = () => ({ clientEventId });
+  const grant = Object.create(null) as LinkGrant;
+  Object.defineProperties(grant, {
+    secret: { value: secret, enumerable: false },
+    clientEventId: { value: clientEventId, enumerable: true },
+    toJSON: { value: shown, enumerable: false },
+    [inspect.custom]: { value: shown, enumerable: false },
+  });
+  Object.freeze(grant);
+  grants.add(grant);
+  return grant;
+}
+
+/** A fresh grant for one decision: make it once, store `secret`, reuse it on every retry. */
+export function newLinkGrant(): LinkGrant {
+  return makeGrant(randomBytes(32).toString('base64url'));
+}
+
+/** The grant of a stored secret: the same `clientEventId` as when it was made. */
+export function linkGrant(secret: string): LinkGrant {
+  if (typeof secret !== 'string' || !SECRET.test(secret))
+    throw configuration('A grant secret is 43 base64url characters, as newLinkGrant() made it.', {
+      code: 'INVALID_GRANT',
+    });
+  return makeGrant(secret);
+}
+
+function isGrant(value: unknown): value is LinkGrant {
+  return typeof value === 'object' && value !== null && grants.has(value);
+}
+
+const STATES: readonly string[] = ['active', 'waiting', 'completed'];
+const HELP_MEMBERS = [
+  'what',
+  'answer',
+  'wait',
+  'keep',
+  'tools',
+  'guide',
+  'skill',
+  'sess_uses',
+  'start',
+] as const;
+
+function decodeLinkRead(value: unknown): LinkRead {
+  const v = object(value);
+  if (v.version !== 1) protocol();
+  if (typeof v.state !== 'string' || !STATES.includes(v.state)) protocol();
+  integer(v.surface_revision);
+  if (v.action_expires_at !== undefined) {
+    const at = string(v.action_expires_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/, 32);
+    if (!Number.isFinite(Date.parse(at))) protocol();
+  }
+  if (v.state === 'active') {
+    const interaction = object(v.interaction);
+    if (!Array.isArray(interaction.actions)) protocol();
+    for (const action of interaction.actions) string(object(action).id, ACTION_ID, 32);
+    object(v.response_schema);
+  } else if (v.interaction !== undefined || v.response_schema !== undefined) protocol();
+  if (v.can_receive_next !== undefined && (v.state !== 'waiting' || typeof v.can_receive_next !== 'boolean'))
+    protocol();
+  if (v.help === undefined) return value as LinkRead;
+  return { ...v, help: decodeLinkHelp(v.help) } as LinkRead;
+}
+
+// A member this version does not know is tolerated only as a string, and left out of the read.
+function decodeLinkHelp(value: unknown): LinkHelp {
+  const served = object(value);
+  if (Object.values(served).some((text) => typeof text !== 'string')) protocol();
+  const help: LinkHelp = {};
+  for (const name of HELP_MEMBERS) if (served[name] !== undefined) help[name] = served[name] as string;
+  return help;
+}
+
+/**
+ * An acknowledgment of another revision than the one sent acknowledges nothing that was sent. At a
+ * public link it must carry the started exchange's private link, on the link's own origin; at a
+ * private link it must not carry one. Nothing else is passed on.
+ */
+function decodeAcknowledgment(
+  value: unknown,
+  revision: number,
+  origin: string,
+  publicLink: boolean | undefined,
+): LinkAnswerAcknowledgment {
+  const v = object(value);
+  if (v.status !== 'accepted' || v.surface_revision !== revision) protocol();
+  if (v.link === undefined) {
+    if (publicLink === true) protocol();
+    return { status: 'accepted', surface_revision: revision };
+  }
+  if (publicLink === false || typeof v.link !== 'string') protocol();
+  let started: ParsedLink;
+  try {
+    started = parseLink(v.link, origin.startsWith('http:'));
+  } catch {
+    return protocol();
+  }
+  if (started.origin !== origin) protocol();
+  return { status: 'accepted', surface_revision: revision, link: `${started.origin}${started.path}` };
+}
+
+/**
+ * Reads a Sess link as data: `GET LINK` with `Accept: application/json`, no credential. Reading
+ * changes nothing. A link answered only on its page is refused `LINK_PAGE_ONLY`; an unknown,
+ * closed or ineligible link is the API's 404 `NOT_FOUND`. A public link (an Ask's link, or an
+ * inbox's address `/a/name`) reads as its stored question, with `help.start`: reading it starts
+ * nothing.
+ */
+export function readLink(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkRead>> {
+  return linkRequest(
+    link,
+    options,
+    (path) => ({
+      name: 'links.read',
+      method: 'GET',
+      path,
+      status: 200,
+      retry: 'safe',
+      parse: decodeLinkRead,
+      pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
+    }),
+    {},
+    true,
+  );
+}
+
+/**
+ * Answers a Sess link: `POST LINK` with exactly `surface_revision`, `action_id`, `data` and the
+ * grant's `client_event_id`, no cookie and no Authorization. Store `grant.secret` before calling.
+ * A transient failure is resent with the same body, which Sess answers with the first send's
+ * acknowledgment; when no answer is known the error is `unknown_outcome` (send the same answer
+ * with the same grant again, or try `keepLink`). Refusals are `api` errors with Sess's code: 409
+ * `SESSION_REVISION_CONFLICT` (the question changed: read it again and decide again), 400
+ * `INVALID_SCHEMA` and 422 `VALIDATION_FAILED` (with `field`, a pointer such as `/data/amount`),
+ * 400 `ACTION_NOT_FOUND` (the question has no such action),
+ * 409 `IDEMPOTENCY_CONFLICT` (this grant was used for a different answer), 409 `SESSION_COMPLETED`
+ * or `RESPONSE_LIMIT_REACHED`, 403 `ACTION_NOT_ALLOWED`, and 404 `NOT_FOUND`.
+ *
+ * At a public link (an Ask's link or an inbox's address) the answer is the start of the answerer's
+ * own exchange: the acknowledgment's `link` is that exchange's private link, on the same origin.
+ * Read, wait and Keep there from then on, never at the public link. A lost reply is recovered by
+ * sending the same answer with the same grant again, which returns the same private link and never
+ * starts a second exchange.
+ */
+export function answerLink(
+  link: string | URL,
+  answer: LinkAnswerInput,
+  options?: LinkOptions,
+): Promise<ApiResult<LinkAnswerAcknowledgment>> {
+  // Every input is checked before the link is used or anything is sent.
+  if (typeof answer !== 'object' || answer === null)
+    return Promise.reject(configuration('Give the answer as an object.', { code: 'INVALID_ANSWER' }));
+  const { surface_revision: revision, action_id: actionId, data, grant } = answer;
+  try {
+    if (!Number.isSafeInteger(revision) || revision < 1 || revision > REVISION_MAX)
+      throw configuration('surface_revision must be the revision the link was read at.', {
+        code: 'INVALID_ANSWER',
+      });
+    if (typeof actionId !== 'string' || !ACTION_ID.test(actionId))
+      throw configuration('action_id must be one of the question’s action ids.', { code: 'INVALID_ANSWER' });
+    if (typeof data !== 'object' || data === null || Array.isArray(data))
+      throw configuration('data must be an object.', { code: 'INVALID_ANSWER' });
+    if (!isGrant(grant))
+      throw configuration('grant must come from newLinkGrant() or linkGrant(secret).', {
+        code: 'INVALID_GRANT',
+      });
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  const body = {
+    surface_revision: revision,
+    action_id: actionId,
+    data,
+    client_event_id: grant.clientEventId,
+  };
+  return linkRequest(
+    link,
+    options,
+    (path, origin) => ({
+      name: 'links.answer',
+      method: 'POST',
+      path,
+      status: 200,
+      body,
+      // An exact resend is the replay of the first send, never a second answer or a second start.
+      retry: 'safe',
+      // An address is always public, a /s/ link always private; a /n/ link may be either.
+      parse: (value) =>
+        decodeAcknowledgment(
+          value,
+          revision,
+          origin,
+          path.startsWith('/a/') ? true : path.startsWith('/s/') ? false : undefined,
+        ),
+      pointer: true,
+      rejects: ANSWER_REJECTS,
+    }),
+    {},
+    true,
+  );
+}
+
+/** `GET LINK/status`: the link's state and current revision, nothing else. */
+export interface LinkStatus {
+  state: LinkReadState;
+  revision: number;
+}
+
+function decodeStatus(value: unknown): LinkStatus {
+  const v = object(value);
+  if (typeof v.state !== 'string' || !STATES.includes(v.state)) protocol();
+  integer(v.revision);
+  return value as LinkStatus;
+}
+
+/** Reads `GET LINK/status` once: the state and current revision. An unknown or closed link is 404. */
+export function linkStatus(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkStatus>> {
+  return linkRequest(link, options, (path) => ({
+    name: 'links.status',
+    method: 'GET',
+    path: `${path}/status`,
+    status: 200,
+    retry: 'safe',
+    parse: decodeStatus,
+  }));
+}
+
+/** Waiting on a link after an answer: one bounded wait. */
+export interface WaitLinkOptions extends LinkOptions {
+  /** The revision that was answered: the wait ends when the link moves past it or completes. */
+  revision: number;
+  /** The whole wait, default ten minutes. */
+  waitMs?: number;
+  /** The first pause between reads, default 2 seconds (at least 1); it grows to at most 30. */
+  intervalMs?: number;
+}
+
+const WAIT_MAX_INTERVAL_MS = 30_000;
+
+/**
+ * Waits on a link after an answer by reading `GET LINK/status` now and then, with growing pauses
+ * and jitter, honouring a 429's Retry-After. Returns when the sender asks again (`active` at a
+ * later revision) or the exchange is `completed`. An unknown, expired or closed link ends it with
+ * the API's 404; the deadline with `wait_ended` code `WAIT_TIMEOUT`. A wait sends nothing.
+ */
+export async function waitLink(link: string | URL, options: WaitLinkOptions): Promise<LinkStatus> {
+  if (typeof options !== 'object' || options === null)
+    throw configuration('Give the revision that was answered.', { code: 'INVALID_WAIT' });
+  const revision = options.revision;
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    throw configuration('revision must be the revision that was answered.', { code: 'INVALID_WAIT' });
+  const waitMs = boundedNumber(options.waitMs, 10 * 60_000, 'waitMs');
+  let intervalMs = boundedNumber(options.intervalMs, 2_000, 'intervalMs', 1_000, WAIT_MAX_INTERVAL_MS);
+  parseLink(link, options.allowInsecureLocalhost === true);
+  const budget = deadline(waitMs, options.signal);
+  const expires = performance.now() + waitMs;
+  const ended = () =>
+    new SessError('wait_ended', 'The wait ended before the link moved on. Nothing was sent.', {
+      code: 'WAIT_TIMEOUT',
+      revision,
+    });
+  try {
+    for (;;) {
+      if (budget.signal.aborted) throw abortError(budget.signal);
+      const remainingMs = Math.ceil(expires - performance.now());
+      if (remainingMs <= 0) throw ended();
+      let pauseMs = intervalMs;
+      try {
+        const status = await linkStatus(link, {
+          ...options,
+          signal: budget.signal,
+          maxRetries: 0,
+          operationTimeoutMs: Math.min(options.operationTimeoutMs ?? 30_000, remainingMs),
+        });
+        const { state, revision: current } = status.data;
+        if (state === 'completed' || (state === 'active' && current > revision)) return status.data;
+      } catch (e) {
+        // Only a transient read is waited out: a 429 (after its Retry-After), a 5xx, a timeout or
+        // a network failure. Anything else (a 404 above all) ends the wait.
+        if (
+          !(e instanceof SessError) ||
+          !(
+            e.kind === 'transport' ||
+            e.kind === 'timeout' ||
+            (e.kind === 'api' && (e.status === 429 || (e.status !== undefined && e.status >= 500)))
+          )
+        )
+          throw e;
+        pauseMs = Math.max(pauseMs, e.retryAfterMs ?? 0);
+      }
+      const jitter = Math.floor(Math.random() * pauseMs * 0.2);
+      await delay(
+        Math.max(1, Math.min(pauseMs + jitter, Math.ceil(expires - performance.now()))),
+        budget.signal,
+      );
+      intervalMs = Math.min(WAIT_MAX_INTERVAL_MS, Math.ceil(intervalMs * 1.5));
+    }
+  } catch (error) {
+    if (options.signal?.aborted)
+      throw new SessError('aborted', 'The wait was aborted. Nothing was sent.', { revision });
+    if (budget.signal.aborted || performance.now() >= expires) throw ended();
+    throw error;
+  } finally {
+    budget.dispose();
+  }
+}
+
+/**
+ * The signed file of the answers these grants made on this link: `POST LINK/keep` with the
+ * secrets, no credential. Save `text` as it is. 404 `NOT_FOUND` with reason `no_authorized_rounds`
+ * means Sess holds no accepted answer for these grants on this link. A 503 is a retry condition only.
+ */
+export function keepLink(
+  link: string | URL,
+  grant: LinkGrant | readonly LinkGrant[],
+  options?: LinkOptions,
+): Promise<ApiResult<LinkKeptFile>> {
+  const list: readonly unknown[] = Array.isArray(grant) ? grant : [grant];
+  if (
+    list.length < 1 ||
+    list.length > KEEP_MAX_GRANTS ||
+    !list.every(isGrant) ||
+    new Set((list as LinkGrant[]).map((g) => g.secret)).size !== list.length
+  )
+    return Promise.reject(
+      configuration(
+        'Give one grant, or up to 64 different grants, from newLinkGrant() or linkGrant(secret).',
+        { code: 'INVALID_GRANT' },
+      ),
+    );
+  const secrets = (list as LinkGrant[]).map((g) => g.secret);
+  return linkRequest(
+    link,
+    options,
+    (path) => ({
+      name: 'links.keep',
+      method: 'POST',
+      path: `${path}/keep`,
+      status: 200,
+      body: { grants: secrets },
+      retry: 'safe',
+      parse: (value, text) => {
+        if (!isKeptFile(value)) protocol();
+        return { text, file: value };
+      },
+    }),
+    { maxResponseBytes: MAX_KEPT_FILE_BYTES },
+  );
+}

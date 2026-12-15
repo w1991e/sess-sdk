@@ -49,7 +49,7 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/8');
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/9');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -147,14 +147,29 @@ describe('MCP server', () => {
     'call sess_response again with the same handle and revision and no wait_ms, up to three times after your first call (about two minutes more). ' +
     'If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do. ' +
     'Do not poll beyond that, and do not ask the same question again.';
-  it('the plugin skill and the server carry the same re-wait text, byte for byte (founder 2026-11-04 22:50Z)', () => {
+  it('the plugin skill and the server carry the same re-wait sentences, word for word (founder 2026-11-04 22:50Z)', () => {
+    // Changed expectation (founder 2026-12-13 05:29Z item 3, D): the rewritten ask-a-person keeps the
+    // waiting step's signed sentences word for word, in order, in one step, and adds the sentence on
+    // how long the link stays open between the last two; so each sentence is held, not one run.
     const shared = REWAIT.slice(REWAIT.indexOf('up to three times after your first call'));
     const skill = readFileSync(
       join(import.meta.dirname, '..', 'listings/plugin/skills/ask-a-person/SKILL.md'),
       'utf8',
     );
     expect(shared).toContain('(about two minutes more)');
-    expect(skill).toContain(shared);
+    const step = skill.split('\n').find((line) => line.startsWith('3. '))!;
+    const sentences = [
+      'up to three times after your first call (about two minutes more).',
+      'If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do.',
+      'Do not poll beyond that, and do not ask the same question again.',
+    ];
+    expect(sentences.join(' ')).toBe(shared);
+    let from = 0;
+    for (const sentence of sentences) {
+      const at = step.indexOf(sentence, from);
+      expect(at, sentence).toBeGreaterThanOrEqual(from);
+      from = at + sentence.length;
+    }
   });
 
   const UNBOUNDED =
@@ -261,9 +276,21 @@ describe('MCP server', () => {
           ];
         }),
       );
+    // Renewed for sess-mcp-tools/9: sess_answer (Sess Decision 0022 car e) is ANSWER_TOOL, outside
+    // this list (listed only where answering is allowed, checked in answer-tool.test.ts); the six
+    // tools change only by the version their meta names (with /8 in its place they hash to their
+    // /8 pins, checked just below).
     const contract = hashes(TOOL_SCHEMA_VERSION);
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/8');
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
     expect(contract).toEqual({
+      sess_request: 'f9430353dbe789dd10a389503c72e811c5839497960e5d70fbdca4fc2b57ac22',
+      sess_response: 'e12b5940e7bd1eef9c98d03b64239542fad1dc42704f16cb933eddc89bb29b50',
+      sess_publish: '1a84c60028fc1fa4d16b5cde20e0d27087cf8da33595c4992b5c3946b516e8ce',
+      sess_complete: '8382cafc7333859ca59691fe0b641a3d4ddf27b05fdc06a0331e3c643eea9b0e',
+      sess_ask: 'b2102d64e72e7cb4e9675ca9ea14af720246eb4b458e3eca766e9078bc2a5236',
+      sess_inbox: '4f3c2e7add2c47940b107f67b222478d4b39a7cf7e68273f9b269d05dd22c4df',
+    });
+    expect(hashes('sess-mcp-tools/8')).toEqual({
       sess_request: 'a5f9d21f2dbf0f6301a66e33eb25297070f87f4af1752cb8e3663fca06b97d50',
       sess_response: '43c3eedfd3a06f23b21daf467f2369c0bfc495a5aede7402b1077747e59357c4',
       sess_publish: 'f63d2c3fbf3529628ae9b7399ee4e3af6fd544280fce25a64f09d086e06c5351',

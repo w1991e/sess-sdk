@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 17-chemistry-inbox
+description: Fable message 796 item 3 (b), prompt 17. Passes when keep-an-inbox loads in at least 2 of 3 runs.
+tags: [loads, keep-an-inbox]
+runs: 3
+execution:
+  prompt: |-
+    Make a Sess inbox named chemistry-4b that asks: what should we go over on Friday? Then give me its address.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-keep-an-inbox
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?keep-an-inbox"'
+    min: 1

@@ -314,7 +314,7 @@ describe('sess verify: the receipt PDF lines, as signed (Sess L-196, 2026-11-28 
     const SIGNED_06 =
       "`sess verify` checks a Sess receipt PDF by the kept file it carries. It never reads the PDF's pages, and it refuses anything outside the Sess profile with exit 2.";
     let help = '';
-    await runCli(['--help'], { stdout: (s) => (help += s), stderr: () => {} });
+    await runCli(['verify', '--help'], { stdout: (s) => (help += s), stderr: () => {} });
     // VR-PDF-05 is the help's last line.
     expect(help.trimEnd().split('\n').at(-1)).toBe(
       'It checks a receipt PDF from Sess. It does not read QR codes.',

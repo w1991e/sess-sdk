@@ -8,9 +8,21 @@ import {
   type AskRespondents,
   type AskRespondentsInput,
   type CreateSessionRequest,
+  type InboxInput,
+  type InboxResource,
   type PublishSessionRequest,
 } from '@sess.si/sdk';
 import { loadConfig, type AdapterConfig } from './config.js';
+import {
+  LinkAnswering,
+  rememberOwnLink,
+  type LinkAnswerResult,
+  type LinkOperations,
+  type LinkReadResult,
+} from './answer.js';
+import { sdkLinkOperations } from './answer-sdk.js';
+import { ProfileAnswerStore, type AnswerStore, type OwnLinkReservation } from './answer-store.js';
+import { ANSWER_MESSAGES } from './answer-words.js';
 import {
   AdapterError,
   lengthMessage,
@@ -23,6 +35,7 @@ import {
   ProfileHandleStore,
   RECORD_SCHEMA,
   assertBindingAccess,
+  sameBinding,
   type HandleRecord,
   type HandleStore,
   type PendingMutation,
@@ -31,6 +44,7 @@ import { bodyDigest, canonicalJson, classifyVerification } from './internal/shar
 import { USER_AGENT } from './user-agent.js';
 import {
   answerData,
+  type AnswerArgs,
   type CompleteArgs,
   type InboxArgs,
   type InboxQueryArgs,
@@ -47,8 +61,8 @@ export interface SessClient {
   /** The Ask (sess_ask with respondents); `sdkClient` always wires it. */
   respondents?: AskOperations;
   /**
-   * The inbox (sess_inbox and sess_response's inbox selector): `sess.inbox` of an SDK that has it.
-   * Without it both refuse before anything is sent.
+   * The inbox (sess_inbox and sess_response's inbox selector); `sdkClient` always wires it. A client
+   * without it (a test double) refuses both before anything is sent.
    */
   inboxes?: InboxOperations;
 }
@@ -103,14 +117,11 @@ export interface InboxOperations {
   ): Promise<{ names: { name: string; free: boolean; reason?: string }[] }>;
 }
 
-/** `sess.inbox` as an SDK after 0.9.0 has it: callable to create, with its methods. */
-type SdkInbox = ((input: JsonObject, options: { idempotencyKey: string }) => Promise<InboxRecord>) &
-  Omit<InboxOperations, 'create'>;
-
 /** The inbox operations over the SDK's `sess.inbox`. */
-export function inboxOperations(inbox: SdkInbox): InboxOperations {
+export function inboxOperations(inbox: InboxResource): InboxOperations {
   return {
-    create: (input, options) => inbox(input, options),
+    // Checked by parseInboxArgs; the SDK compiles and checks it again before anything is sent.
+    create: (input, options) => inbox(input as unknown as InboxInput, options),
     list: (options) => inbox.list(options),
     retrieve: (id, options) => inbox.retrieve(id, options),
     read: (id, options) => inbox.read(id, options),
@@ -153,17 +164,15 @@ export interface AskOperations {
 }
 
 /**
- * The adapter's client from the SDK (@sess.si/sdk 0.9.0): the Ask is `sess.ask` with
- * `respondents`, read with `sess.asks.retrieve`. A client without `respondents` (a test double)
+ * The adapter's client from the SDK (@sess.si/sdk 0.10.0): the Ask is `sess.ask` with
+ * `respondents`, read with `sess.asks.retrieve`; the inbox is `sess.inbox`. A client without `respondents` (a test double)
  * refuses sess_ask with respondents before anything is sent.
  */
 export function sdkClient(sess: Sess): SessClient {
-  // The inbox is in the SDK after 0.9.0: probed until the pinned SDK has it, then typed.
-  const inbox = (sess as unknown as { inbox?: unknown }).inbox;
   return {
     sessions: sess.sessions,
     receipts: sess.receipts,
-    ...(typeof inbox === 'function' ? { inboxes: inboxOperations(inbox as SdkInbox) } : {}),
+    inboxes: inboxOperations(sess.inbox),
     respondents: {
       async create(input) {
         // Checked by parseAskArgs; the SDK compiles and checks it again before anything is sent.
@@ -290,6 +299,14 @@ export interface OperationContext {
   store: HandleStore;
   /** Upper bound and default for one sess_response wait. */
   maxWaitMs: number;
+  /**
+   * sess_answer (Sess Decision 0022 car e): the answer store bound to the same authority as
+   * `store`, and the link operations. Without both, sess_answer is refused before anything is sent.
+   */
+  answers?: AnswerStore;
+  links?: LinkOperations;
+  /** Development only: a link on a loopback host over HTTP (the local configuration's switch). */
+  allowInsecureLocalhost?: boolean;
 }
 
 /**
@@ -301,6 +318,10 @@ export interface LocalAdapterOptions {
   diagnostics: Diagnostics;
   /** Test seam only; never reachable from tool arguments. */
   createClient?: (config: AdapterConfig) => SessClient;
+  /** Test seam only: sess_answer's link operations in place of the SDK's. */
+  createLinks?: (config: AdapterConfig) => LinkOperations | undefined;
+  /** Test seam only: how many own links the profile remembers (MAX_OWN_LINKS). */
+  maxOwnLinks?: number;
   now?: () => Date;
   context?: never;
 }
@@ -315,6 +336,8 @@ export interface ContextAdapterOptions {
   now?: () => Date;
   env?: never;
   createClient?: never;
+  createLinks?: never;
+  maxOwnLinks?: never;
 }
 
 export type AdapterOptions = LocalAdapterOptions | ContextAdapterOptions;
@@ -447,25 +470,31 @@ export const INBOX_RETIRED_LINE =
   'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
 /** A retire Sess answered without the inbox retired (signed 12 Dec): unconfirmed, safe to repeat. */
 /**
- * Proposed, not signed: a read of an inbox whose question Sess no longer holds (retired, its
- * question removed) and that still has answers. Nothing is released.
+ * Signed by Fable, 15 December 2026 (developer lines, section 3): a read of an inbox whose question
+ * Sess no longer holds (retired, its question removed) and that still has answers. Nothing is
+ * released.
  */
 export const INBOX_QUESTION_UNAVAILABLE_LINE =
   'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released. Tell the user.';
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
   'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
+/**
+ * Signed by Fable, 15 December 2026 (developer lines, section 3): Sess made the change, but its
+ * address could not be remembered as this agent's own.
+ */
+export const INBOX_NOT_REMEMBERED_LINE =
+  'Sess made the change, but this server could not save the inbox address locally, so it is not shown. Do not repeat the call: ask the owner to check the local state directory.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
 /**
- * Sess's own message for an inbox refusal, as the SDK relays it (`SessError.apiMessage`, after
- * @sess.si/sdk 0.9.0), checked again here: one line of plain text, at most 400 characters, with no
+ * Sess's own message for an inbox refusal, as the SDK relays it (`SessError.apiMessage`, from
+ * @sess.si/sdk 0.10.0), checked again here: one line of plain text, at most 400 characters, with no
  * link, capability path, credential or token run, that redact() leaves unchanged. Anything else is
  * dropped and the adapter's own line is used.
  */
 function relayedMessage(error: unknown): string | undefined {
-  const message: unknown =
-    error instanceof SessError ? (error as { apiMessage?: unknown }).apiMessage : undefined;
+  const message = error instanceof SessError ? error.apiMessage : undefined;
   return typeof message === 'string' &&
     message.length > 0 &&
     message.length <= 400 &&
@@ -595,6 +624,25 @@ export class SessMcpAdapter {
     return (this.#options.now?.() ?? new Date()).toISOString();
   }
 
+  /**
+   * Remembers a link this authority created or was handed here, before it is returned, so that
+   * sess_answer refuses it (A4 rule 2). A link it cannot remember is not returned: the caller
+   * turns the failure into its own "created, not saved" result.
+   */
+  async #rememberOwn(
+    answers: AnswerStore | undefined,
+    url: string,
+    kind: 'link' | 'address',
+    place?: OwnLinkReservation,
+  ): Promise<void> {
+    if (answers) await rememberOwnLink(answers, url, kind, () => new Date(this.#now()), place);
+  }
+
+  /** Releases a reserved place once its create is known not to have happened; a failure leaves it to age out. */
+  async #release(answers: AnswerStore | undefined, place: OwnLinkReservation | undefined): Promise<void> {
+    if (answers && place) await answers.releaseOwnLink(place).catch(() => undefined);
+  }
+
   /** The local composition: env credential and profile store, read on the first tool call. */
   async #local(options: LocalAdapterOptions): Promise<OperationContext> {
     const config = loadConfig(options.env);
@@ -606,8 +654,45 @@ export class SessMcpAdapter {
       config.apiKey,
     );
     const client = (options.createClient ?? defaultClient)(config);
+    const answers = await ProfileAnswerStore.open(
+      config.stateDir,
+      config.profile,
+      store.binding,
+      options.now,
+      options.maxOwnLinks,
+    );
+    const links = options.createLinks ? options.createLinks(config) : sdkLinkOperations(config);
     options.diagnostics('configured', { profile: config.profile });
-    return { client, store, maxWaitMs: config.maxWaitMs };
+    return {
+      client,
+      store,
+      maxWaitMs: config.maxWaitMs,
+      answers,
+      ...(links ? { links } : {}),
+      allowInsecureLocalhost: config.allowInsecureLocalhost,
+    };
+  }
+
+  /**
+   * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
+   * through the one saved intent for that revision (Sess Decision 0022 car e, src/answer.ts).
+   */
+  async answerLink(args: AnswerArgs, signal?: AbortSignal): Promise<LinkReadResult | LinkAnswerResult> {
+    const ctx = await this.#ctx();
+    if (!ctx.answers || !ctx.links) throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
+    // The answer store must be the same authority's as the handle store, whatever the composition.
+    if (!sameBinding(ctx.answers.binding, ctx.store.binding))
+      throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
+    const answering = new LinkAnswering({
+      store: ctx.answers,
+      links: ctx.links,
+      apiOrigin: ctx.answers.binding.origin,
+      allowInsecureLocalhost: ctx.allowInsecureLocalhost === true,
+      diagnostics: this.#options.diagnostics,
+      ...(this.#options.now ? { now: this.#options.now } : {}),
+    });
+    if (args.kind === 'read') return answering.read(args.link, signal);
+    return answering.answer(args, signal);
   }
 
   async #ctx(): Promise<OperationContext> {
@@ -658,14 +743,14 @@ export class SessMcpAdapter {
   }
 
   /** The inbox operations of this call's client, or a refusal before anything is sent. */
-  async #inboxes(): Promise<{ inboxes: InboxOperations; client: SessClient }> {
-    const { client } = await this.#ctx();
+  async #inboxes(): Promise<{ inboxes: InboxOperations; client: SessClient; answers?: AnswerStore }> {
+    const { client, answers } = await this.#ctx();
     if (!client.inboxes)
       throw new AdapterError(
         'NOT_CONFIGURED',
         'This Sess MCP server cannot use inboxes: its Sess SDK is too old. Update @sess.si/mcp, then call again. Nothing was changed.',
       );
-    return { inboxes: client.inboxes, client };
+    return { inboxes: client.inboxes, client, ...(answers ? { answers } : {}) };
   }
 
   /**
@@ -838,8 +923,18 @@ export class SessMcpAdapter {
    * is never reported as done.
    */
   async inbox(args: InboxArgs): Promise<InboxResult> {
-    const { inboxes } = await this.#inboxes();
+    const { inboxes, answers } = await this.#inboxes();
     const operation = args.action === 'create' ? 'create' : 'change';
+    // Every address handed out here is remembered first, so that sess_answer refuses it.
+    // A create's place is reserved before it is dispatched (#115-1): settled by its mark, released
+    // on a known refusal, kept (to age out) when the outcome is unknown.
+    const place = args.action === 'create' ? await answers?.reserveOwnLink() : undefined;
+    const own = async (inbox: InboxRecord): Promise<{ inbox: InboxView }> => {
+      await this.#rememberOwn(answers, inbox.address, 'address', place).catch(() => {
+        throw new AdapterError('STATE_STORE_ERROR', INBOX_NOT_REMEMBERED_LINE);
+      });
+      return { inbox: inboxView(inbox) };
+    };
     try {
       switch (args.action) {
         case 'create': {
@@ -848,12 +943,12 @@ export class SessMcpAdapter {
             { idempotencyKey: randomUUID() },
           );
           this.#options.diagnostics('inbox_created');
-          return { inbox: inboxView(created) };
+          return await own(created);
         }
         case 'share':
-          return { inbox: inboxView(await inboxes.share(args.name)) };
+          return await own(await inboxes.share(args.name));
         case 'pause':
-          return { inbox: inboxView(await inboxes.pause(args.name)) };
+          return await own(await inboxes.pause(args.name));
         case 'retire': {
           // A retire that does not come back retired is an outcome Sess did not confirm, never a
           // refusal: the SDK reports it as a protocol error (INVALID_RESPONSE), an older one may not.
@@ -865,7 +960,7 @@ export class SessMcpAdapter {
           }
           if (retired?.status !== 'retired')
             throw new AdapterError('OUTCOME_UNKNOWN', INBOX_RETIRE_UNCONFIRMED_LINE, true);
-          return { inbox: inboxView(retired) };
+          return await own(retired);
         }
         case 'mark_read': {
           const done = await inboxes.ack(args.name, args.eventIds);
@@ -879,6 +974,7 @@ export class SessMcpAdapter {
       if (error instanceof AdapterError) throw error;
       const refused = inboxRefusal(error, operation);
       if (refused) {
+        await this.#release(answers, place);
         this.#options.diagnostics(operation === 'create' ? 'create_rejected' : 'inbox_refused', {
           code: sessCode(error),
         });
@@ -911,8 +1007,11 @@ export class SessMcpAdapter {
   /** request: persist intent, create exactly once, persist, then return URL and handle immediately. */
   async request(args: RequestArgs): Promise<AdapterResult> {
     if (args.ask) return this.#createAsk(args.interaction, args.ask);
-    const { store, client } = await this.#ctx();
+    const { store, client, answers } = await this.#ctx();
     await store.assertCapacity();
+    // A place for the link's mark is reserved before anything is created: a full store of own links
+    // refuses here (fails closed). Settled by the mark, released on a known refusal, kept on unknown.
+    const place = await answers?.reserveOwnLink();
     const body = {
       interaction: args.interaction,
       ...(args.expiresIn !== undefined ? { expires_in: args.expiresIn } : {}),
@@ -929,7 +1028,12 @@ export class SessMcpAdapter {
       revision: 1,
       processed: [],
     };
-    await store.save(record);
+    try {
+      await store.save(record);
+    } catch (error) {
+      await this.#release(answers, place); // nothing was dispatched
+      throw error;
+    }
     let created;
     try {
       // No abort signal: cancelling an in-flight create would only make its outcome unknown.
@@ -938,11 +1042,13 @@ export class SessMcpAdapter {
       if (planLimitRefusal(error)) {
         // A definite refusal: nothing was created, so nothing is kept and nothing is uncertain.
         await store.discard(record.handle);
+        await this.#release(answers, place);
         this.#options.diagnostics('create_rejected', { code: sessCode(error) });
         throw new AdapterError('PLAN_LIMIT_REACHED', PLAN_LIMIT_MESSAGE);
       }
       if (error instanceof SessError && (error.outcome === 'not_sent' || error.outcome === 'rejected')) {
         await store.discard(record.handle);
+        await this.#release(answers, place);
         this.#options.diagnostics('create_rejected', { code: sessCode(error) });
         const code = safeCode(error);
         const detail = code ? ` (${code})` : '';
@@ -960,6 +1066,9 @@ export class SessMcpAdapter {
       if (recovered) {
         // A valid creation body arrived with a defective envelope: protect and reconcile it.
         this.#secrets.push(recovered.human_url);
+        await this.#rememberOwn(answers, recovered.human_url, 'link', place).catch(() => {
+          throw createdNotSaved();
+        });
         Object.assign(record, {
           state: 'waiting',
           sessionId: recovered.id,
@@ -990,6 +1099,9 @@ export class SessMcpAdapter {
       );
     }
     this.#secrets.push(created.data.human_url);
+    await this.#rememberOwn(answers, created.data.human_url, 'link', place).catch(() => {
+      throw createdNotSaved();
+    });
     Object.assign(record, {
       state: 'waiting',
       sessionId: created.data.id,
@@ -1016,7 +1128,7 @@ export class SessMcpAdapter {
    * reserves nothing (Sess Decision 0011), so the same call may simply be made again.
    */
   async #createAsk(interaction: JsonObject, ask: NonNullable<RequestArgs['ask']>): Promise<AdapterResult> {
-    const { store, client } = await this.#ctx();
+    const { store, client, answers } = await this.#ctx();
     const operations = client.respondents;
     if (!operations)
       throw new AdapterError(
@@ -1024,6 +1136,8 @@ export class SessMcpAdapter {
         'This Sess MCP server cannot ask many people yet: its Sess SDK has no respondents. Nothing was created; leave out respondents to ask one person.',
       );
     await store.assertCapacity();
+    // Its link's place, reserved before the create (#115-1).
+    const place = await answers?.reserveOwnLink();
     const now = this.#now();
     const record: HandleRecord = {
       schema: RECORD_SCHEMA,
@@ -1036,13 +1150,19 @@ export class SessMcpAdapter {
       revision: 1,
       processed: [],
     };
-    await store.save(record);
+    try {
+      await store.save(record);
+    } catch (error) {
+      await this.#release(answers, place); // nothing was dispatched
+      throw error;
+    }
     let created;
     try {
       created = await operations.create(ask.input);
     } catch (error) {
       await store.discard(record.handle);
       if (error instanceof SessError && (error.outcome === 'not_sent' || error.outcome === 'rejected')) {
+        await this.#release(answers, place);
         this.#options.diagnostics('create_rejected', { code: sessCode(error) });
         const tooLong = sessLength(error);
         if (tooLong)
@@ -1070,9 +1190,10 @@ export class SessMcpAdapter {
       humanUrl: created.link,
       updatedAt: this.#now(),
     });
-    await store.save(record).catch(() => {
+    const saved = this.#rememberOwn(answers, created.link, 'link', place).then(() => store.save(record));
+    await saved.catch(() => {
       // Unlike a Session, the Ask's remedy is the same call again: its link is lost here, and an
-      // unused Ask reserves nothing. PROPOSED copy.
+      // unused Ask reserves nothing. Signed by Fable, 15 December 2026 (developer lines, section 3).
       throw new AdapterError(
         'CREATED_NOT_SAVED',
         'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
