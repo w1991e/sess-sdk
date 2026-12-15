@@ -96,6 +96,16 @@ function wrap(text: string, indent: number, width: number): string {
   return lines.join('\n');
 }
 
+/** `sess --help`: both commands (signed). `sess verify --help` and `sess answer --help` have their own. */
+export const SESS_USAGE = `Usage: sess <command> [options]
+
+Commands:
+  verify <file>   checks a Sess receipt on this computer
+  answer <link>   reads a Sess link someone gave you to answer, or answers it
+
+Run sess <command> --help for its options.
+`;
+
 export const USAGE = `Usage: sess verify <file> [options]
 
 Checks a Sess receipt on this computer: a decision bundle (one answer and its content), a closing
@@ -308,7 +318,7 @@ interface Parsed {
   keyHistory?: ReceiptKeyHistory;
 }
 
-function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
+function parse(argv: readonly string[], clockMs: number): Parsed | 'help' | 'verify help' {
   let parsed: ReturnType<typeof parseArgs>;
   try {
     parsed = parseArgs({
@@ -326,7 +336,7 @@ function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
     throw new UsageError('unknown option or missing option value');
   }
   const values = parsed.values as Record<string, string | boolean | undefined>;
-  if (values.help) return 'help';
+  if (values.help) return parsed.positionals[0] === 'verify' ? 'verify help' : 'help';
   // A trust setting given twice is ambiguous: refuse rather than pick one.
   const seen = new Set<string>();
   for (const token of parsed.tokens ?? []) {
@@ -335,7 +345,7 @@ function parse(argv: readonly string[], clockMs: number): Parsed | 'help' {
     seen.add(token.name);
   }
   const [command, file, ...rest] = parsed.positionals;
-  if (command !== 'verify') throw new UsageError('the only command is: verify <file>');
+  if (command !== 'verify') throw new UsageError('the commands are: verify <file> and answer <link>');
   if (file === undefined || rest.length > 0) throw new UsageError('give exactly one file');
   const str = (name: (typeof STRING_OPTIONS)[number]) => {
     const v = values[name];
@@ -992,8 +1002,8 @@ async function trustedKeysFrom(parsed: Parsed, io: CliIo): Promise<Trusted> {
 export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
   try {
     const read = parse(argv, (io.clock ?? Date.now)());
-    if (read === 'help') {
-      io.stdout(USAGE);
+    if (read === 'help' || read === 'verify help') {
+      io.stdout(read === 'help' ? SESS_USAGE : USAGE);
       return EXIT.valid;
     }
     const parsed: Parsed = io.keyHistory ? { ...read, keyHistory: io.keyHistory } : read;
