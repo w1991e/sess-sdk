@@ -203,6 +203,23 @@ function secretOf(intent: AnswerIntentRecord): string {
   return intent.secret;
 }
 
+/** An intent's whole request; only a settled intent lacks its data, and it is never sent or checked. */
+function requestOf(intent: AnswerIntentRecord): AnswerRequest {
+  if (intent.request.data === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
+  return intent.request as AnswerRequest;
+}
+
+/**
+ * What a settled intent no longer keeps: its secret, and its answer's data (the requestDigest stays:
+ * the identical-call check and conflict detection use it alone). Never resent, kept or checked again.
+ */
+function settling(intent: AnswerIntentRecord): Partial<AnswerIntentRecord> {
+  return {
+    secret: undefined,
+    request: { revision: intent.request.revision, action_id: intent.request.action_id },
+  };
+}
+
 const sha256 = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
 
 /** Light check of data against the read's fields; Sess checks it fully on the answer. */
@@ -592,7 +609,7 @@ export class LinkAnswering {
     if (first) await this.#update(intent, { sendBegun: true });
     let ack: { revision: number; link?: string };
     try {
-      ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
+      ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
     } catch (error) {
       if (
         first &&
@@ -607,8 +624,9 @@ export class LinkAnswering {
       }
       if (first && error instanceof SessError && error.outcome === 'rejected') {
         const refusal = refusalOf(error);
-        // Settled: a later round gets a fresh secret, so this one is dropped (never stored again).
-        await this.#update(intent, { state: 'refused', refusal, secret: undefined }, true);
+        // Settled: a later round gets a fresh secret and request, so this one's secret and data are
+        // dropped (never stored again); its requestDigest still tells a repeat from another answer.
+        await this.#update(intent, { state: 'refused', refusal, ...settling(intent) }, true);
         this.#o.diagnostics('answer_refused', { code: refusal });
         throw refusalError(refusal, typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined);
       }
@@ -656,7 +674,7 @@ export class LinkAnswering {
     if (intent.door !== 'public') return href;
     if (intent.privateLink !== undefined) return intent.privateLink;
     try {
-      const ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
+      const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision !== intent.revision || !started) return undefined;
       await this.#update(intent, { privateLink: started }, true);
@@ -679,7 +697,7 @@ export class LinkAnswering {
       return this.#deliver(intent, file);
     }
     try {
-      const ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
+      const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision === intent.revision && started !== null) {
         await this.#update(
@@ -724,7 +742,7 @@ export class LinkAnswering {
       checked = await this.#o.links.check(href, text, {
         questionDigest: intent.questionDigest,
         clientEventId: intent.clientEventId,
-        request: intent.request,
+        request: requestOf(intent),
       });
     } catch {
       return undefined;
@@ -748,11 +766,12 @@ export class LinkAnswering {
       }
       await this.#update(
         intent,
-        // Settled: the file is saved here, so its secret is dropped (a repeat returns this path).
+        // Settled: the file is saved here, so its secret and its answer's data are dropped (a repeat
+        // returns this path, and its requestDigest still tells it from another answer).
         {
           file: { sha256: file.sha256, receipt: file.receipt, path },
           fileReturnedAt: this.#now(),
-          secret: undefined,
+          ...settling(intent),
         },
         true,
       );

@@ -50,6 +50,9 @@ export interface AnswerRequest {
   data: JsonObject;
 }
 
+/** A request as an intent stores it: whole, or for a settled intent without its `data`. */
+export type StoredAnswerRequest = Omit<AnswerRequest, 'data'> & { data?: JsonObject };
+
 /** The verified file of an accepted intent: its digest, its round receipt's digest, and where it was saved. */
 export interface AnswerFileRecord {
   /** `sha256:` and the hex digest of the file's bytes as Keep returned them. */
@@ -76,8 +79,12 @@ export interface AnswerIntentRecord {
   secret?: string;
   /** Its commitment (`kg-…`): the answer's `client_event_id`. */
   clientEventId: string;
-  request: AnswerRequest;
-  /** SHA-256 (hex) of the canonical request. */
+  /**
+   * The exact request. A settled intent keeps only its revision and action: its `data` (the answer)
+   * is dropped with the secret, since nothing resends, keeps or checks it again.
+   */
+  request: StoredAnswerRequest;
+  /** SHA-256 (hex) of the canonical request, the data included; kept when the data is dropped. */
   requestDigest: string;
   /** The digest of the question read (`sha256:` hex of its canonical JSON): what the receipt signs. */
   questionDigest: string;
@@ -255,15 +262,23 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
     if (!str(r.clientEventId, COMMITMENT) || !settled(r as unknown as AnswerIntentRecord)) corrupt();
   } else if (!str(r.secret, SECRET) || r.clientEventId !== commitment(r.secret)) corrupt();
   const q = obj(r.request);
-  if (Object.keys(q).length !== 3 || q.revision !== r.revision || !str(q.action_id, ACTION_ID)) corrupt();
-  obj(q.data);
-  let digest: string;
-  try {
-    digest = requestDigest(q as unknown as AnswerRequest);
-  } catch {
-    return corrupt();
+  if (q.revision !== r.revision || !str(q.action_id, ACTION_ID)) corrupt();
+  if (q.data === undefined) {
+    // Saved without its data: only a settled intent, which keeps its digest alone.
+    if (Object.keys(q).length !== 2 || r.secret !== undefined || !str(r.requestDigest, HEX)) corrupt();
+    if (!settled(r as unknown as AnswerIntentRecord)) corrupt();
+  } else {
+    if (Object.keys(q).length !== 3) corrupt();
+    obj(q.data);
+    let digest: string;
+    try {
+      digest = requestDigest(q as unknown as AnswerRequest);
+    } catch {
+      return corrupt();
+    }
+    if (r.requestDigest !== digest) corrupt();
   }
-  if (r.requestDigest !== digest || !str(r.questionDigest, DIGEST)) corrupt();
+  if (!str(r.questionDigest, DIGEST)) corrupt();
   if (!ANSWER_INTENT_STATES.includes(r.state as AnswerIntentState) || typeof r.sendBegun !== 'boolean')
     corrupt();
   if (!str(r.createdAt, INSTANT) || !str(r.updatedAt, INSTANT)) corrupt();
@@ -313,7 +328,8 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
 }
 
 /**
- * True for an intent whose secret is never used again, so it is saved without it: a refused one (a
+ * True for an intent whose secret and answer data are never used again, so it may be saved without
+ * them (its requestDigest alone still tells a repeat from another answer): a refused one (a
  * new round on a later read gets a fresh secret), or an accepted one whose verified file this server
  * saved (`file.path`: a repeat returns that path, never asks Keep). Not an accepted one whose file is
  * pending, nor one whose file was returned to a host, which the identical call may need to fetch

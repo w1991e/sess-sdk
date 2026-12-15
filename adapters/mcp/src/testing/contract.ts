@@ -271,6 +271,40 @@ export function answerStoreContract(
     );
 
     it(
+      'keeps a settled intent without its answer’s data (its digest alone), and refuses that form for any other intent',
+      withHarness(async (h, a) => {
+        const minimal = (i: AnswerIntentRecord): AnswerIntentRecord => {
+          const { secret: _secret, ...rest } = i;
+          return { ...rest, request: { revision: i.request.revision, action_id: i.request.action_id } };
+        };
+        const file = {
+          sha256: `sha256:${'3'.repeat(64)}`,
+          receipt: `sha256:${'4'.repeat(64)}`,
+          path: '/x/f.json',
+        };
+        const refused = minimal(intentFor(h.bindings.a, 30, 'refused'));
+        const saved = minimal({ ...intentFor(h.bindings.a, 31, 'accepted'), file, fileReturnedAt: NOW });
+        for (const settledOne of [refused, saved]) {
+          await a.saveIntent(settledOne);
+          const back = await (await h.open(h.bindings.a)).loadIntent(settledOne.key);
+          expect(back).toEqual(settledOne);
+          expect(back?.request.data).toBeUndefined();
+        }
+        expect(await h.dump()).not.toContain('"n30"');
+        expect(await h.dump()).not.toContain('"n31"');
+        // Not settled, or its secret still there: refused, nothing saved.
+        const withSecret = { ...minimal(intentFor(h.bindings.a, 32, 'refused')), secret: freshSecret() };
+        const open = [
+          intentFor(h.bindings.a, 33),
+          intentFor(h.bindings.a, 34, 'unknown'),
+          intentFor(h.bindings.a, 35, 'accepted'),
+        ].map(minimal);
+        for (const bad of [{ ...withSecret, clientEventId: commitment(withSecret.secret!) }, ...open])
+          await expect(a.saveIntent(bad)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+      }),
+    );
+
+    it(
       'runs one holder at a time per key; a waiter past its bound gets AnswerLockBusy and does not run',
       withHarness(async (_h, a) => {
         const order: string[] = [];

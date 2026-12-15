@@ -5,7 +5,7 @@
 import type { ExpectStatic } from 'vitest';
 import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../answer.js';
 import { PUBLIC_LINK_NOTE } from '../answer-words.js';
-import { MAX_UNRESOLVED_ANSWERS, type AnswerStore } from '../answer-store.js';
+import { MAX_UNRESOLVED_ANSWERS, answerKey, linkDigest, type AnswerStore } from '../answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../errors.js';
 import type { Binding } from '../store.js';
 import {
@@ -629,10 +629,14 @@ export function answerScenarios(
         const store = await h.open(h.bindings.a);
         await engine(store, link, [], 2_000, clock).read(link.href);
         link.nextSend = { status: 409, code: 'SESSION_REVISION_CONFLICT' };
-        expect(await code(engine(store, link, [], 2_000, clock).answer(answerArgs(link)))).toBe(
-          'STALE_REVISION',
-        );
+        const firstTry = answerArgs(link, { note: 'first try' });
+        expect(await code(engine(store, link, [], 2_000, clock).answer(firstTry))).toBe('STALE_REVISION');
         expect(await secrets()).toBe(0); // refused: dropped
+        expect(await h.dump()).not.toContain('first try'); // and its answer's data with it
+        // Its digest alone still refuses a blind repeat (read again first), nothing sent.
+        const sendsAfterRefusal = link.sends;
+        expect(await code(engine(store, link, [], 2_000, clock).answer(firstTry))).toBe('STALE_REVISION');
+        expect(link.sends).toBe(sendsAfterRefusal);
         t += 1;
         await engine(store, link, [], 2_000, clock).read(link.href);
         link.keepFails = true;
@@ -649,6 +653,19 @@ export function answerScenarios(
           kept.answer.file.status === 'saved' ? kept.answer.file : again.answer.file,
         );
         if (h.savesFiles) expect(link.keeps).toBe(keeps); // settled: no Keep, the saved path again
+        // Saved here: the answer's data is gone too; a different answer is still a conflict.
+        // (The saved file itself holds the answer: it is the signed record of it.)
+        const url = new URL(link.href);
+        const intent = await store.loadIntent(
+          answerKey(store.binding, linkDigest(url.origin, url.pathname), 1),
+        );
+        if (h.savesFiles) expect(intent?.request).toEqual({ revision: 1, action_id: 'approve' });
+        else expect(intent?.request.data).toEqual({ note: 'ok' }); // returned to a host: not settled
+        const sends = link.sends;
+        expect(
+          await code(engine(store, link, [], 2_000, clock).answer(answerArgs(link, { note: 'other' }))),
+        ).toBe('ANSWER_CONFLICT');
+        expect(link.sends).toBe(sends);
         expect(link.events).toHaveLength(1);
       }),
     );
