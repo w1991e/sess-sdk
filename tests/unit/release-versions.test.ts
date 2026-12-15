@@ -23,9 +23,12 @@ const next = existsSync(join(ROOT, 'release/sdk-next-candidate.json'))
   ? json('release/sdk-next-candidate.json')
   : undefined;
 
-describe('the 0.10.0 release versions', () => {
-  it('the SDK is 0.10.0, and the root packs it as the prepared successor or as the pin', () => {
-    expect(sdk).toBe('0.10.0');
+// Changed expectation (0.10.1, a patch of the released 0.10.0: verifyWebhook accepts Sess's
+// `accepted_through`): only the SDK is bumped, to 0.10.1. @sess.si/mcp stays 0.10.0, released on
+// the SDK 0.10.0, which is why its release entry's SDK is named literally below.
+describe('the 0.10.1 release versions', () => {
+  it('the SDK is 0.10.1, and the root packs it as the prepared successor or as the pin', () => {
+    expect(sdk).toBe('0.10.1');
     expect(SDK_VERSION).toBe(sdk);
     expect((next ?? pin).version).toBe(sdk);
   });
@@ -52,7 +55,7 @@ describe('the 0.10.0 release versions', () => {
     const entry = [compatibility.release.prepared, compatibility.release.published].find(
       (e) => e?.version === mcp.version,
     );
-    expect(entry.sessSdkVersion).toBe(sdk);
+    expect(entry.sessSdkVersion).toBe('0.10.0');
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(
       new RegExp(`^## ${mcp.version.replace(/\./g, '\\.')}`, 'm'),
     );

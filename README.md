@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.10.0
+npm install --save-exact @sess.si/sdk@0.10.1
 ```
 
 ## Ask a person
@@ -303,9 +303,9 @@ kept file (`.json`), a decision bundle (one answer and its content) or a closing
 inside the file are never trusted.
 
 ```sh
-npx @sess.si/sdk@0.10.0 verify receipt.pdf
-npx @sess.si/sdk@0.10.0 verify kept-conversation.json
-npx @sess.si/sdk@0.10.0 verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.10.1 verify receipt.pdf
+npx @sess.si/sdk@0.10.1 verify kept-conversation.json
+npx @sess.si/sdk@0.10.1 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

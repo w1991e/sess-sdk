@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.10.0 — unreleased
+## 0.10.1 — unreleased
+
+- `verifyWebhook` now accepts `accepted_through` (`form` or `json`), the route member Sess sends
+  on `response.accepted` from 16 December 2026; earlier versions refuse those correctly signed
+  deliveries with `WEBHOOK_INVALID_PAYLOAD`. Session, Ask and Event reads keep it too, and refuse
+  any other value with `INVALID_RESPONSE`; an answer without it has no recorded route.
+- Nothing else changes: unknown members are still refused, and the signature, timestamp and body
+  rules are as before. The runtime dependencies are unchanged. The default `User-Agent` names the
+  new version.
+
+## 0.10.0 — 2026-12-14
 
 - Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
   are unchanged. sess_complete is now titled "Finish the Sess exchange".
