@@ -300,7 +300,18 @@ describe('listing.json artifacts', () => {
     ].join('\n\n');
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    expect(JSON.parse(read('listings/claude-connector.json')).description).toBe(signed);
+    // Changed expectation (founder 2026-12-15 about 02:39Z item 2): Claude's connector form takes the
+    // long, unchanged, then the signed answering sentence as its own last paragraph (was the long
+    // alone); the long itself is unchanged everywhere.
+    const answering = 'With your permission, your agent can also read and answer Sess links it receives.';
+    expect(listing.providers.claudeConnector.descriptionAddition).toBe(answering);
+    const connector = JSON.parse(read('listings/claude-connector.json'));
+    expect(connector.description).toBe(`${signed}\n\n${answering}`);
+    expect(connector.description.length).toBeLessThanOrEqual(2000);
+    expect(connector.oneLiner).toBe(oneLiner);
+    for (const [path, text] of generate(inputs()))
+      if (path !== 'listings/claude-connector.json' && path !== 'listings/plugin/.claude-plugin/plugin.json')
+        expect(text, path).not.toContain(answering);
     const [first, second, third] = signed.split('\n\n');
     // Changed expectation (the answering listing): OpenAI's longDescription is the long with the
     // answer paragraph after its second paragraph (was the long alone); the long itself is unchanged.
@@ -754,7 +765,9 @@ describe('listing.json artifacts', () => {
       // here and nowhere else.
       // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, a): the card's second sentence,
       // for the inbox.
-      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts.",',
+      // Changed expectation (founder 2026-12-15 about 02:39Z item 2): the signed answering sentence
+      // appended after one space.
+      '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
       '  "repository": "https://github.com/w1991e/sess-sdk",',
@@ -797,8 +810,9 @@ describe('listing.json artifacts', () => {
     const manifest = JSON.parse(expected);
     expect(manifest.description).toBe(listing.providers.claudePlugin.description);
     // 152 since the last sentence was replaced (founder 2026-12-13 06:24Z item 3, ASTRA-SDK-108-1);
-    // 229 with the inbox's sentence (Sess founder 2026-12-13 19:47Z item 3, a).
-    expect(manifest.description).toHaveLength(229);
+    // 229 with the inbox's sentence (Sess founder 2026-12-13 19:47Z item 3, a); 311 with the answering
+    // sentence (founder 2026-12-15 about 02:39Z item 2).
+    expect(manifest.description).toHaveLength(311);
     expect(manifest.keywords).toEqual(listing.providers.claudePlugin.keywords);
     // The seven signed keywords, and sign-off, polls and rsvp; and inbox (Sess founder 2026-12-13
     // 19:47Z item 3, d).

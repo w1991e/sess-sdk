@@ -360,7 +360,7 @@
       "mapping": 1,
       "output": "listings/plugin/.claude-plugin/plugin.json",
       "serverType": "http",
-      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts.",
+      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",
       "keywords": [
         "human-in-the-loop",
         "approvals",
@@ -375,12 +375,14 @@
         "mcp"
       ],
       "bundleValue": "claude-plugin",
-      "signed": "description and keywords: signed by the founder on 2026-12-13 at 05:29Z (founder 2026-12-13 05:29Z item 3, A and B; the description's last sentence replaced at 06:24Z item 3, after ASTRA-SDK-108-1; Fable's sheet claude-plugin-skills-2026-12-13, section 3), for .claude-plugin/plugin.json only (item 4): the one-liner (copy.oneLiner, copy.registry) and the seven keywords (copy.keywords) stay everywhere else. keywords are the seven signed on 2026-11-10 and sign-off, polls and rsvp. For wall 3 (Sess founder 2026-12-13 19:47Z item 3, a and d; Fable message 796 item 7): the description's second sentence, \"Or keep an inbox that collects answers even while your agent is not running.\", and the keyword inbox.",
+      "signed": "description and keywords: signed by the founder on 2026-12-13 at 05:29Z (founder 2026-12-13 05:29Z item 3, A and B; the description's last sentence replaced at 06:24Z item 3, after ASTRA-SDK-108-1; Fable's sheet claude-plugin-skills-2026-12-13, section 3), for .claude-plugin/plugin.json only (item 4): the one-liner (copy.oneLiner, copy.registry) and the seven keywords (copy.keywords) stay everywhere else. keywords are the seven signed on 2026-11-10 and sign-off, polls and rsvp. For wall 3 (Sess founder 2026-12-13 19:47Z item 3, a and d; Fable message 796 item 7): the description's second sentence, \"Or keep an inbox that collects answers even while your agent is not running.\", and the keyword inbox. For answering (founder 2026-12-15 about 02:39Z item 2): the signed description kept as it was, then one space and the sentence \"With your permission, your agent can also read and answer Sess links it receives.\", signed as written; the same sentence ends the Claude connector form's description (providers.claudeConnector.descriptionAddition).",
       "note": "Claude Code's plugin manifest for Anthropic's plugin directory (founder 2026-12-13 03:30Z, B item 5), in the same bundle: displayName, its own signed description and keywords (above), this repository, the primary icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). mcp.json keeps streamable-http for the OpenAI and Cursor manifests (founder 2026-12-13 04:08Z item 15). The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
     },
     "claudeConnector": {
       "mapping": 1,
       "output": "listings/claude-connector.json",
+      "descriptionAddition": "With your permission, your agent can also read and answer Sess links it receives.",
+      "descriptionAdditionSigned": "Signed by the founder 2026-12-15 about 02:39Z item 2, as written (the same sentence ends providers.claudePlugin.description). It is this form's own: its description is the shared copy.long, unchanged, with this sentence as its own last paragraph; no output but Claude's two (this form and the plugin manifest) carries it. The oneLiner stays the shared one-liner.",
       "note": "Values for Anthropic's connector submission form; there is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact).",
       "source": "https://claude.com/docs/connectors/building/submission.md",
       "retrieved": "2026-10-23",

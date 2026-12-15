@@ -582,7 +582,11 @@ function claudeConnector({ listing, tools }) {
       "Values for Anthropic's connector submission form, generated from listing.json. There is no published schema; listing.mjs checks the documented requirements. Generation is not submission.",
     name: listing.displayName,
     oneLiner: listing.copy.oneLiner,
-    description: listing.copy.long,
+    // The shared long, then Claude's own signed sentence as its last paragraph (founder 2026-12-15
+    // about 02:39Z item 2; providers.claudeConnector.descriptionAddition), for this form only.
+    description: [listing.copy.long, listing.providers.claudeConnector.descriptionAddition]
+      .filter(Boolean)
+      .join('\n\n'),
     categories: listing.categories,
     serverUrl: listing.remote.url,
     transport: listing.remote.type,
