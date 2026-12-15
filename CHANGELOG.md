@@ -10,7 +10,9 @@
   and `waitLink` waits until the sender asks again or the exchange is completed.
 - `answer`, `readLink` and `answerLink` take an Ask's link and an inbox's address too. There the
   answer starts your own exchange: its private link comes back as `link`, and the signed file is
-  fetched there. The same answer sent again never starts a second exchange.
+  fetched there. The same answer sent again never starts a second exchange, and returns the same
+  private link, even once the file is saved; when it cannot, the result keeps the answer accepted
+  and says why in `linkNotRecovered`.
 - `checkKeptAnswer` checks a signed file you fetched with `keepLink` the way `answer` does: it
   verifies and is the answer you sent.
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs

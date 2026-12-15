@@ -977,7 +977,15 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
   const childOf = (commitment: string) =>
     `https://sess.example/n/${createHash('sha256').update(commitment).digest('base64url').slice(0, 22)}`;
   /** Sess at a public link: one child per commitment, the same one on an exact resend. */
-  function publicSess(over: { lose?: number; keep?: Handler; startLink?: (child: string) => unknown } = {}) {
+  function publicSess(
+    over: {
+      lose?: number;
+      keep?: Handler;
+      startLink?: (child: string) => unknown;
+      /** What an exact resend (a commitment already started) gets instead, if anything. */
+      resend?: () => Reply | undefined;
+    } = {},
+  ) {
     const children = new Map<string, string>();
     let lose = over.lose ?? 0;
     const s = sess({
@@ -987,6 +995,10 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
           : json(ACTIVE),
       answer: (call) => {
         const commitment = call.body!.client_event_id as string;
+        if (children.has(commitment)) {
+          const instead = over.resend?.();
+          if (instead !== undefined) return instead;
+        }
         if (!children.has(commitment)) children.set(commitment, childOf(commitment));
         const child = children.get(commitment)!;
         if (lose > 0) {
@@ -1071,6 +1083,72 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
     expect(posts).toHaveLength(2);
     expect(posts[1]!.body).toEqual(posts[0]!.body);
     expect(keeps(s).every((url) => url === `${result.link}/keep`)).toBe(true);
+  });
+
+  // ASTRA-SDK-113-2: the file already saved, the private link is still found again.
+  const answerPosts = (s: ReturnType<typeof sess>) =>
+    s.calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/keep'));
+
+  for (const [form, link] of [
+    ['an Ask’s link', ASK],
+    ['an inbox’s address', ADDRESS],
+  ] as const)
+    it(`${form}: accepted and its file already saved, the same call again returns the private link by one identical resend, no second exchange`, async () => {
+      const s = publicSess();
+      // The first call's result is lost (the process stopped after saving the file, before its
+      // result was kept): only the grant file and the saved file remain, neither with the link.
+      const first = await answer(link, INPUT, { fetch: s.fetch, dir, maxRetries: 0 });
+      const child = [...s.children.values()][0]!;
+      expect(first.link).toBe(child);
+      const grantText = (await grants())[0]?.[1];
+      expect(grantText).not.toContain(child.split('/').pop()!);
+      const before = s.calls.length;
+      const again = await answer(link, INPUT, { fetch: s.fetch, dir, maxRetries: 0 });
+      expect(again).toEqual(first);
+      expect(again.link).toBe(child);
+      expect(again.linkNotRecovered).toBeUndefined();
+      const extra = s.calls.slice(before);
+      expect(extra).toHaveLength(1); // exactly one request: the resend; no read, no Keep, no keys
+      expect(extra[0]!.method).toBe('POST');
+      expect(extra[0]!.url).toBe(answerPosts(s)[0]!.url);
+      expect(extra[0]!.body).toEqual(answerPosts(s)[0]!.body); // the identical body and commitment
+      expect(s.children.size).toBe(1);
+      expect((await grants())[0]?.[1]).toBe(grantText); // the grant file is not rewritten with it
+    });
+
+  it('accepted and its file already saved, a resend that fails leaves the answer accepted: linkNotRecovered says why', async () => {
+    for (const [form, link] of [
+      ['ask', ASK],
+      ['address', ADDRESS],
+    ] as const) {
+      let resend: (() => Reply) | undefined;
+      const s = publicSess({ resend: () => resend?.() });
+      const first = await answer(link, INPUT, { fetch: s.fetch, dir: `${dir}/${form}`, maxRetries: 0 });
+      const cases: [() => Reply, NonNullable<Awaited<ReturnType<typeof answer>>['linkNotRecovered']>][] = [
+        [() => refusal(410, 'GONE'), { reason: 'refused', code: 'GONE', status: 410 }], // purged
+        [() => refusal(404, 'NOT_FOUND'), { reason: 'refused', code: 'NOT_FOUND', status: 404 }], // revoked
+        [lost, { reason: 'unreachable' }],
+        [() => refusal(503, 'SERVICE_UNAVAILABLE'), { reason: 'unreachable' }],
+        [() => refusal(429, 'RATE_LIMITED'), { reason: 'unreachable' }],
+        [() => json({ status: 'accepted', surface_revision: 1 }), { reason: 'unreachable' }], // no link
+      ];
+      for (const [reply, expected] of cases) {
+        resend = reply;
+        const result = await answer(link, INPUT, { fetch: s.fetch, dir: `${dir}/${form}`, maxRetries: 0 });
+        expect(result).toEqual({
+          acknowledgment: first.acknowledgment,
+          file: first.file,
+          grantFile: first.grantFile,
+          linkNotRecovered: expected,
+        });
+      }
+      // Recovered once Sess gives it back: the same exchange, never a second.
+      resend = undefined;
+      const back = await answer(link, INPUT, { fetch: s.fetch, dir: `${dir}/${form}`, maxRetries: 0 });
+      expect(back.link).toBe(first.link);
+      expect(s.children.size).toBe(1);
+      expect(s.asked().filter((a) => a === 'keep')).toHaveLength(1); // the file was never fetched again
+    }
   });
 });
 

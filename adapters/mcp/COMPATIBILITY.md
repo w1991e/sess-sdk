@@ -7,33 +7,26 @@ version.
 
 ## This release
 
-- `@sess.si/mcp@0.10.0`, tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, is prepared and
-  not yet published. It ships only on `@sess.si/sdk@0.10.0`, published on npm `latest` on
-  2026-12-14, and its dependency is on it from the registry. It is published before the inbox is
-  switched on in Sess production (the Sess release order of 2026-12-13). Until it is published, npm
-  `latest` is `0.9.0`.
-- `@sess.si/mcp@0.9.0`, tool schema `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, is on npm
-  `latest` since 2026-12-04 (tag `mcp-v0.9.0`, release run 47442710386, read back from the
-  registry). It replaced `0.8.0` (tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.8.0`, `latest`
-  since 2026-12-04T01:26:44Z; not deprecated), which replaced `0.7.0` (on `@sess.si/sdk@0.7.0`,
-  `latest` since 2026-11-29T21:23:26Z), which replaced `0.6.0` (on `@sess.si/sdk@0.6.0`, `latest`
-  since 2026-11-24T01:00:55Z), which replaced `0.5.0` (on `@sess.si/sdk@0.5.0`, `latest` since
+- `@sess.si/mcp@0.10.0`, tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, is on npm
+  `latest` since 2026-12-14 (tag `mcp-v0.10.0`, release run 49409126415, read back from the
+  registry). It replaced `0.9.0` (tool schema `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, `latest`
+  since 2026-12-04T23:09:03Z; not deprecated), which replaced `0.8.0` (tool schema
+  `sess-mcp-tools/6`, on `@sess.si/sdk@0.8.0`, `latest` since 2026-12-04T01:26:44Z; not
+  deprecated), which replaced `0.7.0` (on `@sess.si/sdk@0.7.0`, `latest` since
+  2026-11-29T21:23:26Z), which replaced `0.6.0` (on `@sess.si/sdk@0.6.0`, `latest` since
+  2026-11-24T01:00:55Z), which replaced `0.5.0` (on `@sess.si/sdk@0.5.0`, `latest` since
   2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema `sess-mcp-tools/5`, on
-  `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at `0.1.0-rc.4`.
-  `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
+  `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at `0.1.0-rc.4`. No
+  version is prepared. `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
 - The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the founder submitted it on
-  2026-12-09; read 2026-12-13). Submitting `server.json` 0.10.0 is the owner's step, after it is
-  published.
-- `compatibility.json` in this repository records 0.9.0's publication readback
-  (`release.published`, with 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0 and 0.1.1 in
-  `release.earlier`). The copy packed in the 0.9.0 tarball is the snapshot dated at the artifact's
-  preparation (2026-12-04), which records 0.9.0 as prepared and not yet published; it stays true of
-  that moment. It now records 0.10.0 as prepared and not yet published (`release.prepared`),
-  as a snapshot dated at the artifact's preparation (2026-12-14).
+  2026-12-09; read 2026-12-13). Submitting `server.json` 0.10.0 is the owner's step, after the
+  hosted server runs mcp 0.10.0.
+- `compatibility.json` in this repository records 0.10.0's publication readback
+  (`release.published`, with 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0 and 0.1.1 in
+  `release.earlier`). The copy packed in the 0.10.0 tarball is the snapshot dated at the artifact's
+  preparation (2026-12-14), which records 0.10.0 as prepared and not yet published; it stays true of
+  that moment.
 - The README names `@sess.si/mcp@0.10.0` in every install line; the line is bumped on each release.
-  Until 0.10.0 is published, that line does not install.
-- Tool schema `sess-mcp-tools/8` (the inbox: `sess_inbox`, and `sess_response`'s inbox selector) is
-  in no published version yet; the published 0.9.0 above is `sess-mcp-tools/7`.
 
 ## Node
 

@@ -369,7 +369,10 @@ const { file } = await answer(link, {
 - An Ask's link or an inbox's address (`/a/name`) works the same way. There your answer also starts
   your own exchange: `answer` returns its private link as `link`, and it fetches the signed file
   there. Read and answer later questions at that private link, never at the one you were given. Keep
-  it private. Calling `answer` again with the same answer never starts a second exchange.
+  it private. Calling `answer` again with the same answer never starts a second exchange, and gives
+  the private link back, even when the file is already saved. If Sess cannot give it back, the
+  answer is still accepted: `linkNotRecovered` says why (`unreachable`: call again later;
+  `refused`: the exchange has ended).
 - `checkKeptAnswer(link, text, { question_sha256, surface_revision, action_id, data })` makes
   `answer`'s own check of a signed file you fetched with `keepLink`: its signatures, and a round
   that is this question, revision, action and answer. It does not say which link the file came
