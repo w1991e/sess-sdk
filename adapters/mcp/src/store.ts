@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AdapterError } from './errors.js';
@@ -386,6 +387,28 @@ export async function atomicWrite(path: string, directory: string, content: stri
 
 export const MAX_ACTIVE_RECORDS = 100;
 
+/**
+ * The local handle store's admission step: one at a time per profile directory, across every store
+ * view in this process (one server process per profile is the supported boundary). It is entered
+ * from inside a handle's `withLock` and takes no other lock and makes no request, so it never waits
+ * on a handle lock: no cycle.
+ */
+const admissions = new Map<string, Promise<void>>();
+async function admitted<T>(directory: string, fn: () => Promise<T>): Promise<T> {
+  const previous = admissions.get(directory) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => (release = resolve));
+  const chained = previous.then(() => current);
+  admissions.set(directory, chained);
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (admissions.get(directory) === chained) admissions.delete(directory);
+  }
+}
+
 /** A new opaque interaction handle (128 random bits) matching HANDLE_PATTERN. */
 export function generateHandle(): string {
   return `sh_${randomBytes(16).toString('base64url')}`;
@@ -405,10 +428,19 @@ export interface HandleStore {
   /** A new handle; `generateHandle()` unless the store has its own allocation. */
   newHandle(): string;
   load(handle: string): Promise<HandleRecord>;
+  /**
+   * Saves a record. Saving a NEW record that is not completed is the bounded admission, atomic per
+   * authority: the count of its unfinished records and the insertion are one step, so two saves of
+   * two different new handles can never both take the last place. At `MAX_ACTIVE_RECORDS` it refuses
+   * `STATE_STORE_FULL` and saves nothing; it never evicts. Updating an existing record needs no place.
+   */
   save(record: HandleRecord): Promise<void>;
   /** Deletes a record only for a create that authoritatively did not happen. */
   discard(handle: string): Promise<void>;
-  /** Bounded admission: refuse new work rather than evict a pending interaction. */
+  /**
+   * An early refusal before any other work (a reserved place, a dispatch): advisory only. It can pass
+   * for two creates at the last place; `save` is what admits.
+   */
   assertCapacity(): Promise<void>;
   withLock<T>(handle: string, fn: () => Promise<T>): Promise<T>;
 }
@@ -507,11 +539,20 @@ export class ProfileHandleStore implements HandleStore {
     const content = JSON.stringify(snapshot);
     if (Buffer.byteLength(content) > MAX_RECORD_BYTES)
       throw new AdapterError('STATE_STORE_ERROR', 'The exchange record exceeds the local size limit.');
-    try {
-      await atomicWrite(this.#path(record.handle), this.#handles, content);
-    } catch {
-      throw new AdapterError('STATE_STORE_ERROR', 'The exchange state could not be saved durably.', true);
-    }
+    const path = this.#path(record.handle);
+    const write = async () => {
+      try {
+        await atomicWrite(path, this.#handles, content);
+      } catch {
+        throw new AdapterError('STATE_STORE_ERROR', 'The exchange state could not be saved durably.', true);
+      }
+    };
+    if (snapshot.state === 'completed' || existsSync(path)) return write();
+    // A new unfinished record: count and insert as one step per profile directory (ASTRA-SDK-HANDLES-1).
+    await admitted(this.#handles, async () => {
+      if (!existsSync(path)) await this.#refuseWhenFull(record.handle);
+      await write();
+    });
   }
 
   /** Deletes a record only for a create that authoritatively did not happen. */
@@ -520,11 +561,18 @@ export class ProfileHandleStore implements HandleStore {
     await syncDirectory(this.#handles).catch(() => undefined);
   }
 
-  /** Bounded admission: refuse new work rather than evict a pending interaction. */
+  /** The early, advisory refusal (`save` admits): refuse new work rather than evict a pending one. */
   async assertCapacity(): Promise<void> {
+    return this.#refuseWhenFull();
+  }
+
+  /** Refuses STATE_STORE_FULL when the unfinished records (other than `except`) fill the bound. */
+  async #refuseWhenFull(except?: string): Promise<void> {
     let names: string[];
     try {
-      names = (await readdir(this.#handles)).filter((n) => /^sh_[A-Za-z0-9_-]{22}\.json$/.test(n));
+      names = (await readdir(this.#handles)).filter(
+        (n) => /^sh_[A-Za-z0-9_-]{22}\.json$/.test(n) && n !== `${except}.json`,
+      );
     } catch {
       throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
     }

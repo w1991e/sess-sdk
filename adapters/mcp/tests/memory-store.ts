@@ -16,6 +16,22 @@ export class MemoryHandleBackend {
   /** Serialized records, shared by every authority and every handler instance ("process"). */
   readonly rows = new Map<string, string>();
   readonly #locks = new Map<string, Promise<unknown>>();
+  readonly #admissions = new Map<string, Promise<void>>();
+  /** The admission step, one at a time per grant (the hosted store's 'sess.mcp.capacity:' lock). */
+  readonly #admission = async (grant: string, fn: () => Promise<void>): Promise<void> => {
+    const previous = this.#admissions.get(grant) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => (release = resolve));
+    const chained = previous.then(() => current);
+    this.#admissions.set(grant, chained);
+    await previous;
+    try {
+      await fn();
+    } finally {
+      release();
+      if (this.#admissions.get(grant) === chained) this.#admissions.delete(grant);
+    }
+  };
   opened: GrantBinding[] = [];
 
   /**
@@ -32,6 +48,15 @@ export class MemoryHandleBackend {
       b.principalId === binding.principalId &&
       b.clientId === binding.clientId &&
       b.grantId === binding.grantId;
+    const countActive = () => {
+      let active = 0;
+      for (const [handle, text] of rows) {
+        const record = decodeRecord(JSON.parse(text), handle);
+        if (sameGrant(record.binding) && record.state !== 'completed') active++;
+      }
+      return active;
+    };
+    const admission = this.#admission;
     return {
       binding,
       newHandle: generateHandle,
@@ -46,9 +71,22 @@ export class MemoryHandleBackend {
         const snapshot = decodeRecord(JSON.parse(JSON.stringify(record)), record.handle);
         assertBindingAccess(snapshot.binding, binding);
         const existing = rows.get(record.handle);
-        if (existing !== undefined)
+        if (existing !== undefined) {
           assertBindingAccess(decodeRecord(JSON.parse(existing), record.handle).binding, binding);
-        rows.set(record.handle, JSON.stringify(snapshot));
+          return void rows.set(record.handle, JSON.stringify(snapshot));
+        }
+        if (snapshot.state === 'completed') return void rows.set(record.handle, JSON.stringify(snapshot));
+        // A new unfinished record: count and insert as one step per grant, with a real wait between
+        // them (a database round trip's place), as the hosted store does under its advisory lock.
+        await admission(binding.grantId, async () => {
+          if (!rows.has(record.handle)) {
+            const active = countActive();
+            await new Promise<void>((resolve) => setTimeout(resolve, 1));
+            if (active >= MAX_ACTIVE_RECORDS)
+              throw new AdapterError('STATE_STORE_FULL', 'Too many unfinished interactions.');
+          }
+          rows.set(record.handle, JSON.stringify(snapshot));
+        });
       },
       async discard(handle) {
         const existing = rows.get(handle);
@@ -57,12 +95,7 @@ export class MemoryHandleBackend {
         rows.delete(handle);
       },
       async assertCapacity() {
-        let active = 0;
-        for (const [handle, text] of rows) {
-          const record = decodeRecord(JSON.parse(text), handle);
-          if (sameGrant(record.binding) && record.state !== 'completed') active++;
-        }
-        if (active >= MAX_ACTIVE_RECORDS)
+        if (countActive() >= MAX_ACTIVE_RECORDS)
           throw new AdapterError('STATE_STORE_FULL', 'Too many unfinished interactions.');
       },
       async withLock<T>(handle: string, fn: () => Promise<T>): Promise<T> {
