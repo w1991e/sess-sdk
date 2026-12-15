@@ -94,7 +94,9 @@ test('the copy in the repository is the generated file', async () => {
   assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
   // Changed (L-760): the copy takes the served file whole (the pin 0.9.0, the 2-day link life and
   // every line served since 11 Dec); this is the digest production serves and its discovery index lists.
-  assert.equal(digestOf(bytes), 'sha256:a6d68cd7275695540f9f72a91a77ca4d9865f726496788b94be22bcc2d39fdcf');
+  // Changed (Sess production deploy 41, 15 Dec 2026): the served file's verify command names
+  // @sess.si/sdk@0.10.0 where it named 0.9.0; one line, nothing else. The copy is that file again.
+  assert.equal(digestOf(bytes), 'sha256:08199bf0a5303c0c8441f1648c833c0dd7e82d344aac8244d93a9657ac81f989');
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {
