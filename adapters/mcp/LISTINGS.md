@@ -495,11 +495,14 @@ second prompt, recorded as a pass with one re-orientation) and
 
 ### Claude (plugin directory)
 
-The bundle `listings/plugin/` at 0.10.0, `package.json`'s version, naming the connector
-`@sess.si/mcp` 0.10.0 (Sess founder 2026-12-13 19:47Z item 1: submitted once, with three walls, when
-production runs the inbox and `@sess.si/mcp` 0.10.0; it replaces 05:29Z item 6's 0.9.0), with
-Claude's manifest, three skills and no hooks, commands or agents. Its tag moves only when production
-runs 0.10.0. Before the tag moves (05:29Z item 7; Fable message 796 item 3):
+The bundle `listings/plugin/` at 0.11.0, `package.json`'s version, naming the connector
+`@sess.si/mcp` 0.11.0: the owner confirmed 0.11.0 as the first bidirectional plugin bundle version,
+superseding the earlier 0.10.0 bundle number, with the existing publication and production
+requirements standing (Sess founder 2026-12-15, about 01:23Z, item 3; it replaces 2026-12-13 19:47Z
+item 1's 0.10.0, which replaced 05:29Z item 6's 0.9.0). The first submission is bidirectional
+across all three walls (item 6). The bundle holds Claude's manifest, four skills and no hooks,
+commands or agents. Its tag moves only when production runs 0.11.0. Before the tag moves (05:29Z
+item 7; Fable message 796 item 3):
 
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes
    `tests/plugin-skills.test.ts`, every JSON example in a skill against the connector's validator.
@@ -520,7 +523,7 @@ runs 0.10.0. Before the tag moves (05:29Z item 7; Fable message 796 item 3):
    organization exclusive control of MCP servers, the mocks cannot load; the run with `--mocks off`
    proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is proven on
    preview.
-4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.10.0.zip`, which the founder uploads.
+4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.11.0.zip`, which the founder uploads.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
    or it comes out of the bundle; it does not hold the tag.
 
