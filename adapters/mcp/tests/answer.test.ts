@@ -1,14 +1,14 @@
 // sess_answer, the connector's answering tool (Sess Decision 0022 §4 A3, car e): the store
 // contract and the design's scenarios, for the local profile store and a hosted-style store.
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseAnswerLink } from '../src/answer.js';
-import { ProfileAnswerStore, commitment, freshSecret } from '../src/answer-store.js';
+import { LinkAnswering, parseAnswerLink } from '../src/answer.js';
+import { ProfileAnswerStore, commitment, freshSecret, readKey } from '../src/answer-store.js';
 import { PROPOSED_MESSAGES } from '../src/answer-words.js';
-import { intentFor } from '../src/testing/contract.js';
+import { claimable, intentFor } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
-import { API_ORIGIN, MemoryAnswerBackend, newLink } from './answer-fakes.js';
+import { API_ORIGIN, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
 import { tempDir } from './helpers.js';
@@ -57,6 +57,12 @@ async function localHarness(): Promise<AnswerHarness & { cleanup(): void }> {
     },
     savesFiles: true,
     dump: async () => (await walk(dir.path)).join('\n'),
+    purgeIntent: async (binding: Binding, key: string, andRead?: string) => {
+      const answers = join(dir.path, 'profiles', (binding as ProfileBinding).profile, 'answers');
+      await rm(join(answers, 'intents', `${key}.json`), { force: true });
+      if (andRead !== undefined)
+        await rm(join(answers, 'reads', `${readKey(binding, andRead)}.json`), { force: true });
+    },
     cleanup: () => dir.cleanup(),
   };
 }
@@ -70,6 +76,10 @@ async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
     savesFiles: false,
     dump: async () =>
       [...backend.intents.values(), ...backend.reads.values(), ...backend.own.values()].join('\n'),
+    purgeIntent: async (binding: Binding, key: string, andRead?: string) => {
+      backend.intents.delete(key);
+      if (andRead !== undefined) backend.reads.delete(`${JSON.stringify(binding)}\u0000${andRead}`);
+    },
     cleanup: () => undefined,
   };
 }
@@ -87,7 +97,7 @@ describe('the local answer store’s refusal of an inconsistent record', () => {
     try {
       const store = await h.open(h.bindings.a);
       const bad = { ...intentFor(h.bindings.a, 4), clientEventId: commitment(freshSecret()) };
-      await expect(store.saveIntent(bad)).rejects.toMatchObject({
+      await expect(store.claimIntent(claimable(bad))).rejects.toMatchObject({
         code: 'STATE_STORE_ERROR',
         message:
           'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
@@ -163,4 +173,87 @@ describe('sess_answer link check', () => {
       h.cleanup();
     }
   });
+});
+
+// L-1031 (ASTRA #1955, her proposed regression cases, kept as she wrote them): the memory backend
+// models an isolated connection. Count effects, not returned data. The public card survives when
+// the child intent is purged. Her two L-1030 cases (a case alias, a hyphen variant) wait on the
+// server's held-name field (the design note) and are not in this file yet.
+describe('an inbox opening is not fresh authority to repeat a submission', () => {
+  const setup = () => {
+    const store = new MemoryAnswerBackend();
+    const binding = grant('test_inbox', 'g1');
+    const link = new FakePublicLink('address');
+    const open = (links = link.operations()) =>
+      new LinkAnswering({
+        store: store.view(binding),
+        links,
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+      });
+    const submit = (href = link.href) => ({
+      link: href,
+      revision: 1,
+      action: 'approve',
+      data: { note: 'ok' },
+    });
+    return { store, binding, link, open, submit };
+  };
+
+  for (const mode of ['settled', 'lost reply', 'late read'] as const) {
+    it(`child purged after ${mode}: a delayed tool retry cannot send`, async () => {
+      const { store, link, open, submit } = setup();
+      await open().read(link.href);
+      let release!: () => void;
+      const wait = new Promise<void>((done) => (release = done));
+      let ready!: () => void;
+      const started = new Promise<void>((done) => (ready = done));
+      const ops = link.operations();
+      const delayed =
+        mode === 'late read'
+          ? open({
+              ...ops,
+              read: async (url, signal) => {
+                const card = await ops.read(url, signal);
+                ready();
+                await wait;
+                return card;
+              },
+            })
+              .read(link.href)
+              .then(
+                () => 'read',
+                (e: { code?: string }) => e.code,
+              )
+          : undefined;
+      if (delayed) await started;
+      try {
+        if (mode === 'lost reply') {
+          link.nextStart = 'drop_ack';
+          await expect(open().answer(submit())).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+        } else {
+          const first = await open().answer(submit());
+          expect(first.answer.outcome).toBe('accepted');
+        }
+        expect(link.children.size).toBe(1);
+        expect(store.intents.size).toBe(1);
+        store.intents.clear(); // just the one child intent, not the parent or the connection
+      } finally {
+        release();
+      }
+      if (delayed) await delayed;
+      const before = link.starts;
+      const outcome = await open()
+        .answer(submit())
+        .then(
+          () => 'sent',
+          (e: { code?: string }) => e.code,
+        );
+      expect(link.starts).toBe(before);
+      expect(link.children.size).toBe(1);
+      expect(['INVALID_ARGUMENTS', 'OUTCOME_UNKNOWN', 'NOT_ANSWERABLE']).toContain(outcome);
+      expect(store.intents.size).toBe(0);
+    });
+  }
 });

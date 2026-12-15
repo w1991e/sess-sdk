@@ -12,12 +12,14 @@
 import { createHash } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
 import {
-  AnswerLockBusy,
   answerKey,
   commitment,
   freshSecret,
+  isStoreError,
   linkDigest,
   linkTokenSha256,
+  observeRead,
+  type ReadObservation,
   ownLinkDigest,
   publicLinkIdentity,
   ownLinkKey,
@@ -358,6 +360,11 @@ export class LinkAnswering {
   readonly #o: AnsweringOptions;
   /** Each intent's save context, set when its call takes it up (the link is never in the record). */
   readonly #contexts = new WeakMap<AnswerIntentRecord, AnswerSaveContext | undefined>();
+  /**
+   * Each intent's version as this call last saved it (its `updatedAt`), the fence of its next
+   * update; absent, the version it was loaded or claimed at.
+   */
+  readonly #versions = new WeakMap<AnswerIntentRecord, string>();
 
   constructor(options: AnsweringOptions) {
     this.#o = options;
@@ -412,6 +419,9 @@ export class LinkAnswering {
   /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
   async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult> {
     const link = await this.#route(await this.#link(raw));
+    // L-1031: what this read saw of the stored read before asking Sess. Its save is bound to it, so
+    // a read that began before an answer was admitted cannot put the consumed read back.
+    const observed = observeRead(await this.#o.store.loadRead(link.digest));
     let view: LinkReadView;
     try {
       view = await this.#o.links.read(link.href, signal);
@@ -448,11 +458,7 @@ export class LinkAnswering {
     const card = !link.continued && (view.door === 'public' || ADDRESS_PATH.test(link.path));
     if (card && view.revision !== 1) throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
     const digest = link.digest;
-    // Reads of one link are saved with strictly increasing readAt, so "a later read" is never a tie.
-    const previous = await this.#o.store.loadRead(digest).catch(() => undefined);
-    const now = Date.parse(this.#now());
-    const readAt = new Date(previous ? Math.max(now, Date.parse(previous.readAt) + 1) : now).toISOString();
-    const record: LinkReadRecord = {
+    const record = (readAt: string): LinkReadRecord => ({
       schema: 1,
       type: 'sess.answer-read',
       linkDigest: digest,
@@ -463,13 +469,13 @@ export class LinkAnswering {
       readAt,
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
       ...(card ? { door: 'public' as const } : {}),
-    };
+    });
     // Exactly one identity for the store: a private link's read (a continuation included) carries
     // its Session's token hash; a public card carries its Ask's or inbox's identity.
-    await this.#o.store.saveRead(
-      record,
-      card ? { publicLink: publicLinkIdentity(link.path) } : { tokenSha256: linkTokenSha256(link.path) },
-    );
+    const context = card
+      ? { publicLink: publicLinkIdentity(link.path) }
+      : { tokenSha256: linkTokenSha256(link.path) };
+    await this.#saveRead(digest, record, context, observed);
     this.#o.diagnostics('answer_read', { state: view.state });
     const help: Record<string, string> = {};
     for (const name of HELP_MEMBERS) if (typeof view.help?.[name] === 'string') help[name] = view.help[name]!;
@@ -494,6 +500,39 @@ export class LinkAnswering {
     };
   }
 
+  /**
+   * Saves a read bound to what it observed (L-1031). Reads of one link are saved with strictly
+   * increasing readAt, so "a later read" is never a tie. A read that crossed another read is saved
+   * again after it, once; one that crossed an answer's admission (the stored read is now consumed,
+   * and was not when this read began) is not saved: the identical call reads again.
+   */
+  async #saveRead(
+    digest: string,
+    record: (readAt: string) => LinkReadRecord,
+    context: AnswerSaveContext,
+    observed: ReadObservation,
+  ): Promise<void> {
+    const store = this.#o.store;
+    let seen = observed;
+    for (let attempt = 0; ; attempt++) {
+      const now = Date.parse(this.#now());
+      const readAt = new Date(seen ? Math.max(now, Date.parse(seen.readAt) + 1) : now).toISOString();
+      try {
+        return await store.saveRead(record(readAt), context, seen);
+      } catch (error) {
+        if (!isStoreError(error, 'AnswerIntentStale')) throw error;
+      }
+      const current = observeRead(await store.loadRead(digest));
+      const crossedAdmission =
+        current?.consumed === true && !(seen?.consumed === true && seen.readAt === current.readAt);
+      if (crossedAdmission || attempt >= 1) {
+        this.#o.diagnostics('answer_read_failed', { code: 'crossed' });
+        throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
+      }
+      seen = current;
+    }
+  }
+
   /** Call 2: answers the revision read, through the one saved intent for it. */
   async answer(
     args: { link: string; revision: number; action: string; data: JsonObject },
@@ -508,7 +547,7 @@ export class LinkAnswering {
         this.#locked(link.href, digest, key, request, signal),
       );
     } catch (error) {
-      if (error instanceof AnswerLockBusy) throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
+      if (isStoreError(error, 'AnswerLockBusy')) throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
       throw error;
     }
   }
@@ -576,17 +615,27 @@ export class LinkAnswering {
       createdAt: now,
       updatedAt: now,
     };
-    // Nothing is sent unless the intent is saved and admitted (one step per authority: the store
-    // refuses STATE_STORE_FULL at the bound): a failure here throws before any send.
+    // Nothing is sent unless the intent is claimed: saved and admitted in one step per authority
+    // with its read's consumption (the store refuses STATE_STORE_FULL at the bound, and a read
+    // already spent): a failure here throws before any send.
     this.#contexts.set(fresh, context(fresh.door));
+    let decided: AnswerIntentRecord;
     try {
-      await store.saveIntent(fresh, this.#contexts.get(fresh));
+      decided = await store.claimIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
+      // L-1031: the read was consumed by an earlier admission (whose intent may since be gone), or
+      // replaced: it admits nothing again, and only a deliberate new read does.
+      if (isStoreError(error, 'AnswerReadSpent')) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
       if (error instanceof AdapterError && error.code === 'STATE_STORE_FULL') throw error;
       if (error instanceof AdapterError) throw new AdapterError('STATE_STORE_ERROR', M.notSaved, true);
       throw error;
     }
-    return this.#send(href, fresh, signal);
+    if (decided.clientEventId === fresh.clientEventId) return this.#send(href, fresh, signal);
+    // L-1032: another call decided this intent first (one whose lock this call's took over, or that
+    // took over this call's): that decision is the one, and this call only resumes it.
+    this.#contexts.set(decided, context(decided.door));
+    if (decided.requestDigest !== wanted) throw new AdapterError('ANSWER_CONFLICT', M.conflict);
+    return this.#resume(href, decided, signal);
   }
 
   async #resume(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
@@ -599,17 +648,30 @@ export class LinkAnswering {
     return this.#resolveUnknown(href, intent, signal);
   }
 
-  /** Saves a change; a failure is reported, and nothing is assumed about what is saved. */
+  /**
+   * Saves a change, fenced (L-1032): only over the version this call last saved or loaded, of
+   * this same decision; a stale one (the record gone, or moved on by a call that took over) writes
+   * nothing and is reported as a live call (M.busy). A failure is reported unless `quiet`, and
+   * nothing is assumed about what is saved. `updatedAt` is strictly increasing, so a version is
+   * never a tie.
+   */
   async #update(
     intent: AnswerIntentRecord,
     change: Partial<AnswerIntentRecord>,
     quiet = false,
   ): Promise<void> {
-    Object.assign(intent, change, { updatedAt: this.#now() });
+    const expected = this.#versions.get(intent) ?? intent.updatedAt;
+    this.#versions.set(intent, expected); // the fence stays until a save succeeds
+    const now = Date.parse(this.#now());
+    const updatedAt = new Date(Math.max(now, Date.parse(intent.updatedAt) + 1, Date.parse(expected) + 1));
+    Object.assign(intent, change, { updatedAt: updatedAt.toISOString() });
     try {
-      await this.#o.store.saveIntent(intent, this.#contexts.get(intent));
+      await this.#o.store.updateIntent(intent, expected, this.#contexts.get(intent));
+      this.#versions.set(intent, intent.updatedAt);
     } catch (error) {
-      if (!quiet) throw error;
+      if (quiet) return;
+      if (isStoreError(error, 'AnswerIntentStale')) throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
+      throw error;
     }
   }
 
@@ -684,6 +746,8 @@ export class LinkAnswering {
     if (intent.door !== 'public') return href;
     if (intent.privateLink !== undefined) return intent.privateLink;
     try {
+      // L-1032: fenced before the resend, so a call that lost this decision sends nothing.
+      await this.#update(intent, {});
       const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision !== intent.revision || !started) return undefined;
@@ -706,6 +770,9 @@ export class LinkAnswering {
       await this.#update(intent, { state: 'accepted', acceptedBy: 'file' }, true);
       return this.#deliver(intent, file);
     }
+    // L-1032: fenced before the exact resend, so a call that lost this decision sends nothing (a
+    // stale one is a live call's: M.busy). Outside the catch below, which reads only Sess's reply.
+    await this.#update(intent, {});
     try {
       const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);

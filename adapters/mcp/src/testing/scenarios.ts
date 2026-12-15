@@ -20,7 +20,7 @@ import {
   signedFile,
   tokenSha256Of,
 } from './fakes.js';
-import { intentFor, type TestApi } from './contract.js';
+import { intentFor, seedIntent, type TestApi } from './contract.js';
 
 export interface AnswerHarness {
   /** Opens a view for `binding` as a new process would (a restart is another call). */
@@ -33,6 +33,12 @@ export interface AnswerHarness {
   savesFiles: boolean;
   /** Everything the store holds, as text (to show the link and the secret are not where they must not be). */
   dump(): Promise<string>;
+  /**
+   * Removes `binding`'s intent at `key` and nothing else, as Sess's purge of a public start's
+   * child Session does (L-1031): the read of the public link is kept, and so is the connection.
+   * `andRead`: the read of `linkDigest` too (an expired or purged link, its read aged out).
+   */
+  purgeIntent(binding: Binding, key: string, andRead?: string): Promise<void>;
 }
 
 type Diag = { event: DiagnosticEvent; fields: Record<string, unknown> };
@@ -542,8 +548,8 @@ export function answerScenarios(
         // refuses the 101st, so the fill stops at the bound: the pending intent `link` left above
         // (saved, its send mark failed) is the first, and 99 more make 100.
         for (let i = 0; i < MAX_UNRESOLVED_ANSWERS - 1; i++)
-          await store.saveIntent(intentFor(h.bindings.a, 2000 + i, 'unknown'));
-        await expect(store.saveIntent(intentFor(h.bindings.a, 3000, 'unknown'))).rejects.toMatchObject({
+          await seedIntent(store, intentFor(h.bindings.a, 2000 + i, 'unknown'));
+        await expect(seedIntent(store, intentFor(h.bindings.a, 3000, 'unknown'))).rejects.toMatchObject({
           code: 'STATE_STORE_FULL',
         });
         const fresh = new FakeLink();
@@ -951,5 +957,171 @@ export function answerScenarios(
           }
         }),
       );
+
+    // L-1032 through the tool: a call whose lock was lost while it was alive, and the call that took
+    // over. Count effects: one accepted answer (one commitment), whatever the network attempts.
+    for (const loss of ['acknowledged', 'lost after sending'] as const)
+      it(
+        `a takeover (${loss}): the call that lost its lock resumes the winner’s decision; one accepted effect`,
+        withHarness(async (h) => {
+          const link = new FakeLink();
+          await engine(await h.open(h.bindings.a), link).read(link.href);
+          let entered!: () => void;
+          const inside = new Promise<void>((r) => (entered = r));
+          let resume!: () => void;
+          const resumed = new Promise<void>((r) => (resume = r));
+          const inner = await h.open(h.bindings.a);
+          let paused = false;
+          // The first call: its lock is lost (another call is admitted) right after it found no intent.
+          const lostLock = overriding(inner, {
+            withAnswerLock: (_key, _wait, fn) => fn(),
+            loadIntent: async (key) => {
+              const found = await inner.loadIntent(key);
+              if (!paused) {
+                paused = true;
+                entered();
+                await resumed;
+              }
+              return found;
+            },
+          });
+          const first = engine(lostLock, link)
+            .answer(answerArgs(link))
+            .then(
+              (r) => r,
+              (e: unknown) => e,
+            );
+          await inside;
+          if (loss === 'lost after sending') link.nextSend = 'drop_ack';
+          const second = await engine(await h.open(h.bindings.a), link)
+            .answer(answerArgs(link))
+            .then(
+              (r) => r,
+              (e: unknown) => e,
+            );
+          if (loss === 'lost after sending') expect((second as AdapterError).code).toBe('OUTCOME_UNKNOWN');
+          resume();
+          const resumedResult = (await first) as LinkAnswerResult;
+          expect(resumedResult.answer.outcome).toBe('accepted');
+          expect(link.events).toHaveLength(1);
+          expect(resumedResult.answer.client_event_id).toBe(link.events[0]!.commitment);
+          expect(link.sends).toBe(1); // the winner's send; the resumed call found its file instead
+          const saved = await inner.loadIntent(
+            answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1),
+          );
+          expect(saved?.clientEventId).toBe(link.events[0]!.commitment);
+        }),
+      );
+
+    // L-1031 through the tool, at a private link (the public link's cases are in the connector's
+    // own tests): a consumed read admits nothing once its intent is gone.
+    it(
+      'a read admits one answer: after the intent is purged the identical call sends nothing, and a deliberate new read of the answered link takes none',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        await engine(store, link).read(link.href);
+        expectAccepted(await engine(store, link).answer(answerArgs(link)), h.savesFiles);
+        const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
+        await h.purgeIntent(h.bindings.a, key);
+        expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
+        expect(await inner(store, key)).toBe(false);
+        await engine(store, link).read(link.href); // waiting for its sender now
+        expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('NOT_ANSWERABLE');
+        expect(link.sends).toBe(1);
+        expect(link.events).toHaveLength(1);
+      }),
+    );
+
+    it(
+      'a read that crosses an answer’s admission is not saved; reads that cross each other are, and admit one answer',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        // Two reads at once: both are served and saved (the later one last).
+        const [r1, r2] = await Promise.all([
+          engine(store, link).read(link.href),
+          engine(store, link).read(link.href),
+        ]);
+        expect([r1.link.state, r2.link.state]).toEqual(['active', 'active']);
+        // A read that began before the answer and returns after its admission.
+        let release!: () => void;
+        const held = new Promise<void>((r) => (release = r));
+        let reached!: () => void;
+        const asked = new Promise<void>((r) => (reached = r));
+        const ops = link.operations();
+        const late = new LinkAnswering({
+          store,
+          links: {
+            ...ops,
+            read: async (url, signal) => {
+              const view = await ops.read(url, signal);
+              reached();
+              await held;
+              return view;
+            },
+          },
+          apiOrigin: API_ORIGIN,
+          allowInsecureLocalhost: false,
+          diagnostics: () => {},
+        })
+          .read(link.href)
+          .then(
+            () => 'read',
+            (e: AdapterError) => e.code,
+          );
+        await asked;
+        expectAccepted(await engine(store, link).answer(answerArgs(link)), h.savesFiles);
+        const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
+        await h.purgeIntent(h.bindings.a, key);
+        release();
+        expect(await late).toBe('OUTCOME_UNKNOWN');
+        expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
+        expect(link.sends).toBe(1);
+      }),
+    );
+
+    it(
+      'missing state is never authority: with the intent and the read gone (aged out, or the link purged), or under a revoked grant’s next generation, nothing is sent',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        await engine(store, link).read(link.href);
+        link.nextSend = 'drop_ack';
+        expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('OUTCOME_UNKNOWN');
+        const digest = linkDigest(TEST_ORIGIN, new URL(link.href).pathname);
+        await h.purgeIntent(h.bindings.a, answerKey(h.bindings.a, digest, 1), digest);
+        expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
+        const revoked = await h.open(h.bindings.aLater);
+        expect(await code(engine(revoked, link).answer(answerArgs(link)))).toBe('INVALID_ARGUMENTS');
+        expect(link.sends).toBe(1);
+        expect(link.events).toHaveLength(1);
+      }),
+    );
   });
+}
+
+/** True when `store` still holds an intent at `key`. */
+async function inner(store: AnswerStore, key: string): Promise<boolean> {
+  return (await store.loadIntent(key)) !== undefined;
+}
+
+/** `store` with some of its methods replaced (the rest pass through, bound to it). */
+function overriding(store: AnswerStore, replaced: Partial<AnswerStore>): AnswerStore {
+  const out: AnswerStore = {
+    binding: store.binding,
+    loadRead: (d) => store.loadRead(d),
+    saveRead: (r, c, o) => store.saveRead(r, c, o),
+    loadIntent: (k) => store.loadIntent(k),
+    claimIntent: (r, c) => store.claimIntent(r, c),
+    updateIntent: (r, e, c) => store.updateIntent(r, e, c),
+    withAnswerLock: (k, w, fn) => store.withAnswerLock(k, w, fn),
+    markOwnLink: (r, place) => store.markOwnLink(r, place),
+    hasOwnLink: (d) => store.hasOwnLink(d),
+    reserveOwnLink: () => store.reserveOwnLink(),
+    releaseOwnLink: (place) => store.releaseOwnLink(place),
+    ...replaced,
+  };
+  if (store.saveFile && !out.saveFile) out.saveFile = (k, t) => store.saveFile!(k, t);
+  return out;
 }

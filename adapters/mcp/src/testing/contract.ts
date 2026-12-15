@@ -14,8 +14,10 @@ import {
   linkDigest,
   ownLinkDigest,
   ownLinkKey,
+  observeRead,
   requestDigest,
   type AnswerIntentRecord,
+  type AnswerSaveContext,
   type AnswerStore,
   type LinkReadRecord,
   type OwnLinkRecord,
@@ -70,6 +72,70 @@ function readFor(binding: Binding): LinkReadRecord {
     fields: { type: 'object' },
     readAt: NOW,
   };
+}
+
+/** The `readAt` of the read a seeded intent is made on (before NOW). */
+const READ_AT = '2026-12-14T11:00:00.000Z';
+
+/** The active read an intent is made on (its link, its revision, at `readAt`). */
+export function readOf(intent: AnswerIntentRecord, readAt = intent.readAt ?? READ_AT): LinkReadRecord {
+  return {
+    schema: 1,
+    type: 'sess.answer-read',
+    linkDigest: intent.linkDigest,
+    binding: intent.binding,
+    state: 'active',
+    revision: intent.revision,
+    questionDigest: intent.questionDigest,
+    actions: [intent.request.action_id],
+    fields: { type: 'object' },
+    readAt,
+    ...(intent.door ? { door: intent.door } : {}),
+  };
+}
+
+/** `intent` as a new decision made on its read: pending, nothing sent, with the read's `readAt`. */
+export function claimable(intent: AnswerIntentRecord, readAt = intent.readAt ?? READ_AT): AnswerIntentRecord {
+  const { acceptedBy: _a, refusal: _r, file: _f, fileReturnedAt: _t, privateLink: _p, ...rest } = intent;
+  return { ...rest, state: 'pending', sendBegun: false, readAt };
+}
+
+/**
+ * Puts `final` in the store the only way an intent gets there (L-1031, L-1032): a read saved for
+ * its link, the claim of the new decision on that read, then one fenced update to `final` (unless
+ * `final` is the claimed record itself). `full` is the same decision with its secret and data, for
+ * a `final` saved without them (settled).
+ */
+export async function seedIntent(
+  store: AnswerStore,
+  final: AnswerIntentRecord,
+  full: AnswerIntentRecord = final,
+  context?: AnswerSaveContext,
+): Promise<void> {
+  const readAt = final.readAt ?? READ_AT;
+  const claimed = {
+    ...claimable(full, readAt),
+    updatedAt: new Date(Date.parse(final.updatedAt) - 1).toISOString(),
+  };
+  const read = readOf(full, readAt);
+  await store.saveRead(read, context, observeRead(await store.loadRead(read.linkDigest)));
+  const decided = await store.claimIntent(claimed, context);
+  if (decided.clientEventId !== claimed.clientEventId) throw new Error('seed: another decision at its key');
+  await store.updateIntent(final, claimed.updatedAt, context);
+}
+
+/** `intent` one millisecond (or `ms`) later: the next version an update writes. */
+export function later(intent: AnswerIntentRecord, ms = 1): string {
+  return new Date(Date.parse(intent.updatedAt) + ms).toISOString();
+}
+
+async function errorName(p: Promise<unknown>): Promise<string> {
+  try {
+    await p;
+    return 'none';
+  } catch (error) {
+    return error instanceof AdapterError ? error.code : (error as Error).name;
+  }
 }
 
 /** An own-link mark for `binding` (the record the fakes and the contract use). */
@@ -132,7 +198,7 @@ export function answerStoreContract(
         const intent = intentFor(h.bindings.a, 1);
         expect(await a.loadIntent(intent.key)).toBeUndefined();
         expect(await a.loadRead(readFor(h.bindings.a).linkDigest)).toBeUndefined();
-        await a.saveIntent(intent);
+        await seedIntent(a, intent);
         await a.saveRead(readFor(h.bindings.a));
         const again = await h.open(h.bindings.a);
         expect(await again.loadIntent(intent.key)).toEqual(intent);
@@ -146,14 +212,15 @@ export function answerStoreContract(
         // A token hash no Session has (the link may be on another host, or its Session gone).
         const context = { tokenSha256: createHash('sha256').update(randomBytes(32)).digest('hex') };
         const intent = intentFor(h.bindings.a, 4);
-        await a.saveIntent(intent, context);
+        await seedIntent(a, intent, intent, context);
         await a.saveRead(readFor(h.bindings.a), context);
         const updated = { ...intent, updatedAt: '2026-12-14T12:00:02.000Z' };
-        await a.saveIntent(updated, context);
+        await a.updateIntent(updated, intent.updatedAt, context);
         const again = await h.open(h.bindings.a);
         expect(await again.loadIntent(intent.key)).toEqual(updated);
         expect(await again.loadRead(readFor(h.bindings.a).linkDigest)).toEqual(readFor(h.bindings.a));
-        await again.saveIntent({ ...updated, updatedAt: '2026-12-14T12:00:03.000Z' }); // and without
+        // and without
+        await again.updateIntent({ ...updated, updatedAt: '2026-12-14T12:00:03.000Z' }, updated.updatedAt);
         expect((await again.loadIntent(intent.key))?.updatedAt).toBe('2026-12-14T12:00:03.000Z');
         expect(await h.dump()).not.toContain(context.tokenSha256);
       }),
@@ -173,10 +240,11 @@ export function answerStoreContract(
         };
         const start = { ...intentFor(h.bindings.a, 5), door: 'public' as const };
         const card: LinkReadRecord = { ...readFor(h.bindings.a), revision: 1, door: 'public' };
-        await a.saveIntent(start, ask);
+        await seedIntent(a, start, start, ask);
         await a.saveRead(card, address);
-        const unknown = { ...start, state: 'unknown' as const, sendBegun: true, updatedAt: NOW };
-        await a.saveIntent(unknown, ask);
+        // Changed expectation (L-1032): an update is later than the version it replaces.
+        const unknown = { ...start, state: 'unknown' as const, sendBegun: true, updatedAt: later(start) };
+        await a.updateIntent(unknown, start.updatedAt, ask);
         const again = await h.open(h.bindings.a);
         expect(await again.loadIntent(start.key)).toEqual(unknown);
         expect(await again.loadRead(card.linkDigest)).toEqual(card);
@@ -191,7 +259,7 @@ export function answerStoreContract(
       'never returns another authority’s or an earlier generation’s record',
       withHarness(async (h, a) => {
         const intent = intentFor(h.bindings.a, 2);
-        await a.saveIntent(intent);
+        await seedIntent(a, intent);
         await a.saveRead(readFor(h.bindings.a));
         for (const other of [h.bindings.b, h.bindings.aLater]) {
           const view = await h.open(other);
@@ -205,11 +273,25 @@ export function answerStoreContract(
     it(
       'refuses to save a record of another authority, or an inconsistent one',
       withHarness(async (h, a) => {
-        await expect(a.saveIntent(intentFor(h.bindings.b, 3))).rejects.toBeInstanceOf(AdapterError);
+        const theirs = intentFor(h.bindings.b, 3);
+        await expect(a.claimIntent(claimable(theirs))).rejects.toBeInstanceOf(AdapterError);
+        await expect(a.updateIntent(theirs, NOW)).rejects.toBeInstanceOf(AdapterError);
         const bad = { ...intentFor(h.bindings.a, 4), clientEventId: commitment(freshSecret()) };
-        await expect(a.saveIntent(bad)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await expect(a.claimIntent(claimable(bad))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await expect(a.updateIntent(bad, NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
         const unsent = { ...intentFor(h.bindings.a, 5, 'unknown'), sendBegun: false };
-        await expect(a.saveIntent(unsent)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await expect(a.updateIntent(unsent, NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        // A claim is a new decision only: pending, nothing sent, made on a read (L-1032).
+        const mine = intentFor(h.bindings.a, 6);
+        await a.saveRead(readOf(mine));
+        for (const notNew of [
+          { ...claimable(mine), sendBegun: true },
+          { ...claimable(mine), state: 'unknown' as const, sendBegun: true },
+          { ...mine }, // no readAt: made on no read
+        ])
+          await expect(a.claimIntent(notNew)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        expect(await a.loadIntent(mine.key)).toBeUndefined();
+        expect((await a.loadRead(mine.linkDigest))?.consumed).toBeUndefined();
       }),
     );
 
@@ -217,18 +299,33 @@ export function answerStoreContract(
       'bounds unresolved intents and never counts resolved ones',
       withHarness(async (h, a) => {
         for (let i = 0; i < MAX_UNRESOLVED_ANSWERS - 1; i++)
-          await a.saveIntent(intentFor(h.bindings.a, 100 + i, i % 2 ? 'pending' : 'unknown'));
-        await a.saveIntent({ ...intentFor(h.bindings.a, 999, 'refused') }); // resolved: no place
+          await seedIntent(a, intentFor(h.bindings.a, 100 + i, i % 2 ? 'pending' : 'unknown'));
+        await seedIntent(a, { ...intentFor(h.bindings.a, 999, 'refused') }); // resolved: no place
         const last = intentFor(h.bindings.a, 998, 'accepted'); // accepted, no file returned yet
-        await a.saveIntent(last);
-        // Full: a new unresolved intent is refused and nothing is saved.
+        await seedIntent(a, last);
+        // Full: a new unresolved intent is refused and nothing is saved, nor its read consumed
+        // (L-1031: the claim is whole or not at all).
         const over = intentFor(h.bindings.a, 997);
-        await expect(a.saveIntent(over)).rejects.toMatchObject({ code: 'STATE_STORE_FULL' });
+        await a.saveRead(readOf(over));
+        await expect(a.claimIntent(claimable(over))).rejects.toMatchObject({ code: 'STATE_STORE_FULL' });
         expect(await a.loadIntent(over.key)).toBeUndefined();
+        expect((await a.loadRead(over.linkDigest))?.consumed).toBeUndefined();
         // Updating one already counted needs no place.
-        await a.saveIntent({ ...last, updatedAt: '2026-12-14T12:00:01.000Z' });
+        await a.updateIntent({ ...last, updatedAt: '2026-12-14T12:00:01.000Z' }, last.updatedAt);
         // Another authority's capacity is its own.
-        await (await h.open(h.bindings.b)).saveIntent(intentFor(h.bindings.b, 997));
+        await seedIntent(await h.open(h.bindings.b), intentFor(h.bindings.b, 997));
+        // Once a place is free, the same read still admits the claim refused above.
+        const { acceptedBy: _by, ...unaccepted } = last;
+        await a.updateIntent(
+          {
+            ...unaccepted,
+            state: 'refused',
+            refusal: 'STALE_REVISION',
+            updatedAt: '2026-12-14T12:00:02.000Z',
+          },
+          '2026-12-14T12:00:01.000Z',
+        );
+        expect((await a.claimIntent(claimable(over))).clientEventId).toBe(over.clientEventId);
       }),
     );
 
@@ -236,13 +333,15 @@ export function answerStoreContract(
       'admits a new unresolved intent atomically: two different keys racing for the last place, one wins (#115-1)',
       withHarness(async (h, a) => {
         for (let i = 0; i < MAX_UNRESOLVED_ANSWERS - 1; i++)
-          await a.saveIntent(intentFor(h.bindings.a, 200 + i, 'pending'));
+          await seedIntent(a, intentFor(h.bindings.a, 200 + i, 'pending'));
         for (let round = 0; round < 3; round++) {
           // Two views, as two calls would hold them, for two different links.
           const [x, y] = [await h.open(h.bindings.a), await h.open(h.bindings.a)];
-          const first = intentFor(h.bindings.a, 400 + round * 2);
-          const second = intentFor(h.bindings.a, 401 + round * 2);
-          const outcomes = await Promise.allSettled([x.saveIntent(first), y.saveIntent(second)]);
+          const first = claimable(intentFor(h.bindings.a, 400 + round * 2));
+          const second = claimable(intentFor(h.bindings.a, 401 + round * 2));
+          await a.saveRead(readOf(first));
+          await a.saveRead(readOf(second));
+          const outcomes = await Promise.allSettled([x.claimIntent(first), y.claimIntent(second)]);
           const won = outcomes.filter((o) => o.status === 'fulfilled').length;
           expect(won, `round ${round}`).toBe(1);
           const lost = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
@@ -250,11 +349,11 @@ export function answerStoreContract(
           const kept = [await a.loadIntent(first.key), await a.loadIntent(second.key)].filter(Boolean);
           expect(kept).toHaveLength(1);
           // Free the place again for the next round: the winner is refused, so resolved.
-          await a.saveIntent({
-            ...(kept[0] as AnswerIntentRecord),
-            state: 'refused',
-            refusal: 'STALE_REVISION',
-          });
+          const winner = kept[0] as AnswerIntentRecord;
+          await a.updateIntent(
+            { ...winner, state: 'refused', refusal: 'STALE_REVISION', updatedAt: later(winner) },
+            winner.updatedAt,
+          );
         }
       }),
     );
@@ -266,8 +365,8 @@ export function answerStoreContract(
           const { secret: _secret, ...rest } = i;
           return rest;
         };
-        const refused = strip(intentFor(h.bindings.a, 20, 'refused'));
-        const saved = strip({
+        const refusedFull = intentFor(h.bindings.a, 20, 'refused');
+        const savedFull = {
           ...intentFor(h.bindings.a, 21, 'accepted'),
           file: {
             sha256: `sha256:${'3'.repeat(64)}`,
@@ -275,9 +374,14 @@ export function answerStoreContract(
             path: '/x/f.json',
           },
           fileReturnedAt: NOW,
-        });
-        for (const settledOne of [refused, saved]) {
-          await a.saveIntent(settledOne);
+        };
+        const refused = strip(refusedFull);
+        const saved = strip(savedFull);
+        for (const [settledOne, full] of [
+          [refused, refusedFull],
+          [saved, savedFull],
+        ] as const) {
+          await seedIntent(a, settledOne, full);
           const back = await (await h.open(h.bindings.a)).loadIntent(settledOne.key);
           expect(back).toEqual(settledOne);
           expect(back && 'secret' in back).toBe(false);
@@ -294,7 +398,7 @@ export function answerStoreContract(
           intentFor(h.bindings.a, 25, 'accepted'),
           returned,
         ])
-          await expect(a.saveIntent(strip(open))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+          await expect(a.updateIntent(strip(open), NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
       }),
     );
 
@@ -316,19 +420,20 @@ export function answerStoreContract(
           return { ...rest, request: { revision: i.request.revision, action_id: i.request.action_id } };
         };
         // Settled: accepted with its file saved and its continuation; or refused (no exchange began).
-        const kept = bare({ ...start(40, 'accepted'), file, fileReturnedAt: NOW, privateLink: continuation });
-        const refused = bare(start(41, 'refused'));
-        for (const one of [kept, refused]) {
-          await a.saveIntent(one);
+        const keptFull = { ...start(40, 'accepted'), file, fileReturnedAt: NOW, privateLink: continuation };
+        const refusedFull = start(41, 'refused');
+        for (const full of [keptFull, refusedFull]) {
+          const one = bare(full);
+          await seedIntent(a, one, full);
           expect(await (await h.open(h.bindings.a)).loadIntent(one.key)).toEqual(one);
         }
         // Accepted with its file saved but no continuation: neither the secret nor the continuation
         // would be left to reach the exchange, so it is refused; with its secret it is kept.
         const lost = { ...start(42, 'accepted'), file, fileReturnedAt: NOW };
-        await expect(a.saveIntent(bare(lost))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await expect(a.updateIntent(bare(lost), NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
         const { secret: _s, ...noSecret } = lost;
-        await expect(a.saveIntent(noSecret)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
-        await a.saveIntent(lost);
+        await expect(a.updateIntent(noSecret, NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await seedIntent(a, lost);
         expect((await a.loadIntent(lost.key))?.secret).toBe(lost.secret);
       }),
     );
@@ -345,10 +450,11 @@ export function answerStoreContract(
           receipt: `sha256:${'4'.repeat(64)}`,
           path: '/x/f.json',
         };
-        const refused = minimal(intentFor(h.bindings.a, 30, 'refused'));
-        const saved = minimal({ ...intentFor(h.bindings.a, 31, 'accepted'), file, fileReturnedAt: NOW });
-        for (const settledOne of [refused, saved]) {
-          await a.saveIntent(settledOne);
+        const refusedFull = intentFor(h.bindings.a, 30, 'refused');
+        const savedFull = { ...intentFor(h.bindings.a, 31, 'accepted'), file, fileReturnedAt: NOW };
+        for (const full of [refusedFull, savedFull]) {
+          const settledOne = minimal(full);
+          await seedIntent(a, settledOne, full);
           const back = await (await h.open(h.bindings.a)).loadIntent(settledOne.key);
           expect(back).toEqual(settledOne);
           expect(back?.request.data).toBeUndefined();
@@ -363,7 +469,7 @@ export function answerStoreContract(
           intentFor(h.bindings.a, 35, 'accepted'),
         ].map(minimal);
         for (const bad of [{ ...withSecret, clientEventId: commitment(withSecret.secret!) }, ...open])
-          await expect(a.saveIntent(bad)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+          await expect(a.updateIntent(bad, NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
       }),
     );
 
@@ -493,7 +599,7 @@ export function answerStoreContract(
           privateLink,
           readAt: NOW,
         };
-        await a.saveIntent(start);
+        await seedIntent(a, start);
         const card: LinkReadRecord = { ...readFor(h.bindings.a), revision: 1, door: 'public' };
         await a.saveRead(card);
         const again = await h.open(h.bindings.a);
@@ -509,12 +615,210 @@ export function answerStoreContract(
           { ...intentFor(h.bindings.a, 7, 'unknown'), door: 'public' as const, privateLink },
           { ...start, door: 'other' as unknown as 'public' },
         ])
-          await expect(a.saveIntent(bad)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+          await expect(a.updateIntent(bad, start.updatedAt)).rejects.toMatchObject({
+            code: 'STATE_STORE_ERROR',
+          });
         await expect(a.saveRead({ ...card, door: 'x' as unknown as 'public' })).rejects.toMatchObject({
           code: 'STATE_STORE_ERROR',
         });
         // Unchanged by the refusals.
         expect(await a.loadIntent(start.key)).toEqual(start);
+      }),
+    );
+
+    // L-1032: one durable decision per key, whichever claim comes first.
+    it(
+      'claims one decision per key: two claims with different commitments end with one, which both get, and the read consumed once',
+      withHarness(async (h, a) => {
+        for (let round = 0; round < 3; round++) {
+          const mine = claimable(intentFor(h.bindings.a, 60 + round));
+          const theirs = claimable(intentFor(h.bindings.a, 60 + round)); // same key, another secret
+          expect(mine.key === theirs.key && mine.clientEventId !== theirs.clientEventId).toBe(true);
+          await a.saveRead(readOf(mine));
+          const [x, y] = [await h.open(h.bindings.a), await h.open(h.bindings.a)];
+          const [one, two] = await Promise.all([x.claimIntent(mine), y.claimIntent(theirs)]);
+          expect(one.clientEventId, `round ${round}`).toBe(two.clientEventId);
+          expect([mine.clientEventId, theirs.clientEventId]).toContain(one.clientEventId);
+          expect((await a.loadIntent(mine.key))?.clientEventId).toBe(one.clientEventId);
+          expect((await a.loadRead(mine.linkDigest))?.consumed).toBe(true);
+          // A later claim of the key recovers the same decision, and writes nothing.
+          const third = claimable(intentFor(h.bindings.a, 60 + round));
+          expect((await a.claimIntent(third)).clientEventId).toBe(one.clientEventId);
+        }
+      }),
+    );
+
+    // L-1031: a read admits one decision; neither a purge of the intent nor a late read re-arms it.
+    it(
+      'consumes the read with the claim: after the intent is purged the read admits nothing, a read begun before cannot put it back, and a deliberate later read does',
+      withHarness(async (h, a) => {
+        const first = claimable(intentFor(h.bindings.a, 70));
+        const read = readOf(first);
+        await a.saveRead(read);
+        const begun = observeRead(await a.loadRead(read.linkDigest)); // a read that starts now
+        expect(begun).toEqual({ readAt: read.readAt, consumed: false });
+        await a.claimIntent(first);
+        expect(await a.loadRead(read.linkDigest)).toEqual({ ...read, consumed: true });
+        await h.purgeIntent(h.bindings.a, first.key); // the child's purge: the read is kept
+        expect(await a.loadIntent(first.key)).toBeUndefined();
+        // The same read, any commitment: refused, nothing written.
+        const again = claimable(intentFor(h.bindings.a, 70));
+        expect(await errorName(a.claimIntent(again))).toBe('AnswerReadSpent');
+        expect(await a.loadIntent(first.key)).toBeUndefined();
+        // The read begun before the claim returns now, after it and after the purge: refused, as is
+        // one that saw no read at all, and one that is not later than the stored read.
+        const late = { ...read, readAt: later(first, 3_600_000) };
+        expect(await errorName(a.saveRead(late, undefined, begun))).toBe('AnswerIntentStale');
+        expect(await errorName(a.saveRead(late, undefined, null))).toBe('AnswerIntentStale');
+        expect(await errorName(a.saveRead(late))).toBe('AnswerIntentStale');
+        const consumed = observeRead(await a.loadRead(read.linkDigest));
+        expect(await errorName(a.saveRead(read, undefined, consumed))).toBe('AnswerIntentStale');
+        expect((await a.loadRead(read.linkDigest))?.consumed).toBe(true);
+        expect(await errorName(a.claimIntent(claimable(again, late.readAt)))).toBe('AnswerReadSpent');
+        // A read that saw the consumed read (begun after the claim) is a deliberate new read: it
+        // admits one new decision, and only one.
+        await a.saveRead(late, undefined, consumed);
+        expect((await a.loadRead(read.linkDigest))?.consumed).toBeUndefined();
+        expect((await a.claimIntent(claimable(again, late.readAt))).clientEventId).toBe(again.clientEventId);
+        expect((await a.loadRead(read.linkDigest))?.consumed).toBe(true);
+        // Only the store consumes a read.
+        expect(
+          await errorName(
+            a.saveRead(
+              { ...late, readAt: later(first, 7_200_000), consumed: true },
+              undefined,
+              observeRead(await a.loadRead(read.linkDigest)),
+            ),
+          ),
+        ).toBe('AnswerIntentStale');
+      }),
+    );
+
+    it(
+      'replaces a refused intent only on a later, unused read; two concurrent reads leave the later one',
+      withHarness(async (h, a) => {
+        const full = intentFor(h.bindings.a, 80, 'refused');
+        await seedIntent(a, full);
+        const refusedReadAt = (await a.loadIntent(full.key))!.readAt ?? full.updatedAt;
+        const retry = claimable(intentFor(h.bindings.a, 80), refusedReadAt);
+        expect(await errorName(a.claimIntent(retry))).toBe('AnswerReadSpent');
+        // Two reads that both saw the consumed read: the first is saved; the second only when later.
+        const seen = observeRead(await a.loadRead(full.linkDigest));
+        const r1 = { ...readOf(full), readAt: '2026-12-14T13:00:00.000Z' };
+        const r2 = { ...readOf(full), readAt: '2026-12-14T13:00:01.000Z' };
+        await a.saveRead(r1, undefined, seen);
+        expect(await errorName(a.saveRead(r1, undefined, seen))).toBe('AnswerIntentStale'); // a tie
+        await a.saveRead(r2, undefined, seen);
+        expect(await errorName(a.claimIntent(claimable(retry, r1.readAt)))).toBe('AnswerReadSpent');
+        expect((await a.claimIntent(claimable(retry, r2.readAt))).clientEventId).toBe(retry.clientEventId);
+      }),
+    );
+
+    // L-1032: an update is fenced by the decision and the version its writer saw; never an insert.
+    it(
+      'updates only the same decision at the version its writer saw; a stale or purged update writes nothing and inserts nothing',
+      withHarness(async (h, a) => {
+        const intent = claimable(intentFor(h.bindings.a, 90));
+        await a.saveRead(readOf(intent));
+        await a.claimIntent(intent);
+        const begun = { ...intent, sendBegun: true, updatedAt: later(intent) };
+        await a.updateIntent(begun, intent.updatedAt);
+        // Stale version, not later, another commitment: refused, nothing changed.
+        const unknown = { ...begun, state: 'unknown' as const, updatedAt: later(begun) };
+        expect(await errorName(a.updateIntent(unknown, intent.updatedAt))).toBe('AnswerIntentStale');
+        expect(
+          await errorName(a.updateIntent({ ...unknown, updatedAt: begun.updatedAt }, begun.updatedAt)),
+        ).toBe('AnswerIntentStale');
+        const other = intentFor(h.bindings.a, 90);
+        expect(
+          await errorName(
+            a.updateIntent({ ...other, sendBegun: true, updatedAt: later(begun) }, begun.updatedAt),
+          ),
+        ).toBe('AnswerIntentStale');
+        expect(await a.loadIntent(intent.key)).toEqual(begun);
+        await a.updateIntent(unknown, begun.updatedAt);
+        // Purged: an update is not an insert.
+        await h.purgeIntent(h.bindings.a, intent.key);
+        const accepted = {
+          ...unknown,
+          state: 'accepted' as const,
+          acceptedBy: 'acknowledgment' as const,
+          updatedAt: later(unknown),
+        };
+        expect(await errorName(a.updateIntent(accepted, unknown.updatedAt))).toBe('AnswerIntentStale');
+        expect(await a.loadIntent(intent.key)).toBeUndefined();
+        // Another generation's view never updates (nor finds) it.
+        await a.saveRead(
+          { ...readOf(intent), readAt: later(intent, 5_000) },
+          undefined,
+          observeRead(await a.loadRead(intent.linkDigest)),
+        );
+        const fresh = claimable(intentFor(h.bindings.a, 90), later(intent, 5_000));
+        await a.claimIntent(fresh);
+        const laterGen = await h.open(h.bindings.aLater);
+        await expect(
+          laterGen.updateIntent({ ...fresh, updatedAt: later(fresh) }, fresh.updatedAt),
+        ).rejects.toBeInstanceOf(Error);
+        expect(await a.loadIntent(fresh.key)).toEqual(fresh);
+      }),
+    );
+
+    // L-1032, the takeover: the first holder's lock is lost while its callback is alive; the next
+    // holder proceeds; the first resumes. A store whose lock cannot be lost (the local one, the
+    // memory one) runs the second holder outside the lock, which is what a lost lock amounts to; a
+    // hosted store runs this with its real lock and a terminated connection as well.
+    it(
+      'survives a takeover: the stale holder resumes to one durable commitment, the winner’s, and cannot overwrite or revive its own',
+      withHarness(async (h, a) => {
+        const holder = await h.open(h.bindings.a);
+        const next = await h.open(h.bindings.a);
+        const stale = claimable(intentFor(h.bindings.a, 95));
+        const winner = claimable(intentFor(h.bindings.a, 95));
+        await a.saveRead(readOf(stale));
+        let inside!: () => void;
+        const entered = new Promise<void>((r) => (inside = r));
+        let resume!: () => void;
+        const resumed = new Promise<void>((r) => (resume = r));
+        let initiallyAbsent = false;
+        let staleDispatched = false;
+        let staleSaw: string | undefined;
+        const first = holder.withAnswerLock(stale.key, 1_000, async () => {
+          initiallyAbsent = (await holder.loadIntent(stale.key)) === undefined;
+          inside();
+          await resumed; // the lock is lost here, the callback alive
+          const decided = await holder.claimIntent(stale);
+          staleSaw = decided.clientEventId;
+          if (decided.clientEventId !== stale.clientEventId) return 'resumed the winner';
+          await holder.updateIntent({ ...stale, sendBegun: true, updatedAt: later(stale) }, stale.updatedAt);
+          staleDispatched = true; // where the old callback would send
+          return 'sent its own';
+        });
+        await entered;
+        // The next holder, as if admitted after the first one's connection ended.
+        const won = await next.claimIntent(winner);
+        expect(won.clientEventId).toBe(winner.clientEventId);
+        await next.updateIntent({ ...winner, sendBegun: true, updatedAt: later(winner) }, winner.updatedAt);
+        resume();
+        expect(await first).toBe('resumed the winner');
+        expect(initiallyAbsent).toBe(true);
+        expect(staleDispatched).toBe(false);
+        expect(staleSaw).toBe(winner.clientEventId);
+        // The stale holder's own record cannot be written, nor the winner's from its old view.
+        expect(
+          await errorName(
+            holder.updateIntent({ ...stale, sendBegun: true, updatedAt: later(stale) }, stale.updatedAt),
+          ),
+        ).toBe('AnswerIntentStale');
+        expect(
+          await errorName(
+            holder.updateIntent(
+              { ...winner, state: 'unknown', sendBegun: true, updatedAt: later(winner, 2) },
+              winner.updatedAt,
+            ),
+          ),
+        ).toBe('AnswerIntentStale');
+        const saved = await a.loadIntent(stale.key);
+        expect(saved?.clientEventId === winner.clientEventId && saved?.sendBegun === true).toBe(true);
       }),
     );
 

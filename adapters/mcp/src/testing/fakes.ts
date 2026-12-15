@@ -5,8 +5,14 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
 import {
+  AnswerIntentStale,
   AnswerLockBusy,
   KeyedLock,
+  checkClaimable,
+  claimDecision,
+  readSaveAllowed,
+  updateAllowed,
+  type ReadObservation,
   MAX_OWN_LINKS,
   MAX_UNRESOLVED_ANSWERS,
   OWN_LINK_RETENTION_MS,
@@ -390,49 +396,81 @@ export class MemoryAnswerBackend {
     const admission = this.#admission;
     const authority = JSON.stringify(binding);
     const readKey = (digest: string) => `${JSON.stringify(binding)}\u0000${digest}`;
+    const loadReadNow = (digest: string): LinkReadRecord | undefined => {
+      const text = reads.get(readKey(digest));
+      if (text === undefined) return undefined;
+      const record = decodeLinkRead(JSON.parse(text), digest);
+      assertBindingAccess(record.binding, binding);
+      return record;
+    };
+    const loadIntentNow = (key: string): AnswerIntentRecord | undefined => {
+      const text = intents.get(key);
+      if (text === undefined) return undefined;
+      const record = decodeAnswerIntent(JSON.parse(text), key);
+      assertBindingAccess(record.binding, binding);
+      return record;
+    };
+    /** Inside the admission step: a place is free for a new unresolved intent at `at`. */
+    const room = async (at: string): Promise<void> => {
+      let open = 0;
+      for (const [key, text] of intents) {
+        if (key === at) continue;
+        const other = decodeAnswerIntent(JSON.parse(text), key);
+        if (JSON.stringify(other.binding) === authority && unresolved(other)) open++;
+      }
+      await tick();
+      if (open >= MAX_UNRESOLVED_ANSWERS)
+        throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
+    };
     return {
       binding,
       async loadRead(digest) {
-        const text = reads.get(readKey(digest));
-        if (text === undefined) return undefined;
-        const record = decodeLinkRead(JSON.parse(text), digest);
-        assertBindingAccess(record.binding, binding);
-        return record;
+        return loadReadNow(digest);
       },
       // A hosted store would resolve the save context to its Session; this one keeps nothing of it.
-      async saveRead(record: LinkReadRecord, _context?: AnswerSaveContext) {
+      // Every write below is one admission step per authority, with real waits inside it (as
+      // database round trips would be): the admission lock, not the event loop, makes it atomic.
+      async saveRead(record: LinkReadRecord, _context?: AnswerSaveContext, observed: ReadObservation = null) {
         const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
         assertBindingAccess(snapshot.binding, binding);
-        reads.set(readKey(snapshot.linkDigest), JSON.stringify(snapshot));
+        await admission.run(authority, 30_000, async () => {
+          const stored = loadReadNow(snapshot.linkDigest);
+          await tick();
+          if (!readSaveAllowed(stored, snapshot, observed)) throw new AnswerIntentStale();
+          reads.set(readKey(snapshot.linkDigest), JSON.stringify(snapshot));
+        });
       },
       async loadIntent(key) {
-        const text = intents.get(key);
-        if (text === undefined) return undefined;
-        const record = decodeAnswerIntent(JSON.parse(text), key);
-        assertBindingAccess(record.binding, binding);
-        return record;
+        return loadIntentNow(key);
       },
-      async saveIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext) {
+      async claimIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext) {
         const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
         assertBindingAccess(snapshot.binding, binding);
-        if (!unresolved(snapshot)) return void intents.set(snapshot.key, JSON.stringify(snapshot));
-        // Count and insert as one step per authority, with a real wait between them (as a database
-        // round trip would be): the admission lock, not the event loop, makes it atomic.
+        checkClaimable(snapshot);
+        return admission.run(authority, 30_000, async () => {
+          const stored = loadIntentNow(snapshot.key);
+          const read = loadReadNow(snapshot.linkDigest);
+          await tick();
+          const decision = claimDecision(stored, read, snapshot);
+          if (decision.kind === 'recover') return decision.intent;
+          await room(snapshot.key);
+          intents.set(snapshot.key, JSON.stringify(snapshot));
+          reads.set(readKey(snapshot.linkDigest), JSON.stringify({ ...read!, consumed: true }));
+          return decodeAnswerIntent(JSON.parse(JSON.stringify(snapshot)), snapshot.key);
+        });
+      },
+      async updateIntent(
+        record: AnswerIntentRecord,
+        expectedUpdatedAt: string,
+        _context?: AnswerSaveContext,
+      ) {
+        const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
+        assertBindingAccess(snapshot.binding, binding);
         await admission.run(authority, 30_000, async () => {
-          const current = intents.get(snapshot.key);
-          const already =
-            current !== undefined && unresolved(decodeAnswerIntent(JSON.parse(current), snapshot.key));
-          if (!already) {
-            let open = 0;
-            for (const [key, text] of intents) {
-              if (key === snapshot.key) continue;
-              const other = decodeAnswerIntent(JSON.parse(text), key);
-              if (JSON.stringify(other.binding) === authority && unresolved(other)) open++;
-            }
-            await tick();
-            if (open >= MAX_UNRESOLVED_ANSWERS)
-              throw new AdapterError('STATE_STORE_FULL', 'Too many unresolved answers.');
-          }
+          const stored = loadIntentNow(snapshot.key);
+          await tick();
+          if (!updateAllowed(stored, snapshot, expectedUpdatedAt)) throw new AnswerIntentStale();
+          if (unresolved(snapshot) && !unresolved(stored!)) await room(snapshot.key);
           intents.set(snapshot.key, JSON.stringify(snapshot));
         });
       },
@@ -500,18 +538,26 @@ export function faultyStore(
   plan: { failSave?: (record: AnswerIntentRecord, count: number) => 'fail' | 'crash' | undefined },
 ): AnswerStore {
   let count = 0;
+  // An intent's save is its claim or one of its updates, counted together in order.
+  const fault = (record: AnswerIntentRecord) => {
+    count++;
+    const what = plan.failSave?.(record, count);
+    if (what === 'fail')
+      throw new AdapterError('STATE_STORE_ERROR', 'The answer could not be saved durably.', true);
+    if (what === 'crash') throw new Crash('killed while saving');
+  };
   const wrapped: AnswerStore = {
     binding: inner.binding,
     loadRead: (d) => inner.loadRead(d),
-    saveRead: (r, context) => inner.saveRead(r, context),
+    saveRead: (r, context, observed) => inner.saveRead(r, context, observed),
     loadIntent: (k) => inner.loadIntent(k),
-    async saveIntent(record, context) {
-      count++;
-      const what = plan.failSave?.(record, count);
-      if (what === 'fail')
-        throw new AdapterError('STATE_STORE_ERROR', 'The answer could not be saved durably.', true);
-      if (what === 'crash') throw new Crash('killed while saving');
-      return inner.saveIntent(record, context);
+    async claimIntent(record, context) {
+      fault(record);
+      return inner.claimIntent(record, context);
+    },
+    async updateIntent(record, expected, context) {
+      fault(record);
+      return inner.updateIntent(record, expected, context);
     },
     withAnswerLock: (k, w, fn) => inner.withAnswerLock(k, w, fn),
     markOwnLink: (r, place) => inner.markOwnLink(r, place),
@@ -551,14 +597,18 @@ export function recordingStore(inner: AnswerStore): { store: AnswerStore; saves:
   const store: AnswerStore = {
     binding: inner.binding,
     loadRead: (d) => inner.loadRead(d),
-    async saveRead(record, context) {
+    async saveRead(record, context, observed) {
       note('read', record.linkDigest, record.door, context);
-      return inner.saveRead(record, context);
+      return inner.saveRead(record, context, observed);
     },
     loadIntent: (k) => inner.loadIntent(k),
-    async saveIntent(record, context) {
+    async claimIntent(record, context) {
       note('intent', record.key, record.door, context);
-      return inner.saveIntent(record, context);
+      return inner.claimIntent(record, context);
+    },
+    async updateIntent(record, expected, context) {
+      note('intent', record.key, record.door, context);
+      return inner.updateIntent(record, expected, context);
     },
     withAnswerLock: (k, w, fn) => inner.withAnswerLock(k, w, fn),
     markOwnLink: (r, place) => inner.markOwnLink(r, place),

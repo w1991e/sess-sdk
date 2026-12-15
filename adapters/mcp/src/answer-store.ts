@@ -136,6 +136,110 @@ export interface LinkReadRecord {
   readAt: string;
   /** `public`: a public link's card (its answer starts an exchange). Never on a private link's read. */
   door?: 'public';
+  /**
+   * L-1031: set by the store, in the same step that admitted the intent made on this read
+   * (`claimIntent`). A consumed read admits nothing again: only a later read does. It is kept no
+   * longer than any read (the retention, from `readAt`) and holds nothing of the answer.
+   */
+  consumed?: true;
+}
+
+/**
+ * What a read observed of the stored read before it asked Sess (L-1031): its `readAt` and whether
+ * it was consumed, or null for none. `saveRead` takes it so that a read that began before an
+ * answer was admitted cannot put the consumed read back (see `readSaveAllowed`).
+ */
+export type ReadObservation = { readonly readAt: string; readonly consumed: boolean } | null;
+
+/** The observation of a stored read (or of none). */
+export function observeRead(read: LinkReadRecord | undefined): ReadObservation {
+  return read === undefined ? null : { readAt: read.readAt, consumed: read.consumed === true };
+}
+
+/**
+ * L-1031, the one rule every store applies, inside the step that writes the read: a read may be
+ * saved over `stored` (this authority's live read of the link, or undefined) when it is later than
+ * it, and, if `stored` is consumed, only when the read observed that same consumed read before it
+ * asked Sess (a deliberate read made after the answer, not one that began before it). A read that
+ * began before an admission and returns after it, even after the intent was purged, is refused.
+ */
+export function readSaveAllowed(
+  stored: LinkReadRecord | undefined,
+  record: LinkReadRecord,
+  observed: ReadObservation,
+): boolean {
+  if (record.consumed !== undefined) return false; // only claimIntent consumes a read
+  if (stored === undefined) return true;
+  if (!(Date.parse(record.readAt) > Date.parse(stored.readAt))) return false;
+  if (stored.consumed !== true) return true;
+  return observed !== null && observed.consumed && observed.readAt === stored.readAt;
+}
+
+/**
+ * L-1031 and L-1032, the one decision every store makes in `claimIntent`, inside its admission
+ * step, given this authority's live intent at the key and its live read of the link:
+ * - a live intent that is not refused is the decision: `recover` it (nothing is written, the read
+ *   is not consumed, and the caller resumes it, never its own record);
+ * - otherwise `insert` the claimed record, which needs the matching unused read (the read the
+ *   record was made on: same `readAt` and revision, not consumed) and, over a refused intent, a
+ *   read later than the one the refused intent was made on. Without it the claim throws
+ *   `AnswerReadSpent` and nothing is written.
+ */
+export function claimDecision(
+  storedIntent: AnswerIntentRecord | undefined,
+  storedRead: LinkReadRecord | undefined,
+  record: AnswerIntentRecord,
+): { kind: 'recover'; intent: AnswerIntentRecord } | { kind: 'insert' } {
+  if (storedIntent !== undefined && storedIntent.state !== 'refused')
+    return { kind: 'recover', intent: storedIntent };
+  if (
+    storedRead === undefined ||
+    storedRead.consumed === true ||
+    storedRead.readAt !== record.readAt ||
+    storedRead.revision !== record.revision ||
+    (storedIntent !== undefined &&
+      !(Date.parse(record.readAt!) > Date.parse(storedIntent.readAt ?? storedIntent.updatedAt)))
+  )
+    throw new AnswerReadSpent();
+  return { kind: 'insert' };
+}
+
+/** What a claimed record must be: a new decision, saved before anything is sent. */
+export function checkClaimable(record: AnswerIntentRecord): void {
+  if (
+    record.state !== 'pending' ||
+    record.sendBegun ||
+    record.secret === undefined ||
+    record.request.data === undefined ||
+    record.readAt === undefined ||
+    record.acceptedBy !== undefined ||
+    record.refusal !== undefined ||
+    record.file !== undefined ||
+    record.fileReturnedAt !== undefined ||
+    record.privateLink !== undefined
+  )
+    corrupt();
+}
+
+/**
+ * L-1032, the one rule every store applies in `updateIntent`, inside the step that writes it: the
+ * update replaces `stored` (this authority's live intent at the key) only when it is the same
+ * decision (the same commitment) at the version the writer last saw (`expectedUpdatedAt`), and the
+ * update is later than it. A missing record (purged, aged out, another generation's) is never
+ * inserted by an update, and a writer whose view is stale (its lock lost, another call moved on)
+ * changes nothing.
+ */
+export function updateAllowed(
+  stored: AnswerIntentRecord | undefined,
+  record: AnswerIntentRecord,
+  expectedUpdatedAt: string,
+): boolean {
+  return (
+    stored !== undefined &&
+    stored.clientEventId === record.clientEventId &&
+    stored.updatedAt === expectedUpdatedAt &&
+    Date.parse(record.updatedAt) > Date.parse(expectedUpdatedAt)
+  );
 }
 
 const LINK_DIGEST = /^ld_[A-Za-z0-9_-]{43}$/;
@@ -350,6 +454,7 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   } else if (r.questionDigest !== undefined || r.fields !== undefined || r.actions.length !== 0) corrupt();
   if (!str(r.readAt, INSTANT)) corrupt();
   if (r.door !== undefined && r.door !== 'public') corrupt();
+  if (r.consumed !== undefined && r.consumed !== true) corrupt();
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
 
@@ -394,6 +499,37 @@ export class AnswerLockBusy extends Error {
 }
 
 /**
+ * Raised by `claimIntent` when the read the intent was made on is not there unused (L-1031): it
+ * was consumed by an earlier admission, replaced, aged out, or never saved. Nothing was written.
+ */
+export class AnswerReadSpent extends Error {
+  constructor() {
+    super('The read this answer was made on admits nothing now.');
+    this.name = 'AnswerReadSpent';
+  }
+}
+
+/**
+ * Raised by `updateIntent` and `saveRead` when the writer's view is stale (L-1031, L-1032): the
+ * record is gone or another decision, another call has moved it on, or (a read) an answer was
+ * admitted after the read began. Nothing was written.
+ */
+export class AnswerIntentStale extends Error {
+  constructor() {
+    super('The saved answer changed since this call read it.');
+    this.name = 'AnswerIntentStale';
+  }
+}
+
+/** True for one of the store's errors by name (a hosted store may bring its own copy of the class). */
+export function isStoreError(
+  error: unknown,
+  name: 'AnswerLockBusy' | 'AnswerReadSpent' | 'AnswerIntentStale',
+): boolean {
+  return error instanceof Error && error.name === name;
+}
+
+/**
  * The answer store one authority's calls use (local: the profile directory; hosted: the Sess
  * runtime's sealed, grant-bound handle store). One instance is a view bound to `binding`; every
  * record it returns has passed the decoder above and belongs to that authority.
@@ -401,19 +537,43 @@ export class AnswerLockBusy extends Error {
  * Its contract, proven for any implementation by `answerStoreContract` (tests/answer-store-contract.ts):
  * - `loadIntent`/`loadRead` return undefined when there is none, and never another authority's
  *   record; a record of another authority under the same key is not disclosed.
- * - `saveIntent`/`saveRead` are durable before they return, whole or not at all; a failure is an
- *   AdapterError `STATE_STORE_ERROR`, and the caller sends nothing.
- * - Admission is atomic per authority (#115-1): a `saveIntent` that would add an unresolved intent
- *   (none unresolved at its key yet) counts this authority's unresolved intents and inserts the
- *   record as one step, so two saves for two different keys can never both take the last place.
- *   At `MAX_UNRESOLVED_ANSWERS` it refuses `STATE_STORE_FULL` and saves nothing; it never evicts an
- *   unresolved one. Updating an unresolved intent, or saving a resolved one, needs no place.
- * - `withAnswerLock(key, waitMs, fn)` runs `fn` exclusively for `key` across every process that
- *   shares the store. The lock is held for the whole of `fn` (the live operation) and is released
- *   when `fn` ends or its process dies, never while `fn` is alive. A waiter that does not get it
- *   within `waitMs` gets `AnswerLockBusy`, and `fn` does not run.
+ * - `claimIntent`/`updateIntent`/`saveRead` are durable before they return, whole or not at all; a
+ *   failure is an AdapterError `STATE_STORE_ERROR`, and the caller sends nothing.
+ * - One decision per key (L-1032): `claimIntent(record)` is one atomic step under the authority's
+ *   admission: it returns the live intent already decided at `record.key` (not refused) unchanged,
+ *   or inserts `record` and returns it (`claimDecision`). Two claims for one key, from any number of
+ *   processes, live or stale, end with one durable commitment, and both callers get it. Nothing
+ *   else creates an intent: an update never inserts.
+ * - One read, one admission (L-1031): the claim that inserts consumes, in that same step, the read
+ *   the record was made on (same `readAt` and revision, not yet consumed; over a refused intent, a
+ *   later read than the refused one's), and refuses with `AnswerReadSpent`, writing nothing, when
+ *   there is none. `saveRead(record, context, observed)` writes a read only by `readSaveAllowed`:
+ *   later than the stored read, and over a consumed read only when `observed` (what the read saw
+ *   before it asked Sess) is that consumed read; otherwise it throws `AnswerIntentStale` and writes
+ *   nothing. So a read that began before an admission never re-arms it, also after the intent was
+ *   purged while the read was kept. A consumed read is kept no longer than any read.
+ * - Fenced updates (L-1032): `updateIntent(record, expectedUpdatedAt)` writes only by
+ *   `updateAllowed`: the live intent at the key has the same commitment and exactly
+ *   `expectedUpdatedAt`, and `record.updatedAt` is later; otherwise `AnswerIntentStale`, nothing
+ *   written. A purged, aged-out or other generation's record is not recreated, and a writer whose
+ *   lock was lost cannot overwrite the decision of the call that took over.
+ * - Admission is atomic per authority (#115-1): a claim or update that would add an unresolved
+ *   intent (none unresolved at its key yet) counts this authority's unresolved intents and writes
+ *   the record as one step, so two claims for two different keys can never both take the last
+ *   place. At `MAX_UNRESOLVED_ANSWERS` it refuses `STATE_STORE_FULL` and writes nothing (the read is
+ *   not consumed); it never evicts an unresolved one. Updating an unresolved intent, or writing a
+ *   resolved one, needs no place.
+ * - `withAnswerLock(key, waitMs, fn)` runs `fn` for `key` one holder at a time while the store can
+ *   tell (a waiter that does not get it within `waitMs` gets `AnswerLockBusy`, and `fn` does not
+ *   run). It serves liveness, not safety: a lock can be lost while `fn` is still alive (a hosted
+ *   store's connection ends and another holder is admitted). Safety is the durable decision above,
+ *   `claimIntent` and `updateIntent`, never the lifetime of `fn`. The connector writes through
+ *   `updateIntent` before each request that could send an answer (its first send, the exact resend
+ *   of unknown recovery, the continuation's rediscovery), so a holder that lost the decision sends
+ *   nothing new. A request already sent cannot be recalled: what is required is one accepted
+ *   effect (one commitment), not exactly one network attempt.
  * - Lock order: the per-intent `withAnswerLock` may be held while the store takes its per-authority
- *   admission step (inside `saveIntent`, `markOwnLink`, `reserveOwnLink`, `releaseOwnLink`); that
+ *   admission step (inside `claimIntent`, `updateIntent`, `saveRead`, `markOwnLink`, `reserveOwnLink`, `releaseOwnLink`); that
  *   step takes no other lock and makes no request, so no cycle is possible.
  * - An intent's `secret` and `privateLink` (a public link's continuation) come back exactly as saved,
  *   and every other member too; a hosted store seals both at rest and never logs them. An intent
@@ -429,14 +589,28 @@ export class AnswerLockBusy extends Error {
 export interface AnswerStore {
   readonly binding: Binding;
   loadRead(linkDigest: string): Promise<LinkReadRecord | undefined>;
-  /** `context`: what the store may use to end the read with its Session (never part of the record). */
-  saveRead(record: LinkReadRecord, context?: AnswerSaveContext): Promise<void>;
+  /**
+   * `context`: what the store may use to end the read with its Session (never part of the record).
+   * `observed`: what the read saw of the stored read before it asked Sess (`observeRead`); absent
+   * means null (none). Written only by `readSaveAllowed`, else `AnswerIntentStale`.
+   */
+  saveRead(record: LinkReadRecord, context?: AnswerSaveContext, observed?: ReadObservation): Promise<void>;
   loadIntent(key: string): Promise<AnswerIntentRecord | undefined>;
   /**
-   * Saves an intent; a new unresolved one is admitted atomically against the bound (above).
-   * `context`: as for `saveRead`, given with every save of a private link's intent.
+   * Creates the intent at `record.key`, or returns the one already decided there
+   * (`claimDecision`), as one step with admission and the read's consumption (above). `record` is
+   * a new decision (`checkClaimable`). `context`: as for `saveRead`.
    */
-  saveIntent(record: AnswerIntentRecord, context?: AnswerSaveContext): Promise<void>;
+  claimIntent(record: AnswerIntentRecord, context?: AnswerSaveContext): Promise<AnswerIntentRecord>;
+  /**
+   * Replaces the live intent at `record.key` when it is the same decision at `expectedUpdatedAt`
+   * (`updateAllowed`), else `AnswerIntentStale`; never inserts. `context`: as for `saveRead`.
+   */
+  updateIntent(
+    record: AnswerIntentRecord,
+    expectedUpdatedAt: string,
+    context?: AnswerSaveContext,
+  ): Promise<void>;
   withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T>;
   saveFile?(key: string, text: string): Promise<string>;
   /**
@@ -758,14 +932,23 @@ export class ProfileAnswerStore implements AnswerStore {
   }
 
   // The save context is not kept: the local store has no Session to end a record with.
-  async saveRead(record: LinkReadRecord, _context?: AnswerSaveContext): Promise<void> {
+  async saveRead(
+    record: LinkReadRecord,
+    _context?: AnswerSaveContext,
+    observed: ReadObservation = null,
+  ): Promise<void> {
     const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
     assertBindingAccess(snapshot.binding, this.binding);
-    await this.#write(
-      this.#reads,
-      join(this.#reads, `${readKey(this.binding, snapshot.linkDigest)}.json`),
-      snapshot,
-    );
+    // In the admission step a claim consumes reads in, so the two never interleave (L-1031).
+    await this.#admit(this.#intents, async () => {
+      if (!readSaveAllowed(await this.loadRead(snapshot.linkDigest), snapshot, observed))
+        throw new AnswerIntentStale();
+      await this.#write(this.#reads, this.#readPath(snapshot.linkDigest), snapshot);
+    });
+  }
+
+  #readPath(digest: string): string {
+    return join(this.#reads, `${readKey(this.binding, digest)}.json`);
   }
 
   async loadIntent(key: string): Promise<AnswerIntentRecord | undefined> {
@@ -777,21 +960,47 @@ export class ProfileAnswerStore implements AnswerStore {
     return record;
   }
 
-  async saveIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext): Promise<void> {
+  /**
+   * One admission step per authority (#115-1, L-1031, L-1032): the decision at the key, the room,
+   * the intent and its read's consumption. A file system has no transaction: the intent is written
+   * first and put back as it was if the read cannot be consumed, so a failed claim leaves neither.
+   * (A crash between the two leaves the intent with its read unconsumed: the intent is found first
+   * by every later call, and a resolved intent is pruned no sooner than the read it was made on.)
+   */
+  async claimIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext): Promise<AnswerIntentRecord> {
+    const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
+    assertBindingAccess(snapshot.binding, this.binding);
+    checkClaimable(snapshot);
+    const path = join(this.#intents, `${snapshot.key}.json`);
+    return this.#admit(this.#intents, async () => {
+      const stored = await this.loadIntent(snapshot.key);
+      const read = await this.loadRead(snapshot.linkDigest);
+      const decision = claimDecision(stored, read, snapshot);
+      if (decision.kind === 'recover') return decision.intent;
+      await this.#intentRoom(snapshot.key); // over none or a refused one: a new place
+      await this.#write(this.#intents, path, snapshot);
+      try {
+        await this.#write(this.#reads, this.#readPath(snapshot.linkDigest), { ...read!, consumed: true });
+      } catch (error) {
+        await (stored ? this.#write(this.#intents, path, stored) : this.#unlink(path)).catch(() => undefined);
+        throw error;
+      }
+      return decodeAnswerIntent(JSON.parse(JSON.stringify(snapshot)), snapshot.key);
+    });
+  }
+
+  async updateIntent(
+    record: AnswerIntentRecord,
+    expectedUpdatedAt: string,
+    _context?: AnswerSaveContext,
+  ): Promise<void> {
     const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
     assertBindingAccess(snapshot.binding, this.binding);
     const path = join(this.#intents, `${snapshot.key}.json`);
-    if (!unresolved(snapshot)) return this.#write(this.#intents, path, snapshot);
-    // Admission and insertion as one step per authority (#115-1).
     await this.#admit(this.#intents, async () => {
-      let already = false;
-      try {
-        const current = await this.#read(path);
-        already = current !== undefined && unresolved(decodeAnswerIntent(current, snapshot.key));
-      } catch {
-        already = true; // an unreadable record at this key already counts
-      }
-      if (!already) await this.#intentRoom(snapshot.key);
+      const stored = await this.loadIntent(snapshot.key);
+      if (!updateAllowed(stored, snapshot, expectedUpdatedAt)) throw new AnswerIntentStale();
+      if (unresolved(snapshot) && !unresolved(stored!)) await this.#intentRoom(snapshot.key);
       await this.#write(this.#intents, path, snapshot);
     });
   }
