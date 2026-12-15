@@ -21,6 +21,8 @@ export type WebhookEvent = components['schemas']['WebhookDelivery'] & {
   ask_id?: string;
   /** Beside a receipt v2 only: the revision envelope the receipt commits to. */
   revision_envelope?: RevisionEnvelope;
+  /** The route the answer was accepted through: a route, not who answered; absent where Sess recorded none. */
+  accepted_through?: 'form' | 'json';
 };
 /** An `ask.closed` delivery: a Sess Ask closed. Its `event_id` equals the `webhook-id` header. */
 export interface AskClosed {
@@ -256,6 +258,9 @@ export function verifyWebhook(
   // A receipt v2's message carries its revision envelope beside the receipt; a receipt v1's has
   // exactly the members it always had. The envelope itself is judged by receipt verification.
   const withEnvelope = Object.hasOwn(value, 'revision_envelope');
+  // Sess Decision 0022 A1: the route an answer was accepted through (`form` or `json`), only where
+  // Sess recorded one; a route, never the actor. Every other message has no such member.
+  const withRoute = Object.hasOwn(value, 'accepted_through');
   if (
     value.type !== 'response.accepted' ||
     !exactKeys(value, [
@@ -270,7 +275,9 @@ export function verifyWebhook(
       'receipt',
       ...(withAsk ? ['ask_id'] : []),
       ...(withEnvelope ? ['revision_envelope'] : []),
+      ...(withRoute ? ['accepted_through'] : []),
     ]) ||
+    (withRoute && value.accepted_through !== 'form' && value.accepted_through !== 'json') ||
     (withAsk && (typeof value.ask_id !== 'string' || !ASK_ID.test(value.ask_id))) ||
     (withEnvelope && (!isRecord(value.revision_envelope) || typeof value.receipt !== 'string')) ||
     typeof value.event_id !== 'string' ||

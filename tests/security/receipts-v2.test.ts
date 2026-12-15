@@ -602,6 +602,33 @@ describe('receipt v2: decoders keep revision_envelope beside the receipt', () =>
   });
 });
 
+describe('Sess Decision 0022 A1: the reads keep accepted_through beside the receipt', () => {
+  it.each(['form', 'json'] as const)('AcceptedResponse and SessionEvents keep the route %s', (route) => {
+    for (const response of [fixture().response, fixtureV2().response]) {
+      const routed = { ...response, accepted_through: route };
+      const decoded = decodeAccepted(structuredClone(routed));
+      expect(decoded).toEqual(routed);
+      expect(decoded.accepted_through).toBe(route);
+      const event = {
+        event_id: eventId,
+        sequence: 1,
+        type: 'response.accepted',
+        revision: 1,
+        actor: { assurance: 'link_holder' },
+        action_id: 'submit',
+        data: routed.data,
+        created_at: routed.accepted_at,
+        receipt: routed.receipt,
+        ...(routed.revision_envelope === undefined ? {} : { revision_envelope: routed.revision_envelope }),
+        accepted_through: route,
+      };
+      const events = decodeEvents(structuredClone({ id: sessionId, events: [event] }), sessionId);
+      expect(events.events[0]).toEqual(event);
+      expect(events.events[0]?.accepted_through).toBe(route);
+    }
+  });
+});
+
 describe('receipt v2: the response.accepted webhook message', () => {
   const secret = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
   const headers = (raw: string) => {
@@ -654,6 +681,25 @@ describe('receipt v2: the response.accepted webhook message', () => {
       ),
     ).rejects.toMatchObject(REVISION);
   });
+
+  it.each(['form', 'json'] as const)(
+    'carries the route %s before the envelope, and its receipt still verifies with it (Sess Decision 0022 A1)',
+    async (route) => {
+      const v2 = fixtureV2();
+      const routed = { ...message(v2.response), accepted_through: route, revision_envelope: v2.envelope };
+      const raw = JSON.stringify(routed);
+      const verified = verifyWebhook(raw, headers(raw), { secret });
+      expect(verified).toEqual(routed);
+      if (verified.type !== 'response.accepted') throw new Error('expected an accepted event');
+      expect(verified.accepted_through).toBe(route);
+      await expect(
+        verifyDecisionReceipt(
+          { ...v2.input, receipt: verified.receipt, revisionEnvelope: verified.revision_envelope },
+          options,
+        ),
+      ).resolves.toMatchObject({ sess_receipt: 2 });
+    },
+  );
 
   it('refuses an envelope that is not an object, or beside no receipt', () => {
     const v2 = fixtureV2();
