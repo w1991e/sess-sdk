@@ -434,6 +434,7 @@ describe('the route an answer was accepted through (Sess Decision 0022 A1)', () 
   it.each([
     ['an unknown value', { accepted_through: 'email' }],
     ['an upper-case value', { accepted_through: 'FORM' }],
+    ['a trailing space', { accepted_through: 'form ' }],
     ['an empty value', { accepted_through: '' }],
     ['an explicit null', { accepted_through: null }],
     ['a number', { accepted_through: 1 }],

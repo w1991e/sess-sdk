@@ -1,6 +1,8 @@
 import { Webhook } from 'standardwebhooks';
 import { SessError } from '../errors.js';
 import type { components } from '../generated/openapi.js';
+import { validAcceptedThrough } from '../internal/decode.js';
+import type { WebhookDelivery } from '../types.js';
 import {
   checkedInstant,
   deepFreeze,
@@ -16,13 +18,11 @@ import type { RevisionEnvelope } from '../receipts/envelope.js';
  * A `response.accepted` delivery. A receipt v2's message also carries `revision_envelope` beside
  * `receipt` (receipt-v2 §10); a receipt v1's message has no such member.
  */
-export type WebhookEvent = components['schemas']['WebhookDelivery'] & {
+export type WebhookEvent = WebhookDelivery & {
   /** Only for a respondent of a Sess Ask: the Ask's ID (`ask_…`). */
   ask_id?: string;
   /** Beside a receipt v2 only: the revision envelope the receipt commits to. */
   revision_envelope?: RevisionEnvelope;
-  /** The route the answer was accepted through: a route, not who answered; absent where Sess recorded none. */
-  accepted_through?: 'form' | 'json';
 };
 /** An `ask.closed` delivery: a Sess Ask closed. Its `event_id` equals the `webhook-id` header. */
 export interface AskClosed {
@@ -277,7 +277,7 @@ export function verifyWebhook(
       ...(withEnvelope ? ['revision_envelope'] : []),
       ...(withRoute ? ['accepted_through'] : []),
     ]) ||
-    (withRoute && value.accepted_through !== 'form' && value.accepted_through !== 'json') ||
+    !validAcceptedThrough(value) ||
     (withAsk && (typeof value.ask_id !== 'string' || !ASK_ID.test(value.ask_id))) ||
     (withEnvelope && (!isRecord(value.revision_envelope) || typeof value.receipt !== 'string')) ||
     typeof value.event_id !== 'string' ||
