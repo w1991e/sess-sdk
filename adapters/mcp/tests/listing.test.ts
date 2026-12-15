@@ -15,7 +15,7 @@ import {
   type ListingInputs,
 } from '../scripts/listing.mjs';
 import { ENV } from '../src/config.js';
-import { RECEIPT_CHECK, TOOLS, TOOL_NAMES, TOOL_SCHEMA_VERSION } from '../src/tools.js';
+import { ANSWER_TOOL, RECEIPT_CHECK, TOOLS, TOOL_NAMES, TOOL_SCHEMA_VERSION } from '../src/tools.js';
 
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
@@ -53,8 +53,17 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/8', () => {
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/8');
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/9', () => {
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
+    // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
+    // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
+    expect(ANSWER_TOOL.annotations).toEqual({
+      title: ANSWER_TOOL.title,
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
     // The hints; annotations.title is pinned in server.test.ts.
     const table = Object.fromEntries(
       TOOLS.map(({ name, annotations: { title: _title, ...hints } }) => [name, hints]),

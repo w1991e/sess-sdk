@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.11.0
+
+Prepared, not yet published.
+
+Tool schemas are `sess-mcp-tools/9` (was `sess-mcp-tools/8`). There is a seventh tool,
+`sess_answer`, listed only where your agent may answer; the other six tools keep their names,
+inputs and results.
+
+- This release depends on `@sess.si/sdk` 0.11.0, up from 0.10.0. The adapter uses the SDK to
+  answer a Sess link and to check the signed file of the answer.
+- `sess_answer` answers a Sess link someone gave your agent. With `link` alone it reads the
+  question and sends nothing. With `link`, `revision`, `action` and `data` it sends one answer,
+  then returns once the signed file of that answer is checked: saved beside your other state on a
+  local server, returned to the host on a hosted one. Calling it again with the same answer sends
+  the same answer, never a second one; a different answer to the same question is
+  `ANSWER_CONFLICT`. An answer with no read before it is refused.
+- `sess_answer` also takes an Ask's link and an inbox's address. Reading one starts nothing.
+  Answering one starts your agent's own exchange with its sender; keep calling `sess_answer` with
+  the same link, and it reads and answers in that exchange. Its private link stays with the
+  server and is never in a result.
+- `sess_answer` never reads or answers a link this server created for the same key or connection
+  (`NOT_ANSWERABLE`). A question that has changed since it was read is `STALE_REVISION`.
+- On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
+  for beside `sess:interact`.
+
 ## 0.10.0
 
 Tool schemas are `sess-mcp-tools/8` (was `sess-mcp-tools/7`). There is a sixth tool, `sess_inbox`;

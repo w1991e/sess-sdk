@@ -65,10 +65,15 @@ assert(
   JSON.stringify(manifest.exports) ===
     JSON.stringify({
       './http': { types: './dist/http.d.ts', default: './dist/http.js' },
+      './testing': { types: './dist/testing/index.d.ts', default: './dist/testing/index.js' },
       './package.json': './package.json',
     }),
-  'export boundary drift (./http and ./package.json only)',
+  'export boundary drift (./http, ./testing and ./package.json only)',
 );
+// ./testing is test code (the answer store's contract, sess_answer's scenarios and their fakes).
+// The caller hands it its test API (describe, it, expect), so it imports no test runner and adds
+// no dependency or peer; no runtime module imports it.
+assert(manifest.peerDependencies === undefined, 'peer boundary drift (the adapter declares no peers)');
 assert(
   !Object.keys(lock.packages).some((p) => /openclaw/i.test(p)),
   'the MCP adapter must not depend on any OpenClaw package',
@@ -78,7 +83,7 @@ const install = await installPacked();
 const { packed, tarball, consumer, binPath, installed } = install;
 assert(packed.id === `${manifest.name}@${manifest.version}`, 'npm pack identity drift');
 const allowed =
-  /^(?:dist\/(?:internal\/)?[a-z-]+\.(?:js|d\.ts)|README\.md|CHANGELOG\.md|LICENSE|NOTICE|compatibility\.json|package\.json)$/;
+  /^(?:dist\/(?:internal\/|testing\/)?[a-z-]+\.(?:js|d\.ts)|README\.md|CHANGELOG\.md|LICENSE|NOTICE|compatibility\.json|package\.json)$/;
 for (const file of packed.files) assert(allowed.test(file.path), `unexpected tarball file: ${file.path}`);
 // Hygiene of the exact packed bytes: no maps, fixtures, non-public hosts, credential-shaped
 // strings or internal references (repository root scripts/check-packed-hygiene.mjs).
@@ -89,6 +94,8 @@ for (const required of [
   'dist/http.js',
   'dist/http.d.ts',
   'dist/internal/shared.js',
+  'dist/testing/index.js',
+  'dist/testing/index.d.ts',
   'README.md',
   'LICENSE',
   'NOTICE',
@@ -110,6 +117,7 @@ const allowedSpecifier = (file, specifier) =>
   specifier === '@modelcontextprotocol/server/stdio' ||
   specifier === '@modelcontextprotocol/node' ||
   specifier === '@sess.si/sdk';
+const isTesting = (file) => file.startsWith('dist/testing/');
 for (const file of packed.files.filter((f) => /\.[cm]?js$/.test(f.path))) {
   const text = await readFile(join(installed, file.path), 'utf8');
   const specifiers = [
@@ -124,11 +132,18 @@ for (const file of packed.files.filter((f) => /\.[cm]?js$/.test(f.path))) {
     specifiers.push(literal[2]);
   }
   assert(!/\brequire\s*\(/.test(text), `${file.path} uses require()`);
-  for (const specifier of specifiers)
+  for (const specifier of specifiers) {
     assert(
       allowedSpecifier(file.path, specifier),
       `${file.path} imports outside the package boundary: ${specifier}`,
     );
+    // No runtime module imports test code.
+    if (!isTesting(file.path))
+      assert(
+        !/(?:^|\/)testing\//.test(specifier),
+        `${file.path} imports ./testing, which is test code: ${specifier}`,
+      );
+  }
   assert(!/openclaw|adapters\/shared/i.test(text), `${file.path} references a sibling adapter`);
 }
 const state = await mkdtemp(join(tmpdir(), 'sess-mcp-state-'));
@@ -354,7 +369,7 @@ process.stdout.write(JSON.stringify({
       'unconfigured call fails closed without writing state',
       'server-side rejection of __proto__ and unknown argument keys',
       'import boundary: node:, own relative files, @modelcontextprotocol/server(/stdio), @modelcontextprotocol/node and SESS SDK only',
-      'exports: ./http (with types) and ./package.json only',
+      'exports: ./http and ./testing (with types) and ./package.json only; no runtime module imports ./testing',
       '@sess.si/mcp/http from the consumer: tools/list, 401 challenge and unsafe-key rejection without network or store',
     ],
   };

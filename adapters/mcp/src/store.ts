@@ -238,16 +238,12 @@ function obj(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-/** Version-checked decode of a persisted record before any network dispatch. */
-export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord {
-  const r = obj(raw);
-  if (r.schema !== RECORD_SCHEMA)
-    throw new AdapterError(
-      'STATE_STORE_ERROR',
-      'A saved exchange record uses an unsupported format version. It was left unchanged and nothing was sent.',
-    );
-  if (r.handle !== expectedHandle || !str(r.handle, HANDLE_PATTERN)) corrupt();
-  const b = obj(r.binding);
+/**
+ * The persisted shape of a binding, checked: a hosted grant (its generation digest recomputed) or a
+ * profile. Any other shape is STATE_STORE_ERROR. Shared by the handle and answer records.
+ */
+export function checkBinding(value: unknown): void {
+  const b = obj(value);
   if (b.kind === 'grant') {
     if (
       !str(b.origin, ORIGIN_PATTERN) ||
@@ -261,6 +257,18 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
     )
       corrupt();
   } else if (!str(b.profile) || !str(b.origin) || !str(b.credentialGeneration, GENERATION)) corrupt();
+}
+
+/** Version-checked decode of a persisted record before any network dispatch. */
+export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord {
+  const r = obj(raw);
+  if (r.schema !== RECORD_SCHEMA)
+    throw new AdapterError(
+      'STATE_STORE_ERROR',
+      'A saved exchange record uses an unsupported format version. It was left unchanged and nothing was sent.',
+    );
+  if (r.handle !== expectedHandle || !str(r.handle, HANDLE_PATTERN)) corrupt();
+  checkBinding(r.binding);
   if (!STATES.includes(r.state as RecoveryState)) corrupt();
   if (!str(r.createdAt) || !str(r.updatedAt) || !str(r.requestDigest, /^[0-9a-f]{64}$/)) corrupt();
   if (!Number.isSafeInteger(r.revision) || (r.revision as number) < 1) corrupt();
@@ -354,7 +362,7 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
   return JSON.parse(JSON.stringify(r)) as HandleRecord;
 }
 
-async function syncDirectory(path: string): Promise<void> {
+export async function syncDirectory(path: string): Promise<void> {
   if (process.platform === 'win32') return;
   const directory = await open(path, 'r');
   try {
