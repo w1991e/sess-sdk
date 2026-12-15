@@ -15,7 +15,9 @@ import {
   FakePublicLink,
   TEST_ORIGIN,
   faultyStore,
+  recordingStore,
   signedFile,
+  tokenSha256Of,
 } from './fakes.js';
 import { intentFor, type TestApi } from './contract.js';
 
@@ -827,5 +829,64 @@ export function answerScenarios(
         expect(await h.dump()).toContain(privateCode);
       }),
     );
+
+    // The Session binding: what a store needs to end a private link's records with its Session.
+    it(
+      'every save of a private link’s read and intent carries its token’s SHA-256, and it is never in a record, a result or a diagnostic',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const { store, saves } = recordingStore(await h.open(h.bindings.a));
+        const diags: Diag[] = [];
+        const out: string[] = [];
+        out.push(JSON.stringify(await engine(store, link, diags).read(link.href)));
+        link.nextSend = 'drop_ack';
+        await engine(store, link, diags)
+          .answer(answerArgs(link))
+          .catch((e: AdapterError) => out.push(JSON.stringify(e.toJSON()), e.message));
+        out.push(JSON.stringify(await engine(store, link, diags).answer(answerArgs(link))));
+        out.push(JSON.stringify(diags));
+        const hash = tokenSha256Of(link.href);
+        expect(saves.filter((s) => s.kind === 'read')).toHaveLength(1);
+        expect(saves.filter((s) => s.kind === 'intent').length).toBeGreaterThan(2);
+        for (const save of saves) expect(save.context).toEqual({ tokenSha256: hash });
+        expect(out.join('\n')).not.toContain(hash);
+        // A store may use it and need not keep it; it is never part of a record (they load as saved).
+        const dump = await h.dump();
+        expect(dump).not.toContain(hash);
+        expect(dump).not.toContain('tokenSha256');
+      }),
+    );
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
+        `${kind}: the card and the start carry no token hash; every save in the exchange carries the continuation’s`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const { store, saves } = recordingStore(await h.open(h.bindings.a));
+          await engine(store, link).read(link.href);
+          link.nextStart = 'drop_ack';
+          await engine(store, link)
+            .answer(publicArgs(link))
+            .catch(() => undefined);
+          await engine(store, link).answer(publicArgs(link));
+          const start = saves.length;
+          for (const save of saves) {
+            expect(save.door).toBe('public');
+            expect(save.context).toBeUndefined();
+          }
+          const child = [...link.children.values()][0]!;
+          child.askAgain();
+          await engine(store, link).read(link.href);
+          await engine(store, link).answer({ ...publicArgs(link), revision: 2 });
+          const exchange = saves.slice(start);
+          expect(exchange.some((s) => s.kind === 'read')).toBe(true);
+          expect(exchange.some((s) => s.kind === 'intent')).toBe(true);
+          for (const save of exchange) {
+            expect(save.door).toBeUndefined();
+            expect(save.context).toEqual({ tokenSha256: tokenSha256Of(child.href) });
+          }
+          expect(await h.dump()).not.toContain(tokenSha256Of(child.href));
+        }),
+      );
   });
 }

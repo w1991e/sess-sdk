@@ -17,6 +17,7 @@ import {
   commitment,
   freshSecret,
   linkDigest,
+  linkTokenSha256,
   ownLinkDigest,
   ownLinkKey,
   type OwnLinkRecord,
@@ -25,6 +26,7 @@ import {
   type AnswerIntentRecord,
   type AnswerRefusal,
   type AnswerRequest,
+  type AnswerSaveContext,
   type AnswerStore,
   type LinkReadRecord,
   type LinkReadState,
@@ -335,6 +337,8 @@ export async function rememberOwnLink(
 
 export class LinkAnswering {
   readonly #o: AnsweringOptions;
+  /** Each intent's save context, set when its call takes it up (the link is never in the record). */
+  readonly #contexts = new WeakMap<AnswerIntentRecord, AnswerSaveContext | undefined>();
 
   constructor(options: AnsweringOptions) {
     this.#o = options;
@@ -441,7 +445,9 @@ export class LinkAnswering {
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
       ...(card ? { door: 'public' as const } : {}),
     };
-    await this.#o.store.saveRead(record);
+    // A private link's read (a continuation included) carries its Session's token hash for the
+    // store; a public card has no Session of its own.
+    await this.#o.store.saveRead(record, card ? undefined : { tokenSha256: linkTokenSha256(link.path) });
     this.#o.diagnostics('answer_read', { state: view.state });
     const help: Record<string, string> = {};
     for (const name of HELP_MEMBERS) if (typeof view.help?.[name] === 'string') help[name] = view.help[name]!;
@@ -495,7 +501,12 @@ export class LinkAnswering {
   ): Promise<LinkAnswerResult> {
     const store = this.#o.store;
     const wanted = requestDigest(request);
+    // A private link's intent (a continuation's included) carries its Session's token hash; a public
+    // start's does not (no exchange yet: the store finds its Session through the continuation).
+    const context = (door: AnswerIntentRecord['door']): AnswerSaveContext | undefined =>
+      door === 'public' ? undefined : { tokenSha256: linkTokenSha256(new URL(href).pathname) };
     const intent = await store.loadIntent(key);
+    if (intent) this.#contexts.set(intent, context(intent.door));
     // First, a matching saved intent: before any state or read check (the design's §5).
     if (intent && intent.state !== 'refused') {
       if (intent.requestDigest !== wanted) throw new AdapterError('ANSWER_CONFLICT', M.conflict);
@@ -540,8 +551,9 @@ export class LinkAnswering {
     };
     // Nothing is sent unless the intent is saved and admitted (one step per authority: the store
     // refuses STATE_STORE_FULL at the bound): a failure here throws before any send.
+    this.#contexts.set(fresh, context(fresh.door));
     try {
-      await store.saveIntent(fresh);
+      await store.saveIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
       if (error instanceof AdapterError && error.code === 'STATE_STORE_FULL') throw error;
       if (error instanceof AdapterError) throw new AdapterError('STATE_STORE_ERROR', M.notSaved, true);
@@ -568,7 +580,7 @@ export class LinkAnswering {
   ): Promise<void> {
     Object.assign(intent, change, { updatedAt: this.#now() });
     try {
-      await this.#o.store.saveIntent(intent);
+      await this.#o.store.saveIntent(intent, this.#contexts.get(intent));
     } catch (error) {
       if (!quiet) throw error;
     }

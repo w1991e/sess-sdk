@@ -2,6 +2,7 @@
 // local profile store, the test's hosted-style store, and the Sess runtime's hosted store. Run it
 // with a harness that opens views for two authorities and a later generation of the first.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
+import { createHash, randomBytes } from 'node:crypto';
 import type { ExpectStatic, SuiteAPI, TestAPI } from 'vitest';
 import {
   AnswerLockBusy,
@@ -136,6 +137,25 @@ export function answerStoreContract(
         const again = await h.open(h.bindings.a);
         expect(await again.loadIntent(intent.key)).toEqual(intent);
         expect(await again.loadRead(readFor(h.bindings.a).linkDigest)).toEqual(readFor(h.bindings.a));
+      }),
+    );
+
+    it(
+      'takes a save context it may use and need not keep: the records load exactly as saved, with or without one, and one naming no known Session is still saved',
+      withHarness(async (h, a) => {
+        // A token hash no Session has (the link may be on another host, or its Session gone).
+        const context = { tokenSha256: createHash('sha256').update(randomBytes(32)).digest('hex') };
+        const intent = intentFor(h.bindings.a, 4);
+        await a.saveIntent(intent, context);
+        await a.saveRead(readFor(h.bindings.a), context);
+        const updated = { ...intent, updatedAt: '2026-12-14T12:00:02.000Z' };
+        await a.saveIntent(updated, context);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadIntent(intent.key)).toEqual(updated);
+        expect(await again.loadRead(readFor(h.bindings.a).linkDigest)).toEqual(readFor(h.bindings.a));
+        await again.saveIntent({ ...updated, updatedAt: '2026-12-14T12:00:03.000Z' }); // and without
+        expect((await again.loadIntent(intent.key))?.updatedAt).toBe('2026-12-14T12:00:03.000Z');
+        expect(await h.dump()).not.toContain(context.tokenSha256);
       }),
     );
 
