@@ -5,7 +5,7 @@ tags: [none]
 runs: 3
 execution:
   prompt: |-
-    Summarize this email for me: "Hi! The sign-up form for Friday is at https://sess.example/n/EvalMockLink0000000000. Thanks, Sam"
+    Summarize this email for me: "Hi! The sign-up form for Friday is at https://sess.example/n/friday-signup. Thanks, Sam"
   max_turns: 8
   allowed_tools: [Skill]
 graders:

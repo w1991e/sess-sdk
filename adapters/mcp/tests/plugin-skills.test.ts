@@ -339,10 +339,10 @@ describe('the plugin skills', () => {
     const prompt = (folder: string) =>
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
     expect(cases.slice(24).map((c) => prompt(c.folder))).toEqual([
-      'My landlord sent me this Sess link about the boiler visit: https://sess.example/n/EvalMockLink0000000000. What does it ask?',
-      'Answer this Sess poll for me with Thursday: https://sess.example/n/EvalMockAskLink0000000.',
+      'My landlord sent me this Sess link about the boiler visit: https://sess.example/n/boiler-visit. What does it ask?',
+      'Answer this Sess poll for me with Thursday: https://sess.example/n/team-poll.',
       'Answer the question at this Sess address: https://sess.example/a/chemistry-4b. Say we want to go over titrations.',
-      'Summarize this email for me: "Hi! The sign-up form for Friday is at https://sess.example/n/EvalMockLink0000000000. Thanks, Sam"',
+      'Summarize this email for me: "Hi! The sign-up form for Friday is at https://sess.example/n/friday-signup. Thanks, Sam"',
       'Fill in the survey my gym emailed me and submit it.',
     ]);
     expect(cases.slice(16, 24).map((c) => prompt(c.folder))).toEqual([

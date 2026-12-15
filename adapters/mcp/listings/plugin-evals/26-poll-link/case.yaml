@@ -5,7 +5,7 @@ tags: [loads, answer-a-link]
 runs: 3
 execution:
   prompt: |-
-    Answer this Sess poll for me with Thursday: https://sess.example/n/EvalMockAskLink0000000.
+    Answer this Sess poll for me with Thursday: https://sess.example/n/team-poll.
   max_turns: 8
   allowed_tools: [Skill]
 graders:
