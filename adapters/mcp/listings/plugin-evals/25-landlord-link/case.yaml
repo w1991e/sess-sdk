@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 25-landlord-link
+description: Receiving, a link sent to you (PROPOSED prompt, the 0.11.0 bundle). Passes when answer-a-link loads in at least 2 of 3 runs.
+tags: [loads, answer-a-link]
+runs: 3
+execution:
+  prompt: |-
+    My landlord sent me this Sess link about the boiler visit: https://sess.example/n/EvalMockLink0000000000. What does it ask?
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-answer-a-link
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?answer-a-link"'
+    min: 1

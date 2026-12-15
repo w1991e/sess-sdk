@@ -7,6 +7,7 @@ import {
   checkIconFiles,
   checkOneSource,
   checkPackets,
+  checkSkillFiles,
   cursorDeeplink,
   generate,
   pngSize,
@@ -459,6 +460,82 @@ describe('listing.json artifacts', () => {
       readme.replace(`${paragraph}\n\n${answer}\n\n${third}`, `${answer}\n\n${third}\n\n${paragraph}`),
     );
     expect(check(i, moved).errors).toContain(message);
+  });
+
+  it('one synthetic tool and one synthetic skill added to the declaration reach every host’s output and the review cases', () => {
+    const i = inputs();
+    const title = 'Try a synthetic Sess step';
+    i.tools = [
+      ...i.tools,
+      {
+        name: 'sess_synthetic',
+        title,
+        annotations: {
+          title,
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+        scopes: ['sess:interact', 'sess:synthetic'],
+        listedWith: 'sess:synthetic',
+      },
+    ];
+    // A review case may name it, and only because it is declared.
+    i.listing.providers.agentPlugin.openai.positive[0].tools = ['sess_ask', 'sess_synthetic'];
+    const files = generate(i);
+    expect(check(i, files).errors).toEqual([]);
+    const undeclared = inputs();
+    undeclared.listing.providers.agentPlugin.openai.positive[0].tools = ['sess_ask', 'sess_synthetic'];
+    expect(check(undeclared).errors).toContain('test case names unknown tool sess_synthetic');
+    // OpenAI: capabilities and the review case.
+    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!).extensions['com.openai'];
+    expect(plugin.interface.capabilities.at(-1)).toBe(title);
+    expect(plugin.review.test_cases.positive[0].tools_triggered).toBe('sess_ask, sess_synthetic');
+    // The plugin README every bundle carries (Claude, Cursor and OpenAI alike), with where it is listed.
+    expect(files.get('listings/plugin/README.md')).toContain(
+      `\n- \`sess_synthetic\`: ${title} (read-only, safe to repeat; listed only where the connection allows \`sess:synthetic\`)\n`,
+    );
+    // Claude's connector form: its tool row and its scope.
+    const claude = JSON.parse(files.get('listings/claude-connector.json')!);
+    expect(claude.tools.at(-1)).toMatchObject({ name: 'sess_synthetic', title, readOnlyHint: true });
+    expect(claude.authentication.scopes).toEqual([
+      'sess:interact',
+      'sess:inboxes',
+      'sess:answer',
+      'sess:synthetic',
+    ]);
+    // A synthetic skill naming it is accepted in the bundle by its declaration alone.
+    const bytes = Buffer.from(
+      '---\nname: try-a-synthetic\ndescription: Tries one synthetic step with sess_synthetic.\n---\n\n# Try it\n\nCall `sess_synthetic` once.\n',
+    );
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const path = 'listings/plugin/skills/try-a-synthetic/SKILL.md';
+    i.listing.providers.agentPlugin.skills.files.push({ name: 'try-a-synthetic', path, sha256: sha });
+    const readSkill = (p: string) =>
+      p === path ? bytes : existsSync(join(base, p)) ? readFileSync(join(base, p)) : undefined;
+    expect(
+      checkSkillFiles(
+        i.listing,
+        i.tools.map((t: { name: string }) => t.name),
+        readSkill,
+      ),
+    ).toEqual([]);
+    // Without the tool in the declaration, the skill is refused for naming it.
+    expect(
+      checkSkillFiles(
+        i.listing,
+        inputs().tools.map((t: { name: string }) => t.name),
+        readSkill,
+      ),
+    ).toEqual([`${path} names unknown tool sess_synthetic`]);
+    // The Claude and Cursor manifests list no tools or skills: each host finds the skills/ folder and
+    // asks the server for its tools, so neither changes.
+    for (const manifest of [
+      'listings/plugin/.claude-plugin/plugin.json',
+      'listings/plugin/.cursor-plugin/plugin.json',
+    ])
+      expect(files.get(manifest)).toBe(generate(inputs()).get(manifest));
   });
 
   it('says what the bundle also does: the answer paragraph in the README and OpenAI’s long description', () => {

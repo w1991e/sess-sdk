@@ -506,12 +506,15 @@ runs 0.10.0. Before the tag moves (05:29Z item 7; Fable message 796 item 3):
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. The eval suite passes. `scripts/plugin-evals.sh` assembles a scratch copy (the bundle with
    `listings/plugin-evals/` as its `evals/`) under the temporary directory and prints the commands;
-   it runs nothing. The suite holds the sheet's 16 prompts and Fable's 17 to 24 (message 796 item
-   3 (b)), one case each, three runs per case, and mocks for the six Sess tools (`mocks/sess/`;
-   `sess_inbox`'s created inbox, and `sess_response`'s waiting form, name check, inbox page and list),
-   so no call reaches production. Fifteen cases are tagged `loads` and pass when their skill
-   (`tool_used: Skill`) loads in at least 2 of 3 runs (`--threshold 0.66`); nine are tagged `none`
-   and pass only when no skill loads and no Sess tool, `sess_inbox` included, is called in any run
+   it runs nothing. The suite holds the sheet's 16 prompts, Fable's 17 to 24 (message 796 item
+   3 (b)) and, for the 0.11.0 bundle, 25 to 29 (PROPOSED prompts: a link sent to you, a group's
+   link and an inbox's address load answer-a-link; a link found in an email and another site's form
+   load nothing), one case each, three runs per case, and mocks for every tool of the catalog
+   (`mocks/sess/`; `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox
+   page and list, and `sess_answer`'s read and accepted answer), so no call reaches production.
+   Eighteen cases are tagged `loads` and pass when their skill (`tool_used: Skill`) loads in at
+   least 2 of 3 runs (`--threshold 0.66`); eleven are tagged `none` and pass only when no skill
+   loads and no Sess tool, `sess_inbox` and `sess_answer` included, is called in any run
    (`--threshold 1`). Each run is a real model call on the account that runs it, and the command
    needs Claude Code 2.1.269 or later. Where the machine's managed MCP configuration gives the
    organization exclusive control of MCP servers, the mocks cannot load; the run with `--mocks off`
