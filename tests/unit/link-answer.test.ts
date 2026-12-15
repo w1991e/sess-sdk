@@ -1093,7 +1093,7 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
     ['an Ask’s link', ASK],
     ['an inbox’s address', ADDRESS],
   ] as const)
-    it(`${form}: accepted and its file already saved, the same call again returns the private link by one identical resend, no second exchange`, async () => {
+    it(`${form}: accepted and its file already saved, the same call again returns the private link by one logical replay of the identical body, no second exchange`, async () => {
       const s = publicSess();
       // The first call's result is lost (the process stopped after saving the file, before its
       // result was kept): only the grant file and the saved file remain, neither with the link.
@@ -1108,7 +1108,9 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
       expect(again.link).toBe(child);
       expect(again.linkNotRecovered).toBeUndefined();
       const extra = s.calls.slice(before);
-      expect(extra).toHaveLength(1); // exactly one request: the resend; no read, no Keep, no keys
+      // One logical replay (the resend), no read, no Keep, no keys. With maxRetries: 0 that is one
+      // request on the wire; by default the transport may retry a transient failure of it.
+      expect(extra).toHaveLength(1);
       expect(extra[0]!.method).toBe('POST');
       expect(extra[0]!.url).toBe(answerPosts(s)[0]!.url);
       expect(extra[0]!.body).toEqual(answerPosts(s)[0]!.body); // the identical body and commitment

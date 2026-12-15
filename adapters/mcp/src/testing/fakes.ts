@@ -20,7 +20,9 @@ import {
   unresolved,
   type AnswerIntentRecord,
   type AnswerRequest,
+  type AnswerSaveContext,
   type AnswerStore,
+  type PublicLinkIdentity,
   type LinkReadRecord,
   type OwnLinkRecord,
   type OwnLinkReservation,
@@ -397,7 +399,8 @@ export class MemoryAnswerBackend {
         assertBindingAccess(record.binding, binding);
         return record;
       },
-      async saveRead(record: LinkReadRecord) {
+      // A hosted store would resolve the save context to its Session; this one keeps nothing of it.
+      async saveRead(record: LinkReadRecord, _context?: AnswerSaveContext) {
         const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
         assertBindingAccess(snapshot.binding, binding);
         reads.set(readKey(snapshot.linkDigest), JSON.stringify(snapshot));
@@ -409,7 +412,7 @@ export class MemoryAnswerBackend {
         assertBindingAccess(record.binding, binding);
         return record;
       },
-      async saveIntent(record: AnswerIntentRecord) {
+      async saveIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext) {
         const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
         assertBindingAccess(snapshot.binding, binding);
         if (!unresolved(snapshot)) return void intents.set(snapshot.key, JSON.stringify(snapshot));
@@ -500,15 +503,15 @@ export function faultyStore(
   const wrapped: AnswerStore = {
     binding: inner.binding,
     loadRead: (d) => inner.loadRead(d),
-    saveRead: (r) => inner.saveRead(r),
+    saveRead: (r, context) => inner.saveRead(r, context),
     loadIntent: (k) => inner.loadIntent(k),
-    async saveIntent(record) {
+    async saveIntent(record, context) {
       count++;
       const what = plan.failSave?.(record, count);
       if (what === 'fail')
         throw new AdapterError('STATE_STORE_ERROR', 'The answer could not be saved durably.', true);
       if (what === 'crash') throw new Crash('killed while saving');
-      return inner.saveIntent(record);
+      return inner.saveIntent(record, context);
     },
     withAnswerLock: (k, w, fn) => inner.withAnswerLock(k, w, fn),
     markOwnLink: (r, place) => inner.markOwnLink(r, place),
@@ -518,6 +521,67 @@ export function faultyStore(
   };
   if (inner.saveFile) wrapped.saveFile = (k, t) => inner.saveFile!(k, t);
   return wrapped;
+}
+
+/** One save as the store was asked for it: which record, and the save context it was given. */
+export interface RecordedSave {
+  kind: 'read' | 'intent';
+  /** The read's link digest, or the intent's key. */
+  key: string;
+  /** The intent's door, if any (a read's: its record's). */
+  door?: 'public';
+  context?: AnswerSaveContext;
+}
+
+/** A store that passes every call through and records each save with its context, in order. */
+export function recordingStore(inner: AnswerStore): { store: AnswerStore; saves: RecordedSave[] } {
+  const saves: RecordedSave[] = [];
+  const note = (
+    kind: RecordedSave['kind'],
+    key: string,
+    door: 'public' | undefined,
+    context?: AnswerSaveContext,
+  ) =>
+    saves.push({
+      kind,
+      key,
+      ...(door ? { door } : {}),
+      ...(context !== undefined ? { context: { ...context } } : {}),
+    });
+  const store: AnswerStore = {
+    binding: inner.binding,
+    loadRead: (d) => inner.loadRead(d),
+    async saveRead(record, context) {
+      note('read', record.linkDigest, record.door, context);
+      return inner.saveRead(record, context);
+    },
+    loadIntent: (k) => inner.loadIntent(k),
+    async saveIntent(record, context) {
+      note('intent', record.key, record.door, context);
+      return inner.saveIntent(record, context);
+    },
+    withAnswerLock: (k, w, fn) => inner.withAnswerLock(k, w, fn),
+    markOwnLink: (r, place) => inner.markOwnLink(r, place),
+    hasOwnLink: (d) => inner.hasOwnLink(d),
+    reserveOwnLink: () => inner.reserveOwnLink(),
+    releaseOwnLink: (place) => inner.releaseOwnLink(place),
+  };
+  if (inner.saveFile) store.saveFile = (k, t) => inner.saveFile!(k, t);
+  return { store, saves };
+}
+
+/** `AnswerSaveContext.tokenSha256` of a link, computed apart from the connector's own helper. */
+export function tokenSha256Of(href: string): string {
+  const token = new URL(href).pathname.split('/').pop()!;
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** `AnswerSaveContext.publicLink` of a public link, computed apart from the connector's own helper. */
+export function publicLinkOf(href: string): PublicLinkIdentity {
+  const [, door, rest] = new URL(href).pathname.split('/');
+  return door === 'a'
+    ? { kind: 'address', name: rest! }
+    : { kind: 'ask', tokenSha256: createHash('sha256').update(rest!, 'utf8').digest('hex') };
 }
 
 export { AnswerLockBusy };

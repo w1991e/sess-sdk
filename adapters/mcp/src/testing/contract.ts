@@ -2,6 +2,7 @@
 // local profile store, the test's hosted-style store, and the Sess runtime's hosted store. Run it
 // with a harness that opens views for two authorities and a later generation of the first.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
+import { createHash, randomBytes } from 'node:crypto';
 import type { ExpectStatic, SuiteAPI, TestAPI } from 'vitest';
 import {
   AnswerLockBusy,
@@ -140,6 +141,53 @@ export function answerStoreContract(
     );
 
     it(
+      'takes a save context it may use and need not keep: the records load exactly as saved, with or without one, and one naming no known Session is still saved',
+      withHarness(async (h, a) => {
+        // A token hash no Session has (the link may be on another host, or its Session gone).
+        const context = { tokenSha256: createHash('sha256').update(randomBytes(32)).digest('hex') };
+        const intent = intentFor(h.bindings.a, 4);
+        await a.saveIntent(intent, context);
+        await a.saveRead(readFor(h.bindings.a), context);
+        const updated = { ...intent, updatedAt: '2026-12-14T12:00:02.000Z' };
+        await a.saveIntent(updated, context);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadIntent(intent.key)).toEqual(updated);
+        expect(await again.loadRead(readFor(h.bindings.a).linkDigest)).toEqual(readFor(h.bindings.a));
+        await again.saveIntent({ ...updated, updatedAt: '2026-12-14T12:00:03.000Z' }); // and without
+        expect((await again.loadIntent(intent.key))?.updatedAt).toBe('2026-12-14T12:00:03.000Z');
+        expect(await h.dump()).not.toContain(context.tokenSha256);
+      }),
+    );
+
+    it(
+      'takes a public link’s identity (an Ask’s token hash, an inbox’s address) the same way: records load exactly as saved, one naming no known Ask or inbox is still saved, and neither is kept',
+      withHarness(async (h, a) => {
+        const ask = {
+          publicLink: {
+            kind: 'ask' as const,
+            tokenSha256: createHash('sha256').update(randomBytes(32)).digest('hex'),
+          },
+        };
+        const address = {
+          publicLink: { kind: 'address' as const, name: `nobody-${randomBytes(4).toString('hex')}` },
+        };
+        const start = { ...intentFor(h.bindings.a, 5), door: 'public' as const };
+        const card: LinkReadRecord = { ...readFor(h.bindings.a), revision: 1, door: 'public' };
+        await a.saveIntent(start, ask);
+        await a.saveRead(card, address);
+        const unknown = { ...start, state: 'unknown' as const, sendBegun: true, updatedAt: NOW };
+        await a.saveIntent(unknown, ask);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadIntent(start.key)).toEqual(unknown);
+        expect(await again.loadRead(card.linkDigest)).toEqual(card);
+        const dump = await h.dump();
+        expect(dump).not.toContain(ask.publicLink.tokenSha256);
+        expect(dump).not.toContain(address.publicLink.name);
+        expect(dump).not.toContain('publicLink');
+      }),
+    );
+
+    it(
       'never returns another authority’s or an earlier generation’s record',
       withHarness(async (h, a) => {
         const intent = intentFor(h.bindings.a, 2);
@@ -247,6 +295,75 @@ export function answerStoreContract(
           returned,
         ])
           await expect(a.saveIntent(strip(open))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+      }),
+    );
+
+    it(
+      'a public start settles only with its continuation: without one, an accepted start must keep its secret',
+      withHarness(async (h, a) => {
+        const file = {
+          sha256: `sha256:${'3'.repeat(64)}`,
+          receipt: `sha256:${'4'.repeat(64)}`,
+          path: '/x/f.json',
+        };
+        const continuation = `${TEST_ORIGIN}/n/${'c'.repeat(22)}`;
+        const start = (n: number, state: AnswerIntentRecord['state']) => ({
+          ...intentFor(h.bindings.a, n, state),
+          door: 'public' as const,
+        });
+        const bare = (i: AnswerIntentRecord): AnswerIntentRecord => {
+          const { secret: _secret, ...rest } = i;
+          return { ...rest, request: { revision: i.request.revision, action_id: i.request.action_id } };
+        };
+        // Settled: accepted with its file saved and its continuation; or refused (no exchange began).
+        const kept = bare({ ...start(40, 'accepted'), file, fileReturnedAt: NOW, privateLink: continuation });
+        const refused = bare(start(41, 'refused'));
+        for (const one of [kept, refused]) {
+          await a.saveIntent(one);
+          expect(await (await h.open(h.bindings.a)).loadIntent(one.key)).toEqual(one);
+        }
+        // Accepted with its file saved but no continuation: neither the secret nor the continuation
+        // would be left to reach the exchange, so it is refused; with its secret it is kept.
+        const lost = { ...start(42, 'accepted'), file, fileReturnedAt: NOW };
+        await expect(a.saveIntent(bare(lost))).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        const { secret: _s, ...noSecret } = lost;
+        await expect(a.saveIntent(noSecret)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
+        await a.saveIntent(lost);
+        expect((await a.loadIntent(lost.key))?.secret).toBe(lost.secret);
+      }),
+    );
+
+    it(
+      'keeps a settled intent without its answer’s data (its digest alone), and refuses that form for any other intent',
+      withHarness(async (h, a) => {
+        const minimal = (i: AnswerIntentRecord): AnswerIntentRecord => {
+          const { secret: _secret, ...rest } = i;
+          return { ...rest, request: { revision: i.request.revision, action_id: i.request.action_id } };
+        };
+        const file = {
+          sha256: `sha256:${'3'.repeat(64)}`,
+          receipt: `sha256:${'4'.repeat(64)}`,
+          path: '/x/f.json',
+        };
+        const refused = minimal(intentFor(h.bindings.a, 30, 'refused'));
+        const saved = minimal({ ...intentFor(h.bindings.a, 31, 'accepted'), file, fileReturnedAt: NOW });
+        for (const settledOne of [refused, saved]) {
+          await a.saveIntent(settledOne);
+          const back = await (await h.open(h.bindings.a)).loadIntent(settledOne.key);
+          expect(back).toEqual(settledOne);
+          expect(back?.request.data).toBeUndefined();
+        }
+        expect(await h.dump()).not.toContain('"n30"');
+        expect(await h.dump()).not.toContain('"n31"');
+        // Not settled, or its secret still there: refused, nothing saved.
+        const withSecret = { ...minimal(intentFor(h.bindings.a, 32, 'refused')), secret: freshSecret() };
+        const open = [
+          intentFor(h.bindings.a, 33),
+          intentFor(h.bindings.a, 34, 'unknown'),
+          intentFor(h.bindings.a, 35, 'accepted'),
+        ].map(minimal);
+        for (const bad of [{ ...withSecret, clientEventId: commitment(withSecret.secret!) }, ...open])
+          await expect(a.saveIntent(bad)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
       }),
     );
 

@@ -17,14 +17,18 @@ import {
   commitment,
   freshSecret,
   linkDigest,
+  linkTokenSha256,
   ownLinkDigest,
+  publicLinkIdentity,
   ownLinkKey,
   type OwnLinkRecord,
   type OwnLinkReservation,
   requestDigest,
+  settled,
   type AnswerIntentRecord,
   type AnswerRefusal,
   type AnswerRequest,
+  type AnswerSaveContext,
   type AnswerStore,
   type LinkReadRecord,
   type LinkReadState,
@@ -201,6 +205,23 @@ function secretOf(intent: AnswerIntentRecord): string {
   return intent.secret;
 }
 
+/** An intent's whole request; only a settled intent lacks its data, and it is never sent or checked. */
+function requestOf(intent: AnswerIntentRecord): AnswerRequest {
+  if (intent.request.data === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
+  return intent.request as AnswerRequest;
+}
+
+/**
+ * What a settled intent no longer keeps: its secret, and its answer's data (the requestDigest stays:
+ * the identical-call check and conflict detection use it alone). Never resent, kept or checked again.
+ */
+function settling(intent: AnswerIntentRecord): Partial<AnswerIntentRecord> {
+  return {
+    secret: undefined,
+    request: { revision: intent.request.revision, action_id: intent.request.action_id },
+  };
+}
+
 const sha256 = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
 
 /** Light check of data against the read's fields; Sess checks it fully on the answer. */
@@ -335,6 +356,8 @@ export async function rememberOwnLink(
 
 export class LinkAnswering {
   readonly #o: AnsweringOptions;
+  /** Each intent's save context, set when its call takes it up (the link is never in the record). */
+  readonly #contexts = new WeakMap<AnswerIntentRecord, AnswerSaveContext | undefined>();
 
   constructor(options: AnsweringOptions) {
     this.#o = options;
@@ -441,7 +464,12 @@ export class LinkAnswering {
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
       ...(card ? { door: 'public' as const } : {}),
     };
-    await this.#o.store.saveRead(record);
+    // Exactly one identity for the store: a private link's read (a continuation included) carries
+    // its Session's token hash; a public card carries its Ask's or inbox's identity.
+    await this.#o.store.saveRead(
+      record,
+      card ? { publicLink: publicLinkIdentity(link.path) } : { tokenSha256: linkTokenSha256(link.path) },
+    );
     this.#o.diagnostics('answer_read', { state: view.state });
     const help: Record<string, string> = {};
     for (const name of HELP_MEMBERS) if (typeof view.help?.[name] === 'string') help[name] = view.help[name]!;
@@ -495,7 +523,17 @@ export class LinkAnswering {
   ): Promise<LinkAnswerResult> {
     const store = this.#o.store;
     const wanted = requestDigest(request);
+    // Exactly one identity for the store: a private link's intent (a continuation's included)
+    // carries its Session's token hash; a public start's own intent carries its Ask's or inbox's
+    // identity, with every save (before its continuation is known, and after).
+    const context = (door: AnswerIntentRecord['door']): AnswerSaveContext => {
+      const path = new URL(href).pathname;
+      return door === 'public'
+        ? { publicLink: publicLinkIdentity(path) }
+        : { tokenSha256: linkTokenSha256(path) };
+    };
     const intent = await store.loadIntent(key);
+    if (intent) this.#contexts.set(intent, context(intent.door));
     // First, a matching saved intent: before any state or read check (the design's §5).
     if (intent && intent.state !== 'refused') {
       if (intent.requestDigest !== wanted) throw new AdapterError('ANSWER_CONFLICT', M.conflict);
@@ -540,8 +578,9 @@ export class LinkAnswering {
     };
     // Nothing is sent unless the intent is saved and admitted (one step per authority: the store
     // refuses STATE_STORE_FULL at the bound): a failure here throws before any send.
+    this.#contexts.set(fresh, context(fresh.door));
     try {
-      await store.saveIntent(fresh);
+      await store.saveIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
       if (error instanceof AdapterError && error.code === 'STATE_STORE_FULL') throw error;
       if (error instanceof AdapterError) throw new AdapterError('STATE_STORE_ERROR', M.notSaved, true);
@@ -568,7 +607,7 @@ export class LinkAnswering {
   ): Promise<void> {
     Object.assign(intent, change, { updatedAt: this.#now() });
     try {
-      await this.#o.store.saveIntent(intent);
+      await this.#o.store.saveIntent(intent, this.#contexts.get(intent));
     } catch (error) {
       if (!quiet) throw error;
     }
@@ -580,7 +619,7 @@ export class LinkAnswering {
     if (first) await this.#update(intent, { sendBegun: true });
     let ack: { revision: number; link?: string };
     try {
-      ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
+      ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
     } catch (error) {
       if (
         first &&
@@ -595,8 +634,9 @@ export class LinkAnswering {
       }
       if (first && error instanceof SessError && error.outcome === 'rejected') {
         const refusal = refusalOf(error);
-        // Settled: a later round gets a fresh secret, so this one is dropped (never stored again).
-        await this.#update(intent, { state: 'refused', refusal, secret: undefined }, true);
+        // Settled: a later round gets a fresh secret and request, so this one's secret and data are
+        // dropped (never stored again); its requestDigest still tells a repeat from another answer.
+        await this.#update(intent, { state: 'refused', refusal, ...settling(intent) }, true);
         this.#o.diagnostics('answer_refused', { code: refusal });
         throw refusalError(refusal, typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined);
       }
@@ -644,7 +684,7 @@ export class LinkAnswering {
     if (intent.door !== 'public') return href;
     if (intent.privateLink !== undefined) return intent.privateLink;
     try {
-      const ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
+      const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision !== intent.revision || !started) return undefined;
       await this.#update(intent, { privateLink: started }, true);
@@ -667,7 +707,7 @@ export class LinkAnswering {
       return this.#deliver(intent, file);
     }
     try {
-      const ack = await this.#o.links.send(href, intent.request, secretOf(intent), signal);
+      const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
       if (ack.revision === intent.revision && started !== null) {
         await this.#update(
@@ -712,7 +752,7 @@ export class LinkAnswering {
       checked = await this.#o.links.check(href, text, {
         questionDigest: intent.questionDigest,
         clientEventId: intent.clientEventId,
-        request: intent.request,
+        request: requestOf(intent),
       });
     } catch {
       return undefined;
@@ -736,11 +776,13 @@ export class LinkAnswering {
       }
       await this.#update(
         intent,
-        // Settled: the file is saved here, so its secret is dropped (a repeat returns this path).
+        // Settled: the file is saved here, so its secret and its answer's data are dropped (a repeat
+        // returns this path, and its requestDigest still tells it from another answer). A public
+        // start drops them only with its continuation on this same record (see `settled`).
         {
           file: { sha256: file.sha256, receipt: file.receipt, path },
           fileReturnedAt: this.#now(),
-          secret: undefined,
+          ...(settled({ ...intent, file: { path } }) ? settling(intent) : {}),
         },
         true,
       );

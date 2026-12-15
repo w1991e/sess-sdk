@@ -50,6 +50,9 @@ export interface AnswerRequest {
   data: JsonObject;
 }
 
+/** A request as an intent stores it: whole, or for a settled intent without its `data`. */
+export type StoredAnswerRequest = Omit<AnswerRequest, 'data'> & { data?: JsonObject };
+
 /** The verified file of an accepted intent: its digest, its round receipt's digest, and where it was saved. */
 export interface AnswerFileRecord {
   /** `sha256:` and the hex digest of the file's bytes as Keep returned them. */
@@ -76,8 +79,12 @@ export interface AnswerIntentRecord {
   secret?: string;
   /** Its commitment (`kg-…`): the answer's `client_event_id`. */
   clientEventId: string;
-  request: AnswerRequest;
-  /** SHA-256 (hex) of the canonical request. */
+  /**
+   * The exact request. A settled intent keeps only its revision and action: its `data` (the answer)
+   * is dropped with the secret, since nothing resends, keeps or checks it again.
+   */
+  request: StoredAnswerRequest;
+  /** SHA-256 (hex) of the canonical request, the data included; kept when the data is dropped. */
   requestDigest: string;
   /** The digest of the question read (`sha256:` hex of its canonical JSON): what the receipt signs. */
   questionDigest: string;
@@ -146,6 +153,60 @@ const KEEP_GRANT_DOMAIN = 'sess.keep-grant/v1';
 
 const b64 = (bytes: Buffer) => bytes.toString('base64url');
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest();
+
+/**
+ * A public link's identity, in the form Sess looks the link up by, kept apart from a private link's
+ * token hash so the two can never be confused:
+ * - `ask`: an Ask's link (`/n/<token>` whose read is a public card): the SHA-256 of its token over
+ *   its UTF-8 bytes, 64 lowercase hex digits, the form Sess stores as `asks.link_token_hash`.
+ * - `address`: an inbox's address (`/a/<name>`): the name as the link spells it. Sess keys an inbox
+ *   by its held address name in the clear (`targets.share_name`) and opens a typed spelling by its
+ *   look-alike rules, which a hash cannot pass through, so it is not hashed. It is public.
+ */
+export type PublicLinkIdentity =
+  | { readonly kind: 'ask'; readonly tokenSha256: string }
+  | { readonly kind: 'address'; readonly name: string };
+
+/**
+ * What a store may use to end a record with what it belongs to, and need not keep. It is never part
+ * of the record: a store that keeps nothing of it (the local one) is as correct as one that resolves
+ * it. Every save the connector makes carries exactly one of its two members. Neither is ever in a
+ * result, a log, an error or a diagnostic, and never the token itself.
+ */
+export interface AnswerSaveContext {
+  /**
+   * For a record of a private link (`/n/` or `/s/`, a public start's continuation included): the
+   * SHA-256 of the link's token over its UTF-8 bytes, as 64 lowercase hex digits. That is the form
+   * Sess stores as `sessions.human_token_hash` (as bytes), so a hosted store can find the link's
+   * Session and end the record with it.
+   */
+  readonly tokenSha256?: string;
+  /**
+   * For a public link's card read and its start's own intent (every save of it, before and after the
+   * start is resolved): the public link's identity, so a hosted store can find the Ask or inbox and
+   * end the record with it. The continuation's own records carry `tokenSha256` instead.
+   */
+  readonly publicLink?: PublicLinkIdentity;
+}
+
+/** The form of `AnswerSaveContext.tokenSha256` and of an Ask's `PublicLinkIdentity.tokenSha256`. */
+export const TOKEN_SHA256 = /^[0-9a-f]{64}$/;
+
+/** `AnswerSaveContext.publicLink` for a public link's path (`/n/<token>` or `/a/<name>`). */
+export function publicLinkIdentity(path: string): PublicLinkIdentity {
+  const name = /^\/a\/([A-Za-z0-9-]+)$/.exec(path)?.[1];
+  if (name !== undefined) return { kind: 'address', name };
+  const token = /^\/n\/([A-Za-z0-9_-]+)$/.exec(path)?.[1];
+  if (token === undefined) throw new AdapterError('STATE_STORE_ERROR', 'Not a public link.');
+  return { kind: 'ask', tokenSha256: createHash('sha256').update(token, 'utf8').digest('hex') };
+}
+
+/** `AnswerSaveContext.tokenSha256` for a private link's path (`/n/<token>` or `/s/<token>`). */
+export function linkTokenSha256(path: string): string {
+  const token = /^\/(?:n|s)\/([A-Za-z0-9_-]+)$/.exec(path)?.[1];
+  if (token === undefined) throw new AdapterError('STATE_STORE_ERROR', 'Not a private link.');
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
 
 /** The digest a link is stored under: never the link itself. */
 export function linkDigest(origin: string, path: string): string {
@@ -229,15 +290,23 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
     if (!str(r.clientEventId, COMMITMENT) || !settled(r as unknown as AnswerIntentRecord)) corrupt();
   } else if (!str(r.secret, SECRET) || r.clientEventId !== commitment(r.secret)) corrupt();
   const q = obj(r.request);
-  if (Object.keys(q).length !== 3 || q.revision !== r.revision || !str(q.action_id, ACTION_ID)) corrupt();
-  obj(q.data);
-  let digest: string;
-  try {
-    digest = requestDigest(q as unknown as AnswerRequest);
-  } catch {
-    return corrupt();
+  if (q.revision !== r.revision || !str(q.action_id, ACTION_ID)) corrupt();
+  if (q.data === undefined) {
+    // Saved without its data: only a settled intent, which keeps its digest alone.
+    if (Object.keys(q).length !== 2 || r.secret !== undefined || !str(r.requestDigest, HEX)) corrupt();
+    if (!settled(r as unknown as AnswerIntentRecord)) corrupt();
+  } else {
+    if (Object.keys(q).length !== 3) corrupt();
+    obj(q.data);
+    let digest: string;
+    try {
+      digest = requestDigest(q as unknown as AnswerRequest);
+    } catch {
+      return corrupt();
+    }
+    if (r.requestDigest !== digest) corrupt();
   }
-  if (r.requestDigest !== digest || !str(r.questionDigest, DIGEST)) corrupt();
+  if (!str(r.questionDigest, DIGEST)) corrupt();
   if (!ANSWER_INTENT_STATES.includes(r.state as AnswerIntentState) || typeof r.sendBegun !== 'boolean')
     corrupt();
   if (!str(r.createdAt, INSTANT) || !str(r.updatedAt, INSTANT)) corrupt();
@@ -287,16 +356,26 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
 }
 
 /**
- * True for an intent whose secret is never used again, so it is saved without it: a refused one (a
+ * True for an intent whose secret and answer data are never used again, so it may be saved without
+ * them (its requestDigest alone still tells a repeat from another answer): a refused one (a
  * new round on a later read gets a fresh secret), or an accepted one whose verified file this server
  * saved (`file.path`: a repeat returns that path, never asks Keep). Not an accepted one whose file is
  * pending, nor one whose file was returned to a host, which the identical call may need to fetch
  * again: those keep the secret until they age out.
  */
 export function settled(
-  intent: Pick<AnswerIntentRecord, 'state'> & { file?: { path?: string } | undefined },
+  intent: Pick<AnswerIntentRecord, 'state' | 'door' | 'privateLink'> & {
+    file?: { path?: string } | undefined;
+  },
 ): boolean {
-  return intent.state === 'refused' || (intent.state === 'accepted' && typeof intent.file?.path === 'string');
+  if (intent.state === 'refused') return true; // a refused start started no exchange: nothing to reach
+  return (
+    intent.state === 'accepted' &&
+    typeof intent.file?.path === 'string' &&
+    // An accepted public start keeps its secret until its continuation is saved with it: the secret's
+    // exact resend is the only other way back to the exchange.
+    (intent.door !== 'public' || intent.privateLink !== undefined)
+  );
 }
 
 /** True for an intent that counts toward the bounded capacity. */
@@ -341,16 +420,25 @@ export class AnswerLockBusy extends Error {
  * - An intent's `secret` and `privateLink` (a public link's continuation) come back exactly as saved,
  *   and every other member too; a hosted store seals both at rest and never logs them. An intent
  *   saved without its secret (`settled`) comes back without it.
+ * - The save context (`AnswerSaveContext`) is never part of a record: a load returns exactly the
+ *   record saved, with nothing of the context in it. The connector gives exactly one identity with
+ *   every save: `tokenSha256` for a private link's read or intent (a continuation's included), and
+ *   `publicLink` for a public link's card read and its start's own intent. A store may use it to end
+ *   the record with that Session, Ask or inbox, and need not keep it.
  * - `saveFile` (local only) saves a verified file whole, owner-only, never replacing another file,
  *   and returns its path. A hosted store has none: the file is returned to the host.
  */
 export interface AnswerStore {
   readonly binding: Binding;
   loadRead(linkDigest: string): Promise<LinkReadRecord | undefined>;
-  saveRead(record: LinkReadRecord): Promise<void>;
+  /** `context`: what the store may use to end the read with its Session (never part of the record). */
+  saveRead(record: LinkReadRecord, context?: AnswerSaveContext): Promise<void>;
   loadIntent(key: string): Promise<AnswerIntentRecord | undefined>;
-  /** Saves an intent; a new unresolved one is admitted atomically against the bound (above). */
-  saveIntent(record: AnswerIntentRecord): Promise<void>;
+  /**
+   * Saves an intent; a new unresolved one is admitted atomically against the bound (above).
+   * `context`: as for `saveRead`, given with every save of a private link's intent.
+   */
+  saveIntent(record: AnswerIntentRecord, context?: AnswerSaveContext): Promise<void>;
   withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T>;
   saveFile?(key: string, text: string): Promise<string>;
   /**
@@ -671,7 +759,8 @@ export class ProfileAnswerStore implements AnswerStore {
     return record;
   }
 
-  async saveRead(record: LinkReadRecord): Promise<void> {
+  // The save context is not kept: the local store has no Session to end a record with.
+  async saveRead(record: LinkReadRecord, _context?: AnswerSaveContext): Promise<void> {
     const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
     assertBindingAccess(snapshot.binding, this.binding);
     await this.#write(
@@ -690,7 +779,7 @@ export class ProfileAnswerStore implements AnswerStore {
     return record;
   }
 
-  async saveIntent(record: AnswerIntentRecord): Promise<void> {
+  async saveIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext): Promise<void> {
     const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
     assertBindingAccess(snapshot.binding, this.binding);
     const path = join(this.#intents, `${snapshot.key}.json`);

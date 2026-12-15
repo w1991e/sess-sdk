@@ -5,7 +5,7 @@
 import type { ExpectStatic } from 'vitest';
 import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../answer.js';
 import { PUBLIC_LINK_NOTE } from '../answer-words.js';
-import { MAX_UNRESOLVED_ANSWERS, type AnswerStore } from '../answer-store.js';
+import { MAX_UNRESOLVED_ANSWERS, answerKey, linkDigest, type AnswerStore } from '../answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../errors.js';
 import type { Binding } from '../store.js';
 import {
@@ -15,7 +15,10 @@ import {
   FakePublicLink,
   TEST_ORIGIN,
   faultyStore,
+  publicLinkOf,
+  recordingStore,
   signedFile,
+  tokenSha256Of,
 } from './fakes.js';
 import { intentFor, type TestApi } from './contract.js';
 
@@ -627,10 +630,14 @@ export function answerScenarios(
         const store = await h.open(h.bindings.a);
         await engine(store, link, [], 2_000, clock).read(link.href);
         link.nextSend = { status: 409, code: 'SESSION_REVISION_CONFLICT' };
-        expect(await code(engine(store, link, [], 2_000, clock).answer(answerArgs(link)))).toBe(
-          'STALE_REVISION',
-        );
+        const firstTry = answerArgs(link, { note: 'first try' });
+        expect(await code(engine(store, link, [], 2_000, clock).answer(firstTry))).toBe('STALE_REVISION');
         expect(await secrets()).toBe(0); // refused: dropped
+        expect(await h.dump()).not.toContain('first try'); // and its answer's data with it
+        // Its digest alone still refuses a blind repeat (read again first), nothing sent.
+        const sendsAfterRefusal = link.sends;
+        expect(await code(engine(store, link, [], 2_000, clock).answer(firstTry))).toBe('STALE_REVISION');
+        expect(link.sends).toBe(sendsAfterRefusal);
         t += 1;
         await engine(store, link, [], 2_000, clock).read(link.href);
         link.keepFails = true;
@@ -647,6 +654,19 @@ export function answerScenarios(
           kept.answer.file.status === 'saved' ? kept.answer.file : again.answer.file,
         );
         if (h.savesFiles) expect(link.keeps).toBe(keeps); // settled: no Keep, the saved path again
+        // Saved here: the answer's data is gone too; a different answer is still a conflict.
+        // (The saved file itself holds the answer: it is the signed record of it.)
+        const url = new URL(link.href);
+        const intent = await store.loadIntent(
+          answerKey(store.binding, linkDigest(url.origin, url.pathname), 1),
+        );
+        if (h.savesFiles) expect(intent?.request).toEqual({ revision: 1, action_id: 'approve' });
+        else expect(intent?.request.data).toEqual({ note: 'ok' }); // returned to a host: not settled
+        const sends = link.sends;
+        expect(
+          await code(engine(store, link, [], 2_000, clock).answer(answerArgs(link, { note: 'other' }))),
+        ).toBe('ANSWER_CONFLICT');
+        expect(link.sends).toBe(sends);
         expect(link.events).toHaveLength(1);
       }),
     );
@@ -827,5 +847,109 @@ export function answerScenarios(
         expect(await h.dump()).toContain(privateCode);
       }),
     );
+
+    // The Session binding: what a store needs to end a private link's records with its Session.
+    it(
+      'every save of a private link’s read and intent carries its token’s SHA-256, and it is never in a record, a result or a diagnostic',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const { store, saves } = recordingStore(await h.open(h.bindings.a));
+        const diags: Diag[] = [];
+        const out: string[] = [];
+        out.push(JSON.stringify(await engine(store, link, diags).read(link.href)));
+        link.nextSend = 'drop_ack';
+        await engine(store, link, diags)
+          .answer(answerArgs(link))
+          .catch((e: AdapterError) => out.push(JSON.stringify(e.toJSON()), e.message));
+        out.push(JSON.stringify(await engine(store, link, diags).answer(answerArgs(link))));
+        out.push(JSON.stringify(diags));
+        const hash = tokenSha256Of(link.href);
+        expect(saves.filter((s) => s.kind === 'read')).toHaveLength(1);
+        expect(saves.filter((s) => s.kind === 'intent').length).toBeGreaterThan(2);
+        for (const save of saves) expect(save.context).toEqual({ tokenSha256: hash });
+        expect(out.join('\n')).not.toContain(hash);
+        // A store may use it and need not keep it; it is never part of a record (they load as saved).
+        const dump = await h.dump();
+        expect(dump).not.toContain(hash);
+        expect(dump).not.toContain('tokenSha256');
+      }),
+    );
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
+        `${kind}: an accepted start drops its secret only with its continuation saved beside it, and still reaches the exchange`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          await engine(store, link).read(link.href);
+          expectAccepted(await engine(store, link).answer(publicArgs(link)), h.savesFiles);
+          const url = new URL(link.href);
+          const start = await (
+            await h.open(h.bindings.a)
+          ).loadIntent(answerKey(store.binding, linkDigest(url.origin, url.pathname), 1));
+          const child = [...link.children.values()][0]!;
+          expect(start?.privateLink).toBe(child.href);
+          expect(start?.secret === undefined).toBe(h.savesFiles); // settled only where the file is saved
+          // A later process still reaches the exchange through the saved continuation, nothing started.
+          child.askAgain();
+          const follow = await engine(await h.open(h.bindings.a), link).read(link.href);
+          expect(follow.link.revision).toBe(2);
+          expect(link.children.size).toBe(1);
+          expect(link.starts).toBe(1);
+        }),
+      );
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
+        `${kind}: the card and the start carry the public link’s identity; every save in the exchange carries the continuation’s token hash; exactly one identity per save`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const { store, saves } = recordingStore(await h.open(h.bindings.a));
+          const diags: Diag[] = [];
+          const out: string[] = [];
+          const keep = (p: Promise<unknown>) =>
+            p.then(
+              (r) => out.push(JSON.stringify(r)),
+              (e: unknown) =>
+                out.push(JSON.stringify((e as AdapterError).toJSON()), String((e as Error).message)),
+            );
+          await keep(engine(store, link, diags).read(link.href));
+          link.nextStart = 'drop_ack';
+          await keep(engine(store, link, diags).answer(publicArgs(link))); // unresolved start
+          const unresolved = saves.length;
+          await keep(engine(store, link, diags).answer(publicArgs(link)));
+          const start = saves.length;
+          const identity = publicLinkOf(link.href);
+          expect(identity.kind).toBe(kind);
+          for (const save of saves) {
+            expect(save.door).toBe('public');
+            expect(save.context).toEqual({ publicLink: identity });
+          }
+          // The start's own intent carried it before its continuation was known (the reply lost).
+          expect(saves.slice(0, unresolved).some((s) => s.kind === 'intent')).toBe(true);
+          const child = [...link.children.values()][0]!;
+          child.askAgain();
+          await keep(engine(store, link, diags).read(link.href));
+          await keep(engine(store, link, diags).answer({ ...publicArgs(link), revision: 2 }));
+          const exchange = saves.slice(start);
+          expect(exchange.some((s) => s.kind === 'read')).toBe(true);
+          expect(exchange.some((s) => s.kind === 'intent')).toBe(true);
+          for (const save of exchange) {
+            expect(save.door).toBeUndefined();
+            expect(save.context).toEqual({ tokenSha256: tokenSha256Of(child.href) });
+          }
+          // No save without an identity, and never both.
+          for (const save of saves)
+            expect(
+              [save.context?.tokenSha256, save.context?.publicLink].filter((m) => m !== undefined),
+            ).toHaveLength(1);
+          out.push(JSON.stringify(diags));
+          const shown = identity.kind === 'ask' ? identity.tokenSha256 : identity.name;
+          for (const text of [await h.dump(), out.join('\n')]) {
+            expect(text).not.toContain(tokenSha256Of(child.href));
+            expect(text).not.toContain(shown);
+          }
+        }),
+      );
   });
 }
