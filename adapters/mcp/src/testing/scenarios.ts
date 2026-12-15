@@ -15,6 +15,7 @@ import {
   FakePublicLink,
   TEST_ORIGIN,
   faultyStore,
+  publicLinkOf,
   recordingStore,
   signedFile,
   tokenSha256Of,
@@ -900,25 +901,36 @@ export function answerScenarios(
 
     for (const kind of ['ask', 'address'] as const)
       it(
-        `${kind}: the card and the start carry no token hash; every save in the exchange carries the continuation’s`,
+        `${kind}: the card and the start carry the public link’s identity; every save in the exchange carries the continuation’s token hash; exactly one identity per save`,
         withHarness(async (h) => {
           const link = new FakePublicLink(kind);
           const { store, saves } = recordingStore(await h.open(h.bindings.a));
-          await engine(store, link).read(link.href);
+          const diags: Diag[] = [];
+          const out: string[] = [];
+          const keep = (p: Promise<unknown>) =>
+            p.then(
+              (r) => out.push(JSON.stringify(r)),
+              (e: unknown) =>
+                out.push(JSON.stringify((e as AdapterError).toJSON()), String((e as Error).message)),
+            );
+          await keep(engine(store, link, diags).read(link.href));
           link.nextStart = 'drop_ack';
-          await engine(store, link)
-            .answer(publicArgs(link))
-            .catch(() => undefined);
-          await engine(store, link).answer(publicArgs(link));
+          await keep(engine(store, link, diags).answer(publicArgs(link))); // unresolved start
+          const unresolved = saves.length;
+          await keep(engine(store, link, diags).answer(publicArgs(link)));
           const start = saves.length;
+          const identity = publicLinkOf(link.href);
+          expect(identity.kind).toBe(kind);
           for (const save of saves) {
             expect(save.door).toBe('public');
-            expect(save.context).toBeUndefined();
+            expect(save.context).toEqual({ publicLink: identity });
           }
+          // The start's own intent carried it before its continuation was known (the reply lost).
+          expect(saves.slice(0, unresolved).some((s) => s.kind === 'intent')).toBe(true);
           const child = [...link.children.values()][0]!;
           child.askAgain();
-          await engine(store, link).read(link.href);
-          await engine(store, link).answer({ ...publicArgs(link), revision: 2 });
+          await keep(engine(store, link, diags).read(link.href));
+          await keep(engine(store, link, diags).answer({ ...publicArgs(link), revision: 2 }));
           const exchange = saves.slice(start);
           expect(exchange.some((s) => s.kind === 'read')).toBe(true);
           expect(exchange.some((s) => s.kind === 'intent')).toBe(true);
@@ -926,7 +938,17 @@ export function answerScenarios(
             expect(save.door).toBeUndefined();
             expect(save.context).toEqual({ tokenSha256: tokenSha256Of(child.href) });
           }
-          expect(await h.dump()).not.toContain(tokenSha256Of(child.href));
+          // No save without an identity, and never both.
+          for (const save of saves)
+            expect(
+              [save.context?.tokenSha256, save.context?.publicLink].filter((m) => m !== undefined),
+            ).toHaveLength(1);
+          out.push(JSON.stringify(diags));
+          const shown = identity.kind === 'ask' ? identity.tokenSha256 : identity.name;
+          for (const text of [await h.dump(), out.join('\n')]) {
+            expect(text).not.toContain(tokenSha256Of(child.href));
+            expect(text).not.toContain(shown);
+          }
         }),
       );
   });

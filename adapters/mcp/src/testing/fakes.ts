@@ -22,6 +22,7 @@ import {
   type AnswerRequest,
   type AnswerSaveContext,
   type AnswerStore,
+  type PublicLinkIdentity,
   type LinkReadRecord,
   type OwnLinkRecord,
   type OwnLinkReservation,
@@ -573,6 +574,14 @@ export function recordingStore(inner: AnswerStore): { store: AnswerStore; saves:
 export function tokenSha256Of(href: string): string {
   const token = new URL(href).pathname.split('/').pop()!;
   return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** `AnswerSaveContext.publicLink` of a public link, computed apart from the connector's own helper. */
+export function publicLinkOf(href: string): PublicLinkIdentity {
+  const [, door, rest] = new URL(href).pathname.split('/');
+  return door === 'a'
+    ? { kind: 'address', name: rest! }
+    : { kind: 'ask', tokenSha256: createHash('sha256').update(rest!, 'utf8').digest('hex') };
 }
 
 export { AnswerLockBusy };

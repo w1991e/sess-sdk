@@ -19,6 +19,7 @@ import {
   linkDigest,
   linkTokenSha256,
   ownLinkDigest,
+  publicLinkIdentity,
   ownLinkKey,
   type OwnLinkRecord,
   type OwnLinkReservation,
@@ -463,9 +464,12 @@ export class LinkAnswering {
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
       ...(card ? { door: 'public' as const } : {}),
     };
-    // A private link's read (a continuation included) carries its Session's token hash for the
-    // store; a public card has no Session of its own.
-    await this.#o.store.saveRead(record, card ? undefined : { tokenSha256: linkTokenSha256(link.path) });
+    // Exactly one identity for the store: a private link's read (a continuation included) carries
+    // its Session's token hash; a public card carries its Ask's or inbox's identity.
+    await this.#o.store.saveRead(
+      record,
+      card ? { publicLink: publicLinkIdentity(link.path) } : { tokenSha256: linkTokenSha256(link.path) },
+    );
     this.#o.diagnostics('answer_read', { state: view.state });
     const help: Record<string, string> = {};
     for (const name of HELP_MEMBERS) if (typeof view.help?.[name] === 'string') help[name] = view.help[name]!;
@@ -519,10 +523,15 @@ export class LinkAnswering {
   ): Promise<LinkAnswerResult> {
     const store = this.#o.store;
     const wanted = requestDigest(request);
-    // A private link's intent (a continuation's included) carries its Session's token hash; a public
-    // start's does not (no exchange yet: the store finds its Session through the continuation).
-    const context = (door: AnswerIntentRecord['door']): AnswerSaveContext | undefined =>
-      door === 'public' ? undefined : { tokenSha256: linkTokenSha256(new URL(href).pathname) };
+    // Exactly one identity for the store: a private link's intent (a continuation's included)
+    // carries its Session's token hash; a public start's own intent carries its Ask's or inbox's
+    // identity, with every save (before its continuation is known, and after).
+    const context = (door: AnswerIntentRecord['door']): AnswerSaveContext => {
+      const path = new URL(href).pathname;
+      return door === 'public'
+        ? { publicLink: publicLinkIdentity(path) }
+        : { tokenSha256: linkTokenSha256(path) };
+    };
     const intent = await store.loadIntent(key);
     if (intent) this.#contexts.set(intent, context(intent.door));
     // First, a matching saved intent: before any state or read check (the design's §5).

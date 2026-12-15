@@ -160,6 +160,34 @@ export function answerStoreContract(
     );
 
     it(
+      'takes a public link’s identity (an Ask’s token hash, an inbox’s address) the same way: records load exactly as saved, one naming no known Ask or inbox is still saved, and neither is kept',
+      withHarness(async (h, a) => {
+        const ask = {
+          publicLink: {
+            kind: 'ask' as const,
+            tokenSha256: createHash('sha256').update(randomBytes(32)).digest('hex'),
+          },
+        };
+        const address = {
+          publicLink: { kind: 'address' as const, name: `nobody-${randomBytes(4).toString('hex')}` },
+        };
+        const start = { ...intentFor(h.bindings.a, 5), door: 'public' as const };
+        const card: LinkReadRecord = { ...readFor(h.bindings.a), revision: 1, door: 'public' };
+        await a.saveIntent(start, ask);
+        await a.saveRead(card, address);
+        const unknown = { ...start, state: 'unknown' as const, sendBegun: true, updatedAt: NOW };
+        await a.saveIntent(unknown, ask);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadIntent(start.key)).toEqual(unknown);
+        expect(await again.loadRead(card.linkDigest)).toEqual(card);
+        const dump = await h.dump();
+        expect(dump).not.toContain(ask.publicLink.tokenSha256);
+        expect(dump).not.toContain(address.publicLink.name);
+        expect(dump).not.toContain('publicLink');
+      }),
+    );
+
+    it(
       'never returns another authority’s or an earlier generation’s record',
       withHarness(async (h, a) => {
         const intent = intentFor(h.bindings.a, 2);
