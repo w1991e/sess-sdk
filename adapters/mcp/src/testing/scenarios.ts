@@ -156,8 +156,8 @@ export function answerScenarios(
           wait: 'Read this link again later. The guide shows the request.',
           keep: 'Ask this link for the signed file with your secret. The guide shows the request.',
           tools: 'A connector does this for you.',
-          guide: 'https://sess.test/guides/answer-a-link',
-          skill: 'https://sess.test/skills/answer-a-link.md',
+          guide: `${TEST_ORIGIN}/guides/answer-a-link`,
+          skill: `${TEST_ORIGIN}/skills/answer-a-link.md`,
         };
         const store = await h.open(h.bindings.a);
         const read = await engine(store, link).read(link.href);
