@@ -143,6 +143,33 @@ export function answerScenarios(
       }),
     );
 
+    // Fable message 832 item 4: of Sess's help the tool relays `what` alone. `answer`, `wait` and
+    // `keep` describe the requests an agent with no connector sends, and `guide` and `skill` are
+    // addresses of instructions: a second procedure beside the tool's own.
+    it(
+      'a link that serves all seven help members reads back help.what alone, and no address of the guide or the skill',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        link.help = {
+          what: 'A question for you.',
+          answer: 'Send the answer to this link. The guide shows the request.',
+          wait: 'Read this link again later. The guide shows the request.',
+          keep: 'Ask this link for the signed file with your secret. The guide shows the request.',
+          tools: 'A connector does this for you.',
+          guide: 'https://sess.test/guides/answer-a-link',
+          skill: 'https://sess.test/skills/answer-a-link.md',
+        };
+        const store = await h.open(h.bindings.a);
+        const read = await engine(store, link).read(link.href);
+        expect(read.link.help).toEqual({ what: 'A question for you.' });
+        const text = JSON.stringify(read);
+        for (const address of [link.help.guide!, link.help.skill!, 'The guide shows the request'])
+          expect(text).not.toContain(address);
+        const answered = await engine(store, link).answer(answerArgs(link));
+        expect(JSON.stringify(answered)).not.toMatch(/guides|skills/);
+      }),
+    );
+
     it(
       'a 429 on the first send is no decision: a blind retry sends nothing; a later read, with or without the delay, answers',
       withHarness(async (h) => {

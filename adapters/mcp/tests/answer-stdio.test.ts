@@ -93,6 +93,10 @@ describe('L-1038, stdio, SDK 1.32.1: the spawned connector’s reads validate in
     const link = await read(LINKS.private);
     expect(link).toMatchObject({ state: 'active', revision: 1 });
     expect(link).not.toHaveProperty('start');
+    // Fable message 832 item 4: of the link's help, the tool relays `what` alone; the fixture
+    // serves five more members, the guide's address among them.
+    expect(link.help).toEqual({ what: 'A question for you.' });
+    expect(JSON.stringify(link)).not.toContain('/guide');
   });
 
   it('2. an active public Ask reads with the connector’s start note', async () => {

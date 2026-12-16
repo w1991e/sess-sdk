@@ -307,4 +307,14 @@ describe('L-1038: the declaration admits the approved note and nothing else', ()
       expect(validate(read(bad)), JSON.stringify(bad)).toBe(false);
     expect(validate({ ...read(), start: PUBLIC_LINK_NOTE })).toBe(false);
   });
+
+  // Fable message 832 item 4: the read relays one member of the link's help, `what`; the schema
+  // declares it alone and admits no other.
+  it('declares help with `what` alone', () => {
+    expect(validate(read({ help: { what: 'A question for you.' } }))).toBe(true);
+    expect(validate(read({ help: {} }))).toBe(true);
+    for (const member of ['answer', 'wait', 'keep', 'tools', 'guide', 'skill', 'start', 'sess_uses'])
+      expect(validate(read({ help: { what: 'w', [member]: 'x' } })), member).toBe(false);
+    expect(validate(read({ help: { what: 1 } }))).toBe(false);
+  });
 });
