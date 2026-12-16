@@ -183,7 +183,7 @@ export function readSaveAllowed(
  *   is not consumed, and the caller resumes it, never its own record);
  * - a public start whose admission fact is held with no intent at its key (the child's intent was
  *   purged or aged out) was started once already: the claim throws `AnswerStartSpent` and nothing
- *   is written, whatever read, commitment or answer it brings (ASTRA 7758264803: one initial public
+ *   is written, whatever read, commitment or answer it brings (the L-1031 determination: one initial public
  *   submission per authorized binding, entry and revision; a new read never authorizes another);
  * - otherwise `insert` the claimed record, which needs the matching unused read (the read the
  *   record was made on: same `readAt` and revision, not consumed) and, over a refused intent, a
@@ -252,7 +252,7 @@ export function updateAllowed(
 }
 
 /**
- * L-1031 (ASTRA 7758264803): the one fact a public start leaves at its parent, so that "a child,
+ * L-1031 (the L-1031 determination): the one fact a public start leaves at its parent, so that "a child,
  * expiring read or prunable intent alone" is not what remembers it. Written by `claimIntent` in
  * the step that inserts a public start's intent, keyed by that intent's key (this authority and
  * generation, the public link's digest, revision 1). It holds nothing of the answer, the secret,
@@ -641,7 +641,7 @@ export function isStoreError(
  *   before it asked Sess) is that consumed read; otherwise it throws `AnswerIntentStale` and writes
  *   nothing. So a read that began before an admission never re-arms it, also after the intent was
  *   purged while the read was kept. A consumed read is kept no longer than any read.
- * - One public start (L-1031, ASTRA 7758264803): the claim that inserts a public start (`door`
+ * - One public start (L-1031): the claim that inserts a public start (`door`
  *   `public`) writes its `AnswerAdmissionRecord` in that same step, at the parent (a hosted store
  *   ends it with the Ask or inbox of `context.publicLink`, never with the child Session, and keeps
  *   it as long as that parent can be answered or the authority lives, whichever ends first). While

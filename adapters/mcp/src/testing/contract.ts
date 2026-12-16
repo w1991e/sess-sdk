@@ -696,7 +696,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1031, reversed (ASTRA 7758264803, "reverse the re-arm test"): at a public link (an Ask's
+    // L-1031, reversed ("reverse the re-arm test"): at a public link (an Ask's
     // link or an inbox's address) the case above does not hold. "For now there is one initial public
     // submission per authorized binding/entry/revision": the claim keeps its admission fact at the
     // parent, which neither the child's purge, the read's age, a later read nor a restart removes;

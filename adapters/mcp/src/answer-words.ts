@@ -141,7 +141,7 @@ export const PUBLIC_LINK_NOTE =
 export const UNSIGNED_MESSAGES = {
   /**
    * A read that crossed an answer's admission (its read is consumed): not kept. Changed (L-1031,
-   * ASTRA 7758264803): a new read is no new chance to answer the same revision, nor a public link
+   * the L-1031 determination): a new read is no new chance to answer the same revision, nor a public link
    * twice, so the line no longer says it is.
    */
   readCrossedAnswer:

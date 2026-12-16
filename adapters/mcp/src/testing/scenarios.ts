@@ -1162,7 +1162,7 @@ export function answerScenarios(
           const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
           await h.purgeIntent(h.bindings.a, key);
           const starts = link.starts;
-          // Changed expectation (L-1031 reversed, ASTRA 7758264803): NOT_ANSWERABLE, not retryable
+          // Changed expectation (L-1031 reversed): NOT_ANSWERABLE, not retryable
           // (was INVALID_ARGUMENTS, "Read the link first"): no new read starts it again.
           const delayed = await failure(engine(store, link).answer(args));
           expect([delayed.code, delayed.retryable]).toEqual(['NOT_ANSWERABLE', false]);
@@ -1171,7 +1171,7 @@ export function answerScenarios(
         }),
       );
 
-    // L-1031, reversed (ASTRA 7758264803, "reverse the re-arm test"): "The resolved entry answers
+    // L-1031, reversed ("reverse the re-arm test"): "The resolved entry answers
     // where, not whether to start again." After the child's purge, a new read of the public link,
     // made deliberately and after a restart, is served, and it admits no second start: neither the
     // delayed identical answer nor a changed one sends anything, and the refusal is not retryable.

@@ -637,7 +637,7 @@ export class LinkAnswering {
     try {
       decided = await store.claimIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
-      // L-1031 (ASTRA 7758264803): a public link this authority started once already. Its child's
+      // L-1031 (the L-1031 determination): a public link this authority started once already. Its child's
       // intent is gone (purged or aged out), and neither a new read nor a restart authorizes
       // another start: nothing is sent, and the refusal is not retryable.
       if (isStoreError(error, 'AnswerStartSpent')) {
