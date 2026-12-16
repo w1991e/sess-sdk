@@ -141,7 +141,7 @@ export const PUBLIC_LINK_NOTE =
 export const UNSIGNED_MESSAGES = {
   /**
    * A read that crossed an answer's admission (its read is consumed): not kept. Changed again (the
-   * audit after ASTRA-SDK-126-1): the consumed read may have been saved again by another read, so the
+   * audit after the review of sess-sdk #126): the consumed read may have been saved again by another read, so the
    * line no longer says the answer was saved during this read. Changed (L-1031,
    * the L-1031 determination): a new read is no new chance to answer the same revision, nor a public link
    * twice, so the line no longer says it is.
@@ -157,7 +157,7 @@ export const UNSIGNED_MESSAGES = {
   /**
    * L-1031: a public link (an Ask's link or an inbox's address) whose one start this connection has
    * reserved (its admission fact), with that start's record gone: no new read starts another. The
-   * fact proves a reservation, not a sent or accepted answer (ASTRA-SDK-126-1: her sentence).
+   * fact proves a reservation, not a sent or accepted answer (the review of sess-sdk #126, finding 1: its sentence).
    */
   publicStartSpent: 'This connection cannot start another exchange from this link. This call sent no answer.',
   /**

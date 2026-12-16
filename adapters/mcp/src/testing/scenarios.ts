@@ -1481,7 +1481,7 @@ export function answerScenarios(
         const refused = await failure(engine(store, moved).read(caseHyphen));
         expect([refused.code, refused.retryable]).toEqual(['NOT_ANSWERABLE', false]);
         // The spelling was only read here, never answered, and its read request did leave: the line says
-        // only what is known (the audit after ASTRA-SDK-126-1).
+        // only what is known (the audit after the review of sess-sdk #126).
         expect(refused.message).toBe(
           'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept and no answer was sent. Use the address exactly as you first used it.',
         );
@@ -1542,7 +1542,7 @@ export function answerScenarios(
       }),
     );
 
-    // The audit after ASTRA-SDK-126-1: a read refused for crossing says only what crossed it.
+    // The audit after the review of sess-sdk #126: a read refused for crossing says only what crossed it.
     it(
       'a read refused because the stored read moved on says an answer was saved, never that it was saved during this read',
       withHarness(async (h) => {
@@ -1607,7 +1607,7 @@ export function answerScenarios(
       }),
     );
 
-    // ASTRA-SDK-126-1: the admission fact proves a start was reserved, not that Sess accepted one.
+    // The review of sess-sdk #126, finding 1: the admission fact proves a start was reserved, not that Sess accepted one.
     for (const kind of ['ask', 'address'] as const)
       it(
         `${kind}: a start proven not sent, its records purged, refuses a new start with no claim of a previous answer, and keeps its admission fact`,
@@ -1678,7 +1678,7 @@ export function answerScenarios(
             const keeps = link.keeps;
             const moved = await failure(engine(store, sess).answer(answerArgs(link)));
             expect([moved.code, moved.retryable]).toEqual(['OUTCOME_UNKNOWN', false]);
-            // A private link, not an address: the line names neither (the audit after ASTRA-SDK-126-1).
+            // A private link, not an address: the line names neither (the audit after the review of sess-sdk #126).
             expect(moved.message).toBe(
               'This answer was begun with this link spelled differently, and it can be finished only through that spelling. Call again with the link spelled exactly as it was then. This call sent no answer.',
             );
