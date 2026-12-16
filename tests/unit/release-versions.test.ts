@@ -93,14 +93,30 @@ describe('the 0.11.0 release versions', () => {
   // unreleased, that is the newest version the changelog dates, and the README says the package
   // version is not yet published; once its entry is dated (at the release), it is the package
   // version again, as before.
+  // The README is packed: once released, it names the package version as the current release and
+  // carries no "not yet published" mark. docs/migration.md's install example follows the same rule.
   it('the SDK README installs the package version once released, else the newest released one', () => {
+    // The package version has its own changelog entry, dated or unreleased: one of the two states
+    // below always applies.
+    const own = [...text('CHANGELOG.md').matchAll(/^## (\d+\.\d+\.\d+) — (.+)$/gm)].find((m) => m[1] === sdk);
+    expect(own?.[2]).toMatch(/^(?:\d{4}-\d{2}-\d{2}|unreleased)$/);
+    expect(own![2] === 'unreleased').toBe(installable !== sdk);
     const readme = text('README.md');
     const lines = readme.split('\n').filter((line) => /^npm (?:install|i) .*@sess\.si\/sdk/.test(line));
     expect(lines).toEqual([`npm install --save-exact @sess.si/sdk@${installable}`]);
-    if (installable !== sdk)
-      expect(readme.replace(/\s+/g, ' ')).toContain(
+    const flat = readme.replace(/\s+/g, ' ');
+    if (installable !== sdk) {
+      expect(flat).toContain(
         `\`${installable}\` is the current release, served under the \`latest\` dist-tag; \`${sdk}\` is not yet published.`,
       );
+    } else {
+      expect(flat).toContain(`\`${sdk}\` is the current release, served under the \`latest\` dist-tag.`);
+      expect(readme).not.toMatch(/not yet published/);
+    }
+    const migration = [
+      ...text('docs/migration.md').matchAll(/npm install --save-exact @sess\.si\/sdk@([^\s`]+)/g),
+    ];
+    expect(migration.map((m) => m[1])).toEqual([installable]);
   });
 
   // ASTRA-SDK-105-1: the README installs and names the published release (the record's

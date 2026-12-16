@@ -352,9 +352,10 @@ const { file } = await answer(link, {
 ```
 
 - Call it again with the same answer if it stops or the network fails. It sends the same saved
-  request with the same grant, never a second answer, and once the answer is known to be accepted
-  it only fetches the file. This works only while the grant file is kept: the same data sent
-  without it, on another machine or after the file is lost, is a new submission, not a retry.
+  request with the same grant, never a second answer. Once the answer is known to be accepted it
+  only fetches the file and, at a public link, resends that request to find your private link
+  again. This works only while the grant file is kept: the same data sent without it, on another
+  machine or after the file is lost, is a new submission, not a retry.
 - `grantFile` keeps the answer's secret, readable only by you. `out` is where the signed file goes;
   a file already there is never replaced. Both default to a folder under `~/.sess`, and `dir`
   moves it.
