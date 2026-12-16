@@ -7,9 +7,10 @@
 // principals, fake Sess runtimes and links on loopback; nothing leaves this machine.
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Ajv } from 'ajv';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANSWER_SCOPE, PUBLIC_LINK_NOTE } from '../src/answer-words.js';
-import { TOOL_NAMES } from '../src/tools.js';
+import { TOOL_NAMES, answerResultSchema } from '../src/tools.js';
 import { FakeLink, FakePublicLink, MemoryAnswerBackend, checkFile } from './answer-fakes.js';
 import { ANSWER_1, ROUND_1, tempDir } from './helpers.js';
 import {
@@ -279,3 +280,31 @@ for (const config of CONFIGURATIONS)
         expect(link.reads).toBe(1);
       });
   });
+
+describe('L-1038: the declaration admits the approved note and nothing else', () => {
+  const validate = new Ajv({ strict: false }).compile(answerResultSchema);
+  const read = (extra: Record<string, unknown> = {}) => ({
+    link: { state: 'active', revision: 1, actions: [], note: 'n', ...extra },
+  });
+
+  it('accepts a read with no start, or with exactly the approved public-link note', () => {
+    expect(validate(read())).toBe(true);
+    expect(validate(read({ start: PUBLIC_LINK_NOTE }))).toBe(true);
+  });
+
+  it('refuses another note, another type and any member it does not declare', () => {
+    for (const bad of [
+      { start: 'Answering this link starts your own exchange.' },
+      { start: `${PUBLIC_LINK_NOTE} ` },
+      { start: '' },
+      { start: 1 },
+      { start: null },
+      { start: [PUBLIC_LINK_NOTE] },
+      { start: { text: PUBLIC_LINK_NOTE } },
+      { door: 'public' },
+      { private_link: 'x' },
+    ])
+      expect(validate(read(bad)), JSON.stringify(bad)).toBe(false);
+    expect(validate({ ...read(), start: PUBLIC_LINK_NOTE })).toBe(false);
+  });
+});

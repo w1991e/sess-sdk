@@ -11,7 +11,13 @@ import {
   RESPONDENTS_FLOOR,
   TEXT_LIMITS as L,
 } from './validate.js';
-import { ANSWER_DESCRIPTION, ANSWER_FIELD_LINES, ANSWER_SCOPE, ANSWER_TITLE } from './answer-words.js';
+import {
+  ANSWER_DESCRIPTION,
+  ANSWER_FIELD_LINES,
+  ANSWER_SCOPE,
+  ANSWER_TITLE,
+  PUBLIC_LINK_NOTE,
+} from './answer-words.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -1067,6 +1073,7 @@ export const answerResultSchema = {
         fields: { type: 'object' },
         help: { type: 'object', additionalProperties: { type: 'string' } },
         note: { type: 'string' },
+        start: { type: 'string', const: PUBLIC_LINK_NOTE },
         reminder: { type: 'string' },
       },
     },
