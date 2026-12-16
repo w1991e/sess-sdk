@@ -1542,6 +1542,71 @@ export function answerScenarios(
       }),
     );
 
+    // The audit after ASTRA-SDK-126-1: a read refused for crossing says only what crossed it.
+    it(
+      'a read refused because the stored read moved on says an answer was saved, never that it was saved during this read',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen } = spellings(card);
+        const store = await h.open(h.bindings.a);
+        await engine(store, resolving(card, [caseHyphen])).read(card.href);
+        // A start Sess refuses: its read is consumed, and the card is read again, not the exchange.
+        card.nextStart = { status: 409, code: 'SESSION_REVISION_CONFLICT' };
+        await code(engine(store, card).answer(spelledArgs(card.href)));
+        // Read A observes the consumed read, then waits inside its request.
+        let release!: () => void;
+        const held = new Promise<void>((r) => (release = r));
+        let inside!: () => void;
+        const entered = new Promise<void>((r) => (inside = r));
+        const ops = card.operations();
+        const slow = resolving(card, [caseHyphen], {
+          read: async (at, signal) => {
+            const view = await ops.read(at, signal);
+            inside();
+            await held;
+            return view;
+          },
+        });
+        const late = failure(engine(store, slow).read(card.href));
+        await entered;
+        // Read B, by a spelling not known before it was made, saves the read again (still consumed).
+        await engine(store, resolving(card, [caseHyphen])).read(caseHyphen);
+        release();
+        const refused = await late;
+        expect([refused.code, refused.retryable]).toEqual(['NOT_ANSWERABLE', false]);
+        // No answer was saved while A was in progress: the line may not say so.
+        expect(refused.message).toBe(
+          'An answer to this link was saved on this connection, so this read was not kept and no answer was sent. Read the link again to see where it stands; it is not answered twice.',
+        );
+      }),
+    );
+
+    it(
+      'a read that keeps crossing other reads is not said to be crossing an answer being sent',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        let n = 0;
+        const crossing = overriding(store, {
+          saveRead: async () => {
+            const stale = new Error('stale');
+            stale.name = 'AnswerIntentStale';
+            throw stale;
+          },
+          loadRead: async (digest) => {
+            const read = await store.loadRead(digest);
+            return read && { ...read, readAt: new Date(Date.parse(read.readAt) + ++n).toISOString() };
+          },
+        });
+        await engine(store, link).read(link.href);
+        const refused = await failure(engine(crossing, link).read(link.href));
+        expect([refused.code, refused.retryable]).toEqual(['OUTCOME_UNKNOWN', true]);
+        expect(refused.message).toBe(
+          'Other reads of this link were saved while this one was in progress, so it was not kept. No answer was sent; the same call can be repeated.',
+        );
+      }),
+    );
+
     // ASTRA-SDK-126-1: the admission fact proves a start was reserved, not that Sess accepted one.
     for (const kind of ['ask', 'address'] as const)
       it(
