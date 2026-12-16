@@ -14,7 +14,8 @@ import { compileAsk } from '../../src/ask.js';
 import { API_KEY, INTERACTION, json } from '../fixtures/api.js';
 
 const ADDRESS = 'https://sess.example/a/chem-4b';
-const PRIVATE = 'https://sess.example/n/SyntheticLinkCode00001';
+const CODE = 'SyntheticLinkCode00001';
+const PRIVATE = `https://sess.example/n/${CODE}`;
 const CARD = {
   version: 1,
   state: 'active',
