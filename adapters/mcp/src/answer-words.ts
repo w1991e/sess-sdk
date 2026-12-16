@@ -1,23 +1,28 @@
 // sess_answer's words, in one place (Sess Decision 0022 car e; the design's §4, §5 and §6).
 //
 // SIGNED, 14 December 2026, word for word: the scope's name, the tool's title, the Allow page's
-// line, the tool's description and A4's four rules; and the developer lines: the arguments, the
-// accepted summary and the refusals in ANSWER_MESSAGES. SIGNED, 15 December 2026 (Fable's developer
-// lines, section 2): PROPOSED_MESSAGES (still named for how they came) and PUBLIC_LINK_NOTE, with her
-// two changes. WORDS lists which is which, and a test refuses an export that is in neither list.
-// Change a word only here.
+// line, the tool's description and A4's four rules (rules 3 and 4 re-signed on 16 December, below);
+// and the developer lines: the arguments, the accepted summary and the refusals in ANSWER_MESSAGES.
+// SIGNED, 15 December 2026 (Fable's developer lines, section 2): PROPOSED_MESSAGES (still named for
+// how they came) and PUBLIC_LINK_NOTE, with her two changes. WORDS lists which is which, and a test
+// refuses an export that is in neither list. Change a word only here.
 //
 // One rule for every message (#1920): "Nothing was sent" only where no request left the connector.
 
 /** The OAuth scope that lists and allows sess_answer on a hosted connection, beside `sess:interact`. */
 export const ANSWER_SCOPE = 'sess:answer';
 
-/** A4's four rules, word for word (Sess Decision 0022 §4 A4). Never edit here. */
+/**
+ * The guide's four rules (A4), as signed: rules 1 and 2 as signed on 14 December; rules 3 and 4 as
+ * signed on 16 December (rule 4's last sentence as re-signed later that day). Sess
+ * Decision 0022 §4 quotes the earlier proposal and is being amended to these words. The skills take
+ * the same words at their own releases. Change them only with a new signature.
+ */
 export const A4_RULES = [
   "1. Answer a link only if it was given to you to answer, under your owner's standing instructions. Reading a link is never a reason to answer it.",
   '2. Never answer a link you created.',
-  '3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. One answer a revision: your owner cannot answer again after you.',
-  '4. Tell your owner what you answered and keep the file. Opening the link later shows them that it was answered, not what was said.',
+  '3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. Each revision can be answered only once in the same exchange.',
+  '4. Tell your owner what you answered and keep the signed file. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.',
 ] as const;
 
 /** The tool's title (also its annotation title). */
