@@ -148,8 +148,13 @@ export interface LinkAnswerResult {
 export const ANSWER_WAIT_MS = 30_000;
 /** The largest file a hosted result returns as data. */
 export const MAX_RETURNED_FILE_BYTES = 512 * 1024;
-/** `help`'s members a version 1 reader returns (the design's §4a); any other is ignored. */
-const HELP_MEMBERS = ['what', 'answer', 'wait', 'keep', 'tools', 'guide', 'skill'] as const;
+/**
+ * `help`'s members the tool relays: `what` alone (Fable message 832 item 4). The others are right
+ * for an agent with no connector (`answer`, `wait` and `keep` describe requests to the link itself;
+ * `guide` and `skill` are addresses of instructions), and in a tool's result would be a second
+ * procedure beside the tool's own. Any other member is ignored.
+ */
+const HELP_MEMBERS = ['what'] as const;
 
 /** A private link's path, or an Ask's (a /n/ link too). */
 const PRIVATE_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
