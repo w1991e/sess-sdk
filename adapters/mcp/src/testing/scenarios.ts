@@ -1579,12 +1579,13 @@ export function answerScenarios(
           const card = new FakePublicLink('ask');
           const api = card.href.replace(TEST_ORIGIN, API_ORIGIN);
           const sess = resolving(card, [api]);
+          // Read on the API origin, answered on the apex (where the fixture's exchanges are): one home.
           await engine(store, sess).read(api);
-          expectAccepted(await engine(store, sess).answer(spelledArgs(api)), h.savesFiles);
-          const before = await effects(h, card);
-          // The identical answer on the apex is the same decision, found before any request.
           expectAccepted(await engine(store, sess).answer(spelledArgs(card.href)), h.savesFiles);
-          expect(await code(engine(store, sess).answer(spelledArgs(card.href, { note: 'other' })))).toBe(
+          const before = await effects(h, card);
+          // The identical answer on the API origin is the same decision, found before any request.
+          expectAccepted(await engine(store, sess).answer(spelledArgs(api)), h.savesFiles);
+          expect(await code(engine(store, sess).answer(spelledArgs(api, { note: 'other' })))).toBe(
             'ANSWER_CONFLICT',
           );
           expect({ ...(await effects(h, card)), asked: before.asked }).toEqual(before);

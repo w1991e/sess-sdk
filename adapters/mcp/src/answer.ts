@@ -479,7 +479,14 @@ export class LinkAnswering {
   async #home(link: { origin: string; path: string }, revision = 1) {
     const literal = linkDigest(link.origin, link.path);
     const store = this.#o.store;
-    if (!ADDRESS_PATH.test(link.path)) return { literal, home: literal, known: 'literal' as const };
+    // An exact path (a private link, an Ask's): the deployment and the path, on either origin of
+    // the pair, known before any request. Its secret is still sent only as given (`wire`).
+    if (!ADDRESS_PATH.test(link.path))
+      return {
+        literal,
+        home: linkDigest(deploymentOrigin(this.#o.apiOrigin), link.path),
+        known: 'literal' as const,
+      };
     if (await store.loadIntent(answerKey(store.binding, literal, revision)))
       return { literal, home: literal, known: 'literal' as const };
     const alias = await store.loadAlias(literal);
@@ -510,9 +517,14 @@ export class LinkAnswering {
       // On its own origin, which `#started` checked was the start's (L-1030: the call may spell the
       // public link on the other origin of the pair; the exchange is still read where it is).
       if (next === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
-      return { ...next, digest: linkDigest(next.origin, next.path), continued: true };
+      return { ...next, digest: linkDigest(deploymentOrigin(this.#o.apiOrigin), next.path), continued: true };
     }
     if (start.state === 'refused' || (start.state === 'pending' && !start.sendBegun)) return given;
+    // L-1030: sent to another spelling, it is resolved only there (as `#resume` refuses).
+    if (!sameWire(link.href, start)) {
+      this.#o.diagnostics('answer_unknown', { stage: 'spelling' });
+      throw new AdapterError('OUTCOME_UNKNOWN', U.otherSpelling, false);
+    }
     throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
   }
 
@@ -921,7 +933,8 @@ export class LinkAnswering {
    * by the identical start, which returns the same exchange and never starts a second.
    */
   async #keepAt(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<string | undefined> {
-    if (intent.door !== 'public') return href;
+    // L-1030: Keep is asked with the secret only at the spelling it was made for.
+    if (intent.door !== 'public') return sameWire(href, intent) ? href : undefined;
     if (intent.privateLink !== undefined) return intent.privateLink;
     if (!sameWire(href, intent)) return undefined; // L-1030: only the identical start, at its own spelling
     try {

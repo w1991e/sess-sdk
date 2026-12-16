@@ -470,7 +470,9 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       const text = await readFile(join(own, `${key}.json`), 'utf8');
       await writeFile(join(own, `${key}.json`), text.replace('"kind":"address"', '"kind":"broken"'));
       expect((await (await engine()).read(card.href)).link.state).toBe('active');
-      // A file no authority can be read from: reported, never silently "uncertain" for ever.
+      // A file no authority can be read from, found when the index is built (as at an upgrade):
+      // reported, never silently "uncertain" for ever.
+      await rm(join(dir.path, 'profiles', 'default', 'answers', 'addresses'), { recursive: true });
       const stray = `so_${'z'.repeat(43)}.json`;
       await writeFile(join(own, stray), '{not json');
       const failed = await (await engine()).read(card.href).catch((e: unknown) => e);

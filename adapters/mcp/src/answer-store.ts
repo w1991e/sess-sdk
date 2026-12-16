@@ -738,8 +738,10 @@ export function isStoreError(
  *   failure is an AdapterError `STATE_STORE_ERROR`, and the caller sends nothing.
  * - One decision per key (L-1032): `claimIntent(record)` is one atomic step under the authority's
  *   admission: it returns the live intent already decided at `record.key` (not refused) unchanged,
- *   or inserts `record` and returns it (`claimDecision`). Two claims for one key, from any number of
- *   processes, live or stale, end with one durable commitment, and both callers get it. Nothing
+ *   or inserts `record` and returns it (`claimDecision`). Two claims for one key, live or stale, end with
+ *   one durable commitment, and both callers get it: from any number of processes for a store whose
+ *   admission spans them (a hosted store's transaction); within one server process per profile for
+ *   the local store, whose admission lock is that process's (the supported boundary). Nothing
  *   else creates an intent: an update never inserts.
  * - One read, one admission (L-1031): the claim that inserts consumes, in that same step, the read
  *   the record was made on (same `readAt` and revision, not yet consumed; over a refused intent, a
@@ -1148,82 +1150,121 @@ export class ProfileAnswerStore implements AnswerStore {
   }
 
   /**
-   * Inside the own admission step: the authority's address digests, from its index, or (none yet:
-   * marks written before L-1030) from one scan of its marks, which then writes the index. A mark
-   * that cannot be read during the scan makes the index uncertain (every address mark may be
-   * digest-only), never smaller.
+   * One mark file, as far as it can be read: gone; another authority's (its binding names another,
+   * whether or not the rest decodes); this authority's address (its digest) or link; or unreadable
+   * as this authority's, or as anyone's (it cannot be attributed).
    */
-  async #addressIndex(): Promise<{ addresses: string[]; unreadable: boolean }> {
+  async #classify(name: string): Promise<'gone' | 'other' | 'link' | 'unreadable' | { address: string }> {
+    let text: string;
+    try {
+      text = await readFile(join(this.#own, name), 'utf8');
+    } catch (error) {
+      if (errno(error) === 'ENOENT') return 'gone';
+      return 'unreadable';
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return 'unreadable';
+    }
+    const binding = (raw as { binding?: unknown } | null)?.binding;
+    try {
+      checkBinding(binding);
+      if (authorityId(binding as Binding) !== authorityId(this.binding)) return 'other';
+    } catch {
+      return 'unreadable';
+    }
+    try {
+      const mark = decodeOwnLink(raw, name.slice(0, -'.json'.length));
+      return mark.kind === 'address' ? { address: mark.linkDigest } : 'link';
+    } catch {
+      return 'unreadable';
+    }
+  }
+
+  /**
+   * Inside the own admission step: the authority's address digests, from its index, or (none yet:
+   * marks written before L-1030) from one scan of the profile's marks, which then writes the index.
+   * Mark files that cannot be read are listed by name and rechecked on every call (never a saved
+   * flag): one that names another authority is dropped, one that becomes readable is counted, and
+   * one still unreadable is reported (`STATE_STORE_ERROR`), not guessed at.
+   */
+  async #addressIndex(): Promise<{ addresses: string[] }> {
     const raw = await this.#read(this.#indexPath()).catch(() => undefined);
     const r = raw as { type?: unknown; addresses?: unknown; unreadable?: unknown } | undefined;
+    const NAME = /^so_[A-Za-z0-9_-]{43}\.json$/;
+    let index: { addresses: string[]; unreadable: string[] };
+    let changed = false;
     if (
       r?.type === 'sess.own-address-index' &&
       Array.isArray(r.addresses) &&
       r.addresses.every((d) => str(d, OWN_DIGEST)) &&
-      typeof r.unreadable === 'boolean'
+      Array.isArray(r.unreadable) &&
+      r.unreadable.every((n) => str(n, NAME))
     )
-      return { addresses: r.addresses as string[], unreadable: r.unreadable };
-    const index = { addresses: [] as string[], unreadable: raw !== undefined };
-    let names: string[];
-    try {
-      names = (await readdir(this.#own)).filter((n) => /^so_[A-Za-z0-9_-]{43}\.json$/.test(n));
-    } catch {
-      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
-    }
-    const self = authorityId(this.binding);
-    for (const name of names) {
+      index = { addresses: r.addresses as string[], unreadable: r.unreadable as string[] };
+    else {
+      let names: string[];
       try {
-        const mark = decodeOwnLink(
-          JSON.parse(await readFile(join(this.#own, name), 'utf8')),
-          name.slice(0, -5),
-        );
-        if (mark.kind === 'address' && authorityId(mark.binding) === self)
-          index.addresses.push(mark.linkDigest);
+        names = (await readdir(this.#own)).filter((n) => NAME.test(n));
       } catch {
-        index.unreadable = true;
+        throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
       }
+      index = { addresses: [], unreadable: names };
+      changed = true;
     }
-    await this.#write(this.#addresses, this.#indexPath(), { type: 'sess.own-address-index', ...index });
+    const still: string[] = [];
+    for (const name of index.unreadable) {
+      const found = await this.#classify(name);
+      if (found === 'unreadable') still.push(name);
+      else if (typeof found === 'object' && !index.addresses.includes(found.address))
+        index.addresses.push(found.address);
+    }
+    if (still.length !== index.unreadable.length) changed = true;
+    index.unreadable = still;
+    if (changed)
+      await this.#write(this.#addresses, this.#indexPath(), { type: 'sess.own-address-index', ...index });
+    if (still.length > 0) corrupt();
     return index;
   }
 
   async #indexAddress(digest: string): Promise<void> {
-    const index = await this.#addressIndex();
+    let index: { addresses: string[] };
+    try {
+      index = await this.#addressIndex();
+    } catch (error) {
+      // An unreadable mark elsewhere never stops this mark from being written: listed with the rest.
+      const raw = (await this.#read(this.#indexPath()).catch(() => undefined)) as
+        { addresses?: unknown; unreadable?: unknown } | undefined;
+      if (!Array.isArray(raw?.addresses) || !Array.isArray(raw?.unreadable)) throw error;
+      index = raw as { addresses: string[] };
+    }
     if (index.addresses.includes(digest)) return;
     index.addresses.push(digest);
     await this.#write(this.#addresses, this.#indexPath(), { type: 'sess.own-address-index', ...index });
   }
 
   async ownAddresses(family: string): Promise<OwnAddresses> {
-    const index = await this.#admit(this.#own, () => this.#addressIndex());
-    const out: OwnAddresses = { marks: [], digestOnly: index.unreadable };
-    for (const digest of index.addresses) {
-      const key = ownLinkKey(this.binding, digest);
-      let raw: unknown;
-      try {
-        raw = await this.#read(join(this.#own, `${key}.json`));
-      } catch {
-        out.digestOnly = true;
-        continue;
+    return this.#admit(this.#own, async () => {
+      const index = await this.#addressIndex();
+      const out: OwnAddresses = { marks: [], digestOnly: false };
+      for (const digest of index.addresses) {
+        const key = ownLinkKey(this.binding, digest);
+        const raw = await this.#read(join(this.#own, `${key}.json`)); // unreadable: reported
+        if (raw === undefined) continue; // listed before its mark was written, and never written
+        const mark = decodeOwnLink(raw, key);
+        if (mark.kind !== 'address') continue;
+        if (mark.resolution === undefined) out.digestOnly = true;
+        else if (mark.resolution.family === family)
+          out.marks.push({
+            linkDigest: mark.linkDigest,
+            otherExact: mark.resolution.otherExact,
+            fallback: mark.resolution.fallback,
+          });
       }
-      if (raw === undefined) continue; // listed before its mark was written, and never written
-      let mark: OwnLinkRecord;
-      try {
-        mark = decodeOwnLink(raw, key);
-      } catch {
-        out.digestOnly = true;
-        continue;
-      }
-      if (mark.kind !== 'address') continue;
-      if (mark.resolution === undefined) out.digestOnly = true;
-      else if (mark.resolution.family === family)
-        out.marks.push({
-          linkDigest: mark.linkDigest,
-          otherExact: mark.resolution.otherExact,
-          fallback: mark.resolution.fallback,
-        });
-    }
-    return out;
+      return out;
+    });
   }
 
   async reserveOwnLink(): Promise<OwnLinkReservation> {
@@ -1381,6 +1422,8 @@ export class ProfileAnswerStore implements AnswerStore {
     // In the admission step a claim consumes reads in, so the two never interleave (L-1031); the
     // association (L-1030) is decided and written in the same step, before the read.
     await this.#admit(this.#intents, async () => {
+      // A home is never itself associated (no chain): a read there would make a second home.
+      if ((await this.loadAlias(snapshot.linkDigest)) !== undefined) throw new AnswerAliasConflict();
       const stored = await this.loadRead(snapshot.linkDigest);
       if (!readSaveAllowed(stored, snapshot, observed)) throw new AnswerIntentStale();
       if (alias !== undefined && alias !== snapshot.linkDigest) {

@@ -5,6 +5,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
 import {
+  AnswerAliasConflict,
   AnswerIntentStale,
   AnswerLockBusy,
   KeyedLock,
@@ -475,6 +476,7 @@ export class MemoryAnswerBackend {
         const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
         assertBindingAccess(snapshot.binding, binding);
         await admission.run(authority, 30_000, async () => {
+          if (loadAliasNow(snapshot.linkDigest) !== undefined) throw new AnswerAliasConflict();
           const stored = loadReadNow(snapshot.linkDigest);
           await tick();
           if (!readSaveAllowed(stored, snapshot, observed)) throw new AnswerIntentStale();
