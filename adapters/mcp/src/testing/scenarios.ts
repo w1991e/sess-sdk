@@ -1480,6 +1480,11 @@ export function answerScenarios(
         const before = await effects(h, card);
         const refused = await failure(engine(store, moved).read(caseHyphen));
         expect([refused.code, refused.retryable]).toEqual(['NOT_ANSWERABLE', false]);
+        // The spelling was only read here, never answered, and its read request did leave: the line says
+        // only what is known (the audit after ASTRA-SDK-126-1).
+        expect(refused.message).toBe(
+          'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept and no answer was sent. Use the address exactly as you first used it.',
+        );
         expect(await effects(h, card)).toEqual({ ...before, asked: before.asked + 1 });
         const home = linkDigest(TEST_ORIGIN, new URL(card.href).pathname);
         const literal = linkDigest(TEST_ORIGIN, new URL(caseHyphen).pathname);
@@ -1537,6 +1542,46 @@ export function answerScenarios(
       }),
     );
 
+    // ASTRA-SDK-126-1: the admission fact proves a start was reserved, not that Sess accepted one.
+    for (const kind of ['ask', 'address'] as const)
+      it(
+        `${kind}: a start proven not sent, its records purged, refuses a new start with no claim of a previous answer, and keeps its admission fact`,
+        withHarness(async (h) => {
+          const card = new FakePublicLink(kind);
+          const ops = card.operations();
+          const notSent = {
+            operations: (): LinkOperations => ({
+              ...ops,
+              send: async () => {
+                throw new SessError('transport', 'not sent', { outcome: 'not_sent' });
+              },
+            }),
+          };
+          await engine(await h.open(h.bindings.a), card).read(card.href);
+          expect(await code(engine(await h.open(h.bindings.a), notSent).answer(spelledArgs(card.href)))).toBe(
+            'SESS_UNAVAILABLE',
+          );
+          expect(card.starts).toBe(0);
+          // The child's records are purged: its intent and its read.
+          const digest = linkDigest(TEST_ORIGIN, new URL(card.href).pathname);
+          await h.purgeIntent(h.bindings.a, answerKey(h.bindings.a, digest, 1), digest);
+          const reopened = await h.open(h.bindings.a);
+          expect((await engine(reopened, card).read(card.href)).link.state).toBe('active');
+          const asked = card.asked.length;
+          const refused = await failure(
+            engine(await h.open(h.bindings.a), card).answer(spelledArgs(card.href)),
+          );
+          expect([refused.code, refused.retryable, refused.message]).toEqual([
+            'NOT_ANSWERABLE',
+            false,
+            'This connection cannot start another exchange from this link. This call sent no answer.',
+          ]);
+          expect(card.asked.length).toBe(asked);
+          expect([card.starts, card.children.size]).toEqual([0, 0]);
+          expect(await h.dump()).toContain('"type":"sess.answer-admission"');
+        }),
+      );
+
     // L-1030 §3, "one configured API/apex pair": a link that is not an inbox address has an exact
     // path, so its home is known before any request: the deployment and the path, whichever origin
     // of the pair it is given on. Its secret goes only to the spelling it was made for.
@@ -1568,6 +1613,10 @@ export function answerScenarios(
             const keeps = link.keeps;
             const moved = await failure(engine(store, sess).answer(answerArgs(link)));
             expect([moved.code, moved.retryable]).toEqual(['OUTCOME_UNKNOWN', false]);
+            // A private link, not an address: the line names neither (the audit after ASTRA-SDK-126-1).
+            expect(moved.message).toBe(
+              'This answer was begun with this link spelled differently, and it can be finished only through that spelling. Call again with the link spelled exactly as it was then. This call sent no answer.',
+            );
             expect([link.sends, link.keeps]).toEqual([sends, keeps]);
             expectAccepted(
               await engine(store, sess).answer({ ...answerArgs(link), link: api }),
