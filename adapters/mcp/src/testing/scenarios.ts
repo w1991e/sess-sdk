@@ -1141,6 +1141,42 @@ export function answerScenarios(
         }),
       );
 
+    // L-1031, reversed (ASTRA 7758264803, "reverse the re-arm test"): "The resolved entry answers
+    // where, not whether to start again." After the child's purge, a new read of the public link,
+    // made deliberately and after a restart, is served, and it admits no second start: neither the
+    // delayed identical answer nor a changed one sends anything, and the refusal is not retryable.
+    for (const kind of ['address', 'ask'] as const)
+      for (const outcome of ['accepted', 'lost reply'] as const)
+        it(
+          `a new read of an answered public link (${kind}, ${outcome}) after the child's purge and a restart starts nothing again`,
+          withHarness(async (h) => {
+            const link = new FakePublicLink(kind);
+            const store = await h.open(h.bindings.a);
+            await engine(store, link).read(link.href);
+            const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'ok' } };
+            if (outcome === 'lost reply') {
+              link.nextStart = 'drop_ack';
+              expect(await code(engine(store, link).answer(args))).toBe('OUTCOME_UNKNOWN');
+            } else expectAccepted(await engine(store, link).answer(args), h.savesFiles);
+            expect([link.starts, link.children.size]).toEqual([1, 1]);
+            const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
+            await h.purgeIntent(h.bindings.a, key);
+            const restarted = await h.open(h.bindings.a);
+            const reread = await engine(restarted, link).read(link.href);
+            expect(reread.link.state).toBe('active');
+            expect(link.reads).toBe(2);
+            const asked = link.asked.length;
+            for (const repeat of [args, { ...args, data: { note: 'other' } }]) {
+              const refused = await failure(engine(restarted, link).answer(repeat));
+              expect(refused.code).toBe('NOT_ANSWERABLE');
+              expect(refused.retryable).toBe(false);
+            }
+            expect(link.asked.length).toBe(asked);
+            expect([link.starts, link.children.size]).toEqual([1, 1]);
+            expect(await inner(restarted, key)).toBe(false);
+          }),
+        );
+
     it(
       'missing state is never authority: with the intent and the read gone (aged out, or the link purged), or under a revoked grant’s next generation, nothing is sent',
       withHarness(async (h) => {

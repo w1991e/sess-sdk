@@ -3,12 +3,19 @@
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LinkAnswering, parseAnswerLink } from '../src/answer.js';
-import { ProfileAnswerStore, commitment, freshSecret, readKey } from '../src/answer-store.js';
+import { LinkAnswering, parseAnswerLink, type LinkOperations } from '../src/answer.js';
+import {
+  ANSWER_RETENTION_MS,
+  OWN_LINK_RETENTION_MS,
+  ProfileAnswerStore,
+  commitment,
+  freshSecret,
+  readKey,
+} from '../src/answer-store.js';
 import { PROPOSED_MESSAGES } from '../src/answer-words.js';
 import { claimable, intentFor } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
-import { API_ORIGIN, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
+import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
 import { tempDir } from './helpers.js';
@@ -258,4 +265,97 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
       expect(store.intents.size).toBe(0);
     });
   }
+});
+
+// L-1031 (ASTRA 7758264803): "A child, expiring read or prunable intent alone cannot remember
+// consumption. Keep only the non-renewable admission fact within the permitted parent/authority
+// lifetime." The local store prunes resolved intents and reads after ANSWER_RETENTION_MS; the
+// public start's admission fact is not either of them: an inbox address is permanent, and so is
+// the fact of its one start; an Ask's is kept as long as an Ask's own-link mark (its link's
+// longest life), and no longer.
+describe('the local store keeps a public start past the answer records’ retention', () => {
+  const DAY = 86_400_000;
+  async function setup(kind: 'address' | 'ask') {
+    const dir = tempDir();
+    let t = Date.parse('2026-12-14T12:00:00.000Z');
+    const now = () => new Date(t);
+    const binding = profile('default', 'genone');
+    const card = new FakePublicLink(kind);
+    const engine = async (link: { operations(): LinkOperations } = card) =>
+      new LinkAnswering({
+        store: await ProfileAnswerStore.open(dir.path, 'default', binding, now),
+        links: link.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        now,
+      });
+    const args = (href: string) => ({ link: href, revision: 1, action: 'approve', data: { note: 'ok' } });
+    const answers = join(dir.path, 'profiles', 'default', 'answers');
+    /** Moves the clock, then has another link's answer prune what is past the retention. */
+    const age = async (ms: number) => {
+      t += ms;
+      const other = new FakeLink();
+      await (await engine(other)).read(other.href);
+      await (await engine(other)).answer(args(other.href));
+    };
+    return { dir, card, engine, args, answers, age };
+  }
+
+  it('an inbox address answered more than the retention ago, its intent and read pruned, starts nothing again', async () => {
+    const { dir, card, engine, args, answers, age } = await setup('address');
+    try {
+      await (await engine()).read(card.href);
+      await (await engine()).answer(args(card.href));
+      await age(ANSWER_RETENTION_MS + DAY);
+      const left = await readdir(join(answers, 'intents'));
+      expect(left).toHaveLength(1); // only the other link's: the public start's intent aged out
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
+        code: 'NOT_ANSWERABLE',
+        retryable: false,
+      });
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('a public start saved before its admission fact existed is kept as one when its intent ages out', async () => {
+    const { dir, card, engine, args, answers, age } = await setup('address');
+    try {
+      await (await engine()).read(card.href);
+      await (await engine()).answer(args(card.href));
+      // As a store written before the fact existed holds it: the start's intent, no fact.
+      await rm(join(answers, 'admitted'), { recursive: true, force: true });
+      await age(ANSWER_RETENTION_MS + DAY);
+      await (await engine()).read(card.href);
+      await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
+        code: 'NOT_ANSWERABLE',
+        retryable: false,
+      });
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('an Ask’s start is kept as long as an Ask link can live, and removed after it', async () => {
+    const { dir, card, engine, args, answers, age } = await setup('ask');
+    try {
+      await (await engine()).read(card.href);
+      await (await engine()).answer(args(card.href));
+      await age(ANSWER_RETENTION_MS + DAY);
+      await (await engine()).read(card.href);
+      await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
+        code: 'NOT_ANSWERABLE',
+      });
+      expect(await readdir(join(answers, 'admitted'))).toHaveLength(1); // a public start's only
+      await age(OWN_LINK_RETENTION_MS);
+      expect(await readdir(join(answers, 'admitted'))).toHaveLength(0);
+      expect(card.starts).toBe(1);
+    } finally {
+      dir.cleanup();
+    }
+  });
 });

@@ -648,9 +648,11 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1031: a read admits one decision; neither a purge of the intent nor a late read re-arms it.
+    // L-1031 at a private link: a read admits one decision; neither a purge of the intent nor a late
+    // read re-arms it. (A private link's next decision is a new revision, which Sess orders; at a
+    // public link the next case holds instead.)
     it(
-      'consumes the read with the claim: after the intent is purged the read admits nothing, a read begun before cannot put it back, and a deliberate later read does',
+      'consumes the read with the claim: after the intent is purged the read admits nothing, a read begun before cannot put it back, and (a private link) a deliberate later read does',
       withHarness(async (h, a) => {
         const first = claimable(intentFor(h.bindings.a, 70));
         const read = readOf(first);
@@ -691,6 +693,85 @@ export function answerStoreContract(
             ),
           ),
         ).toBe('AnswerIntentStale');
+      }),
+    );
+
+    // L-1031, reversed (ASTRA 7758264803, "reverse the re-arm test"): at a public link (an Ask's
+    // link or an inbox's address) the case above does not hold. "For now there is one initial public
+    // submission per authorized binding/entry/revision": the claim keeps its admission fact at the
+    // parent, which neither the child's purge, the read's age, a later read nor a restart removes;
+    // only a proven refusal before acceptance gives it back.
+    it(
+      'admits one public start per authority, entry and revision: no purge, later read, lost read or restart re-arms it; a proven refusal gives it back',
+      withHarness(async (h, a) => {
+        const context: AnswerSaveContext = { publicLink: { kind: 'address', name: 'chem-4b' } };
+        const first = claimable({ ...intentFor(h.bindings.a, 75), door: 'public' as const });
+        const read = readOf(first);
+        expect(read.door).toBe('public');
+        await a.saveRead(read, context);
+        await a.claimIntent(first, context);
+        await h.purgeIntent(h.bindings.a, first.key); // the child's purge: nothing at the parent
+        // A deliberate later read (it saw the consumed read before it asked Sess) is saved: a read
+        // is harmless. It admits nothing, under any commitment, in this view or a restarted one.
+        const late = { ...read, readAt: later(first, 3_600_000) };
+        await a.saveRead(late, context, observeRead(await a.loadRead(read.linkDigest)));
+        const again = claimable({ ...intentFor(h.bindings.a, 75), door: 'public' as const }, late.readAt);
+        for (const view of [a, await h.open(h.bindings.a)])
+          expect(await errorName(view.claimIntent(again, context))).toBe('AnswerStartSpent');
+        expect(await a.loadIntent(first.key)).toBeUndefined();
+        expect((await a.loadRead(read.linkDigest))?.consumed).toBeUndefined(); // nothing written
+        // The read gone as well (aged out, or the link's read purged), then a read from nothing:
+        // still nothing. The fact is not the read's, and not the child's.
+        await h.purgeIntent(h.bindings.a, first.key, read.linkDigest);
+        const fresh = { ...read, readAt: later(first, 7_200_000) };
+        await a.saveRead(fresh, context, null);
+        expect(await errorName(a.claimIntent(claimable(again, fresh.readAt), context))).toBe(
+          'AnswerStartSpent',
+        );
+        expect(await a.loadIntent(first.key)).toBeUndefined();
+        // Another authority holds its own one start at the same entry, untouched by this one's.
+        const b = await h.open(h.bindings.b);
+        const theirs = claimable({ ...intentFor(h.bindings.b, 75), door: 'public' as const });
+        await b.saveRead(readOf(theirs), context);
+        expect((await b.claimIntent(theirs, context)).clientEventId).toBe(theirs.clientEventId);
+
+        // A proven refusal before acceptance is not a start: it gives the one start back, also
+        // after the refused intent is gone; the next claim, on a later read, takes it again.
+        const second = claimable({ ...intentFor(h.bindings.a, 76), door: 'public' as const });
+        await a.saveRead(readOf(second), context);
+        await a.claimIntent(second, context);
+        const begun = { ...second, sendBegun: true, updatedAt: later(second) };
+        await a.updateIntent(begun, second.updatedAt, context);
+        const { secret: _s, ...withoutSecret } = begun;
+        const refused: AnswerIntentRecord = {
+          ...withoutSecret,
+          request: { revision: 1, action_id: begun.request.action_id },
+          state: 'refused',
+          refusal: 'RATE_LIMITED',
+          updatedAt: later(begun),
+        };
+        await a.updateIntent(refused, begun.updatedAt, context);
+        await h.purgeIntent(h.bindings.a, second.key);
+        const retryRead = { ...readOf(second), readAt: later(second, 5_000) };
+        await a.saveRead(retryRead, context, observeRead(await a.loadRead(second.linkDigest)));
+        const retry = claimable({ ...intentFor(h.bindings.a, 76), door: 'public' as const }, retryRead.readAt);
+        expect((await a.claimIntent(retry, context)).clientEventId).toBe(retry.clientEventId);
+        // ... and holds it again: purged, re-read, and nothing more.
+        await h.purgeIntent(h.bindings.a, second.key);
+        const thirdRead = { ...readOf(second), readAt: later(second, 9_000) };
+        await a.saveRead(thirdRead, context, observeRead(await a.loadRead(second.linkDigest)));
+        expect(
+          await errorName(
+            a.claimIntent(
+              claimable({ ...intentFor(h.bindings.a, 76), door: 'public' as const }, thirdRead.readAt),
+              context,
+            ),
+          ),
+        ).toBe('AnswerStartSpent');
+        // The fact holds nothing of the answer, the secret or the link.
+        const dump = await h.dump();
+        expect(dump).not.toContain(first.secret!);
+        expect(dump).not.toContain('chem-4b');
       }),
     );
 
