@@ -4,10 +4,17 @@
 // each read's structuredContent against sess_answer's listed output schema. Three reads: a private
 // link, an active public Ask and an active inbox. Synthetic links, a temporary state directory and
 // no network: the child's fetch never leaves it.
+//
+// The child runs plain JavaScript on every Node the adapter supports (22.14.0 up): before spawning,
+// the connector's stdio entry, src/server.ts, is bundled with the root SDK's source into the
+// temporary directory by rolldown, the bundler vitest's vite already installs. Node's own type
+// stripping and `registerHooks` are not on 22.14.0, the adapter's floor.
 import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { build } from 'rolldown';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PUBLIC_LINK_NOTE } from '../src/answer-words.js';
 import { TOOL_NAMES } from '../src/tools.js';
@@ -21,14 +28,39 @@ const LINKS = {
 } as const;
 const href = (path: string) => `https://sess.test${path}`;
 
+const adapter = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+// The connector's stdio entry over the repository root's SDK source (0.11.0), whose own dependencies
+// resolve to this package's copies, as vitest.config.ts aliases them; node: built-ins stay external.
+async function bundleEntry(outDir: string): Promise<string> {
+  const file = join(outDir, 'stdio-entry.mjs');
+  await build({
+    input: adapter('src/server.ts'),
+    platform: 'node',
+    logLevel: 'silent',
+    resolve: {
+      alias: {
+        '@sess.si/sdk': fileURLToPath(new URL('../../../src/index.ts', import.meta.url)),
+        jose: adapter('node_modules/jose'),
+        canonicalize: adapter('node_modules/canonicalize'),
+        standardwebhooks: adapter('node_modules/standardwebhooks'),
+      },
+      extensionAlias: { '.js': ['.ts', '.js'] },
+    },
+    output: { file, format: 'esm' },
+    write: true,
+  });
+  return file;
+}
+
 let dir: ReturnType<typeof tempDir>;
 let client: Client;
 let stderr = '';
 beforeAll(async () => {
   dir = tempDir();
+  const entry = await bundleEntry(dir.path);
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [fileURLToPath(new URL('./fixtures/stdio-answer-server.mjs', import.meta.url))],
+    args: [fileURLToPath(new URL('./fixtures/stdio-answer-server.mjs', import.meta.url)), entry],
     // Exactly this environment: nothing inherited.
     env: {
       ...(env(dir.path) as Record<string, string>),

@@ -1,31 +1,12 @@
 // A separate stdio process for tests/answer-stdio.test.ts (Sess L-1038): the connector's own stdio
 // entry (`main` in src/server.ts) over the repository root's SDK source (0.11.0, which has the link
-// operations, so sess_answer is listed), its sources run with Node's type stripping. The SDK's
-// `readLink` decodes a synthetic Sess response: `fetch` is replaced before anything loads, and it
-// answers only GETs of the links the test names in SESS_TEST_LINKS (a JSON map of path to "private",
-// "ask" or "address"). Nothing leaves this process.
-import { existsSync } from 'node:fs';
-import { registerHooks } from 'node:module';
-import { fileURLToPath } from 'node:url';
-
-const adapter = new URL('../../', import.meta.url);
-const root = new URL('../../../../', import.meta.url);
-// The SDK's own dependencies resolve to this package's copies, as vitest.config.ts aliases them.
-const shared = new Set(['jose', 'canonicalize', 'standardwebhooks']);
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === '@sess.si/sdk') return { url: new URL('src/index.ts', root).href, shortCircuit: true };
-    if (shared.has(specifier.split('/')[0]))
-      return nextResolve(specifier, { ...context, parentURL: new URL('package.json', adapter).href });
-    const parent = context.parentURL ?? '';
-    if (/^\.\.?\//.test(specifier) && specifier.endsWith('.js') && parent.endsWith('.ts')) {
-      const ts = new URL(`${specifier.slice(0, -3)}.ts`, parent);
-      if (existsSync(fileURLToPath(ts))) return { url: ts.href, shortCircuit: true };
-    }
-    return nextResolve(specifier, context);
-  },
-});
+// operations, so sess_answer is listed). The test bundles that entry to plain JavaScript with the
+// rolldown its vitest already installs (tests/answer-stdio.test.ts), so this child needs no type
+// stripping and no module hooks and runs on the adapter's Node floor, 22.14.0; the bundle's path is
+// this script's one argument. The SDK's `readLink` decodes a synthetic Sess response: `fetch` is
+// replaced before the bundle loads, and it answers only GETs of the links the test names in
+// SESS_TEST_LINKS (a JSON map of path to "private", "ask" or "address"). Nothing leaves this process.
+import { pathToFileURL } from 'node:url';
 
 const links = JSON.parse(process.env.SESS_TEST_LINKS ?? '{}');
 const json = (status, body) =>
@@ -65,5 +46,5 @@ globalThis.fetch = async (input, init = {}) => {
   });
 };
 
-const { main } = await import(new URL('src/server.ts', adapter).href);
+const { main } = await import(pathToFileURL(process.argv[2]).href);
 await main();
