@@ -30,7 +30,7 @@ Or run it on your machine. Put your Sess API key in `SESS_API_KEY` (from your Se
 keys), run this, then start Claude Code from that same terminal. Never paste the key into a chat.
 
 ```sh
-claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.11.0
+claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.10.0
 ```
 
 ## claude.ai
@@ -108,7 +108,7 @@ keys), then use this entry instead. Never paste the key into a chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.11.0"],
+      "args": ["-y", "@sess.si/mcp@0.10.0"],
       "env": { "SESS_API_KEY": "${env:SESS_API_KEY}" }
     }
   }
@@ -121,7 +121,7 @@ Put your Sess API key in `SESS_API_KEY` (from your Sess account, under API keys)
 your terminal:
 
 ```sh
-agy mcp add sess npx -y @sess.si/mcp@0.11.0
+agy mcp add sess npx -y @sess.si/mcp@0.10.0
 ```
 
 Antigravity asks before it uses a Sess tool, usually once or twice the first time. Choose Allow,
@@ -182,7 +182,7 @@ chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.11.0"],
+      "args": ["-y", "@sess.si/mcp@0.10.0"],
       "env": { "SESS_API_KEY": "your Sess API key" }
     }
   }
@@ -201,7 +201,7 @@ https://mcp.sess.si/mcp
 Or add this as a local MCP server in your agent:
 
 ```sh
-npx -y @sess.si/mcp@0.11.0
+npx -y @sess.si/mcp@0.10.0
 ```
 
 Your agent asks before it starts the server. The server reads your Sess API key from the
@@ -284,8 +284,8 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
 free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
 
-`sess_answer` reads or answers a Sess link your agent was given: a private link, an Ask's link or
-an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,
+In 0.11.0, not yet published: `sess_answer` reads or answers a Sess link your agent was given: a
+private link, an Ask's link or an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,
 `revision`, `action` and `data` it sends one answer and says whether it was accepted, and whether its
 signed file was saved, returned or is still pending. Calling it again with the same answer never sends a second one; a different answer to
 the same question is `ANSWER_CONFLICT`. It never answers a link this server created

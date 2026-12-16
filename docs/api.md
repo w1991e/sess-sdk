@@ -336,9 +336,9 @@ in memory only; see [Integration](integration.md#one-question-with-sessask) for 
 
 ## Answer a link you were given
 
-`answer` answers a private Sess link from code and returns once the signed file is saved. It needs
-no API key: the link is the only credential. Answer only a link that was given to you to answer,
-under your owner's instructions.
+In 0.11.0, not yet published. `answer` answers a private Sess link from code and returns once the
+signed file is saved. It needs no API key: the link is the only credential. Answer only a link that
+was given to you to answer, under your owner's instructions.
 
 ```js
 import { answer, readLink } from '@sess.si/sdk';

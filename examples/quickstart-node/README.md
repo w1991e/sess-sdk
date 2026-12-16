@@ -36,14 +36,14 @@ directory itself is not published.
 
 Copy this directory somewhere outside the SDK repository and run `npm install --ignore-scripts`
 there. [package.json](package.json) declares the exact SDK version, `0.10.0`, which is published
-on npm under the `latest` dist-tag with npm provenance. Its registry integrity equals the pin in the
+on npm with npm provenance. Its registry integrity equals the pin in the
 SDK repository's [release/sdk-candidate.json](../../release/sdk-candidate.json). No lockfile is
 shipped; npm creates one in your copy.
 
-To add the SDK to your own project instead, name the exact version:
+To add the SDK to your own project instead, name the current release exactly:
 
 ```sh
-npm install --ignore-scripts @sess.si/sdk@0.10.0
+npm install --ignore-scripts @sess.si/sdk@0.10.1
 ```
 
 `next` stays at the last release candidate, `0.1.0-rc.10`.

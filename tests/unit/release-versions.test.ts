@@ -23,6 +23,13 @@ const pin = json('release/sdk-candidate.json');
 const next = existsSync(join(ROOT, 'release/sdk-next-candidate.json'))
   ? json('release/sdk-next-candidate.json')
   : undefined;
+// The SDK version a README line may install: the package version once its changelog entry is dated
+// (released), else the newest version the changelog dates. An entry is `## <version> — <YYYY-MM-DD>`
+// once released and `## <version> — unreleased` before.
+const released = [...text('CHANGELOG.md').matchAll(/^## (\d+\.\d+\.\d+) — (.+)$/gm)]
+  .filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m[2]!))
+  .map((m) => m[1]!);
+const installable = released.includes(sdk) ? sdk : released[0]!;
 
 describe('the 0.11.0 release versions', () => {
   it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
@@ -80,11 +87,20 @@ describe('the 0.11.0 release versions', () => {
   });
 
   // L-384: the version lines a reader copies name the version being released.
-  it('the SDK README installs the package version, exactly', () => {
-    const lines = text('README.md')
-      .split('\n')
-      .filter((line) => /^npm (?:install|i) .*@sess\.si\/sdk/.test(line));
-    expect(lines).toEqual([`npm install --save-exact @sess.si/sdk@${sdk}`]);
+  // Changed expectation (Sess founder 2026-12-16 about 22:40Z item 1, "Clearly distinguish
+  // unpublished candidates from available releases"; ASTRA, Sess research #1975): a line a reader
+  // runs names a version the registry serves. While the package version's changelog entry is
+  // unreleased, that is the newest version the changelog dates, and the README says the package
+  // version is not yet published; once its entry is dated (at the release), it is the package
+  // version again, as before.
+  it('the SDK README installs the package version once released, else the newest released one', () => {
+    const readme = text('README.md');
+    const lines = readme.split('\n').filter((line) => /^npm (?:install|i) .*@sess\.si\/sdk/.test(line));
+    expect(lines).toEqual([`npm install --save-exact @sess.si/sdk@${installable}`]);
+    if (installable !== sdk)
+      expect(readme.replace(/\s+/g, ' ')).toContain(
+        `\`${installable}\` is the current release, served under the \`latest\` dist-tag; \`${sdk}\` is not yet published.`,
+      );
   });
 
   // ASTRA-SDK-105-1: the README installs and names the published release (the record's
@@ -112,18 +128,19 @@ describe('the 0.11.0 release versions', () => {
   });
 
   // The README's "Check a receipt" lines (founder 2026-12-03 02:52Z item 6): each runs the SDK at
-  // the package version, and the receipt PDF's line comes first.
-  it('every README `npx @sess.si/sdk@X verify` line names the package version, the PDF first', () => {
+  // the package version, and the receipt PDF's line comes first. Changed expectation (as the
+  // install line above): the version the registry serves, the package version once released.
+  it('every README `npx @sess.si/sdk@X verify` line names the installable version, the PDF first', () => {
     const lines = text('README.md')
       .split('\n')
       .filter((line) => /^npx @sess\.si\/sdk@\S+ verify /.test(line));
     expect(lines).toEqual([
-      `npx @sess.si/sdk@${sdk} verify receipt.pdf`,
-      `npx @sess.si/sdk@${sdk} verify kept-conversation.json`,
-      `npx @sess.si/sdk@${sdk} verify bundle.json --keys sess-receipt-keys.json`,
+      `npx @sess.si/sdk@${installable} verify receipt.pdf`,
+      `npx @sess.si/sdk@${installable} verify kept-conversation.json`,
+      `npx @sess.si/sdk@${installable} verify bundle.json --keys sess-receipt-keys.json`,
     ]);
     for (const match of text('README.md').matchAll(/npx @sess\.si\/sdk@(\S+) verify/g)) {
-      expect(match[1]).toBe(sdk);
+      expect(match[1]).toBe(installable);
     }
   });
 });

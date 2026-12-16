@@ -21,7 +21,7 @@
   cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
   another available name. To use its address again later, pause the inbox instead.
 
-## 0.10.1 — unreleased
+## 0.10.1 — 2026-12-16
 
 - `verifyWebhook` now accepts the optional `accepted_through` field on `response.accepted`
   deliveries. Its values are `form` and `json`. Earlier versions reject signed deliveries

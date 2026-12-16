@@ -32,8 +32,9 @@ version.
   preparation (2026-12-14), which records 0.10.0 as prepared and not yet published; it stays true of
   that moment. It now records 0.11.0 as prepared and not yet published (`release.prepared`), as a
   snapshot dated at the artifact's preparation (2026-12-15).
-- The README names `@sess.si/mcp@0.11.0` in every install line; the line is bumped on each release.
-  Until 0.11.0 is published, that line does not install.
+- The README names the published `@sess.si/mcp@0.10.0` in every install line, and marks `sess_answer`
+  as not yet published. When the package depends on the SDK 0.11.0 it ships on (the registry
+  transition), the line moves to 0.11.0 and the mark goes.
 
 ## Node
 
