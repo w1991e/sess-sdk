@@ -1,6 +1,6 @@
 // sess_answer, the connector's answering tool (Sess Decision 0022 §4 A3, car e): the store
 // contract and the design's scenarios, for the local profile store and a hosted-style store.
-import { readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkAnswering, parseAnswerLink, type LinkOperations } from '../src/answer.js';
@@ -10,9 +10,12 @@ import {
   ProfileAnswerStore,
   commitment,
   freshSecret,
+  ownFamilyDigest,
+  ownLinkDigest,
+  ownLinkKey,
   readKey,
 } from '../src/answer-store.js';
-import { PROPOSED_MESSAGES } from '../src/answer-words.js';
+import { PROPOSED_MESSAGES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
 import { claimable, intentFor } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
 import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
@@ -189,8 +192,8 @@ describe('sess_answer link check', () => {
 
 // L-1031 (ASTRA #1955, her proposed regression cases, kept as she wrote them): the memory backend
 // models an isolated connection. Count effects, not returned data. The public card survives when
-// the child intent is purged. Her two L-1030 cases (a case alias, a hyphen variant) wait on the
-// server's held-name field (the design note) and are not in this file yet.
+// the child intent is purged. (Her L-1030 spellings are in tests/answer-tool.test.ts's matrix and
+// the scenarios.)
 describe('an inbox opening is not fresh authority to repeat a submission', () => {
   const setup = () => {
     const store = new MemoryAnswerBackend();
@@ -262,11 +265,12 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
         .answer(submit())
         .then(
           () => 'sent',
-          (e: { code?: string }) => e.code,
+          (e: { code?: string; retryable?: boolean }) => `${e.code}:${e.retryable}`,
         );
       expect(link.starts).toBe(before);
       expect(link.children.size).toBe(1);
-      expect(['INVALID_ARGUMENTS', 'OUTCOME_UNKNOWN', 'NOT_ANSWERABLE']).toContain(outcome);
+      // Pinned (the pre-review of eabb136c): the start's admission fact refuses it (AnswerStartSpent).
+      expect(outcome).toBe('NOT_ANSWERABLE:false');
       expect(store.intents.size).toBe(0);
     });
   }
@@ -359,6 +363,125 @@ describe('the local store keeps a public start past the answer records’ retent
       await age(OWN_LINK_RETENTION_MS);
       expect(await readdir(join(answers, 'admitted'))).toHaveLength(0);
       expect(card.starts).toBe(1);
+    } finally {
+      dir.cleanup();
+    }
+  });
+});
+
+// L-1030 on the local store's own-address index: the upgrade from 0.10's marks, a mark interrupted
+// between its index entry and its file, and unreadable mark files (whose they are is unknown until
+// they can be read).
+describe('the local store’s own inbox addresses across upgrade, interruption and unreadable marks', () => {
+  async function setup() {
+    const dir = tempDir();
+    const binding = profile('default', 'genone');
+    const card = new FakePublicLink('address');
+    const own = join(dir.path, 'profiles', 'default', 'answers', 'own');
+    const open = (b: Binding = binding) => ProfileAnswerStore.open(dir.path, 'default', b);
+    const engine = async (b: Binding = binding) =>
+      new LinkAnswering({
+        store: await open(b),
+        links: card.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+      });
+    /** A 0.10-format address mark (no resolution), written straight to disk. */
+    const legacyMark = async (b: Binding, path: string) => {
+      const digest = ownLinkDigest(path);
+      const key = ownLinkKey(b, digest);
+      await mkdir(own, { recursive: true });
+      await writeFile(
+        join(own, `${key}.json`),
+        JSON.stringify({
+          schema: 1,
+          type: 'sess.own-link',
+          key,
+          binding: b,
+          linkDigest: digest,
+          kind: 'address',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        }),
+      );
+      return key;
+    };
+    const variant = card.href.replace('/a/chem-', '/a/chem');
+    return { dir, binding, card, own, open, engine, legacyMark, variant };
+  }
+
+  it('upgrade: a 0.10 address mark with no index refuses an inbox address variant as uncertain, before any request', async () => {
+    const { dir, binding, card, engine, legacyMark, variant } = await setup();
+    try {
+      await legacyMark(binding, '/a/legacy-inbox');
+      for (const at of [variant, card.href]) {
+        const refused = await (await engine()).read(at).catch((e: unknown) => e);
+        expect(refused).toMatchObject({
+          code: 'NOT_ANSWERABLE',
+          message: UNSIGNED_MESSAGES.ownAddressUncertain,
+        });
+      }
+      expect(card.asked).toHaveLength(0);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('interrupted: an index entry whose mark was never written is no mark, and the mark written again is found', async () => {
+    const { dir, binding, card, own, open, engine } = await setup();
+    try {
+      const store = await open();
+      const family = ownFamilyDigest(new URL(card.href).pathname.slice('/a/'.length));
+      const digest = ownLinkDigest(new URL(card.href).pathname);
+      const mark = {
+        schema: 1 as const,
+        type: 'sess.own-link' as const,
+        key: ownLinkKey(binding, digest),
+        binding,
+        linkDigest: digest,
+        kind: 'address' as const,
+        resolution: { family, otherExact: [], fallback: true },
+        createdAt: new Date().toISOString(),
+      };
+      // As a crash between the two writes leaves it: the index lists the address, its mark file is
+      // not there (the index is written first, so it may over-list, never under-list).
+      await store.markOwnLink(mark);
+      await rm(join(own, `${mark.key}.json`));
+      expect(await store.hasOwnLink(digest)).toBe(false);
+      expect(await store.ownAddresses(family)).toEqual({ marks: [], digestOnly: false });
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      // The owner operation is repeated: the mark is written and found.
+      await store.markOwnLink(mark);
+      expect(await store.hasOwnLink(digest)).toBe(true);
+      expect(await (await engine()).read(card.href).catch((e: { code: string }) => e.code)).toBe(
+        'NOT_ANSWERABLE',
+      );
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('an unreadable mark file: another authority’s blocks nothing; one that cannot be attributed is reported, and lifted once repaired', async () => {
+    const { dir, binding, card, own, engine, legacyMark } = await setup();
+    try {
+      const other = profile('default', 'gentwo');
+      // Another generation's mark, unreadable as a mark but naming its authority.
+      const key = await legacyMark(other, '/a/someone');
+      const text = await readFile(join(own, `${key}.json`), 'utf8');
+      await writeFile(join(own, `${key}.json`), text.replace('"kind":"address"', '"kind":"broken"'));
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      // A file no authority can be read from: reported, never silently "uncertain" for ever.
+      const stray = `so_${'z'.repeat(43)}.json`;
+      await writeFile(join(own, stray), '{not json');
+      const failed = await (await engine()).read(card.href).catch((e: unknown) => e);
+      expect(failed).toMatchObject({
+        code: 'STATE_STORE_ERROR',
+        message: PROPOSED_MESSAGES.storeInconsistent,
+      });
+      // The owner removes it: rechecked on the next call, nothing stays set.
+      await rm(join(own, stray));
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(binding).not.toEqual(other);
     } finally {
       dir.cleanup();
     }

@@ -974,6 +974,25 @@ export function answerStoreContract(
     );
 
     it(
+      'L-1030: a home is never itself associated: a read at an associated digest is refused and writes nothing (no chain of associations)',
+      withHarness(async (h, a) => {
+        const home = spelling('/a/chem-4b');
+        const literal = spelling('/a/CHEM4B');
+        await a.saveRead(homeRead(h.bindings.a, home), undefined, 'first', literal);
+        // `literal` is associated with `home`: a read saved at `literal`, with or without an
+        // association of its own, would make a second home or a chain.
+        const other = spelling('/a/Chem4b');
+        for (const alias of [undefined, other]) {
+          expect(
+            await errorName(a.saveRead(homeRead(h.bindings.a, literal), undefined, 'first', alias)),
+          ).toBe('AnswerAliasConflict');
+        }
+        expect(await a.loadRead(literal)).toBeUndefined();
+        expect(await a.loadAlias(other)).toBeUndefined();
+      }),
+    );
+
+    it(
       'L-1030: a read whose key was not known before it was made (`first`) is saved, and over a consumed read stays consumed',
       withHarness(async (h, a) => {
         const intent = claimable(intentFor(h.bindings.a, 66));

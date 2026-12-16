@@ -159,6 +159,8 @@ describe('sess_answer on a hosted connection', () => {
     ['address', 'literal'],
     ['address', 'case-hyphen'],
     ['address', 'api'],
+    // Added (L-1030, the one configured API/apex pair): an Ask's link on the other origin.
+    ['ask', 'api'],
   ] as const) {
     for (const outcome of ['accepted', 'lost reply'] as const) {
       // The case/hyphen and API-origin spellings use L-1030's resolved key (the held address and

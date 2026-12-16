@@ -1423,7 +1423,12 @@ export function answerScenarios(
           else expect(r.value.answer.outcome).toBe('accepted');
         expect(card.children.size).toBe(1);
         expect((await effects(h, card)).intents).toBe(1);
-        expect(card.starts).toBeLessThanOrEqual(2); // the winner's start, and at most its identical resend
+        // Why at most two requests and still one effect: only the winner's decision is ever sent
+        // (one intent, asserted above), so a second request can only be that decision's identical
+        // resend at its own spelling (a loser at the same spelling resuming it as unknown); a loser
+        // at another spelling sends nothing (sameWire). The fake starts one exchange per commitment,
+        // and one exchange is asserted (children = 1): one accepted effect, not one network attempt.
+        expect(card.starts).toBeLessThanOrEqual(2);
       }),
     );
 
@@ -1505,6 +1510,87 @@ export function answerScenarios(
         expect(await h.dump()).not.toMatch(/"type":"sess\.answer-(?:read|alias)"/);
       }),
     );
+
+    it(
+      'L-1030: a start sent to one spelling and not resolved is not read or followed through another: refused, not retryable, nothing asked',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen, api } = spellings(card);
+        const sess = resolving(card, [caseHyphen, api]);
+        const store = await h.open(h.bindings.a);
+        await engine(store, sess).read(caseHyphen);
+        await engine(store, sess).read(api);
+        card.nextStart = 'drop_ack';
+        expect(await code(engine(store, sess).answer(spelledArgs(caseHyphen)))).toBe('OUTCOME_UNKNOWN');
+        const before = await effects(h, card);
+        for (const call of [
+          () => engine(store, sess).read(api),
+          () => engine(store, sess).answer({ ...spelledArgs(api), revision: 2 }),
+        ]) {
+          const refused = await failure(call());
+          expect([refused.code, refused.retryable]).toEqual(['OUTCOME_UNKNOWN', false]);
+        }
+        expect(await effects(h, card)).toEqual(before);
+        // At its own spelling it is the unresolved start, which the identical call recovers.
+        const own = await failure(engine(store, sess).read(caseHyphen));
+        expect([own.code, own.retryable]).toEqual(['OUTCOME_UNKNOWN', true]);
+      }),
+    );
+
+    // L-1030 §3, "one configured API/apex pair": a link that is not an inbox address has an exact
+    // path, so its home is known before any request: the deployment and the path, whichever origin
+    // of the pair it is given on. Its secret goes only to the spelling it was made for.
+    for (const kind of ['private', 'ask'] as const)
+      it(
+        `L-1030: ${kind} link: either origin of the pair is one home: one read, one decision, one start; the other spelling sends nothing`,
+        withHarness(async (h) => {
+          const store = await h.open(h.bindings.a);
+          if (kind === 'private') {
+            const link = new FakeLink();
+            const api = link.href.replace(TEST_ORIGIN, API_ORIGIN);
+            const ops = link.operations();
+            const to = (at: string) => (at === api ? link.href : at);
+            const sess = {
+              operations: (): LinkOperations => ({
+                ...ops,
+                read: (at, signal) => ops.read(to(at), signal),
+                send: (at, request, secret, signal) => ops.send(to(at), request, secret, signal),
+                keep: (at, secret, signal) => ops.keep(to(at), secret, signal),
+              }),
+            };
+            await engine(store, sess).read(link.href);
+            // The read made on one origin is the read the other answers on.
+            link.nextSend = 'drop_ack';
+            expect(await code(engine(store, sess).answer({ ...answerArgs(link), link: api }))).toBe(
+              'OUTCOME_UNKNOWN',
+            );
+            const sends = link.sends;
+            const keeps = link.keeps;
+            const moved = await failure(engine(store, sess).answer(answerArgs(link)));
+            expect([moved.code, moved.retryable]).toEqual(['OUTCOME_UNKNOWN', false]);
+            expect([link.sends, link.keeps]).toEqual([sends, keeps]);
+            expectAccepted(
+              await engine(store, sess).answer({ ...answerArgs(link), link: api }),
+              h.savesFiles,
+            );
+            expect(link.events).toHaveLength(1);
+            return;
+          }
+          const card = new FakePublicLink('ask');
+          const api = card.href.replace(TEST_ORIGIN, API_ORIGIN);
+          const sess = resolving(card, [api]);
+          await engine(store, sess).read(api);
+          expectAccepted(await engine(store, sess).answer(spelledArgs(api)), h.savesFiles);
+          const before = await effects(h, card);
+          // The identical answer on the apex is the same decision, found before any request.
+          expectAccepted(await engine(store, sess).answer(spelledArgs(card.href)), h.savesFiles);
+          expect(await code(engine(store, sess).answer(spelledArgs(card.href, { note: 'other' })))).toBe(
+            'ANSWER_CONFLICT',
+          );
+          expect({ ...(await effects(h, card)), asked: before.asked }).toEqual(before);
+          expect(card.asked.slice(before.asked).every((a) => a.at === 'private')).toBe(true);
+        }),
+      );
 
     // L-1030 §2: own inbox addresses, decided before any request from this authority's marks.
     const address = (store: AnswerStore, path: string, resolution?: OwnAddressResolution) =>
