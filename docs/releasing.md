@@ -58,7 +58,10 @@ A prepared, unpublished version is recorded in `release/sdk-next-candidate.json`
 exists; consumers stay on the
 published pin until the registry transition. `0.11.0` is prepared now (answering a Sess link); consumers stay on
 0.10.0 until its registry transition. It is published once Sess production answers links as JSON. The last published
-version's packet is [`release/v0.10.0-packet.md`](../release/v0.10.0-packet.md).
+version's packet is [`release/v0.10.0-packet.md`](../release/v0.10.0-packet.md). `0.10.1`, a patch of
+the 0.10.0 line for the webhook route member (`accepted_through`), is prepared on its own line, cut
+from the `v0.10.0` tag: [`release/v0.10.1-packet.md`](../release/v0.10.1-packet.md); this file's
+record stays 0.11.0's.
 
 ## Selected publishing mode
 

@@ -13,7 +13,7 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessError } from '../../src/errors.js';
-import { decodeAccepted, decodeEvents } from '../../src/internal/decode.js';
+import { decodeAccepted, decodeAsk, decodeEvents } from '../../src/internal/decode.js';
 import { SDK_VERSION } from '../../src/internal/version.js';
 import { createReceiptResource, type VerificationRequestOptions } from '../../src/receipts/resource.js';
 import { verifyDecisionReceipt, type ReceiptClaimsV1 } from '../../src/receipts/verify.js';
@@ -602,6 +602,148 @@ describe('receipt v2: decoders keep revision_envelope beside the receipt', () =>
   });
 });
 
+describe('Sess Decision 0022 A1: the reads keep accepted_through beside the receipt', () => {
+  it.each(['form', 'json'] as const)('AcceptedResponse and SessionEvents keep the route %s', (route) => {
+    for (const response of [fixture().response, fixtureV2().response]) {
+      const routed = { ...response, accepted_through: route };
+      const decoded = decodeAccepted(structuredClone(routed));
+      expect(decoded).toEqual(routed);
+      expect(decoded.accepted_through).toBe(route);
+      const event = {
+        event_id: eventId,
+        sequence: 1,
+        type: 'response.accepted',
+        revision: 1,
+        actor: { assurance: 'link_holder' },
+        action_id: 'submit',
+        data: routed.data,
+        created_at: routed.accepted_at,
+        receipt: routed.receipt,
+        ...(routed.revision_envelope === undefined ? {} : { revision_envelope: routed.revision_envelope }),
+        accepted_through: route,
+      };
+      const events = decodeEvents(structuredClone({ id: sessionId, events: [event] }), sessionId);
+      expect(events.events[0]).toEqual(event);
+      expect(events.events[0]?.accepted_through).toBe(route);
+    }
+  });
+
+  // An answer read through each decoder that carries one: the Session, the Ask's respondents and the
+  // Event log. The Event is built from the answer, as the Sess server builds it (interactive.ts).
+  const routedEvent = (answer: Record<string, unknown>) => {
+    const { accepted_at, ...rest } = answer;
+    return { ...rest, type: 'response.accepted', created_at: accepted_at };
+  };
+  const askRead = (answer: unknown) => ({
+    id: 'ask_01JABCDEFGHJKMNPQRSTVWXYZ3',
+    status: 'open',
+    closed_by: null,
+    closed_at: null,
+    max: 3,
+    action_expires_at: '2026-12-16T06:00:00.000Z',
+    auto_complete: false,
+    counts: {
+      started: 1,
+      answered: 1,
+      completed: 0,
+      refused: { full: 0, closed: 0, deadline: 0, minimum_time: 0, burst: 0, paused: 0, network: 0 },
+    },
+    sessions: [
+      {
+        id: sessionId,
+        status: 'responded',
+        revision: 1,
+        started_at: '2026-10-12T17:00:00.000Z',
+        completed_at: null,
+        responses: [answer],
+      },
+    ],
+    next_cursor: null,
+  });
+  const reads = (answer: Record<string, unknown>) => [
+    () => decodeAccepted(structuredClone(answer)).accepted_through,
+    () =>
+      decodeAsk(askRead(structuredClone(answer)), 'ask_01JABCDEFGHJKMNPQRSTVWXYZ3').sessions[0]!.responses[0]!
+        .accepted_through,
+    () =>
+      decodeEvents({ id: sessionId, events: [routedEvent(structuredClone(answer))] }, sessionId).events[0]!
+        .accepted_through,
+  ];
+
+  it('every read keeps a recorded route and invents none where it is absent', () => {
+    const { response } = fixture();
+    for (const route of [undefined, 'form', 'json'] as const) {
+      const answer = route === undefined ? { ...response } : { ...response, accepted_through: route };
+      for (const read of reads(answer)) expect(read()).toBe(route);
+    }
+  });
+
+  it.each([
+    ['null', null],
+    ['false', false],
+    ['a number', 1],
+    ['an array', ['form']],
+    ['an object', {}],
+    ['upper case', 'JSON'],
+    ['empty', ''],
+    ['a trailing space', 'form '],
+    ['another route', 'other'],
+  ])('every read refuses a route that is %s', (_name, accepted_through) => {
+    for (const response of [fixture().response, fixtureV2().response]) {
+      for (const read of reads({ ...response, accepted_through })) {
+        expect(read).toThrow(expect.objectContaining({ code: 'INVALID_RESPONSE' }));
+      }
+    }
+  });
+
+  it.each(['session.completed', 'revision.published'])(
+    'the Event log refuses the route on a %s Event (Sess sets it on response.accepted only)',
+    (type) => {
+      const owner = {
+        type,
+        event_id: eventId,
+        sequence: 1,
+        revision: 1,
+        created_at: fixture().response.accepted_at,
+        actor: { assurance: 'owner' },
+      };
+      expect(decodeEvents({ id: sessionId, events: [owner] }, sessionId).events[0]?.type).toBe(type);
+      for (const accepted_through of ['form', 'json']) {
+        expect(() =>
+          decodeEvents({ id: sessionId, events: [{ ...owner, accepted_through }] }, sessionId),
+        ).toThrow(expect.objectContaining({ code: 'INVALID_RESPONSE' }));
+      }
+    },
+  );
+
+  // Record binding: the route is part of the authorized accepted record, so a supplied response
+  // must carry it exactly as the Session read does.
+  it.each(['form', 'json'] as const)(
+    'receipts.verifyResponse keeps the route %s and refuses a changed or stripped one',
+    async (route) => {
+      const f = fixtureV2();
+      const routed = { ...f.response, accepted_through: route };
+      const session = { ...f.session, responses: [routed] };
+      const verified = await resourceFor(session, f.surface, f.keys).verifyResponse({
+        sessionId,
+        response: routed,
+      });
+      expect(verified.response.accepted_through).toBe(route);
+      const other = { ...routed, accepted_through: route === 'form' ? 'json' : 'form' } as const;
+      const { accepted_through: _, ...stripped } = routed;
+      for (const response of [other, stripped]) {
+        await expect(
+          resourceFor(session, f.surface, f.keys).verifyResponse({ sessionId, response }),
+        ).rejects.toMatchObject({ code: 'RECORD_BINDING_MISMATCH' });
+      }
+      // A route added to a record that has none is refused the same way.
+      await expect(
+        resourceFor(f.session, f.surface, f.keys).verifyResponse({ sessionId, response: routed }),
+      ).rejects.toMatchObject({ code: 'RECORD_BINDING_MISMATCH' });
+    },
+  );
+});
+
 describe('receipt v2: the response.accepted webhook message', () => {
   const secret = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
   const headers = (raw: string) => {
@@ -654,6 +796,25 @@ describe('receipt v2: the response.accepted webhook message', () => {
       ),
     ).rejects.toMatchObject(REVISION);
   });
+
+  it.each(['form', 'json'] as const)(
+    'carries the route %s before the envelope, and its receipt still verifies with it (Sess Decision 0022 A1)',
+    async (route) => {
+      const v2 = fixtureV2();
+      const routed = { ...message(v2.response), accepted_through: route, revision_envelope: v2.envelope };
+      const raw = JSON.stringify(routed);
+      const verified = verifyWebhook(raw, headers(raw), { secret });
+      expect(verified).toEqual(routed);
+      if (verified.type !== 'response.accepted') throw new Error('expected an accepted event');
+      expect(verified.accepted_through).toBe(route);
+      await expect(
+        verifyDecisionReceipt(
+          { ...v2.input, receipt: verified.receipt, revisionEnvelope: verified.revision_envelope },
+          options,
+        ),
+      ).resolves.toMatchObject({ sess_receipt: 2 });
+    },
+  );
 
   it('refuses an envelope that is not an object, or beside no receipt', () => {
     const v2 = fixtureV2();

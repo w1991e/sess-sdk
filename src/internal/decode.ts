@@ -121,6 +121,17 @@ function interaction(value: unknown, mode: 'display' | 'interactive'): void {
   if (!seen.size) protocol();
 }
 
+/**
+ * Sess Decision 0022 A1: the route an accepted answer was accepted through, `form` or `json`, where
+ * Sess recorded one. One rule for the reads and the webhook verifier. Older accepted answers lack
+ * the route. Never infer one from its absence.
+ */
+export function validAcceptedThrough(v: Record<string, unknown>): boolean {
+  return (
+    !Object.hasOwn(v, 'accepted_through') || v.accepted_through === 'form' || v.accepted_through === 'json'
+  );
+}
+
 /** Keeps all additive JSON fields intact; this is a boundary decoder, not normalization. */
 export function decodeAccepted(value: unknown): AcceptedResponse {
   const v = object(value);
@@ -129,7 +140,7 @@ export function decodeAccepted(value: unknown): AcceptedResponse {
   integer(v.revision);
   string(v.action_id, actionPattern);
   object(v.data);
-  if (object(v.actor).assurance !== 'link_holder') protocol();
+  if (object(v.actor).assurance !== 'link_holder' || !validAcceptedThrough(v)) protocol();
   date(v.accepted_at);
   receipt(v.receipt);
   revisionEnvelope(v);
@@ -485,12 +496,13 @@ export function decodeEvents(value: unknown, expectedId: string): SessionEvents 
     oneOf(e.type, ['response.accepted', 'revision.published', 'session.completed']);
     const actor = object(e.actor).assurance;
     if (e.type === 'response.accepted') {
-      if (actor !== 'link_holder') protocol();
+      if (actor !== 'link_holder' || !validAcceptedThrough(e)) protocol();
       string(e.action_id, actionPattern);
       object(e.data);
       receipt(e.receipt);
       revisionEnvelope(e);
-    } else if (actor !== 'owner' || e.revision_envelope !== undefined) protocol();
+    } else if (actor !== 'owner' || e.revision_envelope !== undefined || Object.hasOwn(e, 'accepted_through'))
+      protocol();
     // Decision 0019: the agent's result, on the session.completed Event only.
     if (e.result !== undefined) {
       if (e.type !== 'session.completed') protocol();
