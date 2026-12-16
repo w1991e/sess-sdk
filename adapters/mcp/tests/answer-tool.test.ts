@@ -368,9 +368,11 @@ describe('sess_answer words and wiring', () => {
     // Changed again (L-1031, the re-arm reversed, ASTRA 7758264803): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
     // Added (L-1030): the uncertain own address, a spelling that reads as another inbox, and an
-    // answer finished only at the spelling it was started with.
+    // answer finished only at the spelling it was started with. Added (the audit after
+    // ASTRA-SDK-126-1): a read that crossed other reads, where the signed `busy` is not true.
     expect(Object.keys(words.UNSIGNED_MESSAGES)).toEqual([
       'readCrossedAnswer',
+      'readCrossedRead',
       'publicStartSpent',
       'ownAddressUncertain',
       'spellingConflict',

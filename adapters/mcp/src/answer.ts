@@ -692,7 +692,7 @@ export class LinkAnswering {
 
   #busyRead(): AdapterError {
     this.#o.diagnostics('answer_read_failed', { code: 'crossed' });
-    return new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
+    return new AdapterError('OUTCOME_UNKNOWN', U.readCrossedRead, true);
   }
 
   /**
@@ -800,9 +800,10 @@ export class LinkAnswering {
     try {
       decided = await store.claimIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
-      // L-1031 (the L-1031 determination): a public link this authority started once already. Its child's
-      // intent is gone (purged or aged out), and neither a new read nor a restart authorizes
-      // another start: nothing is sent, and the refusal is not retryable.
+      // L-1031 (the L-1031 determination): a public link whose one start this authority reserved (its
+      // admission fact; whether that start was sent or accepted is not known here). Its intent is
+      // gone (purged or aged out), and neither a new read nor a restart authorizes another start:
+      // nothing is sent, and the refusal is not retryable.
       if (isStoreError(error, 'AnswerStartSpent')) {
         this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'public_start' });
         throw new AdapterError('NOT_ANSWERABLE', U.publicStartSpent, false);

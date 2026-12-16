@@ -140,18 +140,26 @@ export const PUBLIC_LINK_NOTE =
  */
 export const UNSIGNED_MESSAGES = {
   /**
-   * A read that crossed an answer's admission (its read is consumed): not kept. Changed (L-1031,
+   * A read that crossed an answer's admission (its read is consumed): not kept. Changed again (the
+   * audit after ASTRA-SDK-126-1): the consumed read may have been saved again by another read, so the
+   * line no longer says the answer was saved during this read. Changed (L-1031,
    * the L-1031 determination): a new read is no new chance to answer the same revision, nor a public link
    * twice, so the line no longer says it is.
    */
   readCrossedAnswer:
-    'An answer to this link was saved while this read was in progress, so the read was not kept and nothing was sent. Read the link again to see where it stands; it is not answered twice.',
+    'An answer to this link was saved on this connection, so this read was not kept and no answer was sent. Read the link again to see where it stands; it is not answered twice.',
   /**
-   * L-1031: an answer to a public link (an Ask's link or an inbox's address) this connection
-   * started once already, whose exchange's record is gone: no new read starts it again.
+   * A read that crossed other reads twice (no answer among them): not kept, and safe to repeat.
+   * Proposed beside the signed `busy`, which says an answer is being sent and is not true here.
    */
-  publicStartSpent:
-    'This connection has already answered this link once, and never answers a public link twice. Nothing was sent.',
+  readCrossedRead:
+    'Other reads of this link were saved while this one was in progress, so it was not kept. No answer was sent; the same call can be repeated.',
+  /**
+   * L-1031: a public link (an Ask's link or an inbox's address) whose one start this connection has
+   * reserved (its admission fact), with that start's record gone: no new read starts another. The
+   * fact proves a reservation, not a sent or accepted answer (ASTRA-SDK-126-1: her sentence).
+   */
+  publicStartSpent: 'This connection cannot start another exchange from this link. This call sent no answer.',
   /**
    * L-1030: an inbox address this connection cannot tell from one of its own inboxes (it holds an
    * inbox mark saved before it learned how Sess resolves addresses). Refused before any request.
@@ -159,14 +167,19 @@ export const UNSIGNED_MESSAGES = {
   ownAddressUncertain:
     'This address may open one of your own inboxes, and this server cannot tell yet, so it was not read. If it is not yours, open each of your inboxes once with sess_response, then call again. Nothing was read or sent.',
   /**
-   * L-1030: another spelling of an inbox address that cannot be tied to where it reads now
-   * without a second answer (it holds an answer of its own, or reads as another inbox now).
+   * L-1030: a spelling of an inbox address that cannot be tied to what this connection holds for it
+   * (an earlier read or answer by this spelling now reads elsewhere, or it holds a decision of its
+   * own). The read request was made; no answer was sent, and the read was not kept.
    */
   spellingConflict:
-    'This address is spelled differently from the one this connection answered, and it now reads as a different inbox, so it was not kept and nothing was sent. Use the address exactly as you first used it.',
-  /** L-1030: an answer started at one spelling of an address is resolved only at that spelling. */
+    'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept and no answer was sent. Use the address exactly as you first used it.',
+  /**
+   * L-1030: an answer begun at one spelling of a link (an inbox address, or a private or Ask link on
+   * the other origin of the pair) is sent and resolved only at that spelling. Refused before any
+   * request; it says nothing of whether the answer reached Sess.
+   */
   otherSpelling:
-    'This answer was started with the address spelled as you first used it, and it is finished only through that same spelling. Call again with the address exactly as you first used it.',
+    'This answer was begun with this link spelled differently, and it can be finished only through that spelling. Call again with the link spelled exactly as it was then. This call sent no answer.',
 } as const;
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
