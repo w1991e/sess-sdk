@@ -1,4 +1,4 @@
-// L-1030 (ASTRA 7758264803 item 1): the two pieces of held-address evidence Sess sends, read once,
+// L-1030: the two pieces of held-address evidence Sess sends, read once,
 // here, and nowhere else in the SDK.
 //
 // - `Content-Location` on a successful JSON read of an inbox's address: the raw origin-relative
