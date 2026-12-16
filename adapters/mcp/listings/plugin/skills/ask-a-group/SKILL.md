@@ -37,7 +37,7 @@ One Sess link for many people. Each person who opens it gets their own page, eve
 - Do not call `sess_complete` or `sess_publish` for a group: each person's page completes on its own.
 - With `respondents`, the deadline is `respondents.expires_in`, not the top-level `expires_in`.
 - Say when the link closes as a length of time, such as "closes in 3 days", never as a clock time: Sess gives times in UTC.
-- A respondent is a browser, not a person: the same person can answer from two devices. A receipt records what was shown and chosen, not who answered; with `name: true` you have the name each person typed.
+- Count exchanges, not people: the same person can answer from two devices, and an agent that was given the link can answer too. A receipt records what was shown and chosen, not who answered; with `name: true` you have the name entered with each answer.
 - Anyone who has the link can answer until the last place is taken, so the user shares it only with the people they mean.
 - Do not read in a loop: Sess cannot wake you. Read when the user asks for the answers.
 - A question, label or option over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the limit: shorten that wording and call again.

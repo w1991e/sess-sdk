@@ -130,7 +130,8 @@ export type AskAnswer<F extends readonly AskField[]> = Simplify<
 
 /**
  * One link that many people can answer, each on their own page (a Sess Ask). Each person who
- * starts gets an ordinary Session of their own; a respondent is a browser, not a person.
+ * starts gets an ordinary Session of their own. A respondent is one start, not one person: one
+ * person can start more than once.
  */
 export interface AskRespondents {
   /**

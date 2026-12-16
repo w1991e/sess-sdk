@@ -38,7 +38,10 @@ const SIGNED = {
   // ask-a-group v4 (founder 2026-12-13 18:54Z item 2): one rule added, the closing time as a length of
   // time; then one sentence added to its description, pointing to keep-an-inbox (Sess founder
   // 2026-12-13 19:47Z item 2).
-  'ask-a-group': '3879d431aa38c9baa7fb65a635b5381adc50cd4d501906834754c9f88bc93abf',
+  // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
+  // person (an agent given the link can answer too), signed by Fable 2026-12-16, message 832 item 3
+  // (SESS_NOV6/plugin-skills-2f-2026-12-16, was 3879d431…).
+  'ask-a-group': 'e44483a9d90f9810ec9f7cdfbae8f0f0004d2997deb4a83301239f8df61d5dcd',
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed by Fable 2026-12-15, message 829 item 1.
@@ -46,7 +49,11 @@ const SIGNED = {
   // The receiving skill, for sess_answer (Sess founder 2026-12-14 about 23:13Z item 1): section 2 of
   // the final sheet car-e-and-receiving-skill-final-2026-12-14 (v2 with his three clarifications),
   // its file taken exactly.
-  'answer-a-link': '81c35f94d30125951ea394d2f6030fa1e804162e892f89f020538f978063c762',
+  // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
+  // without the connector), signed by Fable 2026-12-16, message 832 item 3, its direction approved by
+  // the Sess founder 2026-12-16 about 04:40Z item 3 (SESS_NOV6/plugin-skills-2f-2026-12-16, was
+  // 81c35f94…).
+  'answer-a-link': 'a9a909920f89bdacfe5636a1019d5a71211ed1a84446d12b3cbae5edfe46a484',
 } as const;
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */

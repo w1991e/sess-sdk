@@ -211,12 +211,12 @@ console.log(ratings.length ? `${ratings.length} rated us ${average.toFixed(1)} o
 
 <!-- /example:feedback-respondents -->
 
-A respondent is a browser, not a person. The cap is exact: it is checked when a person starts, so
-it cannot be overshot. `max` is at least 2 and at most your plan's active-Session limit (Free 25,
-Starter 50, Pro 100). The Ask closes at its last place, when you call `close()`, or at its
-deadline; `closedBy` says which (`max`, `owner` or `deadline`). Closing ends the links of people
-who have not answered yet; those who answered keep their pages and receipts. Without
-`respondents`, `sess.ask` is exactly as above.
+A respondent is one start, not one person: one person can start more than once. The cap is
+exact: it is checked when a person starts, so it cannot be overshot. `max` is at least 2 and at
+most your plan's active-Session limit (Free 25, Starter 50, Pro 100). The Ask closes at its last
+place, when you call `close()`, or at its deadline; `closedBy` says which (`max`, `owner` or
+`deadline`). Closing ends the links of people who have not answered yet; those who answered keep
+their pages and receipts. Without `respondents`, `sess.ask` is exactly as above.
 
 <details>
 <summary>Advanced</summary>
