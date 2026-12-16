@@ -1,6 +1,8 @@
 import { Webhook } from 'standardwebhooks';
 import { SessError } from '../errors.js';
 import type { components } from '../generated/openapi.js';
+import { validAcceptedThrough } from '../internal/decode.js';
+import type { WebhookDelivery } from '../types.js';
 import {
   checkedInstant,
   deepFreeze,
@@ -16,7 +18,7 @@ import type { RevisionEnvelope } from '../receipts/envelope.js';
  * A `response.accepted` delivery. A receipt v2's message also carries `revision_envelope` beside
  * `receipt` (receipt-v2 §10); a receipt v1's message has no such member.
  */
-export type WebhookEvent = components['schemas']['WebhookDelivery'] & {
+export type WebhookEvent = WebhookDelivery & {
   /** Only for a respondent of a Sess Ask: the Ask's ID (`ask_…`). */
   ask_id?: string;
   /** Beside a receipt v2 only: the revision envelope the receipt commits to. */
@@ -256,6 +258,9 @@ export function verifyWebhook(
   // A receipt v2's message carries its revision envelope beside the receipt; a receipt v1's has
   // exactly the members it always had. The envelope itself is judged by receipt verification.
   const withEnvelope = Object.hasOwn(value, 'revision_envelope');
+  // Sess Decision 0022 A1: the route an answer was accepted through (`form` or `json`), only where
+  // Sess recorded one; a route, never the actor. Every other message has no such member.
+  const withRoute = Object.hasOwn(value, 'accepted_through');
   if (
     value.type !== 'response.accepted' ||
     !exactKeys(value, [
@@ -270,7 +275,9 @@ export function verifyWebhook(
       'receipt',
       ...(withAsk ? ['ask_id'] : []),
       ...(withEnvelope ? ['revision_envelope'] : []),
+      ...(withRoute ? ['accepted_through'] : []),
     ]) ||
+    !validAcceptedThrough(value) ||
     (withAsk && (typeof value.ask_id !== 'string' || !ASK_ID.test(value.ask_id))) ||
     (withEnvelope && (!isRecord(value.revision_envelope) || typeof value.receipt !== 'string')) ||
     typeof value.event_id !== 'string' ||

@@ -158,6 +158,26 @@ assert.ok(qr('https://sess.si/s/synthetic', { format: 'svg' }).includes('<title>
 assert.ok(qr('https://sess.si/s/synthetic', { format: 'png' }) instanceof Uint8Array);
 assert.equal(typeof verifyDecisionReceipt, 'function');
 assert.equal(typeof verifyWebhook, 'function');
+{
+  // Sess Decision 0022 A1: the packed verifier accepts the signed route member, form or json only.
+  const { createHmac } = await import('node:crypto');
+  const secret = 'whsec_' + Buffer.alloc(32, 7).toString('base64');
+  const id = 'evt_01JABCDEFGHJKMNPQRSTVWXYZ1';
+  const signed = (body) => {
+    const raw = JSON.stringify(body);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const mac = createHmac('sha256', Buffer.alloc(32, 7)).update(id + '.' + timestamp + '.' + raw).digest('base64');
+    return [raw, { 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': 'v1,' + mac }];
+  };
+  const accepted = { type: 'response.accepted', event_id: id, session_id: 'ses_01JABCDEFGHJKMNPQRSTVWXYZ2', sequence: 1, revision: 1, action_id: 'submit', data: {}, accepted_at: '2026-12-16T06:00:00.000Z', receipt: null };
+  for (const route of [undefined, 'form', 'json']) {
+    const body = route === undefined ? accepted : { ...accepted, accepted_through: route };
+    assert.deepEqual(verifyWebhook(...signed(body), { secret }), body);
+  }
+  for (const bad of ['email', null, 1]) {
+    assert.throws(() => verifyWebhook(...signed({ ...accepted, accepted_through: bad }), { secret }), (error) => error instanceof SessError && error.code === 'WEBHOOK_INVALID_PAYLOAD');
+  }
+}
 assert.equal(typeof isInteractiveSession, 'function');
 assert.throws(() => new Sess({ apiKey: undefined }), SessError);
 const client = new Sess({ apiKey: 'synthetic-owner-key' });

@@ -391,3 +391,97 @@ describe('Ask webhook messages (0.3.1)', () => {
     }
   });
 });
+
+describe('the route an answer was accepted through (Sess Decision 0022 A1)', () => {
+  it.each(['form', 'json'])('accepts the signed route %s', (route) => {
+    const event = { ...acceptedEvent(), accepted_through: route };
+    const raw = JSON.stringify(event);
+    expect(verifyWebhook(raw, transportHeaders(raw), { secret: webhookSecret })).toEqual(event);
+  });
+
+  /** As the Sess server builds it (`deliveryMessage`): `accepted_through` after `receipt`, before `revision_envelope`. */
+  function routedEvent(route: 'form' | 'json' | undefined, withAsk: boolean, withEnvelope: boolean) {
+    return {
+      ...(withAsk ? respondentEvent() : acceptedEvent()),
+      ...(route === undefined ? {} : { accepted_through: route }),
+      ...(withEnvelope ? { revision_envelope: { v: 1 } } : {}),
+    };
+  }
+  const cases = (['absent', 'form', 'json'] as const).flatMap((route) =>
+    [false, true].flatMap((withAsk) =>
+      [false, true].map((withEnvelope) => [route, withAsk, withEnvelope] as const),
+    ),
+  );
+
+  it.each(cases)(
+    'accepts route %s (ask_id %s, revision_envelope %s), typed and frozen',
+    (label, withAsk, withEnvelope) => {
+      const route = label === 'absent' ? undefined : label;
+      const event = routedEvent(route, withAsk, withEnvelope);
+      const raw = JSON.stringify(event);
+      const verified = verifyWebhook(raw, transportHeaders(raw), { secret: webhookSecret });
+      expect(verified).toEqual(event);
+      expect(Object.isFrozen(verified)).toBe(true);
+      if (verified.type !== 'response.accepted') throw new Error('expected response.accepted');
+      const typed: 'form' | 'json' | undefined = verified.accepted_through;
+      expect(typed).toBe(route);
+      expect(Object.hasOwn(verified, 'accepted_through')).toBe(route !== undefined);
+      // A duplicate delivery of the same bytes verifies identically.
+      expect(verifyWebhook(raw, transportHeaders(raw), { secret: webhookSecret })).toEqual(verified);
+    },
+  );
+
+  it.each([
+    ['an unknown value', { accepted_through: 'email' }],
+    ['an upper-case value', { accepted_through: 'FORM' }],
+    ['a trailing space', { accepted_through: 'form ' }],
+    ['an empty value', { accepted_through: '' }],
+    ['an explicit null', { accepted_through: null }],
+    ['a number', { accepted_through: 1 }],
+    ['a boolean', { accepted_through: true }],
+    ['an object', { accepted_through: { route: 'form' } }],
+    ['an array', { accepted_through: ['form'] }],
+    ['an unrelated extra member beside a valid route', { accepted_through: 'form', extra: true }],
+    ['an actor beside a valid route', { accepted_through: 'json', actor: { assurance: 'link_holder' } }],
+  ])('refuses a correctly signed response.accepted with %s', (_name, change) => {
+    for (const base of [acceptedEvent(), respondentEvent()]) {
+      for (const envelope of [{}, { revision_envelope: { v: 1 } }]) {
+        const raw = JSON.stringify({ ...base, ...change, ...envelope });
+        expect(() => verifyWebhook(raw, transportHeaders(raw), { secret: webhookSecret })).toThrow(
+          expect.objectContaining({ code: 'WEBHOOK_INVALID_PAYLOAD' }),
+        );
+      }
+    }
+  });
+
+  it.each(['form', 'json'])('refuses the member on a correctly signed ask.closed (%s)', (route) => {
+    const raw = JSON.stringify({ ...askClosedEvent(), accepted_through: route });
+    expect(() => verifyWebhook(raw, transportHeaders(raw, askEventId), { secret: webhookSecret })).toThrow(
+      expect.objectContaining({ code: 'WEBHOOK_INVALID_PAYLOAD' }),
+    );
+  });
+
+  it('refuses the member on a correctly signed challenge', () => {
+    const raw = JSON.stringify({
+      type: 'sess.webhook.verification',
+      challenge: 'c',
+      accepted_through: 'json',
+    });
+    expect(() => verifyWebhook(raw, transportHeaders(raw), { secret: webhookSecret })).toThrow(
+      expect.objectContaining({ code: 'WEBHOOK_INVALID_CHALLENGE' }),
+    );
+  });
+
+  it('still fails a routed message on its signature first, as before', () => {
+    for (const route of ['form', 'json', 'email']) {
+      const raw = JSON.stringify({ ...routedEvent('form', true, true), accepted_through: route });
+      expect(() =>
+        verifyWebhook(raw, transportHeaders(raw, eventId, [nextSecret]), { secret: webhookSecret }),
+      ).toThrow(expect.objectContaining({ code: 'WEBHOOK_INVALID_SIGNATURE' }));
+      const reformatted = JSON.stringify(JSON.parse(raw), null, 1);
+      expect(() => verifyWebhook(reformatted, transportHeaders(raw), { secret: webhookSecret })).toThrow(
+        expect.objectContaining({ code: 'WEBHOOK_INVALID_SIGNATURE' }),
+      );
+    }
+  });
+});

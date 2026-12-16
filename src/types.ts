@@ -28,9 +28,16 @@ interface RevisionEnvelopeMember {
    */
   revision_envelope?: RevisionEnvelope;
 }
+/** Sess Decision 0022 A1: written by hand beside the generated contract types, as above. */
+interface AcceptedThroughMember {
+  /** The route the answer was accepted through: a route, not who answered; absent where Sess recorded none. */
+  accepted_through?: 'form' | 'json';
+}
 type GeneratedInteractiveSession = Schemas['InteractiveSessionResponse'];
 type GeneratedSessionEvents = Schemas['SessionEventsResponse'];
-export type AcceptedResponse = GeneratedInteractiveSession['responses'][number] & RevisionEnvelopeMember;
+export type AcceptedResponse = GeneratedInteractiveSession['responses'][number] &
+  RevisionEnvelopeMember &
+  AcceptedThroughMember;
 export type InteractiveSession = Omit<GeneratedInteractiveSession, 'responses'> & {
   responses: AcceptedResponse[];
 };
@@ -38,8 +45,13 @@ export type Session = DisplaySession | InteractiveSession;
 export type DisplaySurfaceRevision = Schemas['SessionResponse'];
 export type InteractiveSurfaceRevision = Schemas['InteractiveSurfaceResponse'];
 export type SurfaceRevision = DisplaySurfaceRevision | InteractiveSurfaceRevision;
-/** One Event of `GET /v1/sessions/{id}/events`; `revision_envelope` on `response.accepted` only. */
-export type SessionEvent = GeneratedSessionEvents['events'][number] & RevisionEnvelopeMember;
+/**
+ * One Event of `GET /v1/sessions/{id}/events`; `revision_envelope` and `accepted_through` on
+ * `response.accepted` only.
+ */
+export type SessionEvent = GeneratedSessionEvents['events'][number] &
+  RevisionEnvelopeMember &
+  AcceptedThroughMember;
 /**
  * The Session's closing receipt (`closing` on `GET /v1/sessions/{id}/events`): beside the Events,
  * never one of them and never a round's `receipt`. Present only once the Session has ended with at
@@ -69,7 +81,7 @@ export type WebhookResponse = Schemas['WebhookResponse'];
 export type WebhookRotateResponse = Schemas['WebhookRotateResponse'];
 export type WebhookVerifyResponse = Schemas['WebhookVerifyResponse'];
 export type RedeliverResponse = Schemas['RedeliverResponse'];
-export type WebhookDelivery = Schemas['WebhookDelivery'];
+export type WebhookDelivery = Schemas['WebhookDelivery'] & AcceptedThroughMember;
 export type WebhookVerification = Schemas['WebhookVerification'];
 export type DisplayInteraction = DisplaySession['interaction'];
 export type Action = InteractiveSession['interaction']['actions'][number];

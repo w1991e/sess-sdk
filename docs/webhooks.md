@@ -71,7 +71,11 @@ runtime-frozen discriminated union:
 - `type: 'response.accepted'`: a stable `event_id`, `session_id`, `sequence`, `revision`,
   `action_id`, typed `data`, `accepted_at`, and `receipt`. Its event ID must equal the
   transport's `webhook-id`. When the answer is one respondent's to a Sess Ask, the message
-  also carries `ask_id` (`ask_…`); any other Session's message has no `ask_id`.
+  also carries `ask_id` (`ask_…`); any other Session's message has no `ask_id`. Where Sess
+  recorded the route the answer was accepted through, the message also carries
+  `accepted_through`: `form`, on the Sess link's page, or `json`, sent as JSON to the same
+  link. It is not who answered, and is absent where Sess recorded none. Any other value, an
+  explicit `null`, or any other member is refused with `WEBHOOK_INVALID_PAYLOAD`.
 - `type: 'ask.closed'` (type `AskClosed`): a Sess Ask closed. It carries exactly a stable
   `event_id`, `ask_id`, `closed_by` (`max`: the last place was started; `owner`: you
   closed it), `started` (how many people had started) and `closed_at`. Its event ID must

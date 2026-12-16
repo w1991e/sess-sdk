@@ -21,6 +21,16 @@
   cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
   another available name. To use its address again later, pause the inbox instead.
 
+## 0.10.1 — unreleased
+
+- `verifyWebhook` now accepts the optional `accepted_through` field on `response.accepted`
+  deliveries. Its values are `form` and `json`. Earlier versions reject signed deliveries
+  containing this field with `WEBHOOK_INVALID_PAYLOAD`.
+- Session, Ask and Event reads preserve the field and reject unsupported values with
+  `INVALID_RESPONSE`. Event reads also reject the field on events other than `response.accepted`.
+- Webhook signature, timestamp and unknown-field validation remain in force. Runtime dependencies
+  are unchanged. The default `User-Agent` names the new version.
+
 ## 0.10.0 — 2026-12-14
 
 - Messages and docs say "exchange" where they said "interaction". Tool names, inputs and results
