@@ -351,8 +351,10 @@ const { file } = await answer(link, {
 });
 ```
 
-- Call it again with the same answer if it stops or the network fails. It sends the same answer,
-  never a second one, and once the answer is known to be accepted it only fetches the file.
+- Call it again with the same answer if it stops or the network fails. It sends the same saved
+  request with the same grant, never a second answer, and once the answer is known to be accepted
+  it only fetches the file. This works only while the grant file is kept: the same data sent
+  without it, on another machine or after the file is lost, is a new submission, not a retry.
 - `grantFile` keeps the answer's secret, readable only by you. `out` is where the signed file goes;
   a file already there is never replaced. Both default to a folder under `~/.sess`, and `dir`
   moves it.
@@ -360,17 +362,17 @@ const { file } = await answer(link, {
   nothing here; set it only for a link from another Sess origin. A file from any other issuer is
   refused.
 - `SessError`'s `outcome` is `unknown` when it cannot tell whether the answer was accepted. Call it
-  again.
+  again, with the same grant file in place.
 - `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
   reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
   is completed or the wait ends (ten minutes unless `waitMs` is given). It sends nothing.
 - An Ask's link or an inbox's address (`/a/name`) works the same way. There your answer also starts
   your own exchange: `answer` returns its private link as `link`, and it fetches the signed file
   there. Read and answer later questions at that private link, never at the one you were given. Keep
-  it private. Calling `answer` again with the same answer never starts a second exchange, and gives
-  the private link back, even when the file is already saved. If Sess cannot give it back, the
-  answer is still accepted: `linkNotRecovered` says why (`unreachable`: call again later;
-  `refused`: Sess refused the resend).
+  it private. Calling `answer` again with the same answer and grant file never starts a second
+  exchange, and gives the private link back, even when the file is already saved. If Sess cannot
+  give it back, the answer is still accepted: `linkNotRecovered` says why (`unreachable`: call
+  again later; `refused`: Sess refused the resend).
 - `checkKeptAnswer(link, text, { question_sha256, surface_revision, action_id, data })` makes
   `answer`'s own check of a signed file you fetched with `keepLink`: its signatures, and a round
   that is this question, revision, action and answer. It does not say which link the file came
