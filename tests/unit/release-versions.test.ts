@@ -111,7 +111,7 @@ describe('the 0.11.0 release versions', () => {
       );
     } else {
       expect(flat).toContain(`\`${sdk}\` is the current release, served under the \`latest\` dist-tag.`);
-      expect(readme).not.toMatch(/not yet published/);
+      expect(flat).not.toMatch(/not yet published/);
     }
     const migration = [
       ...text('docs/migration.md').matchAll(/npm install --save-exact @sess\.si\/sdk@([^\s`]+)/g),
