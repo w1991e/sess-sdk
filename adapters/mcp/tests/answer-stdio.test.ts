@@ -1,0 +1,79 @@
+// Sess L-1038 (ASTRA #1957 §4 and §6), the stdio row: the connector's stdio entry in a spawned
+// process (tests/fixtures/stdio-answer-server.mjs: the root SDK's `readLink` decoding a synthetic
+// response), driven by the official MCP client 1.32.1, which lists the tools first and so validates
+// each read's structuredContent against sess_answer's listed output schema. Three reads: a private
+// link, an active public Ask and an active inbox. Synthetic links, a temporary state directory and
+// no network: the child's fetch never leaves it.
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PUBLIC_LINK_NOTE } from '../src/answer-words.js';
+import { TOOL_NAMES } from '../src/tools.js';
+import { env, tempDir } from './helpers.js';
+
+const code = () => randomBytes(16).toString('base64url');
+const LINKS = {
+  private: `/n/${code()}`,
+  ask: `/n/${code()}`,
+  address: `/a/chem-${randomBytes(3).toString('hex')}`,
+} as const;
+const href = (path: string) => `https://sess.test${path}`;
+
+let dir: ReturnType<typeof tempDir>;
+let client: Client;
+let stderr = '';
+beforeAll(async () => {
+  dir = tempDir();
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./fixtures/stdio-answer-server.mjs', import.meta.url))],
+    // Exactly this environment: nothing inherited.
+    env: {
+      ...(env(dir.path) as Record<string, string>),
+      SESS_TEST_LINKS: JSON.stringify(
+        Object.fromEntries(Object.entries(LINKS).map(([kind, path]) => [path, kind])),
+      ),
+    },
+    stderr: 'pipe',
+  });
+  transport.stderr?.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+  client = new Client({ name: 'stdio-l1038', version: '0.0.0' });
+  await client.connect(transport);
+  // Listed first: from here the client validates every sess_answer result.
+  const { tools } = await client.listTools();
+  expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES, 'sess_answer']);
+}, 60_000);
+afterAll(async () => {
+  await client?.close();
+  dir?.cleanup();
+});
+
+const read = async (path: string) => {
+  const result = await client.callTool({ name: 'sess_answer', arguments: { link: href(path) } });
+  expect(result.isError).toBeFalsy();
+  return (result.structuredContent as { link: Record<string, unknown> }).link;
+};
+
+describe('L-1038, stdio, SDK 1.32.1: the spawned connector’s reads validate in the client', () => {
+  it('1. a private link reads active, with no start note', async () => {
+    const link = await read(LINKS.private);
+    expect(link).toMatchObject({ state: 'active', revision: 1 });
+    expect(link).not.toHaveProperty('start');
+  });
+
+  it('2. an active public Ask reads with the connector’s start note', async () => {
+    expect(await read(LINKS.ask)).toMatchObject({ state: 'active', revision: 1, start: PUBLIC_LINK_NOTE });
+  });
+
+  it('3. an active inbox reads with the connector’s start note', async () => {
+    expect(await read(LINKS.address)).toMatchObject({
+      state: 'active',
+      revision: 1,
+      start: PUBLIC_LINK_NOTE,
+    });
+    // No diagnostic line names a link.
+    for (const path of Object.values(LINKS)) expect(stderr).not.toContain(path);
+  });
+});

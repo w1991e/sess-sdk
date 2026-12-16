@@ -13,7 +13,7 @@ import type { AdapterConfig } from '../src/config.js';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import { ANSWER_TOOL, TOOL_CATALOG, TOOL_NAMES } from '../src/tools.js';
-import { FakeLink, MemoryAnswerBackend } from './answer-fakes.js';
+import { FakeLink, FakePublicLink, MemoryAnswerBackend } from './answer-fakes.js';
 import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
 
@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => dir.cleanup());
 
-async function local(link: FakeLink, answering: boolean | undefined) {
+async function local(link: FakeLink | FakePublicLink, answering: boolean | undefined) {
   const lines: string[] = [];
   const created = createSessMcpServer({
     env: env(dir.path),
@@ -46,6 +46,24 @@ const parsed = (result: unknown) =>
   JSON.parse((result as { content: { text: string }[] }).content[0]!.text) as Record<string, any>;
 
 describe('sess_answer on the local server', () => {
+  it.each(['ask', 'address'] as const)('validates an active public %s before answering', async (kind) => {
+    const link = new FakePublicLink(kind);
+    const { client } = await local(link, true);
+    try {
+      const tools = (await client.listTools()).tools;
+      expect(tools.some((t) => t.name === 'sess_answer')).toBe(true);
+      const read = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+      expect(read.isError).toBeFalsy();
+      expect(read.structuredContent).toMatchObject({
+        link: { state: 'active', start: words.PUBLIC_LINK_NOTE },
+      });
+      expect(link.starts).toBe(0);
+      expect(link.children.size).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('is listed and answers a link through its two calls, the file saved', async () => {
     const link = new FakeLink();
     const { client, lines } = await local(link, true);
@@ -54,6 +72,7 @@ describe('sess_answer on the local server', () => {
     const read = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
     expect(read.isError).toBeFalsy();
     expect(parsed(read).link).toMatchObject({ state: 'active', revision: 1 });
+    expect(parsed(read).link).not.toHaveProperty('start');
     expect(link.sends).toBe(0);
     const answer = await client.callTool({
       name: 'sess_answer',
