@@ -3,9 +3,19 @@
 // the same function. Each scenario says what it shows.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
 import type { ExpectStatic } from 'vitest';
+import { SessError } from '@sess.si/sdk';
 import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../answer.js';
-import { PUBLIC_LINK_NOTE } from '../answer-words.js';
-import { MAX_UNRESOLVED_ANSWERS, answerKey, linkDigest, type AnswerStore } from '../answer-store.js';
+import { ANSWER_MESSAGES, PUBLIC_LINK_NOTE } from '../answer-words.js';
+import {
+  MAX_UNRESOLVED_ANSWERS,
+  answerKey,
+  linkDigest,
+  ownFamilyDigest,
+  ownLinkDigest,
+  ownLinkKey,
+  type AnswerStore,
+  type OwnAddressResolution,
+} from '../answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../errors.js';
 import type { Binding } from '../store.js';
 import {
@@ -156,8 +166,8 @@ export function answerScenarios(
           wait: 'Read this link again later. The guide shows the request.',
           keep: 'Ask this link for the signed file with your secret. The guide shows the request.',
           tools: 'A connector does this for you.',
-          guide: 'https://sess.test/guides/answer-a-link',
-          skill: 'https://sess.test/skills/answer-a-link.md',
+          guide: `${TEST_ORIGIN}/guides/answer-a-link`,
+          skill: `${TEST_ORIGIN}/skills/answer-a-link.md`,
         };
         const store = await h.open(h.bindings.a);
         const read = await engine(store, link).read(link.href);
@@ -1162,7 +1172,7 @@ export function answerScenarios(
           const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
           await h.purgeIntent(h.bindings.a, key);
           const starts = link.starts;
-          // Changed expectation (L-1031 reversed, ASTRA 7758264803): NOT_ANSWERABLE, not retryable
+          // Changed expectation (L-1031 reversed): NOT_ANSWERABLE, not retryable
           // (was INVALID_ARGUMENTS, "Read the link first"): no new read starts it again.
           const delayed = await failure(engine(store, link).answer(args));
           expect([delayed.code, delayed.retryable]).toEqual(['NOT_ANSWERABLE', false]);
@@ -1171,7 +1181,7 @@ export function answerScenarios(
         }),
       );
 
-    // L-1031, reversed (ASTRA 7758264803, "reverse the re-arm test"): "The resolved entry answers
+    // L-1031, reversed ("reverse the re-arm test"): "The resolved entry answers
     // where, not whether to start again." After the child's purge, a new read of the public link,
     // made deliberately and after a restart, is served, and it admits no second start: neither the
     // delayed identical answer nor a changed one sends anything, and the refusal is not retryable.
@@ -1224,6 +1234,361 @@ export function answerScenarios(
         expect(link.events).toHaveLength(1);
       }),
     );
+
+    // L-1030 (the determination's §2 and §3): one home per inbox address. Sess reads every spelling of
+    // the card's family (here: another letter case and hyphens, and the API origin) as its held
+    // address; the connector keeps the read and the decision at the deployment's key for it, and
+    // decides own addresses from its marks alone, before any request.
+    const spellings = (card: FakePublicLink) => ({
+      caseHyphen: card.href.replace('/a/chem-', '/a/CHEM'),
+      api: card.href.replace(TEST_ORIGIN, API_ORIGIN),
+    });
+    /** `card`, read and answered by every spelling in `as` (Sess's resolver, as the fixture models it). */
+    const resolving = (card: FakePublicLink, as: string[], override: Partial<LinkOperations> = {}) => {
+      const ops = card.operations();
+      const to = (at: string) => (as.includes(at) ? card.href : at);
+      return {
+        operations: (): LinkOperations => ({
+          ...ops,
+          read: (at, signal) => ops.read(to(at), signal),
+          send: (at, request, secret, signal) => ops.send(to(at), request, secret, signal),
+          keep: (at, secret, signal) => ops.keep(to(at), secret, signal),
+          ...override,
+        }),
+      };
+    };
+    const spelledArgs = (at: string, data: Record<string, unknown> = { note: 'ok' }) => ({
+      link: at,
+      revision: 1,
+      action: 'approve',
+      data: data as never,
+    });
+    /** The card's home key: the deployment's origin (the apex of the API/apex pair) and its held path. */
+    const homeKey = (binding: Binding, card: FakePublicLink) =>
+      answerKey(binding, linkDigest(TEST_ORIGIN, new URL(card.href).pathname), 1);
+    /** Every effect Sess could show: requests to the card, starts, exchanges, and intents saved. */
+    const effects = async (h: AnswerHarness, card: FakePublicLink) => ({
+      asked: card.asked.length,
+      starts: card.starts,
+      children: card.children.size,
+      intents: (await h.dump()).match(/"type":"sess\.answer-intent"/g)?.length ?? 0,
+    });
+
+    it(
+      'L-1030: every spelling of an inbox address reads and answers at one home: one start, another spelling resumes it, a different answer conflicts',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen, api } = spellings(card);
+        const sess = resolving(card, [caseHyphen, api]);
+        const store = await h.open(h.bindings.a);
+        for (const at of [card.href, caseHyphen, api])
+          expect((await engine(store, sess).read(at)).link.state).toBe('active');
+        expectAccepted(await engine(store, sess).answer(spelledArgs(caseHyphen)), h.savesFiles);
+        expect([card.starts, card.children.size]).toEqual([1, 1]);
+        // After a restart, the identical answer by the API spelling is the same decision.
+        const again = await h.open(h.bindings.a);
+        const before = card.starts;
+        expectAccepted(await engine(again, sess).answer(spelledArgs(api)), h.savesFiles);
+        expect(card.starts).toBe(before);
+        // A different answer by the literal spelling: a conflict, nothing sent.
+        expect(await code(engine(again, sess).answer(spelledArgs(card.href, { note: 'other' })))).toBe(
+          'ANSWER_CONFLICT',
+        );
+        expect(await effects(h, card)).toMatchObject({ starts: before, children: 1, intents: 1 });
+        // The spellings are kept as digests only.
+        const dump = await h.dump();
+        for (const at of [card.href, caseHyphen, api]) expect(dump).not.toContain(new URL(at).pathname);
+      }),
+    );
+
+    it(
+      'L-1030: a spelling never read finds no read and sends nothing (a miss is not proof); a lost reply is resolved only at the spelling it was sent to',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen, api } = spellings(card);
+        const sess = resolving(card, [caseHyphen, api]);
+        const store = await h.open(h.bindings.a);
+        expect(await code(engine(store, sess).answer(spelledArgs(api)))).toBe('INVALID_ARGUMENTS');
+        expect(card.asked).toHaveLength(0);
+        await engine(store, sess).read(caseHyphen);
+        card.nextStart = 'drop_ack';
+        expect(await code(engine(store, sess).answer(spelledArgs(caseHyphen)))).toBe('OUTCOME_UNKNOWN');
+        expect(card.starts).toBe(1);
+        // Another spelling of the same address: its secret is never moved there.
+        await engine(store, sess).read(api);
+        const before = await effects(h, card);
+        const moved = await failure(engine(store, sess).answer(spelledArgs(api)));
+        expect([moved.code, moved.retryable]).toEqual(['OUTCOME_UNKNOWN', false]);
+        expect(await effects(h, card)).toEqual(before);
+        // The spelling it was sent to resolves it: the same exchange, never a second.
+        expectAccepted(await engine(store, sess).answer(spelledArgs(caseHyphen)), h.savesFiles);
+        expect(card.children.size).toBe(1);
+      }),
+    );
+
+    for (const outcome of ['accepted', 'lost reply'] as const)
+      it(
+        `L-1030: ${outcome}: across a purge, a fresh reread, a restart, expiry and revocation, no spelling starts the address again`,
+        withHarness(async (h) => {
+          const card = new FakePublicLink('address');
+          const { caseHyphen, api } = spellings(card);
+          const sess = resolving(card, [caseHyphen, api]);
+          await engine(await h.open(h.bindings.a), sess).read(card.href);
+          if (outcome === 'lost reply') card.nextStart = 'drop_ack';
+          const started = engine(await h.open(h.bindings.a), sess).answer(spelledArgs(card.href));
+          if (outcome === 'lost reply') expect(await code(started)).toBe('OUTCOME_UNKNOWN');
+          else expectAccepted(await started, h.savesFiles);
+          // The child's purge: its intent only.
+          await h.purgeIntent(h.bindings.a, homeKey(h.bindings.a, card));
+          card.children.clear();
+          const before = await effects(h, card);
+          for (const at of [caseHyphen, api]) {
+            const restarted = await h.open(h.bindings.a);
+            expect((await engine(restarted, sess).read(at)).link.state).toBe('active');
+            const delayed = await failure(engine(await h.open(h.bindings.a), sess).answer(spelledArgs(at)));
+            expect([delayed.code, delayed.retryable]).toEqual(['NOT_ANSWERABLE', false]);
+          }
+          // Expiry: the read aged out too. An answer finds no read; a new read starts nothing.
+          const digest = linkDigest(TEST_ORIGIN, new URL(card.href).pathname);
+          await h.purgeIntent(h.bindings.a, homeKey(h.bindings.a, card), digest);
+          const expired = await h.open(h.bindings.a);
+          expect(await code(engine(expired, sess).answer(spelledArgs(caseHyphen)))).toBe('INVALID_ARGUMENTS');
+          await engine(expired, sess).read(api);
+          expect(await code(engine(expired, sess).answer(spelledArgs(api)))).toBe('NOT_ANSWERABLE');
+          // Revocation: the next generation finds nothing of the earlier one's, and sends nothing.
+          const revoked = await h.open(h.bindings.aLater);
+          expect(await code(engine(revoked, sess).answer(spelledArgs(caseHyphen)))).toBe('INVALID_ARGUMENTS');
+          // Three reads of the address in all, and nothing else: no start, exchange or intent.
+          expect(await effects(h, card)).toEqual({ ...before, asked: before.asked + 3 });
+          expect(card.asked.slice(before.asked).every((a) => a.op === 'read')).toBe(true);
+        }),
+      );
+
+    it(
+      'L-1030: the original recovery holds with the address unavailable: the identical start and a follow-up go to the exchange without asking the address',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen } = spellings(card);
+        const store = await h.open(h.bindings.a);
+        await engine(store, resolving(card, [caseHyphen])).read(caseHyphen);
+        expectAccepted(
+          await engine(store, resolving(card, [caseHyphen])).answer(spelledArgs(caseHyphen)),
+          h.savesFiles,
+        );
+        const down = () => {
+          throw new SessError('transport', 'Sess is unreachable.');
+        };
+        const ops = card.operations();
+        const unavailable = resolving(card, [caseHyphen], {
+          read: async (at, signal) => (at === card.href || at === caseHyphen ? down() : ops.read(at, signal)),
+          send: async (at, request, secret, signal) =>
+            at === card.href || at === caseHyphen ? down() : ops.send(at, request, secret, signal),
+        });
+        const restarted = await h.open(h.bindings.a);
+        const asked = card.asked.length;
+        expect((await engine(restarted, unavailable).answer(spelledArgs(caseHyphen))).answer.outcome).toBe(
+          'accepted',
+        );
+        const child = [...card.children.values()][0]!;
+        child.askAgain();
+        const follow = await engine(restarted, unavailable).read(caseHyphen);
+        expect(follow.link).toMatchObject({ state: 'active', revision: 2 });
+        expectAccepted(
+          await engine(restarted, unavailable).answer({ ...spelledArgs(caseHyphen), revision: 2 }),
+          h.savesFiles,
+        );
+        expect(card.asked.slice(asked).every((a) => a.at === 'private')).toBe(true);
+        expect(card.starts).toBe(1);
+      }),
+    );
+
+    it(
+      'L-1030: simultaneous spellings, with the lock lost, make one start; reads by two spellings at once share one home',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen, api } = spellings(card);
+        const sess = resolving(card, [caseHyphen, api]);
+        const store = await h.open(h.bindings.a);
+        const reads = await Promise.allSettled([caseHyphen, api].map((at) => engine(store, sess).read(at)));
+        for (const r of reads)
+          if (r.status === 'rejected') expect((r.reason as AdapterError).code).toBe('OUTCOME_UNKNOWN');
+        for (const [i, at] of [caseHyphen, api].entries())
+          if (reads[i]!.status === 'rejected') await engine(store, sess).read(at);
+        const lockless = overriding(store, { withAnswerLock: (_k, _w, fn) => fn() });
+        const results = await Promise.allSettled(
+          [caseHyphen, api, caseHyphen].map((at) => engine(lockless, sess).answer(spelledArgs(at))),
+        );
+        for (const r of results)
+          if (r.status === 'rejected') expect((r.reason as AdapterError).code).toBe('OUTCOME_UNKNOWN');
+          else expect(r.value.answer.outcome).toBe('accepted');
+        expect(card.children.size).toBe(1);
+        expect((await effects(h, card)).intents).toBe(1);
+        expect(card.starts).toBeLessThanOrEqual(2); // the winner's start, and at most its identical resend
+      }),
+    );
+
+    it(
+      'L-1030: interrupted persistence: a call killed after its read and association were saved is resumed by the next; one killed at its claim sent nothing',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen } = spellings(card);
+        const sess = resolving(card, [caseHyphen]);
+        const store = await h.open(h.bindings.a);
+        const killed = overriding(store, {
+          saveRead: async (r, c, o, a) => {
+            await store.saveRead(r, c, o, a);
+            throw new Crash('killed after the save');
+          },
+        });
+        await expect(engine(killed, sess).read(caseHyphen)).rejects.toBeInstanceOf(Crash);
+        const atClaim = faultyStore(await h.open(h.bindings.a), {
+          failSave: (_r, n) => (n === 1 ? 'crash' : undefined),
+        });
+        await expect(engine(atClaim, sess).answer(spelledArgs(caseHyphen))).rejects.toBeInstanceOf(Crash);
+        expect(card.asked.map((a) => a.op)).toEqual(['read']);
+        expectAccepted(
+          await engine(await h.open(h.bindings.a), sess).answer(spelledArgs(caseHyphen)),
+          h.savesFiles,
+        );
+        expect([card.starts, card.children.size]).toEqual([1, 1]);
+      }),
+    );
+
+    it(
+      'L-1030: a spelling that now reads as another inbox is not associated anew and saves nothing; its first association keeps its recovery',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const { caseHyphen } = spellings(card);
+        const sess = resolving(card, [caseHyphen]);
+        const store = await h.open(h.bindings.a);
+        await engine(store, sess).read(caseHyphen);
+        // Another inbox now holds that spelling exactly (its held path is the spelling's own).
+        const ops = card.operations();
+        const moved = resolving(card, [caseHyphen], {
+          read: async (at, signal) => {
+            const view = await ops.read(at === caseHyphen ? card.href : at, signal);
+            return at === caseHyphen
+              ? { ...view, heldPath: new URL(caseHyphen).pathname.toLowerCase() }
+              : view;
+          },
+        });
+        const before = await effects(h, card);
+        const refused = await failure(engine(store, moved).read(caseHyphen));
+        expect([refused.code, refused.retryable]).toEqual(['NOT_ANSWERABLE', false]);
+        expect(await effects(h, card)).toEqual({ ...before, asked: before.asked + 1 });
+        const home = linkDigest(TEST_ORIGIN, new URL(card.href).pathname);
+        const literal = linkDigest(TEST_ORIGIN, new URL(caseHyphen).pathname);
+        expect((await store.loadAlias(literal))?.home).toBe(home);
+        // The address answered at its home; the first spelling resumes that decision, sending nothing.
+        expectAccepted(await engine(store, sess).answer(spelledArgs(card.href)), h.savesFiles);
+        const starts = card.starts;
+        expectAccepted(await engine(store, sess).answer(spelledArgs(caseHyphen)), h.savesFiles);
+        expect([card.starts, card.children.size]).toEqual([starts, 1]);
+      }),
+    );
+
+    it(
+      'L-1030: a read of an inbox address with no held address, or one of another family, is refused and saves nothing',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const ops = card.operations();
+        const store = await h.open(h.bindings.a);
+        for (const heldPath of [undefined, '/a/other-4b', '/a/Chem-x', `/a/${'x'.repeat(41)}`]) {
+          const odd = resolving(card, [], {
+            read: async (at, signal) => {
+              const { heldPath: _held, ...view } = await ops.read(at, signal);
+              return heldPath === undefined ? view : { ...view, heldPath };
+            },
+          });
+          expect(await code(engine(store, odd).read(card.href))).toBe('SESS_PROTOCOL_ERROR');
+        }
+        expect(await h.dump()).not.toMatch(/"type":"sess\.answer-(?:read|alias)"/);
+      }),
+    );
+
+    // L-1030 §2: own inbox addresses, decided before any request from this authority's marks.
+    const address = (store: AnswerStore, path: string, resolution?: OwnAddressResolution) =>
+      store.markOwnLink({
+        schema: 1,
+        type: 'sess.own-link',
+        key: ownLinkKey(store.binding, ownLinkDigest(path)),
+        binding: store.binding,
+        linkDigest: ownLinkDigest(path),
+        kind: 'address',
+        ...(resolution ? { resolution } : {}),
+        createdAt: new Date().toISOString(),
+      });
+
+    it(
+      'L-1030: own addresses: an exact own spelling and an unmatched spelling the own inbox wins are refused before any request; one another inbox holds exactly is read',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const held = new URL(card.href).pathname; // someone else's inbox: /a/chem-<hex>
+        const name = held.slice('/a/'.length);
+        const mine = `/a/${name.replace('-', '')}`; // this authority's inbox of the same family
+        const store = await h.open(h.bindings.a);
+        const family = ownFamilyDigest(name);
+        // This authority's inbox wins the family's fallback; the card's spelling has its own holder.
+        await address(store, mine, { family, otherExact: [ownLinkDigest(held)], fallback: true });
+        const at = (path: string) => `${TEST_ORIGIN}${path}`;
+        const unmatched = at(`/a/${name.slice(0, 2)}-${name.slice(2).replace('-', '')}`);
+        const sess = resolving(card, [unmatched, at(mine.toUpperCase().replace('/A/', '/a/'))]);
+        for (const own of [at(mine), at(mine.toUpperCase().replace('/A/', '/a/')), unmatched]) {
+          expect(await code(engine(store, sess).read(own))).toBe('NOT_ANSWERABLE');
+          expect(await code(engine(store, sess).answer(spelledArgs(own)))).toBe('NOT_ANSWERABLE');
+        }
+        expect(card.asked).toHaveLength(0);
+        // The card's exact spelling is another inbox's: read and answered.
+        expect((await engine(store, sess).read(card.href)).link.state).toBe('active');
+        expectAccepted(await engine(store, sess).answer(spelledArgs(card.href)), h.savesFiles);
+        // Without the fallback, an unmatched spelling is not this authority's either.
+        const other = await h.open(h.bindings.b);
+        await address(other, mine, { family, otherExact: [ownLinkDigest(held)], fallback: false });
+        expect((await engine(other, sess).read(unmatched)).link.state).toBe('active');
+      }),
+    );
+
+    it(
+      'L-1030: a digest-only address mark refuses, as uncertain, every inbox address it cannot exclude, before any request; private links, Asks and other authorities are not blocked, and a resolution lifts it',
+      withHarness(async (h) => {
+        const card = new FakePublicLink('address');
+        const held = new URL(card.href).pathname;
+        const name = held.slice('/a/'.length);
+        const store = await h.open(h.bindings.a);
+        await address(store, '/a/legacy-inbox'); // as 0.10 marked it: no resolution
+        const sess = resolving(card, []);
+        const refused = await failure(engine(store, sess).read(card.href));
+        expect(refused.code).toBe('NOT_ANSWERABLE');
+        expect(refused.message).not.toBe(ANSWER_MESSAGES.ownLink); // uncertain, not "a link you created"
+        expect(card.asked).toHaveLength(0);
+        // Not blocked: a private link, an Ask's link, another authority.
+        const privateLink = new FakeLink();
+        expect((await engine(store, privateLink).read(privateLink.href)).link.state).toBe('active');
+        const ask = new FakePublicLink('ask');
+        expect((await engine(store, ask).read(ask.href)).link.state).toBe('active');
+        expect((await engine(await h.open(h.bindings.b), sess).read(card.href)).link.state).toBe('active');
+        // An own inbox of the card's family, enriched, shows the card's spelling has another holder.
+        const family = ownFamilyDigest(name);
+        await address(store, `/a/${name.replace('-', '')}`, {
+          family,
+          otherExact: [ownLinkDigest(held)],
+          fallback: false,
+        });
+        expect((await engine(store, sess).read(card.href)).link.state).toBe('active');
+        // Enriching the old mark by an owner operation lifts the uncertainty for every family.
+        const next = new FakePublicLink('address');
+        expect(await code(engine(store, next).read(next.href))).toBe('NOT_ANSWERABLE');
+        await address(store, '/a/legacy-inbox', {
+          family: ownFamilyDigest('legacy-inbox'),
+          otherExact: [],
+          fallback: true,
+        });
+        expect((await engine(store, next).read(next.href)).link.state).toBe('active');
+        // A later mark without one never makes it digest-only again.
+        await address(store, '/a/legacy-inbox');
+        expect((await store.ownAddresses(ownFamilyDigest('legacy-inbox'))).digestOnly).toBe(false);
+      }),
+    );
   });
 }
 
@@ -1237,13 +1602,15 @@ function overriding(store: AnswerStore, replaced: Partial<AnswerStore>): AnswerS
   const out: AnswerStore = {
     binding: store.binding,
     loadRead: (d) => store.loadRead(d),
-    saveRead: (r, c, o) => store.saveRead(r, c, o),
+    saveRead: (r, c, o, a) => store.saveRead(r, c, o, a),
+    loadAlias: (d) => store.loadAlias(d),
     loadIntent: (k) => store.loadIntent(k),
     claimIntent: (r, c) => store.claimIntent(r, c),
     updateIntent: (r, e, c) => store.updateIntent(r, e, c),
     withAnswerLock: (k, w, fn) => store.withAnswerLock(k, w, fn),
     markOwnLink: (r, place) => store.markOwnLink(r, place),
     hasOwnLink: (d) => store.hasOwnLink(d),
+    ownAddresses: (f) => store.ownAddresses(f),
     reserveOwnLink: () => store.reserveOwnLink(),
     releaseOwnLink: (place) => store.releaseOwnLink(place),
     ...replaced,

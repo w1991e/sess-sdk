@@ -162,6 +162,9 @@ const ADDED = {
     'InboxListOptions',
     'InboxReadOptions',
     'InboxResource',
+    // L-1030 (ASTRA 7758264803 item 1, unreleased): the opt-in metadata of single-inbox results.
+    'InboxResolution',
+    'WithMeta',
     // Sess Decision 0022 car d (unreleased): reading and answering a person's private link.
     'LinkAnswerAcknowledgment',
     'LinkAnswerInput',

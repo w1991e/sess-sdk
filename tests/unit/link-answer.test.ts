@@ -989,9 +989,15 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
     const children = new Map<string, string>();
     let lose = over.lose ?? 0;
     const s = sess({
+      // Changed fixture (L-1030): Sess names an inbox's held address on its read (Content-Location),
+      // and the SDK requires it there; an Ask's read has none.
       read: (call) =>
         call.url.startsWith(ASK) || call.url.startsWith(ADDRESS)
-          ? json({ ...ACTIVE, help: { what: 'w', start: 'This answer also starts your own exchange.' } })
+          ? json(
+              { ...ACTIVE, help: { what: 'w', start: 'This answer also starts your own exchange.' } },
+              200,
+              call.url.startsWith(ADDRESS) ? { 'content-location': '/a/chem-4b' } : {},
+            )
           : json(ACTIVE),
       answer: (call) => {
         const commitment = call.body!.client_event_id as string;

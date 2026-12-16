@@ -2,12 +2,15 @@
 // the repository root's source, whose `checkKeptAnswer` is what `answer` runs itself; the signed
 // file is built with the SDK's own test fixtures (tests/fixtures/kept.ts, the bundle corpus's
 // public test-only keys). Sess is a local fake: nothing leaves this process.
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answeringAvailable, sdkLinkOperations, type LinkSdk } from '../src/answer-sdk.js';
 import type { AdapterConfig } from '../src/config.js';
 import type { LinkOperations } from '../src/answer.js';
+import { inboxOperations } from '../src/operations.js';
+import type { InboxResource } from '@sess.si/sdk';
 import type { JsonObject } from '../src/validate.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
@@ -104,5 +107,94 @@ describe('sess_answer over the SDK’s real check', () => {
     expect(await ops.check(link, good, action)).toEqual({ why: 'other_answer' });
     expect(await ops.check(link, forged, expected)).toMatchObject({ why: expect.any(String) });
     expect(await ops.check(link, forged, expected)).not.toHaveProperty('receipt');
+  });
+});
+
+// L-1030 over the SDK source (0.11.0's surface), the arrangement sess_answer's link operations use:
+// looked up at run time, so the pinned SDK's types need not have it.
+describe('L-1030 over the SDK source: the held address and the inbox resolution reach the connector', () => {
+  const name = 'chem-4b';
+  const own = (path: string) =>
+    `od_${createHash('sha256').update(`sess.own-link/v1\u0000${path}`, 'utf8').digest('base64url')}`;
+  const field = [
+    'v=1',
+    `held="/a/${name}"`,
+    `family="${own('/a/chem4b')}"`,
+    `other-exact=("${own('/a/chem4-b')}")`,
+    'fallback=?1',
+  ].join(', ');
+
+  it('reads an inbox address with the held path Sess named, and nothing of it in the view', async () => {
+    const { sdk, corpus } = await load();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              version: 1,
+              state: 'active',
+              surface_revision: 1,
+              interaction: corpus.CORPUS_SURFACE,
+              response_schema: { type: 'object' },
+              help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+            }),
+            { headers: { 'content-type': 'application/json', 'content-location': `/a/${name}` } },
+          ),
+      ),
+    );
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
+    const view = await ops.read(`${corpus.CORPUS_ISSUER}/a/CHEM4B`);
+    expect(view.heldPath).toBe(`/a/${name}`);
+    expect(view.door).toBe('public');
+  });
+
+  it('asks the single-inbox operations with { withMeta: true } and passes on the checked resolution', async () => {
+    const root = (await import(/* @vite-ignore */ at('src/index.ts'))) as {
+      Sess: new (o: Record<string, unknown>) => { inbox: InboxResource };
+    };
+    const { compileAsk } = (await import(/* @vite-ignore */ at('src/ask.ts'))) as {
+      compileAsk(q: unknown): { interaction: Record<string, unknown> };
+    };
+    const body = {
+      id: 'tgt_00000000000000000000000001',
+      type: 'inbox',
+      ask_id: 'ask_00000000000000000000000001',
+      name,
+      address: `https://sess.si/a/${name}`,
+      status: 'active',
+      interaction: {
+        ...compileAsk({ question: 'Friday?', fields: [{ name: 'topic', label: 'Topic', type: 'text' }] })
+          .interaction,
+        response_policy: 'first',
+      },
+      started: 0,
+      limits: { daily_starts: 100, active_children: 100 },
+      created_at: '2026-12-12T10:00:00.000Z',
+      retired_at: null,
+    };
+    const fetch = (async () =>
+      new Response(JSON.stringify(body), {
+        headers: { 'content-type': 'application/json', 'sess-inbox-resolution': field },
+      })) as unknown as typeof globalThis.fetch;
+    const sess = new root.Sess({ apiKey: 'test-owner-credential', fetch, maxRetries: 0 });
+    const ops = inboxOperations(sess.inbox, true);
+    for (const result of [
+      await ops.resolved!.retrieve(name, {}),
+      await ops.resolved!.share(name),
+      await ops.resolved!.pause(name),
+    ]) {
+      expect(result.data.name).toBe(name);
+      expect(result.meta?.inboxResolution).toMatchObject({
+        held: `/a/${name}`,
+        family: own('/a/chem4b'),
+        otherExact: [own('/a/chem4-b')],
+        fallback: true,
+      });
+    }
+    // Without the option (an SDK that does not take it): the bare inbox, as before.
+    const bare = inboxOperations(sess.inbox, false);
+    expect(bare.resolved).toBeUndefined();
+    expect((await bare.retrieve(name, {})).name).toBe(name);
   });
 });

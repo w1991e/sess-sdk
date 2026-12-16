@@ -21,6 +21,7 @@ import { inspect } from 'node:util';
 import { SessError } from './errors.js';
 import { Transport, type Operation } from './transport.js';
 import { integer, object, protocol, string } from './internal/decode.js';
+import { heldAddressPathOf } from './internal/inbox-resolution.js';
 import { abortError, boundedNumber, deadline, delay } from './internal/time.js';
 import { MAX_KEPT_FILE_BYTES, isKeptFile } from './cli/kept.js';
 import type { ApiResult, InteractiveSession, RequestEvent, RequestOptions } from './types.js';
@@ -361,6 +362,15 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
       retry: 'safe',
       parse: decodeLinkRead,
       pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
+      // L-1030: an inbox's address reads with the held address Sess read it by, required and
+      // checked (inbox-resolution.ts); a private link's or an Ask's read has none to require.
+      ...(ADDRESS_PATH.test(path)
+        ? {
+            responseMeta: (get: (name: 'content-location') => string | null) => ({
+              heldAddressPath: heldAddressPathOf(get('content-location'), path),
+            }),
+          }
+        : {}),
     }),
     {},
     true,

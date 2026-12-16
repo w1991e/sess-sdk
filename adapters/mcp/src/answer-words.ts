@@ -141,7 +141,7 @@ export const PUBLIC_LINK_NOTE =
 export const UNSIGNED_MESSAGES = {
   /**
    * A read that crossed an answer's admission (its read is consumed): not kept. Changed (L-1031,
-   * ASTRA 7758264803): a new read is no new chance to answer the same revision, nor a public link
+   * the L-1031 determination): a new read is no new chance to answer the same revision, nor a public link
    * twice, so the line no longer says it is.
    */
   readCrossedAnswer:
@@ -152,6 +152,21 @@ export const UNSIGNED_MESSAGES = {
    */
   publicStartSpent:
     'This connection has already answered this link once, and never answers a public link twice. Nothing was sent.',
+  /**
+   * L-1030: an inbox address this connection cannot tell from one of its own inboxes (it holds an
+   * inbox mark saved before it learned how Sess resolves addresses). Refused before any request.
+   */
+  ownAddressUncertain:
+    'This address may open one of your own inboxes, and this server cannot tell yet, so it was not read. If it is not yours, open each of your inboxes once with sess_response, then call again. Nothing was read or sent.',
+  /**
+   * L-1030: another spelling of an inbox address that cannot be tied to where it reads now
+   * without a second answer (it holds an answer of its own, or reads as another inbox now).
+   */
+  spellingConflict:
+    'This address is spelled differently from the one this connection answered, and it now reads as a different inbox, so it was not kept and nothing was sent. Use the address exactly as you first used it.',
+  /** L-1030: an answer started at one spelling of an address is resolved only at that spelling. */
+  otherSpelling:
+    'This answer was started with the address spelled as you first used it, and it is finished only through that same spelling. Call again with the address exactly as you first used it.',
 } as const;
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */

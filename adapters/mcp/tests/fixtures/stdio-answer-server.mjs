@@ -9,8 +9,11 @@
 import { pathToFileURL } from 'node:url';
 
 const links = JSON.parse(process.env.SESS_TEST_LINKS ?? '{}');
-const json = (status, body) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json = (status, body, headers = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
 
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
@@ -18,32 +21,37 @@ globalThis.fetch = async (input, init = {}) => {
   const kind = links[url.pathname];
   if (method !== 'GET' || kind === undefined)
     return json(404, { error: { code: 'NOT_FOUND', request_id: 'req_synthetic', message: 'Not found.' } });
-  return json(200, {
-    version: 1,
-    state: 'active',
-    surface_revision: 1,
-    interaction: {
-      title: 'Approve the refund?',
-      actions: [
-        { id: 'approve', label: 'Approve', intent: 'approve' },
-        { id: 'reject', label: 'Reject', intent: 'reject' },
-      ],
+  return json(
+    200,
+    {
+      version: 1,
+      state: 'active',
+      surface_revision: 1,
+      interaction: {
+        title: 'Approve the refund?',
+        actions: [
+          { id: 'approve', label: 'Approve', intent: 'approve' },
+          { id: 'reject', label: 'Reject', intent: 'reject' },
+        ],
+      },
+      response_schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { note: { type: 'string' } },
+      },
+      help: {
+        what: 'A question for you.',
+        answer: 'Send an answer to this link.',
+        wait: 'Read the link again.',
+        keep: 'Keep the signed file.',
+        tools: 'Ask your owner.',
+        guide: 'https://sess.test/guide',
+        ...(kind === 'private' ? {} : { start: 'Answering here also starts your own exchange.' }),
+      },
     },
-    response_schema: {
-      type: 'object',
-      additionalProperties: false,
-      properties: { note: { type: 'string' } },
-    },
-    help: {
-      what: 'A question for you.',
-      answer: 'Send an answer to this link.',
-      wait: 'Read the link again.',
-      keep: 'Keep the signed file.',
-      tools: 'Ask your owner.',
-      guide: 'https://sess.test/guide',
-      ...(kind === 'private' ? {} : { start: 'Answering here also starts your own exchange.' }),
-    },
-  });
+    kind === 'address' ? { 'content-location': url.pathname.toLowerCase() } : {},
+  );
+  // L-1030: an inbox's read names its held address, as Sess does; the root SDK requires it there.
 };
 
 const { main } = await import(pathToFileURL(process.argv[2]).href);

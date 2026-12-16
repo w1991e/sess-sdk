@@ -696,7 +696,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1031, reversed (ASTRA 7758264803, "reverse the re-arm test"): at a public link (an Ask's
+    // L-1031, reversed ("reverse the re-arm test"): at a public link (an Ask's
     // link or an inbox's address) the case above does not hold. "For now there is one initial public
     // submission per authorized binding/entry/revision": the claim keeps its admission fact at the
     // parent, which neither the child's purge, the read's age, a later read nor a restart removes;
@@ -903,6 +903,143 @@ export function answerStoreContract(
         ).toBe('AnswerIntentStale');
         const saved = await a.loadIntent(stale.key);
         expect(saved?.clientEventId === winner.clientEventId && saved?.sendBegun === true).toBe(true);
+      }),
+    );
+
+    // L-1030: one home per inbox address, associated in the step that saves its verified read.
+    const homeRead = (binding: Binding, home: string): LinkReadRecord => ({
+      schema: 1,
+      type: 'sess.answer-read',
+      linkDigest: home,
+      binding,
+      state: 'active',
+      revision: 1,
+      actions: ['approve'],
+      readAt: READ_AT,
+      questionDigest: `sha256:${'2'.repeat(64)}`,
+      fields: { type: 'object' },
+      door: 'public',
+    });
+    const spelling = (path: string, origin = TEST_ORIGIN) => linkDigest(origin, path);
+
+    it(
+      'L-1030: associates a spelling with its home in the step that saves the read: found after a reopen, never by another authority or generation, never re-pointed, never over a digest that holds a decision',
+      withHarness(async (h, a) => {
+        const home = spelling('/a/chem-4b');
+        const literal = spelling('/a/CHEM4B');
+        const api = spelling('/a/chem-4b', API_ORIGIN);
+        expect(await a.loadAlias(literal)).toBeUndefined();
+        await a.saveRead(homeRead(h.bindings.a, home), undefined, 'first', literal);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadAlias(literal)).toMatchObject({ digest: literal, home });
+        expect(await again.loadRead(home)).toEqual(homeRead(h.bindings.a, home));
+        expect(await (await h.open(h.bindings.b)).loadAlias(literal)).toBeUndefined();
+        expect(await (await h.open(h.bindings.aLater)).loadAlias(literal)).toBeUndefined();
+        // The same association again is kept as it was.
+        const first = await again.loadAlias(literal);
+        await again.saveRead(
+          { ...homeRead(h.bindings.a, home), readAt: later(intentFor(h.bindings.a, 1), 60_000) },
+          undefined,
+          observeRead(await again.loadRead(home)),
+          literal,
+        );
+        expect(await again.loadAlias(literal)).toEqual(first);
+        // Never re-pointed: the literal to another home writes nothing (neither read nor association).
+        const elsewhere = spelling('/a/chem4b');
+        expect(
+          await errorName(again.saveRead(homeRead(h.bindings.a, elsewhere), undefined, null, literal)),
+        ).toBe('AnswerAliasConflict');
+        expect(await again.loadRead(elsewhere)).toBeUndefined();
+        expect((await again.loadAlias(literal))?.home).toBe(home);
+        // A digest holding a decision of its own is its home: never associated elsewhere.
+        const held = claimable({
+          ...intentFor(h.bindings.a, 7),
+          linkDigest: api,
+          key: answerKey(h.bindings.a, api, 1),
+        });
+        await again.saveRead(readOf(held));
+        await again.claimIntent(held);
+        const laterRead = {
+          ...homeRead(h.bindings.a, home),
+          readAt: later(intentFor(h.bindings.a, 1), 120_000),
+        };
+        expect(await errorName(again.saveRead(laterRead, undefined, 'first', api))).toBe(
+          'AnswerAliasConflict',
+        );
+        expect((await again.loadRead(home))?.readAt).not.toBe(laterRead.readAt);
+        expect(await again.loadAlias(api)).toBeUndefined();
+        // Nothing of a link in what is kept: digests only.
+        expect(await h.dump()).not.toMatch(/\/a\/|chem-?4b/i);
+      }),
+    );
+
+    it(
+      'L-1030: a read whose key was not known before it was made (`first`) is saved, and over a consumed read stays consumed',
+      withHarness(async (h, a) => {
+        const intent = claimable(intentFor(h.bindings.a, 66));
+        await a.saveRead(readOf(intent));
+        await a.claimIntent(intent);
+        expect((await a.loadRead(intent.linkDigest))?.consumed).toBe(true);
+        const fresh = { ...readOf(intent), readAt: later(intent, 10_000) };
+        await a.saveRead(fresh, undefined, 'first');
+        expect(await a.loadRead(intent.linkDigest)).toEqual({ ...fresh, consumed: true });
+        // It admits nothing: with the intent purged, a new decision on it is refused.
+        await h.purgeIntent(h.bindings.a, intent.key);
+        expect(await errorName(a.claimIntent(claimable(intentFor(h.bindings.a, 66), fresh.readAt)))).toBe(
+          'AnswerReadSpent',
+        );
+        // Over none, or an unconsumed read: saved as it is; never a tie.
+        const other = readFor(h.bindings.b);
+        const b = await h.open(h.bindings.b);
+        await b.saveRead(other, undefined, 'first');
+        expect(await b.loadRead(other.linkDigest)).toEqual(other);
+        expect(await errorName(b.saveRead(other, undefined, 'first'))).toBe('AnswerIntentStale');
+      }),
+    );
+
+    it(
+      'L-1030: an address mark carries its resolution; ownAddresses finds a family’s marks with the digest-only flag; a mark is never made less known; another authority’s are not counted',
+      withHarness(async (h, a) => {
+        const family = ownLinkDigest('/a/chem4b');
+        const held = ownLinkDigest('/a/chem-4b');
+        const other = ownLinkDigest('/a/chem4-b');
+        expect(await a.ownAddresses(family)).toEqual({ marks: [], digestOnly: false });
+        const resolution = { family, otherExact: [other], fallback: true };
+        await a.markOwnLink({ ...ownFor(h.bindings.a, held, 'address'), resolution });
+        await a.markOwnLink(ownFor(h.bindings.a, ownLinkDigest(`/n/${'q'.repeat(22)}`))); // a link: not counted
+        const again = await h.open(h.bindings.a);
+        expect(await again.ownAddresses(family)).toEqual({
+          marks: [{ linkDigest: held, otherExact: [other], fallback: true }],
+          digestOnly: false,
+        });
+        expect(await again.ownAddresses(ownLinkDigest('/a/other'))).toEqual({ marks: [], digestOnly: false });
+        // Re-marked without one: the resolution stays.
+        await again.markOwnLink(ownFor(h.bindings.a, held, 'address'));
+        expect((await again.ownAddresses(family)).marks).toHaveLength(1);
+        // A digest-only address mark: the flag, for every family.
+        await again.markOwnLink(ownFor(h.bindings.a, ownLinkDigest('/a/legacy'), 'address'));
+        expect((await again.ownAddresses(ownLinkDigest('/a/other'))).digestOnly).toBe(true);
+        expect(await (await h.open(h.bindings.b)).ownAddresses(family)).toEqual({
+          marks: [],
+          digestOnly: false,
+        });
+        expect((await (await h.open(h.bindings.aLater)).ownAddresses(family)).marks).toEqual([]);
+        // Enriched by a later owner operation: no longer digest-only.
+        await again.markOwnLink({
+          ...ownFor(h.bindings.a, ownLinkDigest('/a/legacy'), 'address'),
+          resolution: { family: ownLinkDigest('/a/legacy'), otherExact: [], fallback: true },
+        });
+        expect((await again.ownAddresses(family)).digestOnly).toBe(false);
+        // A resolution is checked: not on a link's mark, nor naming the mark itself.
+        await expect(
+          again.markOwnLink({ ...ownFor(h.bindings.a, ownLinkDigest(`/n/${'r'.repeat(22)}`)), resolution }),
+        ).rejects.toBeInstanceOf(AdapterError);
+        await expect(
+          again.markOwnLink({
+            ...ownFor(h.bindings.a, held, 'address'),
+            resolution: { ...resolution, otherExact: [held] },
+          }),
+        ).rejects.toBeInstanceOf(AdapterError);
       }),
     );
 

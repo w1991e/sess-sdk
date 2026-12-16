@@ -21,7 +21,11 @@ interface Grant {
 type Options = Record<string, unknown> & { signal?: AbortSignal };
 /** The part of the SDK this wiring uses, as car d shapes it. */
 export interface LinkSdk {
-  readLink(link: string, options?: Options): Promise<{ data: Record<string, unknown> }>;
+  /** `meta.heldAddressPath`: an inbox address's held path, checked by the SDK (L-1030, 0.11.0). */
+  readLink(
+    link: string,
+    options?: Options,
+  ): Promise<{ data: Record<string, unknown>; meta?: { heldAddressPath?: unknown } }>;
   answerLink(
     link: string,
     answer: { surface_revision: number; action_id: string; data: JsonObject; grant: Grant },
@@ -59,11 +63,13 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
   });
   return {
     async read(link, signal): Promise<LinkReadView> {
-      const { data } = await api.readLink(link, base(signal));
+      const { data, meta } = await api.readLink(link, base(signal));
       const view: LinkReadView = {
         state: data.state as LinkReadView['state'],
         revision: data.surface_revision as number,
       };
+      // L-1030: the held address an inbox address was read by (sess_answer checks it again).
+      if (typeof meta?.heldAddressPath === 'string') view.heldPath = meta.heldAddressPath;
       if (data.help && typeof data.help === 'object') {
         view.help = data.help as Record<string, string>;
         // A public link's card names its start (LT-J8): its answer starts an exchange.
