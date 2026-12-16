@@ -528,9 +528,8 @@ export class LinkAnswering {
         current?.consumed === true && !(seen?.consumed === true && seen.readAt === current.readAt);
       if (crossedAdmission) {
         // Not retryable: the store cannot tell a host's automatic re-read from the agent's
-        // deliberate one, and a later read is a new chance to answer, so only the agent, on its
-        // owner's word, may read again. (While the answer's intent lives, a re-read goes to its
-        // exchange and re-arms nothing; it is a re-read after the intent is gone that would.)
+        // deliberate one. (No later read re-arms the answer: at a private link the revision moved
+        // on, and at a public link the start's admission fact stays at the parent, L-1031.)
         this.#o.diagnostics('answer_read_failed', { code: 'crossed_answer' });
         throw new AdapterError('NOT_ANSWERABLE', U.readCrossedAnswer, false);
       }
@@ -633,8 +632,16 @@ export class LinkAnswering {
     try {
       decided = await store.claimIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
+      // L-1031 (ASTRA 7758264803): a public link this authority started once already. Its child's
+      // intent is gone (purged or aged out), and neither a new read nor a restart authorizes
+      // another start: nothing is sent, and the refusal is not retryable.
+      if (isStoreError(error, 'AnswerStartSpent')) {
+        this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'public_start' });
+        throw new AdapterError('NOT_ANSWERABLE', U.publicStartSpent, false);
+      }
       // L-1031: the read was consumed by an earlier admission (whose intent may since be gone), or
-      // replaced: it admits nothing again, and only a deliberate new read does.
+      // replaced: it admits nothing again. (At a private link a deliberate new read does, for the
+      // link's next revision; at a public link nothing does, above.)
       if (isStoreError(error, 'AnswerReadSpent')) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
       if (error instanceof AdapterError && error.code === 'STATE_STORE_FULL') throw error;
       if (error instanceof AdapterError) throw new AdapterError('STATE_STORE_ERROR', M.notSaved, true);

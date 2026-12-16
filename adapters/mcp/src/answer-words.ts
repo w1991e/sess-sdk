@@ -140,11 +140,18 @@ export const PUBLIC_LINK_NOTE =
  */
 export const UNSIGNED_MESSAGES = {
   /**
-   * A read that crossed an answer's admission (its read is consumed): not kept, and not to be
-   * repeated by a host on its own, since a new read is a new chance to answer.
+   * A read that crossed an answer's admission (its read is consumed): not kept. Changed (L-1031,
+   * ASTRA 7758264803): a new read is no new chance to answer the same revision, nor a public link
+   * twice, so the line no longer says it is.
    */
   readCrossedAnswer:
-    'An answer to this link was saved while this read was in progress, so the read was not kept and nothing was sent. Read the link again only if your owner asks you to answer it again.',
+    'An answer to this link was saved while this read was in progress, so the read was not kept and nothing was sent. Read the link again to see where it stands; it is not answered twice.',
+  /**
+   * L-1031: an answer to a public link (an Ask's link or an inbox's address) this connection
+   * started once already, whose exchange's record is gone: no new read starts it again.
+   */
+  publicStartSpent:
+    'This connection has already answered this link once, and never answers a public link twice. Nothing was sent.',
 } as const;
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */

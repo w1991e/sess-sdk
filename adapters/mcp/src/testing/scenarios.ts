@@ -1135,7 +1135,10 @@ export function answerScenarios(
           const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
           await h.purgeIntent(h.bindings.a, key);
           const starts = link.starts;
-          expect(await code(engine(store, link).answer(args))).toBe('INVALID_ARGUMENTS');
+          // Changed expectation (L-1031 reversed, ASTRA 7758264803): NOT_ANSWERABLE, not retryable
+          // (was INVALID_ARGUMENTS, "Read the link first"): no new read starts it again.
+          const delayed = await failure(engine(store, link).answer(args));
+          expect([delayed.code, delayed.retryable]).toEqual(['NOT_ANSWERABLE', false]);
           expect(link.starts).toBe(starts);
           expect(link.children.size).toBe(1);
         }),

@@ -754,7 +754,10 @@ export function answerStoreContract(
         await h.purgeIntent(h.bindings.a, second.key);
         const retryRead = { ...readOf(second), readAt: later(second, 5_000) };
         await a.saveRead(retryRead, context, observeRead(await a.loadRead(second.linkDigest)));
-        const retry = claimable({ ...intentFor(h.bindings.a, 76), door: 'public' as const }, retryRead.readAt);
+        const retry = claimable(
+          { ...intentFor(h.bindings.a, 76), door: 'public' as const },
+          retryRead.readAt,
+        );
         expect((await a.claimIntent(retry, context)).clientEventId).toBe(retry.clientEventId);
         // ... and holds it again: purged, re-read, and nothing more.
         await h.purgeIntent(h.bindings.a, second.key);

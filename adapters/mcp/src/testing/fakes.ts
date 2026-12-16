@@ -8,8 +8,11 @@ import {
   AnswerIntentStale,
   AnswerLockBusy,
   KeyedLock,
+  admissionOf,
+  admissionReleased,
   checkClaimable,
   claimDecision,
+  decodeAdmission,
   readSaveAllowed,
   updateAllowed,
   type ReadObservation,
@@ -383,6 +386,11 @@ export class MemoryAnswerBackend {
   readonly intents = new Map<string, string>();
   readonly reads = new Map<string, string>();
   readonly own = new Map<string, string>();
+  /**
+   * Public starts' admission facts (L-1031), by intent key: held at the parent (the Ask or inbox),
+   * so a child's purge (`intents.delete`) leaves them. This test store models no retention.
+   */
+  readonly admitted = new Map<string, string>();
   /** Reserved places for own links, by authority and reservation ID: when each was made. */
   readonly reservations = new Map<string, number>();
   #lock = new KeyedLock();
@@ -391,7 +399,14 @@ export class MemoryAnswerBackend {
   constructor(readonly ownCap = MAX_OWN_LINKS) {}
 
   view(binding: Binding): AnswerStore {
-    const { intents, reads, own, ownCap, reservations } = this;
+    const { intents, reads, own, ownCap, reservations, admitted } = this;
+    const admittedNow = (key: string): boolean => {
+      const text = admitted.get(key);
+      if (text === undefined) return false;
+      const record = decodeAdmission(JSON.parse(text), key);
+      assertBindingAccess(record.binding, binding);
+      return true;
+    };
     const lock = this.#lock;
     const admission = this.#admission;
     const authority = JSON.stringify(binding);
@@ -443,18 +458,21 @@ export class MemoryAnswerBackend {
       async loadIntent(key) {
         return loadIntentNow(key);
       },
-      async claimIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext) {
+      async claimIntent(record: AnswerIntentRecord, context?: AnswerSaveContext) {
         const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
         assertBindingAccess(snapshot.binding, binding);
         checkClaimable(snapshot);
         return admission.run(authority, 30_000, async () => {
           const stored = loadIntentNow(snapshot.key);
           const read = loadReadNow(snapshot.linkDigest);
+          const held = snapshot.door === 'public' && admittedNow(snapshot.key);
           await tick();
-          const decision = claimDecision(stored, read, snapshot);
+          const decision = claimDecision(stored, read, snapshot, held);
           if (decision.kind === 'recover') return decision.intent;
           await room(snapshot.key);
           intents.set(snapshot.key, JSON.stringify(snapshot));
+          if (snapshot.door === 'public')
+            admitted.set(snapshot.key, JSON.stringify(admissionOf(snapshot, context)));
           reads.set(readKey(snapshot.linkDigest), JSON.stringify({ ...read!, consumed: true }));
           return decodeAnswerIntent(JSON.parse(JSON.stringify(snapshot)), snapshot.key);
         });
@@ -472,6 +490,7 @@ export class MemoryAnswerBackend {
           if (!updateAllowed(stored, snapshot, expectedUpdatedAt)) throw new AnswerIntentStale();
           if (unresolved(snapshot) && !unresolved(stored!)) await room(snapshot.key);
           intents.set(snapshot.key, JSON.stringify(snapshot));
+          if (admissionReleased(stored!, snapshot)) admitted.delete(snapshot.key);
         });
       },
       withAnswerLock: (key, waitMs, fn) => lock.run(key, waitMs, fn),

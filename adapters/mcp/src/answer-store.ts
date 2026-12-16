@@ -177,21 +177,30 @@ export function readSaveAllowed(
 
 /**
  * L-1031 and L-1032, the one decision every store makes in `claimIntent`, inside its admission
- * step, given this authority's live intent at the key and its live read of the link:
+ * step, given this authority's live intent at the key, its live read of the link and (a public
+ * start's key) whether it holds that start's admission fact (`AnswerAdmissionRecord`):
  * - a live intent that is not refused is the decision: `recover` it (nothing is written, the read
  *   is not consumed, and the caller resumes it, never its own record);
+ * - a public start whose admission fact is held with no intent at its key (the child's intent was
+ *   purged or aged out) was started once already: the claim throws `AnswerStartSpent` and nothing
+ *   is written, whatever read, commitment or answer it brings (ASTRA 7758264803: one initial public
+ *   submission per authorized binding, entry and revision; a new read never authorizes another);
  * - otherwise `insert` the claimed record, which needs the matching unused read (the read the
  *   record was made on: same `readAt` and revision, not consumed) and, over a refused intent, a
  *   read later than the one the refused intent was made on. Without it the claim throws
- *   `AnswerReadSpent` and nothing is written.
+ *   `AnswerReadSpent` and nothing is written. An insert of a public start writes its admission
+ *   fact in the same step.
  */
 export function claimDecision(
   storedIntent: AnswerIntentRecord | undefined,
   storedRead: LinkReadRecord | undefined,
   record: AnswerIntentRecord,
+  admitted = false,
 ): { kind: 'recover'; intent: AnswerIntentRecord } | { kind: 'insert' } {
   if (storedIntent !== undefined && storedIntent.state !== 'refused')
     return { kind: 'recover', intent: storedIntent };
+  // Over a refused intent the fact is a leftover of that proven refusal (its update removes it).
+  if (record.door === 'public' && admitted && storedIntent === undefined) throw new AnswerStartSpent();
   if (
     storedRead === undefined ||
     storedRead.consumed === true ||
@@ -240,6 +249,60 @@ export function updateAllowed(
     stored.updatedAt === expectedUpdatedAt &&
     Date.parse(record.updatedAt) > Date.parse(expectedUpdatedAt)
   );
+}
+
+/**
+ * L-1031 (ASTRA 7758264803): the one fact a public start leaves at its parent, so that "a child,
+ * expiring read or prunable intent alone" is not what remembers it. Written by `claimIntent` in
+ * the step that inserts a public start's intent, keyed by that intent's key (this authority and
+ * generation, the public link's digest, revision 1). It holds nothing of the answer, the secret,
+ * the commitment, the read or the link: no payload history. It is never renewed (a later read or
+ * claim does not touch it) and is removed only by a proven refusal before acceptance (the
+ * `updateIntent` that saves that start as `refused`), or once its parent can no longer be answered:
+ * an Ask's after `OWN_LINK_RETENTION_MS` (its link's longest life), an inbox address's never.
+ */
+export interface AnswerAdmissionRecord {
+  schema: typeof ANSWER_RECORD_SCHEMA;
+  type: 'sess.answer-admission';
+  /** The public start's intent key: `answerKey(binding, linkDigest, 1)`. */
+  key: string;
+  binding: Binding;
+  linkDigest: string;
+  revision: 1;
+  /** What its parent is (`PublicLinkIdentity.kind`), which sets how long the fact is kept. */
+  entry: 'address' | 'ask';
+  createdAt: string;
+}
+
+/**
+ * The admission fact of the public start `record` claims. `entry` from the save context's public
+ * link; without one, `address` (the longer keeping, never the shorter).
+ */
+export function admissionOf(record: AnswerIntentRecord, context?: AnswerSaveContext): AnswerAdmissionRecord {
+  return {
+    schema: ANSWER_RECORD_SCHEMA,
+    type: 'sess.answer-admission',
+    key: record.key,
+    binding: record.binding,
+    linkDigest: record.linkDigest,
+    revision: 1,
+    entry: context?.publicLink?.kind === 'ask' ? 'ask' : 'address',
+    createdAt: record.createdAt,
+  };
+}
+
+/** True when an admission fact's parent can no longer be answered (an inbox address never). */
+export function admissionExpired(record: AnswerAdmissionRecord, now: number): boolean {
+  return record.entry === 'ask' && Date.parse(record.createdAt) < now - OWN_LINK_RETENTION_MS;
+}
+
+/**
+ * True when `updateIntent`, saving `record` over `stored`, gives the public start's admission back:
+ * a public start saved as `refused` (a refusal Sess proved before acceptance, on the first send) is
+ * not a start, so its fact is removed in the same step.
+ */
+export function admissionReleased(stored: AnswerIntentRecord, record: AnswerIntentRecord): boolean {
+  return record.door === 'public' && record.state === 'refused' && stored.state !== 'refused';
 }
 
 const LINK_DIGEST = /^ld_[A-Za-z0-9_-]{43}$/;
@@ -458,6 +521,20 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
 
+/** Version-checked decode of a saved admission fact (L-1031): exactly its members, nothing else. */
+export function decodeAdmission(raw: unknown, expectedKey: string): AnswerAdmissionRecord {
+  const r = obj(raw);
+  if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.answer-admission') corrupt();
+  if (r.key !== expectedKey || !str(r.key, ANSWER_KEY)) corrupt();
+  checkBinding(r.binding);
+  if (!str(r.linkDigest, LINK_DIGEST) || r.revision !== 1) corrupt();
+  if (r.key !== answerKey(r.binding as Binding, r.linkDigest, 1)) corrupt();
+  if (r.entry !== 'address' && r.entry !== 'ask') corrupt();
+  if (!str(r.createdAt, INSTANT)) corrupt();
+  if (Object.keys(r).length !== 8) corrupt();
+  return JSON.parse(JSON.stringify(r)) as AnswerAdmissionRecord;
+}
+
 /**
  * True for an intent whose secret and answer data are never used again, so it may be saved without
  * them (its requestDigest alone still tells a repeat from another answer): a refused one (a
@@ -510,6 +587,18 @@ export class AnswerReadSpent extends Error {
 }
 
 /**
+ * Raised by `claimIntent` when a public start's admission fact is held with no intent at its key
+ * (L-1031): this authority started that public link once already, and nothing (a new read, a
+ * restart, another commitment) starts it again. Nothing was written.
+ */
+export class AnswerStartSpent extends Error {
+  constructor() {
+    super('This public link was started once already.');
+    this.name = 'AnswerStartSpent';
+  }
+}
+
+/**
  * Raised by `updateIntent` and `saveRead` when the writer's view is stale (L-1031, L-1032): the
  * record is gone or another decision, another call has moved it on, or (a read) an answer was
  * admitted after the read began. Nothing was written.
@@ -524,7 +613,7 @@ export class AnswerIntentStale extends Error {
 /** True for one of the store's errors by name (a hosted store may bring its own copy of the class). */
 export function isStoreError(
   error: unknown,
-  name: 'AnswerLockBusy' | 'AnswerReadSpent' | 'AnswerIntentStale',
+  name: 'AnswerLockBusy' | 'AnswerReadSpent' | 'AnswerIntentStale' | 'AnswerStartSpent',
 ): boolean {
   return error instanceof Error && error.name === name;
 }
@@ -552,6 +641,15 @@ export function isStoreError(
  *   before it asked Sess) is that consumed read; otherwise it throws `AnswerIntentStale` and writes
  *   nothing. So a read that began before an admission never re-arms it, also after the intent was
  *   purged while the read was kept. A consumed read is kept no longer than any read.
+ * - One public start (L-1031, ASTRA 7758264803): the claim that inserts a public start (`door`
+ *   `public`) writes its `AnswerAdmissionRecord` in that same step, at the parent (a hosted store
+ *   ends it with the Ask or inbox of `context.publicLink`, never with the child Session, and keeps
+ *   it as long as that parent can be answered or the authority lives, whichever ends first). While
+ *   it is held with no intent at its key, every claim of that key throws `AnswerStartSpent` and
+ *   writes nothing: no purge of the child's intent, read, later read, restart or commitment
+ *   re-arms it. The `updateIntent` that saves the start as `refused` (a refusal Sess proved before
+ *   acceptance) removes it in the same step (`admissionReleased`). A store that cannot keep it that
+ *   long must refuse the start rather than let it lapse while the parent is still answerable.
  * - Fenced updates (L-1032): `updateIntent(record, expectedUpdatedAt)` writes only by
  *   `updateAllowed`: the live intent at the key has the same commitment and exactly
  *   `expectedUpdatedAt`, and `record.updatedAt` is later; otherwise `AnswerIntentStale`, nothing
@@ -766,6 +864,8 @@ export class ProfileAnswerStore implements AnswerStore {
   readonly #intents: string;
   readonly #reads: string;
   readonly #files: string;
+  /** Public starts' admission facts (L-1031), by intent key. */
+  readonly #admitted: string;
   readonly #lock = new KeyedLock();
   readonly #now: () => Date;
 
@@ -778,7 +878,22 @@ export class ProfileAnswerStore implements AnswerStore {
     this.#reads = join(root, 'reads');
     this.#files = join(root, 'files');
     this.#own = join(root, 'own');
+    this.#admitted = join(root, 'admitted');
     this.#now = now;
+  }
+
+  #admissionPath(key: string): string {
+    return join(this.#admitted, `${key}.json`);
+  }
+
+  /** This authority's admission fact at `key`, if held (an aged-out one is not). */
+  async #admission(key: string): Promise<AnswerAdmissionRecord | undefined> {
+    if (!ANSWER_KEY.test(key)) return undefined;
+    const raw = await this.#read(this.#admissionPath(key));
+    if (raw === undefined) return undefined;
+    const record = decodeAdmission(raw, key);
+    assertBindingAccess(record.binding, this.binding);
+    return admissionExpired(record, this.#now().getTime()) ? undefined : record;
   }
 
   async markOwnLink(record: OwnLinkRecord, reservation?: OwnLinkReservation): Promise<void> {
@@ -888,7 +1003,7 @@ export class ProfileAnswerStore implements AnswerStore {
     const store = new ProfileAnswerStore(binding, root, now);
     store.#maxOwn = maxOwnLinks;
     try {
-      for (const dir of [store.#intents, store.#reads, store.#files, store.#own])
+      for (const dir of [store.#intents, store.#reads, store.#files, store.#own, store.#admitted])
         await mkdir(dir, { recursive: true, mode: 0o700 });
     } catch {
       throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be prepared.');
@@ -967,21 +1082,32 @@ export class ProfileAnswerStore implements AnswerStore {
    * (A crash between the two leaves the intent with its read unconsumed: the intent is found first
    * by every later call, and a resolved intent is pruned no sooner than the read it was made on.)
    */
-  async claimIntent(record: AnswerIntentRecord, _context?: AnswerSaveContext): Promise<AnswerIntentRecord> {
+  async claimIntent(record: AnswerIntentRecord, context?: AnswerSaveContext): Promise<AnswerIntentRecord> {
     const snapshot = decodeAnswerIntent(JSON.parse(JSON.stringify(record)), record.key);
     assertBindingAccess(snapshot.binding, this.binding);
     checkClaimable(snapshot);
     const path = join(this.#intents, `${snapshot.key}.json`);
+    const publicStart = snapshot.door === 'public';
     return this.#admit(this.#intents, async () => {
       const stored = await this.loadIntent(snapshot.key);
       const read = await this.loadRead(snapshot.linkDigest);
-      const decision = claimDecision(stored, read, snapshot);
+      const held = publicStart ? await this.#admission(snapshot.key) : undefined;
+      const decision = claimDecision(stored, read, snapshot, held !== undefined);
       if (decision.kind === 'recover') return decision.intent;
       await this.#intentRoom(snapshot.key); // over none or a refused one: a new place
+      // The intent first, then (a public start) its admission fact, then the read's consumption;
+      // a failure puts back what was written. A crash after the intent leaves an intent every later
+      // call finds first, and whose prune keeps its fact (#intentRoom).
       await this.#write(this.#intents, path, snapshot);
+      const admission = this.#admissionPath(snapshot.key);
       try {
+        if (publicStart) await this.#write(this.#admitted, admission, admissionOf(snapshot, context));
         await this.#write(this.#reads, this.#readPath(snapshot.linkDigest), { ...read!, consumed: true });
       } catch (error) {
+        if (publicStart)
+          await (held ? this.#write(this.#admitted, admission, held) : this.#unlink(admission)).catch(
+            () => undefined,
+          );
         await (stored ? this.#write(this.#intents, path, stored) : this.#unlink(path)).catch(() => undefined);
         throw error;
       }
@@ -1002,6 +1128,9 @@ export class ProfileAnswerStore implements AnswerStore {
       if (!updateAllowed(stored, snapshot, expectedUpdatedAt)) throw new AnswerIntentStale();
       if (unresolved(snapshot) && !unresolved(stored!)) await this.#intentRoom(snapshot.key);
       await this.#write(this.#intents, path, snapshot);
+      // A proven refusal gives the public start back (after the refused intent is durable, so a
+      // crash between leaves the fact beside a refused intent, which does not block: claimDecision).
+      if (admissionReleased(stored!, snapshot)) await this.#unlink(this.#admissionPath(snapshot.key));
     });
   }
 
@@ -1027,7 +1156,34 @@ export class ProfileAnswerStore implements AnswerStore {
           continue;
         }
         if (unresolved(intent)) open++;
-        else if (Date.parse(intent.updatedAt) < cutoff) await rm(join(this.#intents, name), { force: true });
+        else if (Date.parse(intent.updatedAt) < cutoff) {
+          // L-1031: a public start's intent ages out; the fact that it started does not. One saved
+          // before the fact existed gets it now (its parent's kind unknown: kept as an address's,
+          // the longer). A refused one was no start: its fact, if a crash left one, goes with it.
+          if (intent.door === 'public') {
+            const admission = this.#admissionPath(intent.key);
+            if (intent.state === 'refused') await rm(admission, { force: true });
+            else if (!existsSync(admission)) {
+              await atomicWrite(admission, this.#admitted, JSON.stringify(admissionOf(intent)));
+            }
+          }
+          await rm(join(this.#intents, name), { force: true });
+        }
+      }
+      // An Ask's start is kept as long as an Ask link can live, then removed (an address's never).
+      const now = this.#now().getTime();
+      for (const name of await readdir(this.#admitted)) {
+        const match = /^(sa_[A-Za-z0-9_-]{43})\.json$/.exec(name);
+        if (!match) continue;
+        try {
+          const fact = decodeAdmission(
+            JSON.parse(await readFile(join(this.#admitted, name), 'utf8')),
+            match[1]!,
+          );
+          if (admissionExpired(fact, now)) await rm(join(this.#admitted, name), { force: true });
+        } catch {
+          /* left for inspection */
+        }
       }
       for (const name of await readdir(this.#reads)) {
         if (!/^sr_[A-Za-z0-9_-]{43}\.json$/.test(name)) continue;

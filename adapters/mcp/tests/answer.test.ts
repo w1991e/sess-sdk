@@ -82,7 +82,12 @@ async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
     bindings: { a: grant('grant_one', 'g1'), b: grant('grant_two', 'g1'), aLater: grant('grant_one', 'g2') },
     savesFiles: false,
     dump: async () =>
-      [...backend.intents.values(), ...backend.reads.values(), ...backend.own.values()].join('\n'),
+      [
+        ...backend.intents.values(),
+        ...backend.reads.values(),
+        ...backend.own.values(),
+        ...backend.admitted.values(),
+      ].join('\n'),
     purgeIntent: async (binding: Binding, key: string, andRead?: string) => {
       backend.intents.delete(key);
       if (andRead !== undefined) backend.reads.delete(`${JSON.stringify(binding)}\u0000${andRead}`);
