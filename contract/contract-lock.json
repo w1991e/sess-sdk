@@ -1,11 +1,11 @@
 {
-  "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess master: the inbox door's owner routes and the name check, L-588 car 1, sess #1809; the blob last changed at 746971f7, sess #1816)",
-  "source_runtime_commit": "e61cc6ecedf4e2a21272957350574edd397b4ba1",
-  "source_git_blob_sha1": "f38a41693f89e0db5245f82882d0156c02bf460f",
-  "snapshot_sha256": "60cd6103480b62cb265901a9545b44c18d7fbf99d4693befed9e9bf996ec0232",
+  "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess master: the held inbox address in Sess-Inbox-Resolution, L-1030, sess #1969 and #1984; the respondent-counting descriptions and checked at each Start, sess #1981; reading and answering a Sess link as JSON with accepted_through, and can_start and missing on an agent's address, sess #1889, #1901, #1911 and #1944; the blob last changed at 5e0d545e, sess #1984)",
+  "source_runtime_commit": "5e0d545eb47051055f0f94295517082a292587b8",
+  "source_git_blob_sha1": "8111fb83734e3f07474f24cc2a23a7605a3e1d08",
+  "snapshot_sha256": "fc9d558cb7d538193c75e02464c3af0cbc0b77b3d634f5bfcd264b36e82b31e5",
   "generator": "openapi-typescript",
   "generator_version": "7.13.0",
-  "recorded_at": "2026-12-12",
+  "recorded_at": "2026-12-17",
   "formatter": "prettier",
   "formatter_version": "3.9.10"
 }
