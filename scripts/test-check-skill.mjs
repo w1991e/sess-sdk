@@ -96,7 +96,9 @@ test('the copy in the repository is the generated file', async () => {
   // every line served since 11 Dec); this is the digest production serves and its discovery index lists.
   // Changed (Sess production deploy 41, 15 Dec 2026): the served file's verify command names
   // @sess.si/sdk@0.10.0 where it named 0.9.0; one line, nothing else. The copy is that file again.
-  assert.equal(digestOf(bytes), 'sha256:08199bf0a5303c0c8441f1648c833c0dd7e82d344aac8244d93a9657ac81f989');
+  // Changed (Sess production deploy 44, 17 Dec 2026; Sess L-1055): the served file's verify command
+  // names @sess.si/sdk@0.10.1 where it named 0.10.0; one line, nothing else. The copy is that file again.
+  assert.equal(digestOf(bytes), 'sha256:ecc3fc4bf9f371ed8dd28c1db4144f5923798f0987bb1c143e1fd1731bb4cb5f');
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {
