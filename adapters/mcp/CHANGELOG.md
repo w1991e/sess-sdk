@@ -23,6 +23,10 @@ inputs and results.
   server and is never in a result.
 - `sess_answer` never reads or answers a link this server created for the same key or connection
   (`NOT_ANSWERABLE`). A question that has changed since it was read is `STALE_REVISION`.
+- If you run a hosted server, `@sess.si/mcp/http` now exports every rule your answer store needs:
+  the fact that a public link was started once, the spellings of an inbox's address, a first read,
+  your own addresses' marks, and the store's errors by name. A store built from that entry alone
+  passes the contract suite in `@sess.si/mcp/testing`.
 - On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
   for beside `sess:interact`.
 - Once an answer is refused, or accepted with its signed file saved, the server keeps neither the

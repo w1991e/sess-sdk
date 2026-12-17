@@ -5,51 +5,57 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
 import {
+  KeyedLock,
+  commitment,
+  newOwnLinkReservation,
+  type AnswerRequest,
+  type PublicLinkIdentity,
+  type OwnLinkReservation,
+} from '../answer-store.js';
+import type { ExpectedDecision, LinkOperations, LinkReadView } from '../answer.js';
+// The hosted-style store's rules come only from @sess.si/mcp/http, the entry a hosted operator
+// imports (L-1069): the contract suite run on this store shows that entry is enough. Its own lock
+// and reservation IDs are its own, as a hosted store's are.
+import {
+  AdapterError,
   AnswerAliasConflict,
   AnswerIntentStale,
   AnswerLockBusy,
-  KeyedLock,
+  MAX_OWN_LINKS,
+  MAX_UNRESOLVED_ANSWERS,
+  OWN_LINK_RETENTION_MS,
   admissionOf,
   admissionReleased,
   aliasDecision,
   aliasKey,
   aliasOf,
   answerKey,
+  assertBindingAccess,
   checkClaimable,
-  decodeAlias,
-  mergeOwnMark,
-  readSaveRecord,
-  type AnswerAliasRecord,
-  type OwnAddresses,
   claimDecision,
   decodeAdmission,
-  readSaveAllowed,
-  updateAllowed,
-  type ReadObservation,
-  MAX_OWN_LINKS,
-  MAX_UNRESOLVED_ANSWERS,
-  OWN_LINK_RETENTION_MS,
-  commitment,
-  newOwnLinkReservation,
+  decodeAlias,
   decodeAnswerIntent,
   decodeLinkRead,
   decodeOwnLink,
+  mergeOwnMark,
   ownLinkExpired,
   ownLinkKey,
+  readSaveAllowed,
+  readSaveRecord,
   unresolved,
+  updateAllowed,
+  type AnswerAliasRecord,
   type AnswerIntentRecord,
-  type AnswerRequest,
   type AnswerSaveContext,
   type AnswerStore,
-  type PublicLinkIdentity,
+  type Binding,
   type LinkReadRecord,
+  type OwnAddresses,
   type OwnLinkRecord,
-  type OwnLinkReservation,
-} from '../answer-store.js';
-import type { ExpectedDecision, LinkOperations, LinkReadView } from '../answer.js';
-import { AdapterError } from '../errors.js';
+  type ReadObservation,
+} from '../http.js';
 import { canonicalJson } from '../internal/shared.js';
-import { assertBindingAccess, type Binding } from '../store.js';
 import type { JsonObject } from '../validate.js';
 
 /** The fake Sess host (a reserved test name); every URL here is built from it at runtime. */

@@ -49,9 +49,11 @@ export type { SessClient } from './operations.js';
 export {
   ANSWER_RECORD_SCHEMA,
   ANSWER_RETENTION_MS,
+  AnswerAliasConflict,
   AnswerIntentStale,
   AnswerLockBusy,
   AnswerReadSpent,
+  AnswerStartSpent,
   MAX_OWN_LINKS,
   MAX_UNRESOLVED_ANSWERS,
   OWN_LINK_RETENTION_MS,
@@ -74,6 +76,25 @@ export {
   type AnswerStore,
   type LinkReadRecord,
   type OwnLinkRecord,
+  // L-1069 (one public start: its admission fact), L-1030 (one home per inbox address: its
+  // associations, `'first'` reads, own addresses' resolutions) and the store's errors by name: the
+  // rules a hosted store applies inside its own admission step, at the version it runs.
+  admissionExpired,
+  admissionOf,
+  admissionReleased,
+  aliasDecision,
+  aliasKey,
+  aliasOf,
+  decodeAdmission,
+  decodeAlias,
+  isStoreError,
+  mergeOwnMark,
+  readSaveRecord,
+  type AnswerAdmissionRecord,
+  type AnswerAliasRecord,
+  type AnswerSaveContext,
+  type OwnAddressResolution,
+  type OwnAddresses,
 } from './answer-store.js';
 export { ANSWER_CONSENT_LINE, ANSWER_SCOPE } from './answer-words.js';
 
