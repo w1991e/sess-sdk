@@ -8,6 +8,7 @@
 //   { withMeta: true } result of create, retrieve, share, pause and retire; every existing call
 //   returns the bare inbox, unchanged, and reads no field.
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Sess, SessError, readLink, type Inbox, type RequestEvent } from '../../src/index.js';
 import { compileAsk } from '../../src/ask.js';
@@ -281,5 +282,25 @@ describe('sess.inbox with { withMeta: true }: the resolver’s projection of the
     );
     expect(error.outcome).toBe('not_sent');
     expect(sent).toHaveLength(0);
+  });
+});
+
+// Fable message 836 item 3d (ASTRA-SDK-127-2): the three signed sentences on this metadata stand in
+// the root changelog's 0.11.0 entry and under docs/api.md's Owner resources, word for word, so the
+// two cannot part.
+describe('the signed words on withMeta and heldAddressPath', () => {
+  const SIGNED =
+    "Advanced: a single-inbox call with `{ withMeta: true }` returns `{ data, meta }`, and `meta.inboxResolution` says how Sess holds that inbox's address, when Sess sent it. `readLink` of an inbox's address reports `heldAddressPath`, the address Sess read it by. Neither is followed, and neither is permission for anything.";
+  const flat = (path: string) =>
+    readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+
+  it('docs/api.md carries them under Owner resources, as the changelog’s 0.11.0 entry does', () => {
+    const api = flat('docs/api.md');
+    const owner = api.slice(api.indexOf(' ## Owner resources '), api.indexOf(' ## Ask one question '));
+    expect(owner).toContain(` ${SIGNED} `);
+    expect(api.split(SIGNED)).toHaveLength(2);
+    const changelog = flat('CHANGELOG.md');
+    const entry = changelog.slice(changelog.indexOf('## 0.11.0 '), changelog.indexOf('## 0.10.1 '));
+    expect(entry).toContain(`- ${SIGNED} - `);
   });
 });

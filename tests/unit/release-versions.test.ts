@@ -75,9 +75,13 @@ const checkout: Tree = {
 /** The files a package packs: its `files`, with `src/**\/*.ts` standing for the `dist/` built from it. */
 function packedFiles(tree: Tree, base: string): string[] {
   const manifest = JSON.parse(tree.text(join(base, 'package.json'))) as { files: string[] };
-  return manifest.files.flatMap((entry) =>
-    entry === 'dist/' ? tree.ts(join(base, 'src')) : [join(base, entry)],
-  );
+  // npm always packs the manifest itself (ASTRA-SDK-127-1).
+  return [
+    join(base, 'package.json'),
+    ...manifest.files.flatMap((entry) =>
+      entry === 'dist/' ? tree.ts(join(base, 'src')) : [join(base, entry)],
+    ),
+  ];
 }
 
 const scan = (tree: Tree, files: string[], versions: string[]) => [
@@ -241,7 +245,7 @@ describe('the 0.11.0 release versions', () => {
     expect(release.version).toBe(sdk);
     expect(release.released).toBe(installable === sdk);
     expect(release.files).toEqual(
-      expect.arrayContaining(['README.md', 'CHANGELOG.md', 'docs/api.md', 'src/index.ts']),
+      expect.arrayContaining(['package.json', 'README.md', 'CHANGELOG.md', 'docs/api.md', 'src/index.ts']),
     );
     expect(release.files.filter((f) => f.startsWith('adapters/'))).toEqual([]);
     if (!release.released) return;
@@ -260,6 +264,7 @@ describe('the 0.11.0 release versions', () => {
     expect(release.sdkVersions).toContain(mcp.dependencies['@sess.si/sdk']);
     expect(release.files).toEqual(
       expect.arrayContaining([
+        'adapters/mcp/package.json',
         'adapters/mcp/README.md',
         'adapters/mcp/CHANGELOG.md',
         'adapters/mcp/compatibility.json',
@@ -322,6 +327,20 @@ describe('the 0.11.0 release versions', () => {
     expect(sdkRelease(tree({ ...files, 'src/index.ts': '// 1.3.0 is not yet published.\n' })).found).toEqual([
       'src/index.ts: // 1.3.0 is not yet published.',
     ]);
+    // ASTRA-SDK-127-1: each package's own manifest ships, so a stale description in it is refused.
+    const staleSdk = sdkRelease(
+      tree({
+        ...files,
+        'package.json': JSON.stringify(
+          { version: '1.3.0', description: 'An SDK. 1.3.0 is not yet published.', files: ['dist/'] },
+          null,
+          2,
+        ),
+      }),
+    );
+    expect(staleSdk.released).toBe(true);
+    expect(staleSdk.found).toHaveLength(1);
+    expect(staleSdk.found[0]).toMatch(/^package\.json: .*1\.3\.0 is not yet published\./);
     // The connector's release (its entry no longer prepared, undated as its entries are): its stale
     // README line, its stale record, and a line saying its SDK is unpublished are each refused.
     const released = {
@@ -355,6 +374,29 @@ describe('the 0.11.0 release versions', () => {
         }),
       ),
     ).toMatchObject({ released: true, found: [] });
+    // ASTRA-SDK-127-1: the connector's own manifest, with a stale description, is refused.
+    const staleConnector = connectorRelease(
+      tree({
+        ...released,
+        'adapters/mcp/README.md': 'Since 1.2.0. A tool.',
+        'adapters/mcp/compatibility.json': compatibility('published'),
+        'adapters/mcp/package.json': JSON.stringify(
+          {
+            version: '1.2.0',
+            description: 'A connector. 1.2.0 is not yet published.',
+            files: ['dist/', 'README.md', 'CHANGELOG.md', 'compatibility.json'],
+            dependencies: { '@sess.si/sdk': '1.3.0' },
+          },
+          null,
+          2,
+        ),
+      }),
+    );
+    expect(staleConnector.released).toBe(true);
+    expect(staleConnector.found).toHaveLength(1);
+    expect(staleConnector.found[0]).toMatch(
+      /^adapters\/mcp\/package\.json: .*1\.2\.0 is not yet published\./,
+    );
   });
 
   it('the not-yet-published scan finds each form it refuses, and passes other versions (controls)', () => {

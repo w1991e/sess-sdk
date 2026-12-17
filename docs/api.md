@@ -63,6 +63,11 @@ and require strong quoted ETags. ETags are opaque; preserve their quotes and ori
 | `asks.retrieve(id, {cursor?, limit?, ...options})` | GET `/v1/asks/{id}` → 200                                  | `AskResponse`; one page of respondents, answers not yet verified |
 | `asks.close(id, options?)`                         | POST `/v1/asks/{id}/close` → 200                           | `AskCloseResponse`; safe to repeat                               |
 
+Advanced: a single-inbox call with `{ withMeta: true }` returns `{ data, meta }`, and
+`meta.inboxResolution` says how Sess holds that inbox's address, when Sess sent it. `readLink` of
+an inbox's address reports `heldAddressPath`, the address Sess read it by. Neither is followed, and
+neither is permission for anything.
+
 Publish is a complete next interaction, not JSON merge patch. Publish/complete options require
 `ifMatch` and accept `idempotencyKey`. An omitted key is generated once and returned, providing
 in-process retries only. Explicit keys must be primitive strings matching
