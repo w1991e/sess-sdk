@@ -53,6 +53,84 @@ function unpublishedLines(files: Record<string, string>, version: string): strin
   return found;
 }
 
+/** What a release check reads: the checkout, or a synthetic one in the controls. */
+interface Tree {
+  text: (path: string) => string;
+  /** The `.ts` files under `dir`, as paths from the root. */
+  ts: (dir: string) => string[];
+}
+
+const checkout: Tree = {
+  text,
+  ts: function walk(dir: string): string[] {
+    return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
+    );
+  },
+};
+
+/** The files a package packs: its `files`, with `src/**\/*.ts` standing for the `dist/` built from it. */
+function packedFiles(tree: Tree, base: string): string[] {
+  const manifest = JSON.parse(tree.text(join(base, 'package.json'))) as { files: string[] };
+  return manifest.files.flatMap((entry) =>
+    entry === 'dist/' ? tree.ts(join(base, 'src')) : [join(base, entry)],
+  );
+}
+
+const scan = (tree: Tree, files: string[], versions: string[]) => [
+  ...new Set(
+    versions.flatMap((v) => unpublishedLines(Object.fromEntries(files.map((f) => [f, tree.text(f)])), v)),
+  ),
+];
+
+/**
+ * The SDK's release (Fable message 836 item 2b, per package): released once the root changelog's
+ * heading for the root version is dated (`## <version> — <YYYY-MM-DD>`). Its check reads the root
+ * package's shipped files and docs/api.md, nothing under adapters/mcp/.
+ */
+function sdkRelease(tree: Tree) {
+  const version = (JSON.parse(tree.text('package.json')) as { version: string }).version;
+  const v = version.replace(/\./g, '\\.');
+  const released = new RegExp(`^## ${v} — \\d{4}-\\d{2}-\\d{2}$`, 'm').test(tree.text('CHANGELOG.md'));
+  const files = [...new Set([...packedFiles(tree, '.'), 'docs/api.md'])];
+  return { version, released, files, found: released ? scan(tree, files, [version]) : [] };
+}
+
+/**
+ * The connector's release: released once adapters/mcp/CHANGELOG.md has a section for the connector's
+ * version (`## <version>`, dated or not, as its released entries are) that no longer carries the
+ * unreleased mark "Prepared, not yet published.". Its check reads the connector's shipped files,
+ * compatibility.json included, and its README, and refuses a line that says the connector's version,
+ * or the SDK version it ships on (compatibility.json's `sessSdkVersion` for that version, and its
+ * `@sess.si/sdk` dependency), is not published.
+ */
+function connectorRelease(tree: Tree) {
+  const base = 'adapters/mcp';
+  const manifest = JSON.parse(tree.text(join(base, 'package.json'))) as {
+    version: string;
+    dependencies: Record<string, string>;
+  };
+  const version = manifest.version;
+  const v = version.replace(/\./g, '\\.');
+  const section = new RegExp(
+    `^## ${v}(?: — \\d{4}-\\d{2}-\\d{2})?\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`,
+    'm',
+  ).exec(tree.text(join(base, 'CHANGELOG.md')));
+  const released = section !== null && !/^Prepared, not yet published\.$/m.test(section[1]!);
+  const compatibility = JSON.parse(tree.text(join(base, 'compatibility.json'))) as {
+    release: Record<string, { version?: string; sessSdkVersion?: string } | undefined>;
+  };
+  const entry = [compatibility.release.prepared, compatibility.release.published].find(
+    (e) => e?.version === version,
+  );
+  const sdkVersions = [entry?.sessSdkVersion, manifest.dependencies['@sess.si/sdk']].filter(
+    (x): x is string => typeof x === 'string',
+  );
+  const files = [...new Set([...packedFiles(tree, base), join(base, 'README.md')])];
+  const versions = [...new Set([version, ...sdkVersions])];
+  return { version, sdkVersions, released, files, found: released ? scan(tree, files, versions) : [] };
+}
+
 describe('the 0.11.0 release versions', () => {
   it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
     expect(sdk).toBe('0.11.0');
@@ -142,40 +220,119 @@ describe('the 0.11.0 release versions', () => {
   });
 
   // Fable message 836 item 2b: "The release check refuses a tag of a version while any line in the
-  // package says that version is not published." Once the package version's changelog entry is dated
-  // (the state above), no file either package packs says that version is not yet published, nor do
-  // docs/api.md and the connector's README, packed or not. Each package's `files` names what it
-  // packs; `dist/` is built from `src/**/*.ts`, so its source is read. Before the release, the
+  // package says that version is not published." The rule is per package, each on its own release
+  // (sdkRelease and connectorRelease above): the SDK's tag comes before the connector's, so a connector
+  // line about its own unpublished version is not the SDK's to refuse. Before either release, the
   // expectations above stand alone.
-  it('once released, no shipped line says the package version is not yet published', () => {
-    if (installable !== sdk) return;
-    const walk = (dir: string): string[] =>
-      readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
-      );
-    const packed = (base: string) =>
-      (json(join(base, 'package.json')).files as string[]).flatMap((entry) =>
-        entry === 'dist/' ? walk(join(base, 'src')) : [join(base, entry)],
-      );
-    const files = [
-      ...new Set([...packed('.'), ...packed('adapters/mcp'), 'docs/api.md', 'adapters/mcp/README.md']),
-    ];
-    expect(files).toEqual(
+  it('once the SDK is released, no line it ships, nor docs/api.md, says its version is not yet published', () => {
+    const release = sdkRelease(checkout);
+    expect(release.version).toBe(sdk);
+    expect(release.released).toBe(installable === sdk);
+    expect(release.files).toEqual(
+      expect.arrayContaining(['README.md', 'CHANGELOG.md', 'docs/api.md', 'src/index.ts']),
+    );
+    expect(release.files.filter((f) => f.startsWith('adapters/'))).toEqual([]);
+    if (!release.released) return;
+    expect(release.found).toEqual([]);
+    // "In <version>, not yet published." reads "Since <version>." at the release.
+    expect(text('docs/api.md')).toContain(`Since ${sdk}.`);
+    expect(text('docs/api.md')).not.toContain(`In ${sdk}, not yet published`);
+  });
+
+  it('once the connector is released, no line it ships, nor its README, says its version or its SDK’s is not yet published', () => {
+    const release = connectorRelease(checkout);
+    const mcp = json('adapters/mcp/package.json');
+    expect(release.version).toBe(mcp.version);
+    expect(release.sdkVersions).toContain(mcp.dependencies['@sess.si/sdk']);
+    expect(release.files).toEqual(
       expect.arrayContaining([
-        'README.md',
-        'CHANGELOG.md',
+        'adapters/mcp/README.md',
         'adapters/mcp/CHANGELOG.md',
         'adapters/mcp/compatibility.json',
-        'src/index.ts',
         'adapters/mcp/src/tools.ts',
       ]),
     );
-    expect(unpublishedLines(Object.fromEntries(files.map((f) => [f, text(f)])), sdk)).toEqual([]);
-    // The two "In <version>, not yet published." lines read "Since <version>." at the release.
-    for (const file of ['docs/api.md', 'adapters/mcp/README.md']) {
-      expect(text(file), file).toContain(`Since ${sdk}.`);
-      expect(text(file), file).not.toContain(`In ${sdk}, not yet published`);
-    }
+    expect(release.files.filter((f) => !f.startsWith('adapters/mcp/'))).toEqual([]);
+    if (!release.released) return;
+    expect(release.found).toEqual([]);
+    expect(text('adapters/mcp/README.md')).toContain(`Since ${release.version}.`);
+    expect(text('adapters/mcp/README.md')).not.toContain(`In ${release.version}, not yet published`);
+  });
+
+  it('the split: a connector line is not refused at the SDK’s release, and is at the connector’s (controls)', () => {
+    const tree = (files: Record<string, string>): Tree => ({
+      text: (path) => {
+        const body = files[path];
+        if (body === undefined) throw new Error(`no ${path}`);
+        return body;
+      },
+      ts: (dir) => Object.keys(files).filter((p) => p.startsWith(`${dir}/`) && p.endsWith('.ts')),
+    });
+    const compatibility = (state: 'prepared' | 'published') =>
+      JSON.stringify({
+        status:
+          state === 'prepared'
+            ? '1.2.0 was prepared on @sess.si/sdk 1.3.0, not yet published.'
+            : 'Published.',
+        release: { [state]: { version: '1.2.0', sessSdkVersion: '1.3.0' } },
+      });
+    const files = {
+      'package.json': JSON.stringify({ version: '1.3.0', files: ['dist/', 'README.md', 'CHANGELOG.md'] }),
+      'README.md': '`1.3.0` is the current release.',
+      'CHANGELOG.md': '# Changelog\n\n## 1.3.0 — 2026-02-01\n\n- Shipped.\n',
+      'docs/api.md': 'Since 1.3.0. `answer` answers.',
+      'src/index.ts': 'export {};\n',
+      'adapters/mcp/package.json': JSON.stringify({
+        version: '1.2.0',
+        files: ['dist/', 'README.md', 'CHANGELOG.md', 'compatibility.json'],
+        dependencies: { '@sess.si/sdk': '1.3.0' },
+      }),
+      'adapters/mcp/src/tools.ts': 'export {};\n',
+      'adapters/mcp/README.md': 'In 1.2.0, not yet published: a tool.',
+      'adapters/mcp/CHANGELOG.md':
+        '# Changelog\n\n## 1.2.0\n\nPrepared, not yet published.\n\n## 1.1.0\n\n- Old.\n',
+      'adapters/mcp/compatibility.json': compatibility('prepared'),
+    };
+    // The SDK's release: its own lines are clean; the connector's unpublished lines are not read.
+    expect(sdkRelease(tree(files))).toMatchObject({ released: true, found: [] });
+    expect(connectorRelease(tree(files))).toMatchObject({ released: false, found: [] });
+    // The SDK's release refuses its own line, wherever it ships.
+    expect(sdkRelease(tree({ ...files, 'src/index.ts': '// 1.3.0 is not yet published.\n' })).found).toEqual([
+      'src/index.ts: // 1.3.0 is not yet published.',
+    ]);
+    // The connector's release (its entry no longer prepared, undated as its entries are): its stale
+    // README line, its stale record, and a line saying its SDK is unpublished are each refused.
+    const released = {
+      ...files,
+      'adapters/mcp/CHANGELOG.md': '# Changelog\n\n## 1.2.0\n\n- A tool.\n\n## 1.1.0\n\n- Old.\n',
+    };
+    expect(connectorRelease(tree(released))).toMatchObject({
+      released: true,
+      sdkVersions: ['1.3.0', '1.3.0'],
+      found: [
+        'adapters/mcp/README.md: In 1.2.0, not yet published:',
+        // Minified JSON has no space after the full stop: the record is one sentence.
+        `adapters/mcp/compatibility.json: ${compatibility('prepared')}`,
+      ],
+    });
+    expect(
+      connectorRelease(
+        tree({
+          ...released,
+          'adapters/mcp/README.md': 'Since 1.2.0. It needs @sess.si/sdk 1.3.0, not yet published.',
+          'adapters/mcp/compatibility.json': compatibility('published'),
+        }),
+      ).found,
+    ).toEqual(['adapters/mcp/README.md: It needs @sess.si/sdk 1.3.0, not yet published.']);
+    expect(
+      connectorRelease(
+        tree({
+          ...released,
+          'adapters/mcp/README.md': 'Since 1.2.0. A tool.',
+          'adapters/mcp/compatibility.json': compatibility('published'),
+        }),
+      ),
+    ).toMatchObject({ released: true, found: [] });
   });
 
   it('the not-yet-published scan finds each form it refuses, and passes other versions (controls)', () => {
