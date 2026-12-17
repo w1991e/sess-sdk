@@ -1,8 +1,10 @@
 // What @sess.si/mcp/http promises: its runtime exports, by name, and (L-1069) that the answer
 // store's rules it exports are the connector's own, so a hosted store built from this entry applies
 // exactly the rules the connector's own stores do. The contract suite runs on such a store: the
-// hosted-style store of @sess.si/mcp/testing (src/testing/fakes.ts MemoryAnswerBackend) takes its
-// rules only from this entry (tests/answer.test.ts, 'hosted-style store').
+// hosted-style store of @sess.si/mcp/testing (src/testing/hosted-store.ts MemoryAnswerBackend,
+// re-exported by fakes.ts) imports runtime values only from this entry and Node built-ins
+// (tests/answer.test.ts, 'hosted-style store'; held below).
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as store from '../src/answer-store.js';
 import * as http from '../src/http.js';
@@ -66,7 +68,11 @@ const HTTP_EXPORTS = [
   'updateAllowed',
 ];
 
-/** L-1069: the answer store's rules and errors a hosted store needs, beyond those of 0.10. */
+/**
+ * L-1069: the answer store's rules and errors ./http gains for the admission fact and the L-1030
+ * associations. 0.10.0's ./http exported no answer-store names at all; its others were added
+ * earlier in 0.11.0's preparation (car e).
+ */
 const STORE_RULES_0_11 = [
   'AnswerAliasConflict',
   'AnswerStartSpent',
@@ -113,5 +119,23 @@ describe('@sess.si/mcp/http exports', () => {
       false,
       {},
     ]);
+  });
+
+  it('L-1069: the hosted-style store the contract suite runs on imports runtime values only from ./http and Node built-ins', () => {
+    const source = readFileSync(new URL('../src/testing/hosted-store.ts', import.meta.url), 'utf8');
+    const imports = [...source.matchAll(/^(import|export)\s+(type\s+)?[^;]*?\sfrom\s+'([^']+)';/gm)];
+    expect(imports.length).toBeGreaterThan(0);
+    // No dynamic import or require either.
+    expect(/\bimport\(|\brequire\(/.test(source)).toBe(false);
+    for (const [statement, , typeOnly, specifier] of imports) {
+      if (typeOnly) continue; // `import type`: erased, no runtime value
+      expect(specifier === '../http.js' || specifier!.startsWith('node:'), statement.split('\n')[0]).toBe(
+        true,
+      );
+    }
+    // And the store fakes.ts exports is that one.
+    const fakes = readFileSync(new URL('../src/testing/fakes.ts', import.meta.url), 'utf8');
+    expect(fakes).toContain("export { MemoryAnswerBackend } from './hosted-store.js';");
+    expect(/class MemoryAnswerBackend\b/.test(fakes)).toBe(false);
   });
 });
