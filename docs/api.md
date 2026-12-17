@@ -309,15 +309,16 @@ receipt audience for this question. Creation is attempted once; an uncertain cre
    by reading it back;
 7. returns frozen typed values. Later calls return the same result without network access.
 
-| Error                                                         | Meaning                                    |
-| ------------------------------------------------------------- | ------------------------------------------ |
-| `wait_ended` `WAIT_TIMEOUT`, or `aborted`                     | Local wait ended; call `answer()` again    |
-| `wait_ended` `REVISION_SUPERSEDED`, `CLOSED_WITHOUT_RESPONSE` | The question is no longer the current step |
-| `wait_ended` `LINK_EXPIRED`                                   | The link closed with no answer; final      |
-| `receipt_verification`                                        | Not accepted; nothing was completed        |
-| `api` 401, 403 or 404                                         | Access revoked, or the Session is gone     |
-| `api` with `outcome: "rejected"`                              | The completion was refused                 |
-| Any error with `outcome: "unknown"`                           | Completion not confirmed; call again       |
+| Error                                                                | Meaning                                                                                                                                                           |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wait_ended` `WAIT_TIMEOUT`, or `aborted`                            | Local wait ended; call `answer()` again                                                                                                                           |
+| `wait_ended` `REVISION_SUPERSEDED`, `CLOSED_WITHOUT_RESPONSE`        | The question is no longer the current step                                                                                                                        |
+| `wait_ended` `LINK_EXPIRED`                                          | The link closed with no answer; final                                                                                                                             |
+| `receipt_verification` `KEY_RESOLUTION_FAILED`, `KEY_FETCH_COOLDOWN` | Sess's keys could not be had, so the answer is not verified and nothing was completed. Call `answer()` again on the same handle; the person does not answer again |
+| `receipt_verification`, any other code                               | The answer did not verify; nothing was released or completed                                                                                                      |
+| `api` 401, 403 or 404                                                | Access revoked, or the Session is gone                                                                                                                            |
+| `api` with `outcome: "rejected"`                                     | The completion was refused                                                                                                                                        |
+| Any error with `outcome: "unknown"`                                  | Completion not confirmed; call again                                                                                                                              |
 
 **Advanced: link lifetime.** `sess.ask()` and `sessions.create()` take an optional `expires_in`, in
 whole seconds from creation: from 30 up to your plan's link lifetime (Sess checks the ceiling;
