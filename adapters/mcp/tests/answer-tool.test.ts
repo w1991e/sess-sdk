@@ -1,19 +1,21 @@
 // sess_answer as a tool (Sess Decision 0022 car e): listed and callable only where answering is
 // allowed (the local server once the SDK has what it needs; a hosted grant only with ANSWER_SCOPE
 // and an answer store), its two call shapes, and the SDK wiring's refusal on an SDK without it.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SessError } from '@sess.si/sdk';
 import { answeringAvailable, sdkLinkOperations } from '../src/answer-sdk.js';
+import { ownLinkDigest } from '../src/answer-store.js';
 import * as words from '../src/answer-words.js';
 import { A4_RULES, ANSWER_DESCRIPTION, ANSWER_SCOPE } from '../src/answer-words.js';
 import type { AdapterConfig } from '../src/config.js';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import { ANSWER_TOOL, TOOL_CATALOG, TOOL_NAMES } from '../src/tools.js';
-import { FakeLink, MemoryAnswerBackend } from './answer-fakes.js';
+import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, TEST_ORIGIN } from './answer-fakes.js';
 import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
 
@@ -23,7 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => dir.cleanup());
 
-async function local(link: FakeLink, answering: boolean | undefined) {
+async function local(link: FakeLink | FakePublicLink, answering: boolean | undefined) {
   const lines: string[] = [];
   const created = createSessMcpServer({
     env: env(dir.path),
@@ -46,6 +48,24 @@ const parsed = (result: unknown) =>
   JSON.parse((result as { content: { text: string }[] }).content[0]!.text) as Record<string, any>;
 
 describe('sess_answer on the local server', () => {
+  it.each(['ask', 'address'] as const)('validates an active public %s before answering', async (kind) => {
+    const link = new FakePublicLink(kind);
+    const { client } = await local(link, true);
+    try {
+      const tools = (await client.listTools()).tools;
+      expect(tools.some((t) => t.name === 'sess_answer')).toBe(true);
+      const read = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+      expect(read.isError).toBeFalsy();
+      expect(read.structuredContent).toMatchObject({
+        link: { state: 'active', start: words.PUBLIC_LINK_NOTE },
+      });
+      expect(link.starts).toBe(0);
+      expect(link.children.size).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('is listed and answers a link through its two calls, the file saved', async () => {
     const link = new FakeLink();
     const { client, lines } = await local(link, true);
@@ -54,6 +74,7 @@ describe('sess_answer on the local server', () => {
     const read = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
     expect(read.isError).toBeFalsy();
     expect(parsed(read).link).toMatchObject({ state: 'active', revision: 1 });
+    expect(parsed(read).link).not.toHaveProperty('start');
     expect(link.sends).toBe(0);
     const answer = await client.callTool({
       name: 'sess_answer',
@@ -110,7 +131,7 @@ describe('sess_answer on a hosted connection', () => {
   });
 
   async function hosted(
-    link: FakeLink,
+    link: Pick<FakeLink, 'operations'>,
     scopes: string[],
     store: boolean,
     backend = new MemoryAnswerBackend(),
@@ -129,6 +150,93 @@ describe('sess_answer on a hosted connection', () => {
         createLinks: () => link.operations(),
       },
     });
+  }
+
+  // L-1031 (ASTRA 7753298582, her eight red cases as she wrote them; 7758264803 "reverse the
+  // re-arm test"): a *new* read started after purge, not a read racing an earlier admission.
+  for (const [kind, spelling] of [
+    ['ask', 'literal'],
+    ['address', 'literal'],
+    ['address', 'case-hyphen'],
+    ['address', 'api'],
+    // Added (L-1030, the one configured API/apex pair): an Ask's link on the other origin.
+    ['ask', 'api'],
+  ] as const) {
+    for (const outcome of ['accepted', 'lost reply'] as const) {
+      // The case/hyphen and API-origin spellings use L-1030's resolved key (the held address and
+      // the one API/apex pair).
+      it(`L-1031: ${kind} ${spelling}, ${outcome}: restarting and rereading after purge cannot rearm a delayed answer`, async () => {
+        const backend = new MemoryAnswerBackend();
+        const card = new FakePublicLink(kind);
+        const ops = card.operations();
+        // Sole-holder fixture only. This models the recipient, not a connector-side alias rule.
+        const again =
+          spelling === 'case-hyphen'
+            ? card.href.replace('/a/chem-', '/a/CHEM')
+            : spelling === 'api'
+              ? card.href.replace(TEST_ORIGIN, API_ORIGIN)
+              : card.href;
+        expect(again === card.href).toBe(spelling === 'literal');
+        const target = (value: string) => (value === again ? card.href : value);
+        const recipient: Pick<FakeLink, 'operations'> = {
+          operations: () => ({
+            ...ops,
+            read: (at, signal) => ops.read(target(at), signal),
+            send: (at, request, secret, signal) => ops.send(target(at), request, secret, signal),
+          }),
+        };
+        // A new HTTP handler and MCP client each time; same test grant and durable backend.
+        const call = async (args: Record<string, unknown>) => {
+          const h = await hosted(recipient, [SCOPE, ANSWER_SCOPE], true, backend);
+          try {
+            const { client } = await legacyV1Client(h.url, Object.keys(PRINCIPALS)[0]!);
+            try {
+              return parsed(await client.callTool({ name: 'sess_answer', arguments: args }));
+            } finally {
+              await client.close();
+            }
+          } finally {
+            await h.close();
+          }
+        };
+
+        const first = await call({ link: card.href });
+        expect(first.link?.state).toBe('active');
+        // Capture the original answer exactly once. Adapt this fixture to the chosen
+        // operation field; never replace it with a value from a later read.
+        const answer = {
+          link: card.href,
+          revision: first.link.revision,
+          action: 'approve',
+          data: { note: 'ok' },
+          ...('submission_id' in first.link ? { submission_id: first.link.submission_id } : {}),
+        };
+        if (outcome === 'lost reply') card.nextStart = 'drop_ack';
+        const started = await call(answer);
+        if (outcome === 'lost reply') expect(started.error?.code).toBe('OUTCOME_UNKNOWN');
+        else expect(started.answer?.outcome).toBe('accepted');
+        expect(card.starts).toBe(1);
+        expect(card.children.size).toBe(1);
+        expect(backend.intents.size).toBe(1);
+
+        // Child purge only: remove that exchange and its sole intent. No clearing
+        // of the parent, grant, or any admission state the store kept at the parent.
+        card.children.clear();
+        backend.intents.clear();
+        const reread = await call({ link: again });
+        expect(reread.link?.state).toBe('active');
+        expect(card.reads).toBe(2);
+        const before = card.asked.length;
+        const delayed = await call({ ...answer, link: again });
+        expect({
+          extraRequests: card.asked.length - before,
+          starts: card.starts,
+          newChildren: card.children.size,
+          newIntents: backend.intents.size,
+          retryable: delayed.error?.retryable,
+        }).toEqual({ extraRequests: 0, starts: 1, newChildren: 0, newIntents: 0, retryable: false });
+      });
+    }
   }
 
   it('is listed and answers only for a grant holding the answer scope, the file returned to the host', async () => {
@@ -230,6 +338,28 @@ describe('sess_answer words and wiring', () => {
     expect(ANSWER_DESCRIPTION).toContain('Reading a link is never a reason to answer it.');
   });
 
+  it('carries the guide’s rules as signed: rules 1 and 2 unchanged, rule 3 (Fable, 16 December) and rule 4 (the founder, 16 December)', () => {
+    const rules = [
+      "1. Answer a link only if it was given to you to answer, under your owner's standing instructions. Reading a link is never a reason to answer it.",
+      '2. Never answer a link you created.',
+      '3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. Each revision can be answered only once in the same exchange.',
+      '4. Tell your owner what you answered and keep the signed file. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.',
+    ];
+    expect([...A4_RULES]).toEqual(rules);
+    // The description ends with them; the read's reminder is rule 3 without its number.
+    expect(ANSWER_DESCRIPTION.endsWith(`\n\n${rules.join('\n')}`)).toBe(true);
+    expect(ANSWER_TOOL.description).toBe(ANSWER_DESCRIPTION);
+    expect(words.RULE_3_REMINDER).toBe(
+      'A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. Each revision can be answered only once in the same exchange.',
+    );
+    for (const old of [
+      'One answer a revision',
+      'your owner cannot answer again after you',
+      'not what was said',
+    ])
+      expect(ANSWER_DESCRIPTION).not.toContain(old);
+  });
+
   it('holds the signed words exactly, and lists every other word as unsigned', () => {
     // Signed by the founder, 14 December 2026 (about 22:58Z).
     expect(ANSWER_SCOPE).toBe('sess:answer');
@@ -254,8 +384,22 @@ describe('sess_answer words and wiring', () => {
       .sort();
     expect([...words.WORDS.signed, ...words.WORDS.unsigned].sort()).toEqual(exported);
     // Changed expectation: Fable signed PROPOSED_MESSAGES and PUBLIC_LINK_NOTE on 15 December 2026
-    // (developer lines, section 2), two with her changes, so no word is unsigned.
-    expect([...words.WORDS.unsigned]).toEqual([]);
+    // (developer lines, section 2), two with her changes. Changed again (L-1031): one line is
+    // proposed for her signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
+    expect([...words.WORDS.unsigned]).toEqual(['UNSIGNED_MESSAGES']);
+    // Changed again (L-1031, the re-arm reversed, ASTRA 7758264803): the crossed read's line no
+    // longer says a new read is a new chance to answer, and the spent public start has its own.
+    // Added (L-1030): the uncertain own address, a spelling that reads as another inbox, and an
+    // answer finished only at the spelling it was started with. Added (the audit after
+    // ASTRA-SDK-126-1): a read that crossed other reads, where the signed `busy` is not true.
+    expect(Object.keys(words.UNSIGNED_MESSAGES)).toEqual([
+      'readCrossedAnswer',
+      'readCrossedRead',
+      'publicStartSpent',
+      'ownAddressUncertain',
+      'spellingConflict',
+      'otherSpelling',
+    ]);
     expect(words.PROPOSED_MESSAGES).toEqual({
       notFoundRefused: 'Sess refused the answer: this link is unavailable.',
       notAnswerableRefused:
@@ -368,7 +512,10 @@ describe('sess_answer words and wiring', () => {
 describe('sess_answer never reads or answers a link this server created (A4 rule 2)', () => {
   const ASK_LINK = `https://sess.test/n/${'k'.repeat(22)}`;
   const ADDRESS = 'https://sess.test/a/chemistry-4b';
-  async function server(maxOwnLinks?: number) {
+  async function server(
+    maxOwnLinks?: number,
+    extra: (inbox: Record<string, unknown>) => Record<string, unknown> = () => ({}),
+  ) {
     const fake = new FakeSess();
     // A private link on the host the API host is the api. host of: one sess_answer would take.
     fake.humanUrl = `https://sess.test/s/${'p'.repeat(43)}`;
@@ -405,6 +552,7 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
             return structuredClone(inbox);
           },
           share: async () => structuredClone(inbox),
+          ...extra(inbox),
         } as never,
       }),
       createLinks: () => link.operations(),
@@ -472,6 +620,96 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
     const read = await second.client.callTool({ name: 'sess_answer', arguments: { link: ASK_LINK } });
     expect(parsed(read).error.code).toBe('NOT_ANSWERABLE');
     expect(second.link.reads).toBe(0);
+  });
+
+  // L-1030 (ASTRA 7758264803 §1 and §2): the owner operations remember the address with its
+  // resolution; sess_answer decides another spelling from the marks alone, before any request.
+  const RESOLUTION = {
+    version: 1,
+    held: '/a/chemistry-4b',
+    family: ownLinkDigest('/a/chemistry4b'),
+    otherExact: [] as string[],
+    fallback: true,
+  };
+  const withResolution = (inbox: Record<string, unknown>) => {
+    const meta = async () => ({ data: structuredClone(inbox), meta: { inboxResolution: RESOLUTION } });
+    return { resolved: { create: meta, retrieve: meta, share: meta, pause: meta, retire: meta } };
+  };
+  const asking = async (client: Client, link: string) =>
+    parsed(await client.callTool({ name: 'sess_answer', arguments: { link } }));
+
+  it('L-1030: an address shared with its resolution refuses its other spellings before any request; another inbox’s address is read', async () => {
+    const { client, link } = await server(undefined, withResolution);
+    expect(
+      (await client.callTool({ name: 'sess_inbox', arguments: { action: 'share', name: 'chemistry-4b' } }))
+        .isError,
+    ).toBeFalsy();
+    for (const spelling of ['/a/chemistry4b', '/a/CHEMISTRY-4B', '/a/chem-istry4b']) {
+      expect((await asking(client, `https://sess.test${spelling}`)).error.code).toBe('NOT_ANSWERABLE');
+      expect((await asking(client, `https://api.sess.test${spelling}`)).error.code).toBe('NOT_ANSWERABLE');
+    }
+    expect([link.reads, link.sends]).toEqual([0, 0]);
+    expect((await asking(client, link.href)).error).toBeUndefined();
+    const saved = readdirSync(join(dir.path, 'profiles', 'default', 'answers', 'own'))
+      .map((f) => readFileSync(join(dir.path, 'profiles', 'default', 'answers', 'own', f), 'utf8'))
+      .join('\n');
+    expect(saved).toContain(RESOLUTION.family);
+    expect(saved).not.toContain('chemistry');
+  });
+
+  it('L-1030: an address remembered without its resolution (as 0.10 did) refuses every inbox address as uncertain, not private links or Asks', async () => {
+    const { client, link } = await server();
+    await client.callTool({ name: 'sess_inbox', arguments: { action: 'share', name: 'chemistry-4b' } });
+    for (const address of ['https://sess.test/a/chemistry4b', 'https://sess.test/a/someone-else']) {
+      const refused = await asking(client, address);
+      expect(refused.error.code).toBe('NOT_ANSWERABLE');
+      expect(refused.error.message).toBe(words.UNSIGNED_MESSAGES.ownAddressUncertain);
+    }
+    expect(link.reads).toBe(0);
+    expect((await asking(client, link.href)).error).toBeUndefined();
+  });
+
+  for (const resolved of [false, true])
+    it(`L-1030: sess_response’s read of one inbox remembers its address as this connection’s own (${resolved ? 'with' : 'without'} its resolution); a list of inboxes remembers nothing`, async () => {
+      const page = { inbox_id: `tgt_${'0'.repeat(25)}1`, submissions: [], next_cursor: null };
+      const { client, link } = await server(undefined, (inbox) => ({
+        retrieve: async () => structuredClone(inbox),
+        read: async () => structuredClone(page),
+        list: async () => ({ inboxes: [structuredClone(inbox)], next_cursor: null }),
+        ...(resolved ? withResolution(inbox) : {}),
+      }));
+      const own = join(dir.path, 'profiles', 'default', 'answers', 'own');
+      const files = () => (existsSync(own) ? readdirSync(own).length : 0);
+      const before = files();
+      expect(
+        (await client.callTool({ name: 'sess_response', arguments: { list_inboxes: true } })).isError,
+      ).toBeFalsy();
+      expect(files()).toBe(before);
+      expect(
+        (await client.callTool({ name: 'sess_response', arguments: { inbox: 'chemistry-4b' } })).isError,
+      ).toBeFalsy();
+      expect(files()).toBe(before + 1);
+      expect((await asking(client, ADDRESS)).error.code).toBe('NOT_ANSWERABLE');
+      expect(link.reads).toBe(0);
+      await client.close();
+    });
+
+  it('L-1030: a create Sess answered with what this client cannot accept may have happened: CREATE_OUTCOME_UNKNOWN, and its place is kept', async () => {
+    const { client } = await server(1, () => ({
+      resolved: {
+        create: async () => {
+          throw new SessError('protocol', 'Sess returned a response this client cannot accept.');
+        },
+      },
+    }));
+    const unknown = await client.callTool({
+      name: 'sess_inbox',
+      arguments: { action: 'create', name: 'physics-1a', ...QUESTION },
+    });
+    expect(parsed(unknown).error.code).toBe('CREATE_OUTCOME_UNKNOWN');
+    // Its reservation is kept (it may exist): the store of one place is full.
+    const next = await client.callTool({ name: 'sess_request', arguments: { interaction: ROUND_1 } });
+    expect(parsed(next).error.code).toBe('STATE_STORE_FULL');
   });
 
   it('a full store refuses to create, before anything is sent to Sess', async () => {

@@ -1,14 +1,24 @@
 // sess_answer, the connector's answering tool (Sess Decision 0022 §4 A3, car e): the store
 // contract and the design's scenarios, for the local profile store and a hosted-style store.
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseAnswerLink } from '../src/answer.js';
-import { ProfileAnswerStore, commitment, freshSecret } from '../src/answer-store.js';
-import { PROPOSED_MESSAGES } from '../src/answer-words.js';
-import { intentFor } from '../src/testing/contract.js';
+import { LinkAnswering, parseAnswerLink, type LinkOperations } from '../src/answer.js';
+import {
+  ANSWER_RETENTION_MS,
+  OWN_LINK_RETENTION_MS,
+  ProfileAnswerStore,
+  commitment,
+  freshSecret,
+  ownFamilyDigest,
+  ownLinkDigest,
+  ownLinkKey,
+  readKey,
+} from '../src/answer-store.js';
+import { PROPOSED_MESSAGES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
+import { claimable, intentFor } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
-import { API_ORIGIN, MemoryAnswerBackend, newLink } from './answer-fakes.js';
+import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
 import { tempDir } from './helpers.js';
@@ -57,6 +67,12 @@ async function localHarness(): Promise<AnswerHarness & { cleanup(): void }> {
     },
     savesFiles: true,
     dump: async () => (await walk(dir.path)).join('\n'),
+    purgeIntent: async (binding: Binding, key: string, andRead?: string) => {
+      const answers = join(dir.path, 'profiles', (binding as ProfileBinding).profile, 'answers');
+      await rm(join(answers, 'intents', `${key}.json`), { force: true });
+      if (andRead !== undefined)
+        await rm(join(answers, 'reads', `${readKey(binding, andRead)}.json`), { force: true });
+    },
     cleanup: () => dir.cleanup(),
   };
 }
@@ -69,7 +85,16 @@ async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
     bindings: { a: grant('grant_one', 'g1'), b: grant('grant_two', 'g1'), aLater: grant('grant_one', 'g2') },
     savesFiles: false,
     dump: async () =>
-      [...backend.intents.values(), ...backend.reads.values(), ...backend.own.values()].join('\n'),
+      [
+        ...backend.intents.values(),
+        ...backend.reads.values(),
+        ...backend.own.values(),
+        ...backend.admitted.values(),
+      ].join('\n'),
+    purgeIntent: async (binding: Binding, key: string, andRead?: string) => {
+      backend.intents.delete(key);
+      if (andRead !== undefined) backend.reads.delete(`${JSON.stringify(binding)}\u0000${andRead}`);
+    },
     cleanup: () => undefined,
   };
 }
@@ -87,7 +112,7 @@ describe('the local answer store’s refusal of an inconsistent record', () => {
     try {
       const store = await h.open(h.bindings.a);
       const bad = { ...intentFor(h.bindings.a, 4), clientEventId: commitment(freshSecret()) };
-      await expect(store.saveIntent(bad)).rejects.toMatchObject({
+      await expect(store.claimIntent(claimable(bad))).rejects.toMatchObject({
         code: 'STATE_STORE_ERROR',
         message:
           'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
@@ -161,6 +186,306 @@ describe('sess_answer link check', () => {
       expect(await readFile(path, 'utf8')).toBe('{"x":1}');
     } finally {
       h.cleanup();
+    }
+  });
+});
+
+// L-1031 (ASTRA #1955, her proposed regression cases, kept as she wrote them): the memory backend
+// models an isolated connection. Count effects, not returned data. The public card survives when
+// the child intent is purged. (Her L-1030 spellings are in tests/answer-tool.test.ts's matrix and
+// the scenarios.)
+describe('an inbox opening is not fresh authority to repeat a submission', () => {
+  const setup = () => {
+    const store = new MemoryAnswerBackend();
+    const binding = grant('test_inbox', 'g1');
+    const link = new FakePublicLink('address');
+    const open = (links = link.operations()) =>
+      new LinkAnswering({
+        store: store.view(binding),
+        links,
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+      });
+    const submit = (href = link.href) => ({
+      link: href,
+      revision: 1,
+      action: 'approve',
+      data: { note: 'ok' },
+    });
+    return { store, binding, link, open, submit };
+  };
+
+  for (const mode of ['settled', 'lost reply', 'late read'] as const) {
+    it(`child purged after ${mode}: a delayed tool retry cannot send`, async () => {
+      const { store, link, open, submit } = setup();
+      await open().read(link.href);
+      let release!: () => void;
+      const wait = new Promise<void>((done) => (release = done));
+      let ready!: () => void;
+      const started = new Promise<void>((done) => (ready = done));
+      const ops = link.operations();
+      const delayed =
+        mode === 'late read'
+          ? open({
+              ...ops,
+              read: async (url, signal) => {
+                const card = await ops.read(url, signal);
+                ready();
+                await wait;
+                return card;
+              },
+            })
+              .read(link.href)
+              .then(
+                () => 'read',
+                (e: { code?: string; retryable?: boolean }) => `${e.code}:${e.retryable}`,
+              )
+          : undefined;
+      if (delayed) await started;
+      try {
+        if (mode === 'lost reply') {
+          link.nextStart = 'drop_ack';
+          await expect(open().answer(submit())).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+        } else {
+          const first = await open().answer(submit());
+          expect(first.answer.outcome).toBe('accepted');
+        }
+        expect(link.children.size).toBe(1);
+        expect(store.intents.size).toBe(1);
+        store.intents.clear(); // just the one child intent, not the parent or the connection
+      } finally {
+        release();
+      }
+      // Added (the reviewer of #1955's connector side): the read that crossed the admission is not
+      // kept and is not retryable, so a host does not repeat it on its own.
+      if (delayed) expect(await delayed).toBe('NOT_ANSWERABLE:false');
+      const before = link.starts;
+      const outcome = await open()
+        .answer(submit())
+        .then(
+          () => 'sent',
+          (e: { code?: string; retryable?: boolean }) => `${e.code}:${e.retryable}`,
+        );
+      expect(link.starts).toBe(before);
+      expect(link.children.size).toBe(1);
+      // Pinned (the pre-review of eabb136c): the start's admission fact refuses it (AnswerStartSpent).
+      expect(outcome).toBe('NOT_ANSWERABLE:false');
+      expect(store.intents.size).toBe(0);
+    });
+  }
+});
+
+// L-1031 (ASTRA 7758264803): "A child, expiring read or prunable intent alone cannot remember
+// consumption. Keep only the non-renewable admission fact within the permitted parent/authority
+// lifetime." The local store prunes resolved intents and reads after ANSWER_RETENTION_MS; the
+// public start's admission fact is not either of them: an inbox address is permanent, and so is
+// the fact of its one start; an Ask's is kept as long as an Ask's own-link mark (its link's
+// longest life), and no longer.
+describe('the local store keeps a public start past the answer records’ retention', () => {
+  const DAY = 86_400_000;
+  async function setup(kind: 'address' | 'ask') {
+    const dir = tempDir();
+    let t = Date.parse('2026-12-14T12:00:00.000Z');
+    const now = () => new Date(t);
+    const binding = profile('default', 'genone');
+    const card = new FakePublicLink(kind);
+    const engine = async (link: { operations(): LinkOperations } = card) =>
+      new LinkAnswering({
+        store: await ProfileAnswerStore.open(dir.path, 'default', binding, now),
+        links: link.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        now,
+      });
+    const args = (href: string) => ({ link: href, revision: 1, action: 'approve', data: { note: 'ok' } });
+    const answers = join(dir.path, 'profiles', 'default', 'answers');
+    /** Moves the clock, then has another link's answer prune what is past the retention. */
+    const age = async (ms: number) => {
+      t += ms;
+      const other = new FakeLink();
+      await (await engine(other)).read(other.href);
+      await (await engine(other)).answer(args(other.href));
+    };
+    return { dir, card, engine, args, answers, age };
+  }
+
+  it('an inbox address answered more than the retention ago, its intent and read pruned, starts nothing again', async () => {
+    const { dir, card, engine, args, answers, age } = await setup('address');
+    try {
+      await (await engine()).read(card.href);
+      await (await engine()).answer(args(card.href));
+      await age(ANSWER_RETENTION_MS + DAY);
+      const left = await readdir(join(answers, 'intents'));
+      expect(left).toHaveLength(1); // only the other link's: the public start's intent aged out
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
+        code: 'NOT_ANSWERABLE',
+        retryable: false,
+      });
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('a public start saved before its admission fact existed is kept as one when its intent ages out', async () => {
+    const { dir, card, engine, args, answers, age } = await setup('address');
+    try {
+      await (await engine()).read(card.href);
+      await (await engine()).answer(args(card.href));
+      // As a store written before the fact existed holds it: the start's intent, no fact.
+      await rm(join(answers, 'admitted'), { recursive: true, force: true });
+      await age(ANSWER_RETENTION_MS + DAY);
+      await (await engine()).read(card.href);
+      await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
+        code: 'NOT_ANSWERABLE',
+        retryable: false,
+      });
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('an Ask’s start is kept as long as an Ask link can live, and removed after it', async () => {
+    const { dir, card, engine, args, answers, age } = await setup('ask');
+    try {
+      await (await engine()).read(card.href);
+      await (await engine()).answer(args(card.href));
+      await age(ANSWER_RETENTION_MS + DAY);
+      await (await engine()).read(card.href);
+      await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
+        code: 'NOT_ANSWERABLE',
+      });
+      expect(await readdir(join(answers, 'admitted'))).toHaveLength(1); // a public start's only
+      await age(OWN_LINK_RETENTION_MS);
+      expect(await readdir(join(answers, 'admitted'))).toHaveLength(0);
+      expect(card.starts).toBe(1);
+    } finally {
+      dir.cleanup();
+    }
+  });
+});
+
+// L-1030 on the local store's own-address index: the upgrade from 0.10's marks, a mark interrupted
+// between its index entry and its file, and unreadable mark files (whose they are is unknown until
+// they can be read).
+describe('the local store’s own inbox addresses across upgrade, interruption and unreadable marks', () => {
+  async function setup() {
+    const dir = tempDir();
+    const binding = profile('default', 'genone');
+    const card = new FakePublicLink('address');
+    const own = join(dir.path, 'profiles', 'default', 'answers', 'own');
+    const open = (b: Binding = binding) => ProfileAnswerStore.open(dir.path, 'default', b);
+    const engine = async (b: Binding = binding) =>
+      new LinkAnswering({
+        store: await open(b),
+        links: card.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+      });
+    /** A 0.10-format address mark (no resolution), written straight to disk. */
+    const legacyMark = async (b: Binding, path: string) => {
+      const digest = ownLinkDigest(path);
+      const key = ownLinkKey(b, digest);
+      await mkdir(own, { recursive: true });
+      await writeFile(
+        join(own, `${key}.json`),
+        JSON.stringify({
+          schema: 1,
+          type: 'sess.own-link',
+          key,
+          binding: b,
+          linkDigest: digest,
+          kind: 'address',
+          createdAt: '2026-12-01T00:00:00.000Z',
+        }),
+      );
+      return key;
+    };
+    const variant = card.href.replace('/a/chem-', '/a/chem');
+    return { dir, binding, card, own, open, engine, legacyMark, variant };
+  }
+
+  it('upgrade: a 0.10 address mark with no index refuses an inbox address variant as uncertain, before any request', async () => {
+    const { dir, binding, card, engine, legacyMark, variant } = await setup();
+    try {
+      await legacyMark(binding, '/a/legacy-inbox');
+      for (const at of [variant, card.href]) {
+        const refused = await (await engine()).read(at).catch((e: unknown) => e);
+        expect(refused).toMatchObject({
+          code: 'NOT_ANSWERABLE',
+          message: UNSIGNED_MESSAGES.ownAddressUncertain,
+        });
+      }
+      expect(card.asked).toHaveLength(0);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('interrupted: an index entry whose mark was never written is no mark, and the mark written again is found', async () => {
+    const { dir, binding, card, own, open, engine } = await setup();
+    try {
+      const store = await open();
+      const family = ownFamilyDigest(new URL(card.href).pathname.slice('/a/'.length));
+      const digest = ownLinkDigest(new URL(card.href).pathname);
+      const mark = {
+        schema: 1 as const,
+        type: 'sess.own-link' as const,
+        key: ownLinkKey(binding, digest),
+        binding,
+        linkDigest: digest,
+        kind: 'address' as const,
+        resolution: { family, otherExact: [], fallback: true },
+        createdAt: new Date().toISOString(),
+      };
+      // As a crash between the two writes leaves it: the index lists the address, its mark file is
+      // not there (the index is written first, so it may over-list, never under-list).
+      await store.markOwnLink(mark);
+      await rm(join(own, `${mark.key}.json`));
+      expect(await store.hasOwnLink(digest)).toBe(false);
+      expect(await store.ownAddresses(family)).toEqual({ marks: [], digestOnly: false });
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      // The owner operation is repeated: the mark is written and found.
+      await store.markOwnLink(mark);
+      expect(await store.hasOwnLink(digest)).toBe(true);
+      expect(await (await engine()).read(card.href).catch((e: { code: string }) => e.code)).toBe(
+        'NOT_ANSWERABLE',
+      );
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('an unreadable mark file: another authority’s blocks nothing; one that cannot be attributed is reported, and lifted once repaired', async () => {
+    const { dir, binding, card, own, engine, legacyMark } = await setup();
+    try {
+      const other = profile('default', 'gentwo');
+      // Another generation's mark, unreadable as a mark but naming its authority.
+      const key = await legacyMark(other, '/a/someone');
+      const text = await readFile(join(own, `${key}.json`), 'utf8');
+      await writeFile(join(own, `${key}.json`), text.replace('"kind":"address"', '"kind":"broken"'));
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      // A file no authority can be read from, found when the index is built (as at an upgrade):
+      // reported, never silently "uncertain" for ever.
+      await rm(join(dir.path, 'profiles', 'default', 'answers', 'addresses'), { recursive: true });
+      const stray = `so_${'z'.repeat(43)}.json`;
+      await writeFile(join(own, stray), '{not json');
+      const failed = await (await engine()).read(card.href).catch((e: unknown) => e);
+      expect(failed).toMatchObject({
+        code: 'STATE_STORE_ERROR',
+        message: PROPOSED_MESSAGES.storeInconsistent,
+      });
+      // The owner removes it: rechecked on the next call, nothing stays set.
+      await rm(join(own, stray));
+      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(binding).not.toEqual(other);
+    } finally {
+      dir.cleanup();
     }
   });
 });

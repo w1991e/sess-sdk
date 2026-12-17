@@ -13,6 +13,7 @@ export {
   ownLinkKey,
   decodeOwnLink,
   answerKey,
+  observeRead,
   commitment,
   freshSecret,
   linkDigest,

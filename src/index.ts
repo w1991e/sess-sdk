@@ -18,6 +18,7 @@ export type {
   InboxListOptions,
   InboxReadOptions,
   InboxResource,
+  WithMeta,
 } from './inboxes.js';
 export * from './types.js';
 export { answerLink, keepLink, linkGrant, linkStatus, newLinkGrant, readLink, waitLink } from './links.js';

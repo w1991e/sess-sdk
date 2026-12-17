@@ -20,7 +20,7 @@ import {
   type LinkOperations,
   type LinkReadResult,
 } from './answer.js';
-import { sdkLinkOperations } from './answer-sdk.js';
+import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
 import { ProfileAnswerStore, type AnswerStore, type OwnLinkReservation } from './answer-store.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import {
@@ -115,11 +115,55 @@ export interface InboxOperations {
     names: string[],
     options: { signal?: AbortSignal },
   ): Promise<{ names: { name: string; free: boolean; reason?: string }[] }>;
+  /**
+   * L-1030: the single-inbox operations with `{ withMeta: true }` (@sess.si/sdk 0.11.0), each with
+   * the checked Sess-Inbox-Resolution when Sess sent it. Absent on an SDK without them (0.10.0):
+   * the marks those operations write are then digest-only.
+   */
+  resolved?: {
+    create(input: JsonObject, options: { idempotencyKey: string }): Promise<ResolvedInbox>;
+    retrieve(inbox: string, options: { signal?: AbortSignal }): Promise<ResolvedInbox>;
+    share(inbox: string): Promise<ResolvedInbox>;
+    pause(inbox: string): Promise<ResolvedInbox>;
+    retire(inbox: string): Promise<ResolvedInbox>;
+  };
 }
 
-/** The inbox operations over the SDK's `sess.inbox`. */
-export function inboxOperations(inbox: InboxResource): InboxOperations {
+/** How Sess's resolver holds an inbox's address (the SDK's `InboxResolution`, L-1030). */
+export interface InboxResolutionView {
+  held: string;
+  family: string;
+  otherExact: readonly string[];
+  fallback: boolean;
+}
+/** A single-inbox result with its metadata (`{ withMeta: true }`). */
+export interface ResolvedInbox {
+  data: InboxRecord;
+  meta?: { inboxResolution?: InboxResolutionView };
+}
+
+/**
+ * The inbox operations over the SDK's `sess.inbox`. `resolved` (L-1030): whether the SDK takes
+ * `{ withMeta: true }` on its single-inbox operations; by default, whether it is the SDK sess_answer
+ * runs on (0.11.0, `answeringAvailable`), since an older one refuses the option before sending.
+ */
+export function inboxOperations(inbox: InboxResource, resolved = answeringAvailable()): InboxOperations {
+  // Looked up at run time, like the link operations: the pinned SDK's types do not have the option.
+  type Meta = (...args: unknown[]) => Promise<ResolvedInbox>;
+  const meta = inbox as unknown as Meta & Record<'retrieve' | 'share' | 'pause' | 'retire', Meta>;
+  const withMeta = { withMeta: true } as const;
   return {
+    ...(resolved
+      ? {
+          resolved: {
+            create: (input, options) => meta(input, { ...options, ...withMeta }),
+            retrieve: (id, options) => meta.retrieve(id, { ...options, ...withMeta }),
+            share: (id) => meta.share(id, withMeta),
+            pause: (id) => meta.pause(id, withMeta),
+            retire: (id) => meta.retire(id, withMeta),
+          },
+        }
+      : {}),
     // Checked by parseInboxArgs; the SDK compiles and checks it again before anything is sent.
     create: (input, options) => inbox(input as unknown as InboxInput, options),
     list: (options) => inbox.list(options),
@@ -484,6 +528,9 @@ export const INBOX_RETIRE_UNCONFIRMED_LINE =
  */
 export const INBOX_NOT_REMEMBERED_LINE =
   'Sess made the change, but this server could not save the inbox address locally, so it is not shown. Do not repeat the call: ask the owner to check the local state directory.';
+/** Proposed (L-1030): an inbox read whose address could not be remembered as this connection's own. */
+export const INBOX_READ_NOT_REMEMBERED_LINE =
+  'This server could not save the inbox address locally, so the inbox is not shown. Nothing was changed on Sess. Ask the owner to check the local state directory.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
@@ -634,8 +681,9 @@ export class SessMcpAdapter {
     url: string,
     kind: 'link' | 'address',
     place?: OwnLinkReservation,
+    resolution?: InboxResolutionView,
   ): Promise<void> {
-    if (answers) await rememberOwnLink(answers, url, kind, () => new Date(this.#now()), place);
+    if (answers) await rememberOwnLink(answers, url, kind, () => new Date(this.#now()), place, resolution);
   }
 
   /** Releases a reserved place once its create is known not to have happened; a failure leaves it to age out. */
@@ -756,10 +804,11 @@ export class SessMcpAdapter {
   /**
    * sess_response with the inbox selector: read-only, bounded and non-consuming. One inbox's page
    * of answers (each fully verified before it is released), one page of the workspace's inboxes,
-   * or the name check. Nothing is written locally or on Sess.
+   * or the name check. Nothing is written on Sess; locally, only one inbox's address is remembered as
+   * this connection's own (L-1030).
    */
   async inboxQuery(args: InboxQueryArgs, signal?: AbortSignal): Promise<InboxQueryResult> {
-    const { inboxes } = await this.#inboxes();
+    const { inboxes, answers: store } = await this.#inboxes();
     const options = signal ? { signal } : {};
     try {
       if (args.kind === 'names') return { names: (await inboxes.checkNames(args.names, options)).names };
@@ -771,7 +820,18 @@ export class SessMcpAdapter {
         return { inboxes: page.inboxes.map(inboxView), next_cursor: page.next_cursor };
       }
       // By the inbox's ID from here on: the page is bound to exactly the inbox that was read.
-      const inbox = await inboxes.retrieve(args.inbox, options);
+      const got = inboxes.resolved
+        ? await inboxes.resolved.retrieve(args.inbox, options)
+        : { data: await inboxes.retrieve(args.inbox, options) };
+      const inbox = got.data;
+      // L-1030: an inbox this connection may read is its own: its address is remembered (with its
+      // resolution when given) before anything of it is returned, so that sess_answer refuses it.
+      // A workspace list is not ownership, and marks nothing.
+      await this.#rememberOwn(store, inbox.address, 'address', undefined, got.meta?.inboxResolution).catch(
+        () => {
+          throw new AdapterError('STATE_STORE_ERROR', INBOX_READ_NOT_REMEMBERED_LINE);
+        },
+      );
       const page = await inboxes.read(inbox.id, {
         ...options,
         view: args.view === 'unread' ? 'unacknowledged' : 'all',
@@ -929,8 +989,10 @@ export class SessMcpAdapter {
     // A create's place is reserved before it is dispatched (#115-1): settled by its mark, released
     // on a known refusal, kept (to age out) when the outcome is unknown.
     const place = args.action === 'create' ? await answers?.reserveOwnLink() : undefined;
-    const own = async (inbox: InboxRecord): Promise<{ inbox: InboxView }> => {
-      await this.#rememberOwn(answers, inbox.address, 'address', place).catch(() => {
+    // L-1030: with its resolution (the SDK's `{ withMeta: true }`) when the SDK and Sess give one.
+    const r = inboxes.resolved;
+    const own = async ({ data: inbox, meta }: ResolvedInbox): Promise<{ inbox: InboxView }> => {
+      await this.#rememberOwn(answers, inbox.address, 'address', place, meta?.inboxResolution).catch(() => {
         throw new AdapterError('STATE_STORE_ERROR', INBOX_NOT_REMEMBERED_LINE);
       });
       return { inbox: inboxView(inbox) };
@@ -938,27 +1000,32 @@ export class SessMcpAdapter {
     try {
       switch (args.action) {
         case 'create': {
-          const created = await inboxes.create(
-            { name: args.name, ...args.input, ...(args.shared !== undefined ? { shared: args.shared } : {}) },
-            { idempotencyKey: randomUUID() },
-          );
+          const input = {
+            name: args.name,
+            ...args.input,
+            ...(args.shared !== undefined ? { shared: args.shared } : {}),
+          };
+          const idempotencyKey = randomUUID();
+          const created = r
+            ? await r.create(input, { idempotencyKey })
+            : { data: await inboxes.create(input, { idempotencyKey }) };
           this.#options.diagnostics('inbox_created');
           return await own(created);
         }
         case 'share':
-          return await own(await inboxes.share(args.name));
+          return await own(r ? await r.share(args.name) : { data: await inboxes.share(args.name) });
         case 'pause':
-          return await own(await inboxes.pause(args.name));
+          return await own(r ? await r.pause(args.name) : { data: await inboxes.pause(args.name) });
         case 'retire': {
           // A retire that does not come back retired is an outcome Sess did not confirm, never a
           // refusal: the SDK reports it as a protocol error (INVALID_RESPONSE), an older one may not.
-          let retired: InboxRecord | undefined;
+          let retired: ResolvedInbox | undefined;
           try {
-            retired = await inboxes.retire(args.name);
+            retired = r ? await r.retire(args.name) : { data: await inboxes.retire(args.name) };
           } catch (error) {
             if (!(error instanceof SessError && error.kind === 'protocol')) throw error;
           }
-          if (retired?.status !== 'retired')
+          if (retired?.data.status !== 'retired')
             throw new AdapterError('OUTCOME_UNKNOWN', INBOX_RETIRE_UNCONFIRMED_LINE, true);
           return await own(retired);
         }
@@ -985,7 +1052,10 @@ export class SessMcpAdapter {
         (error.kind === 'unknown_outcome' ||
           error.outcome === 'unknown' ||
           error.kind === 'timeout' ||
-          error.kind === 'transport')
+          error.kind === 'transport' ||
+          // L-1030: a create Sess answered with what this client cannot accept (its resolution
+          // included) may have happened: not a refusal, and its reservation is kept.
+          (operation === 'create' && error.kind === 'protocol'))
       ) {
         if (operation === 'create') {
           this.#options.diagnostics('create_unknown', { code: sessCode(error) });

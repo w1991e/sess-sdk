@@ -46,6 +46,15 @@ export interface Operation<T> {
    * (the link is answered on its page), never a protocol fault.
    */
   pageRefusal?: { code: string; message: string };
+  /**
+   * L-1030: this route's own response metadata, read from the named fields of a successful
+   * response after its body is decoded (`get` returns one field's value or null; raw headers are
+   * never handed on). What it returns joins `meta`; what it throws is the operation's error.
+   */
+  responseMeta?: (
+    get: (name: 'content-location' | 'sess-inbox-resolution') => string | null,
+    data: T,
+  ) => Pick<ResponseMeta, 'heldAddressPath' | 'inboxResolution'>;
 }
 /**
  * Creations: an uncertain outcome is `unknown_outcome`. Sessions and Asks are attempted once; an
@@ -595,7 +604,10 @@ export class Transport {
               code: 'INVALID_WORKSPACE_CONTEXT',
             });
           const serverDate = httpDate(response.headers.get('date'));
+          const received: Headers = response.headers;
+          const own = op.responseMeta?.((name) => received.get(name), data) ?? {};
           const meta: ResponseMeta = {
+            ...own,
             status: response.status,
             attempts,
             ...(serverDate !== undefined ? { serverDate } : {}),

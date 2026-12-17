@@ -10,8 +10,10 @@ import {
   decodeInboxAnswers,
   decodeInboxList,
 } from './internal/decode.js';
+import { inboxResolutionOf } from './internal/inbox-resolution.js';
 import type {
   AddressNames,
+  ApiResult,
   CreateInboxRequest,
   Inbox,
   InboxAckResponse,
@@ -74,12 +76,25 @@ export interface InboxReadOptions extends RequestOptions {
   limit?: number;
 }
 
+/**
+ * Advanced (L-1030): a single-inbox operation with `{ withMeta: true }` returns `{ data, meta }`
+ * instead of the bare inbox; `meta.inboxResolution` is how Sess's resolver holds its address, when
+ * Sess sent it. A connector uses it to recognise its own addresses before it reads one.
+ */
+export interface WithMeta {
+  withMeta: true;
+}
+
 /** `sess.inbox`: create an inbox by calling it, and manage and read one with its methods. */
 export interface InboxResource {
   /**
    * Creates an inbox: a permanent address that asks one question and collects what people send.
    * Returns the inbox with its address.
    */
+  <const F extends readonly AskField[]>(
+    input: InboxInput<F>,
+    options: InboxCreateOptions & WithMeta,
+  ): Promise<ApiResult<Inbox>>;
   <const F extends readonly AskField[]>(input: InboxInput<F>, options?: InboxCreateOptions): Promise<Inbox>;
   /** Lists this workspace's inboxes. */
   list(options?: InboxListOptions): Promise<InboxList>;
@@ -87,6 +102,7 @@ export interface InboxResource {
    * Reads one inbox by its ID or its name: its address, its question, whether it is active, paused
    * or retired, and its limits.
    */
+  retrieve(inbox: string, options: RequestOptions & WithMeta): Promise<ApiResult<Inbox>>;
   retrieve(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /**
    * Reads what people sent to an inbox, a page at a time. Reading consumes nothing: an answer comes
@@ -101,14 +117,17 @@ export interface InboxResource {
    */
   ack(inbox: string, eventIds: readonly string[], options?: RequestOptions): Promise<InboxAckResponse>;
   /** Opens the address to visitors. */
+  share(inbox: string, options: RequestOptions & WithMeta): Promise<ApiResult<Inbox>>;
   share(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /** Closes the address to new visitors; the inbox keeps what it has. */
+  pause(inbox: string, options: RequestOptions & WithMeta): Promise<ApiResult<Inbox>>;
   pause(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /**
    * Closes the inbox for good and frees a place on your plan: it cannot be shared again. Its name
    * stays taken, so a new inbox needs another available name. To use the address again later,
    * pause instead.
    */
+  retire(inbox: string, options: RequestOptions & WithMeta): Promise<ApiResult<Inbox>>;
   retire(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /**
    * Checks up to five address names in one call, before you create an inbox or register an agent.
@@ -181,22 +200,47 @@ export function createInboxResource(transport: Transport): InboxResource {
     retry: 'safe' as const,
     relayMessage: true,
   });
+  /**
+   * L-1030: with `{ withMeta: true }` the single-inbox result is `{ data, meta }`, and `meta` carries
+   * the checked Sess-Inbox-Resolution (inbox-resolution.ts) when Sess sent it; without, the bare
+   * inbox exactly as before, and the field is not read at all.
+   */
+  const withMeta = (options: unknown): boolean => {
+    const asked = (options as { withMeta?: unknown } | undefined)?.withMeta;
+    if (asked !== undefined && asked !== true) throw notSent('withMeta must be true when given.');
+    return asked === true;
+  };
+  const resolution = (wanted: boolean, selected?: string) =>
+    wanted
+      ? {
+          responseMeta: (get: (name: 'sess-inbox-resolution') => string | null, data: Inbox) => {
+            const r = inboxResolutionOf(get('sess-inbox-resolution'), data, selected);
+            return r === undefined ? {} : { inboxResolution: r };
+          },
+        }
+      : {};
+  const single = (result: ApiResult<Inbox>, wanted: boolean): Inbox | ApiResult<Inbox> =>
+    wanted ? { data: result.data, meta: result.meta } : result.data;
+
   const sharing = (id: unknown, shared: boolean, options?: RequestOptions) =>
     (async () => {
       const segment = selector(id);
+      const wanted = withMeta(options);
       const result = await transport.request(
         {
           ...inbox('inboxes.update', `/v1/inboxes/${segment}`, 'PATCH', { shared }),
           parse: (value: unknown) => decodeInbox(value, id as string, insecure),
+          ...resolution(wanted, id as string),
         },
-        requestOptions(options, []),
+        requestOptions(options, ['withMeta']),
       );
-      return result.data;
+      return single(result, wanted);
     })();
 
-  const create = (input: unknown, options?: InboxCreateOptions): Promise<Inbox> =>
+  const create = (input: unknown, options?: InboxCreateOptions): Promise<Inbox | ApiResult<Inbox>> =>
     (async () => {
       const body = createBody(input);
+      const wanted = withMeta(options);
       const key = options?.idempotencyKey ?? randomUUID();
       const result = await transport.request(
         {
@@ -213,10 +257,13 @@ export function createInboxResource(transport: Transport): InboxResource {
           // many new inboxes in 10 minutes).
           rejects: { 400: ['VALIDATION_FAILED'], 409: ['TARGET_NAME_TAKEN'], 429: ['RATE_LIMITED'] },
           parse: (value) => decodeInbox(value, undefined, insecure),
+          // A field that fails its check after a 201 leaves the create's outcome unknown (never a
+          // refusal): the same key and body recover the inbox it made.
+          ...resolution(wanted),
         },
-        requestOptions(options, ['idempotencyKey']),
+        requestOptions(options, ['idempotencyKey', 'withMeta']),
       );
-      return result.data;
+      return single(result, wanted);
     })();
 
   const resource = Object.assign(create, {
@@ -236,14 +283,16 @@ export function createInboxResource(transport: Transport): InboxResource {
     retrieve: (id: string, options?: RequestOptions) =>
       (async () => {
         const segment = selector(id);
+        const wanted = withMeta(options);
         const result = await transport.request(
           {
             ...inbox('inboxes.retrieve', `/v1/inboxes/${segment}`, 'GET'),
             parse: (value: unknown) => decodeInbox(value, id, insecure),
+            ...resolution(wanted, id),
           },
-          requestOptions(options, []),
+          requestOptions(options, ['withMeta']),
         );
-        return result.data;
+        return single(result, wanted);
       })(),
     read: (id: string, options?: InboxReadOptions) =>
       (async () => {
@@ -291,18 +340,20 @@ export function createInboxResource(transport: Transport): InboxResource {
     retire: (id: string, options?: RequestOptions) =>
       (async () => {
         const segment = selector(id);
+        const wanted = withMeta(options);
         const result = await transport.request(
           {
             ...inbox('inboxes.retire', `/v1/inboxes/${segment}/retire`, 'POST'),
             parse: (value: unknown) => decodeInbox(value, id, insecure),
+            ...resolution(wanted, id),
           },
-          requestOptions(options, []),
+          requestOptions(options, ['withMeta']),
         );
         if (result.data.status !== 'retired')
           throw new SessError('protocol', 'The response does not match the Sess API this SDK supports.', {
             code: 'INVALID_RESPONSE',
           });
-        return result.data;
+        return single(result, wanted);
       })(),
     checkNames: (names: readonly string[], options?: RequestOptions) =>
       (async () => {

@@ -357,6 +357,33 @@ export interface ResponseMeta {
    * sent one: the runtime clock at or before the response. Used to observe link expiry.
    */
   serverDate?: number;
+  /**
+   * `readLink` of an inbox's address only: the held address Sess read it by, as the origin-relative
+   * path its `Content-Location` names (`/a/` and the stored lower-case spelling, hyphens kept), of
+   * the same case/hyphen family as the address read. Representation metadata: never followed, and
+   * never permission for anything. Absent for a private link or an Ask's link.
+   */
+  heldAddressPath?: string;
+  /**
+   * With `{ withMeta: true }` on a single-inbox operation (create, retrieve, share, pause, retire),
+   * when Sess sent it: how Sess's resolver holds this inbox's address (`Sess-Inbox-Resolution`).
+   */
+  inboxResolution?: InboxResolution;
+}
+/**
+ * How Sess's resolver holds one inbox's address (L-1030), checked against the inbox returned with
+ * it. Digests are of address paths, compared without letter case; none names another holder.
+ */
+export interface InboxResolution {
+  readonly version: 1;
+  /** This inbox's held address path: `/a/` and its stored name. */
+  readonly held: string;
+  /** The digest of its case/hyphen family (the held name without hyphens). */
+  readonly family: string;
+  /** The digests of the other held spellings of that family, retired holders included. */
+  readonly otherExact: readonly string[];
+  /** Whether a spelling of the family that no exact holder has opens this inbox. */
+  readonly fallback: boolean;
 }
 export interface ApiResult<T> {
   data: T;
