@@ -58,7 +58,7 @@ Answer:
   --grant <file>    where the answer's secret is kept (default ~/.sess/grants/)
   --out <file>      where the signed file of the answer is saved (default ~/.sess/kept/)
 
-If it does not finish, run the same command again: it sends the same answer, never a second one.
+If it does not finish, run the same command again with the same grant file in place: it sends the same saved request, never a second answer.
 
 Exit status: 0 done, 1 refused, 2 usage or file error, 3 answered but the file is not saved,
 4 not known whether the answer was accepted.
@@ -73,7 +73,7 @@ export const ANSWER_WORDS = Object.freeze({
   notVerified:
     'Answered. The file Sess returned could not be checked, so that copy is not saved. Run the same command again to try again.',
   unknown:
-    'It is not known whether the answer was accepted. Run the same command again: it sends the same answer, never a second one.',
+    'It is not known whether the answer was accepted. Run the same command again with the same grant file in place: it sends the same saved request, never a second answer.',
   notAnswered: 'Not answered.',
   notRead: 'The link could not be read.',
   notActive: 'The link takes no answer now.',

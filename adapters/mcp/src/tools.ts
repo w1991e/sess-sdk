@@ -256,7 +256,7 @@ const respondentsSchema = {
   required: ['max'],
   description:
     'Advanced: one link that many people can answer, each on their own page. Leave it out to ask one person. ' +
-    'A respondent is a browser, not a person. Read their answers with sess_response.',
+    'A respondent is one start, not one person: one person can start more than once. Read their answers with sess_response.',
   properties: {
     max: {
       type: 'integer',

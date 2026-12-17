@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 import { checkSkillFiles, skillFiles } from '../scripts/listing.mjs';
+import { A4_RULES } from '../src/answer-words.js';
 import { AdapterError } from '../src/errors.js';
 import {
   ANSWER_TOOL_NAME,
@@ -38,7 +39,12 @@ const SIGNED = {
   // ask-a-group v4 (founder 2026-12-13 18:54Z item 2): one rule added, the closing time as a length of
   // time; then one sentence added to its description, pointing to keep-an-inbox (Sess founder
   // 2026-12-13 19:47Z item 2).
-  'ask-a-group': '3879d431aa38c9baa7fb65a635b5381adc50cd4d501906834754c9f88bc93abf',
+  // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
+  // person (an agent given the link can answer too), signed by Fable 2026-12-16, message 832 item 3
+  // (SESS_NOV6/plugin-skills-2f-2026-12-16, was 3879d431…).
+  // Changed expectation: the final bytes of that folder, signed by Fable 2026-12-17 00:16Z, message
+  // 836 item 1 (respondents counted as exchanges started; was e44483a9…). Its header is unchanged.
+  'ask-a-group': '05232bf4534621c15495ca8c6d60467447b9d50299b3b6f18048900c0d433836',
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed by Fable 2026-12-15, message 829 item 1.
@@ -46,7 +52,14 @@ const SIGNED = {
   // The receiving skill, for sess_answer (Sess founder 2026-12-14 about 23:13Z item 1): section 2 of
   // the final sheet car-e-and-receiving-skill-final-2026-12-14 (v2 with his three clarifications),
   // its file taken exactly.
-  'answer-a-link': '81c35f94d30125951ea394d2f6030fa1e804162e892f89f020538f978063c762',
+  // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
+  // without the connector), signed by Fable 2026-12-16, message 832 item 3, its direction approved by
+  // the Sess founder 2026-12-16 about 04:40Z item 3 (SESS_NOV6/plugin-skills-2f-2026-12-16, was
+  // 81c35f94…).
+  // Changed expectation: the final bytes of that folder, signed by Fable 2026-12-17 00:16Z, message
+  // 836 item 1 (its four rules are A4_RULES, the file's status said apart; was a9a90992…). Its header
+  // is unchanged.
+  'answer-a-link': '3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda',
 } as const;
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
@@ -186,6 +199,16 @@ describe('the plugin skills', () => {
     expect(read(`${SKILLS_DIR}/ask-a-group/SKILL.md`)).toContain(
       ' For an address that stays open and collects answers over time, use keep-an-inbox. ',
     );
+  });
+
+  it('answer-a-link’s four rules are the connector’s A4_RULES, word for word (Fable message 836 item 1c)', () => {
+    // The skill's "Four rules" section, its numbered lines as written, against the constant the
+    // sess_answer description carries: the two cannot part again.
+    const section = /\n## Four rules\n\n([\s\S]*?)\n\n## /.exec(read(`${SKILLS_DIR}/answer-a-link/SKILL.md`));
+    expect(section).not.toBeNull();
+    const rules = section![1]!.split('\n');
+    expect(rules).toHaveLength(4);
+    expect(rules).toEqual([...A4_RULES]);
   });
 
   it('every JSON example in a plugin skill passes the validator of the version the bundle names', () => {

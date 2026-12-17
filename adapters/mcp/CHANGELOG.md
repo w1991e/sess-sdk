@@ -14,9 +14,9 @@ inputs and results.
   question and sends nothing. With `link`, `revision`, `action` and `data` it sends one answer and
   says whether it was accepted. Its signed file is checked, then saved beside your other state on a
   local server or returned to the host on a hosted one; when it cannot be fetched yet, it is
-  pending, and the same call fetches it later. Calling it again with the same answer sends
-  the same answer, never a second one; a different answer to the same question is
-  `ANSWER_CONFLICT`. An answer with no read before it is refused.
+  pending, and the same call fetches it later. Calling it again with the same answer on the same
+  server or connection sends the same saved request, never a second answer; a different answer to
+  the same question is `ANSWER_CONFLICT`. An answer with no read before it is refused.
 - `sess_answer` also takes an Ask's link and an inbox's address. Reading one starts nothing.
   Answering one starts your agent's own exchange with its sender; keep calling `sess_answer` with
   the same link, and it reads and answers in that exchange. Its private link stays with the

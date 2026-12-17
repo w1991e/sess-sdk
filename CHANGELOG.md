@@ -4,24 +4,30 @@
 
 - Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends the
   answer, checks the signed file and returns once it is saved. Calling it again sends the same
-  answer, never a second one. `npx @sess.si/sdk answer <link>` with `--revision`, `--action` and
-  `--data` does the same from a terminal. It needs no API key. `answer` uses `readLink`,
-  `answerLink` and `keepLink`, and each works on its own. `linkStatus` reads where a link stands,
-  and `waitLink` waits until the sender asks again or the exchange is completed.
+  saved request with the same grant, never a second answer. That needs the grant file kept: the
+  same data sent without it is a new submission, not a retry. `npx @sess.si/sdk answer <link>`
+  with `--revision`, `--action` and `--data` does the same from a terminal. It needs no API key.
+  `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
+  reads where a link stands, and `waitLink` waits until the sender asks again or the exchange is
+  completed.
 - `answer`, `readLink` and `answerLink` take an Ask's link and an inbox's address too. There the
   answer starts your own exchange: its private link comes back as `link`, and the signed file is
-  fetched there. The same answer sent again never starts a second exchange, and returns the same
-  private link, even once the file is saved; when it cannot, the result keeps the answer accepted
-  and says why in `linkNotRecovered`.
+  fetched there. The same answer sent again with its grant never starts a second exchange, and
+  returns the same private link, even once the file is saved; when it cannot, the result keeps the
+  answer accepted and says why in `linkNotRecovered`.
 - `checkKeptAnswer` checks a signed file you fetched with `keepLink` the way `answer` does: that it
   verifies, and that it holds the answer you sent.
 - `receiptIssuer` on `answer` names the origin whose keys check the file; a link on sess.si needs
   nothing.
+- Advanced: a single-inbox call with `{ withMeta: true }` returns `{ data, meta }`, and
+  `meta.inboxResolution` says how Sess holds that inbox's address, when Sess sent it. `readLink` of
+  an inbox's address reports `heldAddressPath`, the address Sess read it by. Neither is followed, and
+  neither is permission for anything.
 - The documentation of `sess.inbox.retire` said a retired inbox's name can name a new inbox. It
   cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
   another available name. To use its address again later, pause the inbox instead.
 
-## 0.10.1 — unreleased
+## 0.10.1 — 2026-12-16
 
 - `verifyWebhook` now accepts the optional `accepted_through` field on `response.accepted`
   deliveries. Its values are `form` and `json`. Earlier versions reject signed deliveries

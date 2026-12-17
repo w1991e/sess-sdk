@@ -1054,10 +1054,24 @@ describe('listing.json artifacts', () => {
     ]);
     const blocks = [...readme.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1]);
     for (const block of blocks) expect(block).not.toMatch(/<version>|<your-key>/);
-    const version = inputs().manifest.version;
+    // Changed expectation (Sess founder 2026-12-16 about 22:40Z item 1, "Clearly distinguish
+    // unpublished candidates from available releases"; ASTRA, Sess research #1975): every pasteable
+    // line names a version npm serves. While the prepared version's SDK is not yet its dependency
+    // (before the registry transition), that is the published release, and sess_answer, which the
+    // published release lacks, is marked not yet published; from the transition on, the package
+    // version, as before.
+    const manifest = inputs().manifest;
+    const { prepared, published } = JSON.parse(read('compatibility.json')).release;
+    const beforeTransition =
+      prepared?.version === manifest.version &&
+      manifest.dependencies['@sess.si/sdk'] !== prepared.sessSdkVersion;
+    const version = beforeTransition ? published.version : manifest.version;
     const pins = [...readme.matchAll(/@sess\.si\/mcp@([^\s"`')]+)/g)].map((m) => m[1]);
     expect(pins.length).toBeGreaterThanOrEqual(4);
     for (const pin of pins) expect(pin).toBe(version);
+    if (beforeTransition)
+      expect(readme).toContain(`In ${manifest.version}, not yet published: \`sess_answer\` reads`);
+    else expect(readme).not.toContain(', not yet published: `sess_answer`');
     // The OpenClaw install line names the OpenClaw release that is published (its
     // compatibility.json publication record), never an earlier one (Sess L-139: 0.5.0's packed
     // README still said 0.1.0).

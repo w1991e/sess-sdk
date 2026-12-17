@@ -263,9 +263,43 @@ describe('MCP server', () => {
     // and nothing else did. The hashes are taken with the title it had when they were pinned, so a
     // change to any schema, annotation or meta still breaks them; the new title is asserted below.
     const PINNED_TITLES: Readonly<Record<string, string>> = { sess_complete: 'Finish the Sess interaction' };
+    // The pins stand, likewise, for the respondent sentence in sess_ask's `respondents` description
+    // (Sess L-946; Fable message 834 item 4b, as 4f assigns it): "A respondent is a browser, not a
+    // person." became "A respondent is one start, not one person: one person can start more than
+    // once." and nothing else changed. The hashes are taken with the description it had when they
+    // were pinned; the new description is asserted just after.
+    const RESPONDENTS_DESCRIPTION =
+      'A respondent is one start, not one person: one person can start more than once.';
+    const PINNED_RESPONDENTS_DESCRIPTION = 'A respondent is a browser, not a person.';
+    const asPinned = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_ask') return tool;
+      const current = tool as Record<string, any>;
+      const respondents = current.inputSchema.properties.respondents;
+      return {
+        ...current,
+        inputSchema: {
+          ...current.inputSchema,
+          properties: {
+            ...current.inputSchema.properties,
+            respondents: {
+              ...respondents,
+              description: respondents.description.replace(
+                RESPONDENTS_DESCRIPTION,
+                PINNED_RESPONDENTS_DESCRIPTION,
+              ),
+            },
+          },
+        },
+      } as T;
+    };
+    expect(TOOLS.find((t) => t.name === 'sess_ask')!.inputSchema.properties.respondents.description).toBe(
+      'Advanced: one link that many people can answer, each on their own page. Leave it out to ask one person. ' +
+        `${RESPONDENTS_DESCRIPTION} Read their answers with sess_response.`,
+    );
     const hashes = (version: string) =>
       Object.fromEntries(
-        TOOLS.map(({ name, description: _, ...current }) => {
+        TOOLS.map(({ name, description: _, ...pinned }) => {
+          const current = asPinned(name, pinned);
           const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
           const tool = { ...rest, _meta: { ...rest._meta, 'si.sess/toolSchema': version } };
           return [

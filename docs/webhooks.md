@@ -78,7 +78,7 @@ runtime-frozen discriminated union:
   explicit `null`, or any other member is refused with `WEBHOOK_INVALID_PAYLOAD`.
 - `type: 'ask.closed'` (type `AskClosed`): a Sess Ask closed. It carries exactly a stable
   `event_id`, `ask_id`, `closed_by` (`max`: the last place was started; `owner`: you
-  closed it), `started` (how many people had started) and `closed_at`. Its event ID must
+  closed it), `started` (how many exchanges had started) and `closed_at`. Its event ID must
   equal the transport's `webhook-id`. Deduplicate on `event_id`, as for responses.
   Any other member is refused with `WEBHOOK_INVALID_PAYLOAD`.
 

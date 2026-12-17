@@ -3,7 +3,7 @@
 The initializer `@sess.si/create-agent` has its own workflow and runbook: [create-agent/RELEASING.md](../create-agent/RELEASING.md).
 
 Release candidates `0.1.0-rc.N` are published under the `next` dist-tag with provenance; `latest`
-never points at a prerelease. `0.1.0` is the first stable release; `0.10.0` is served under `latest`; `next`
+never points at a prerelease. `0.1.0` is the first stable release; `0.10.1` is served under `latest`; `next`
 stays at the last release candidate, `0.1.0-rc.10`. A green tarball check is not a release.
 Publication needs an authorized maintainer's environment approval and npm 2FA stage approval.
 
@@ -57,11 +57,10 @@ at that tag and publishes only those bytes.
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
 published pin until the registry transition. `0.11.0` is prepared now (answering a Sess link); consumers stay on
-0.10.0 until its registry transition. It is published once Sess production answers links as JSON. The last published
-version's packet is [`release/v0.10.0-packet.md`](../release/v0.10.0-packet.md). `0.10.1`, a patch of
-the 0.10.0 line for the webhook route member (`accepted_through`), is prepared on its own line, cut
-from the `v0.10.0` tag: [`release/v0.10.1-packet.md`](../release/v0.10.1-packet.md); this file's
-record stays 0.11.0's.
+0.10.0 until its registry transition. It is published once Sess production answers links as JSON.
+The last published version is `0.10.1` (2026-12-16), a patch of the 0.10.0 line for the webhook
+route member (`accepted_through`), released from its own line, cut from the `v0.10.0` tag:
+[`release/v0.10.1-packet.md`](../release/v0.10.1-packet.md); this file's record stays 0.11.0's.
 
 ## Selected publishing mode
 

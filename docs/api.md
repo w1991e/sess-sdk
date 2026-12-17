@@ -63,6 +63,11 @@ and require strong quoted ETags. ETags are opaque; preserve their quotes and ori
 | `asks.retrieve(id, {cursor?, limit?, ...options})` | GET `/v1/asks/{id}` → 200                                  | `AskResponse`; one page of respondents, answers not yet verified |
 | `asks.close(id, options?)`                         | POST `/v1/asks/{id}/close` → 200                           | `AskCloseResponse`; safe to repeat                               |
 
+Advanced: a single-inbox call with `{ withMeta: true }` returns `{ data, meta }`, and
+`meta.inboxResolution` says how Sess holds that inbox's address, when Sess sent it. `readLink` of
+an inbox's address reports `heldAddressPath`, the address Sess read it by. Neither is followed, and
+neither is permission for anything.
+
 Publish is a complete next interaction, not JSON merge patch. Publish/complete options require
 `ifMatch` and accept `idempotencyKey`. An omitted key is generated once and returned, providing
 in-process retries only. Explicit keys must be primitive strings matching
@@ -211,12 +216,12 @@ console.log(ratings.length ? `${ratings.length} rated us ${average.toFixed(1)} o
 
 <!-- /example:feedback-respondents -->
 
-A respondent is a browser, not a person. The cap is exact: it is checked when a person starts, so
-it cannot be overshot. `max` is at least 2 and at most your plan's active-Session limit (Free 25,
-Starter 50, Pro 100). The Ask closes at its last place, when you call `close()`, or at its
-deadline; `closedBy` says which (`max`, `owner` or `deadline`). Closing ends the links of people
-who have not answered yet; those who answered keep their pages and receipts. Without
-`respondents`, `sess.ask` is exactly as above.
+A respondent is one start, not one person: one person can start more than once. The cap is
+exact: it is checked when a person starts, so it cannot be overshot. `max` is at least 2 and at
+most your plan's active-Session limit (Free 25, Starter 50, Pro 100). The Ask closes at its last
+place, when you call `close()`, or at its deadline; `closedBy` says which (`max`, `owner` or
+`deadline`). Closing ends the links of people who have not answered yet; those who answered keep
+their pages and receipts. Without `respondents`, `sess.ask` is exactly as above.
 
 <details>
 <summary>Advanced</summary>
@@ -336,9 +341,9 @@ in memory only; see [Integration](integration.md#one-question-with-sessask) for 
 
 ## Answer a link you were given
 
-`answer` answers a private Sess link from code and returns once the signed file is saved. It needs
-no API key: the link is the only credential. Answer only a link that was given to you to answer,
-under your owner's instructions.
+In 0.11.0, not yet published. `answer` answers a private Sess link from code and returns once the
+signed file is saved. It needs no API key: the link is the only credential. Answer only a link that
+was given to you to answer, under your owner's instructions.
 
 ```js
 import { answer, readLink } from '@sess.si/sdk';
@@ -351,8 +356,11 @@ const { file } = await answer(link, {
 });
 ```
 
-- Call it again with the same answer if it stops or the network fails. It sends the same answer,
-  never a second one, and once the answer is known to be accepted it only fetches the file.
+- Call it again with the same answer if it stops or the network fails. It sends the same saved
+  request with the same grant, never a second answer. Once the answer is known to be accepted it
+  only fetches the file and, at a public link, resends that request to find your private link
+  again. This works only while the grant file is kept: the same data sent without it, on another
+  machine or after the file is lost, is a new submission, not a retry.
 - `grantFile` keeps the answer's secret, readable only by you. `out` is where the signed file goes;
   a file already there is never replaced. Both default to a folder under `~/.sess`, and `dir`
   moves it.
@@ -360,17 +368,17 @@ const { file } = await answer(link, {
   nothing here; set it only for a link from another Sess origin. A file from any other issuer is
   refused.
 - `SessError`'s `outcome` is `unknown` when it cannot tell whether the answer was accepted. Call it
-  again.
+  again, with the same grant file in place.
 - `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
   reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
   is completed or the wait ends (ten minutes unless `waitMs` is given). It sends nothing.
 - An Ask's link or an inbox's address (`/a/name`) works the same way. There your answer also starts
   your own exchange: `answer` returns its private link as `link`, and it fetches the signed file
   there. Read and answer later questions at that private link, never at the one you were given. Keep
-  it private. Calling `answer` again with the same answer never starts a second exchange, and gives
-  the private link back, even when the file is already saved. If Sess cannot give it back, the
-  answer is still accepted: `linkNotRecovered` says why (`unreachable`: call again later;
-  `refused`: Sess refused the resend).
+  it private. Calling `answer` again with the same answer and grant file never starts a second
+  exchange, and gives the private link back, even when the file is already saved. If Sess cannot
+  give it back, the answer is still accepted: `linkNotRecovered` says why (`unreachable`: call
+  again later; `refused`: Sess refused the resend).
 - `checkKeptAnswer(link, text, { question_sha256, surface_revision, action_id, data })` makes
   `answer`'s own check of a signed file you fetched with `keepLink`: its signatures, and a round
   that is this question, revision, action and answer. It does not say which link the file came
