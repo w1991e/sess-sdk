@@ -29,15 +29,19 @@ inputs and results.
   passes the contract suite in `@sess.si/mcp/testing`.
 - On a hosted connection, `sess_answer` needs its own permission, `sess:answer`, asked
   for beside `sess:interact`.
-- Once an answer is refused, or accepted with its signed file saved, the server keeps neither the
-  answer's data nor its one-time secret, only a digest that tells the same answer from a different
-  one. The saved signed file still holds the answer, and an accepted public start keeps its private
-  link.
+- Once an answer is refused, the server keeps neither the answer's data nor its one-time secret, only
+  a digest that tells the same answer from a different one. A local server does the same once an
+  accepted answer's signed file is saved: the saved file still holds the answer, and an accepted
+  public start keeps its private link. A hosted server returns the signed file to its host and keeps
+  the record for the period its operator states; Sess's hosted connector states its own on the
+  Retention page.
 - At the limit of 100 unfinished exchanges, two new requests made at the same moment can no longer
   both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
 - `sess_inbox`'s description said a retired inbox's name can name a new inbox. It cannot: retiring
   closes the inbox for good and frees a place on the plan, and a new inbox needs another available
   name. To use its address again later, pause the inbox instead.
+- The 0.10.0 notes said an inbox keeps what people send until you read it. Reading deletes nothing and
+  keeps nothing longer: each answer is kept for your plan's retention period.
 - Reading one person's answer or an Ask's while Sess receipt keys are unavailable, `sess_response` now says the answer is not verified and nothing was released or recorded, and that the person does not need to answer again. For one person's answer it no longer says nothing was accepted, which it cannot know. The code is still `SESS_UNAVAILABLE`, and the same call verifies the answer later. `NOT_CONFIGURED` and `VERIFICATION_FAILED` on one person's answer now say it was not released, in place of not accepted.
 
 ## 0.10.0
