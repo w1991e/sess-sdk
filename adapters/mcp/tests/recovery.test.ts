@@ -2,9 +2,13 @@ import { chmodSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdapterError } from '../src/errors.js';
-import type { SessMcpAdapter } from '../src/operations.js';
+import { RECEIPT_CHECK_DEFERRED_LINE, type SessMcpAdapter } from '../src/operations.js';
 import { parseRequestArgs } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, ROUND_2, acceptingVerifier, adapterWith, tempDir } from './helpers.js';
+
+/** The transient receipt-key line as signed (Fable, 17 December 2026, message 840 item 4), written out. */
+const DEFERRED_SIGNED =
+  'An answer arrived, but Sess receipt keys were unavailable, so it is not verified and nothing was released or recorded. Call sess_response again shortly; the person does not need to answer again.';
 
 let dir: ReturnType<typeof tempDir>;
 beforeEach(() => {
@@ -343,11 +347,16 @@ describe('transient receipt-key failures', () => {
     const first = await failure(adapter.response({ handle, revision: 1, waitMs: 0 }));
     expect(first.code).toBe('SESS_UNAVAILABLE');
     expect(first.retryable).toBe(true);
+    // Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062): it says nothing about
+    // whether Sess accepted the answer, and never asks the person to answer again.
+    expect(first.message).toBe(DEFERRED_SIGNED);
+    expect(RECEIPT_CHECK_DEFERRED_LINE).toBe(DEFERRED_SIGNED);
     expect(JSON.stringify(record(handle))).toBe(before);
     expect(record(handle).state).toBe('waiting');
     // Within the SDK's key-refresh cooldown the retry is still transient, never a block.
     const second = await failure(adapter.response({ handle, revision: 1, waitMs: 0 }));
     expect(second.code).toBe('SESS_UNAVAILABLE');
+    expect(second.message).toBe(DEFERRED_SIGNED);
     expect(record(handle).state).toBe('waiting');
     expect(lines.join('\n')).toContain('verification_deferred');
     expect(lines.join('\n')).not.toContain('blocked');

@@ -531,6 +531,15 @@ export const INBOX_NOT_REMEMBERED_LINE =
 /** Proposed (L-1030): an inbox read whose address could not be remembered as this connection's own. */
 export const INBOX_READ_NOT_REMEMBERED_LINE =
   'This server could not save the inbox address locally, so the inbox is not shown. Nothing was changed on Sess. Ask the owner to check the local state directory.';
+/**
+ * Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062): an answer arrived but its
+ * receipt could not be checked because Sess receipt keys were unavailable (a transient verification
+ * failure). Sess may already have accepted it, so the line says nothing about acceptance: no answer
+ * data is released, nothing is recorded locally, and the same sess_response call re-reads and
+ * verifies it. The person is never asked to answer again.
+ */
+export const RECEIPT_CHECK_DEFERRED_LINE =
+  'An answer arrived, but Sess receipt keys were unavailable, so it is not verified and nothing was released or recorded. Call sess_response again shortly; the person does not need to answer again.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
@@ -1390,11 +1399,7 @@ export class SessMcpAdapter {
       } catch (error) {
         const verification = classifyVerification(error);
         if (verification === 'transient')
-          throw new AdapterError(
-            'SESS_UNAVAILABLE',
-            'An answer arrived, but Sess receipt keys could not be loaded right now. Nothing was released or changed; call sess_response again shortly.',
-            true,
-          );
+          throw new AdapterError('SESS_UNAVAILABLE', RECEIPT_CHECK_DEFERRED_LINE, true);
         if (verification === 'configuration')
           throw new AdapterError(
             'NOT_CONFIGURED',
@@ -1543,11 +1548,7 @@ export class SessMcpAdapter {
         // cooldown). The answer was not judged: nothing is recorded and the state is unchanged,
         // so a later sess_response re-reads and fully verifies it.
         this.#options.diagnostics('verification_deferred', { code: sessCode(error) });
-        throw new AdapterError(
-          'SESS_UNAVAILABLE',
-          'An answer arrived, but Sess receipt keys could not be loaded right now. Nothing was accepted or changed; call sess_response again shortly.',
-          true,
-        );
+        throw new AdapterError('SESS_UNAVAILABLE', RECEIPT_CHECK_DEFERRED_LINE, true);
       }
       if (verification === 'configuration') {
         // No trusted workspace audience: an owner configuration problem, not a bad answer.
