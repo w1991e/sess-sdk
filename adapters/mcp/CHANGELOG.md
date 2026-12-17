@@ -27,10 +27,10 @@ inputs and results.
   for beside `sess:interact`.
 - Once an answer is refused, the server keeps neither the answer's data nor its one-time secret, only
   a digest that tells the same answer from a different one. A local server does the same once an
-  accepted answer's signed file is saved. A hosted server returns the signed file to its host and
-  keeps the record for the period its operator states; Sess's hosted connector states its own on the
-  Retention page. The saved signed file still holds the answer, and an accepted public start keeps
-  its private link.
+  accepted answer's signed file is saved: the saved file still holds the answer, and an accepted
+  public start keeps its private link. A hosted server returns the signed file to its host and keeps
+  the record for the period its operator states; Sess's hosted connector states its own on the
+  Retention page.
 - At the limit of 100 unfinished exchanges, two new requests made at the same moment can no longer
   both be taken: one of them is refused with `STATE_STORE_FULL`, and nothing is created for it.
 - `sess_inbox`'s description said a retired inbox's name can name a new inbox. It cannot: retiring
