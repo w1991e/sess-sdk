@@ -531,6 +531,37 @@ export const INBOX_NOT_REMEMBERED_LINE =
 /** Proposed (L-1030): an inbox read whose address could not be remembered as this connection's own. */
 export const INBOX_READ_NOT_REMEMBERED_LINE =
   'This server could not save the inbox address locally, so the inbox is not shown. Nothing was changed on Sess. Ask the owner to check the local state directory.';
+/**
+ * Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062): an answer arrived but its
+ * receipt could not be checked because Sess receipt keys were unavailable (a transient verification
+ * failure). Sess may already have accepted it, so the line says nothing about acceptance: no answer
+ * data is released, nothing is recorded locally, and the same sess_response call re-reads and
+ * verifies it. The person is never asked to answer again.
+ */
+export const RECEIPT_CHECK_DEFERRED_LINE =
+  'An answer arrived, but Sess receipt keys were unavailable, so it is not verified and nothing was released or recorded. Call sess_response again shortly; the person does not need to answer again.';
+/**
+ * Signed by Fable, 17 December 2026 (message 841 item 1 d; Sess L-1064): an inbox read whose answer
+ * could not be checked because Sess receipt keys were unavailable. The read throws, so no answer of
+ * it is released, and the same read verifies it later.
+ */
+export const INBOX_RECEIPT_CHECK_DEFERRED_LINE =
+  'Sess receipt keys were unavailable, so no answers were released. Call sess_response again shortly.';
+/**
+ * Signed by Fable, 17 December 2026 (message 841 item 1 b; Sess L-1064): one person's answer that
+ * cannot be verified because no trusted workspace is known. Nothing is released or recorded and the
+ * handle's state is unchanged; Sess may still hold the answer as accepted, so the line says nothing
+ * about acceptance.
+ */
+export const ANSWER_NOT_CONFIGURED_LINE =
+  'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
+/**
+ * Signed by Fable, 17 December 2026 (message 841 item 1 c; Sess L-1064): one person's answer whose
+ * Sess receipt did not verify. No answer data is released and the handle is blocked; whether Sess
+ * accepted it is not known here, so the line says it was not released.
+ */
+export const ANSWER_RECEIPT_REFUSED_LINE =
+  'An answer arrived but its Sess receipt did not verify. It was not released; the exchange is blocked for owner review.';
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
@@ -926,11 +957,7 @@ export class SessMcpAdapter {
         if (error instanceof AdapterError) throw error;
         const verification = classifyVerification(error);
         if (verification === 'transient')
-          throw new AdapterError(
-            'SESS_UNAVAILABLE',
-            "Sess's receipt keys could not be loaded, so no answers were released. Call sess_response again shortly.",
-            true,
-          );
+          throw new AdapterError('SESS_UNAVAILABLE', INBOX_RECEIPT_CHECK_DEFERRED_LINE, true);
         if (verification === 'configuration')
           throw new AdapterError(
             'NOT_CONFIGURED',
@@ -1390,11 +1417,7 @@ export class SessMcpAdapter {
       } catch (error) {
         const verification = classifyVerification(error);
         if (verification === 'transient')
-          throw new AdapterError(
-            'SESS_UNAVAILABLE',
-            'An answer arrived, but Sess receipt keys could not be loaded right now. Nothing was released or changed; call sess_response again shortly.',
-            true,
-          );
+          throw new AdapterError('SESS_UNAVAILABLE', RECEIPT_CHECK_DEFERRED_LINE, true);
         if (verification === 'configuration')
           throw new AdapterError(
             'NOT_CONFIGURED',
@@ -1543,20 +1566,13 @@ export class SessMcpAdapter {
         // cooldown). The answer was not judged: nothing is recorded and the state is unchanged,
         // so a later sess_response re-reads and fully verifies it.
         this.#options.diagnostics('verification_deferred', { code: sessCode(error) });
-        throw new AdapterError(
-          'SESS_UNAVAILABLE',
-          'An answer arrived, but Sess receipt keys could not be loaded right now. Nothing was accepted or changed; call sess_response again shortly.',
-          true,
-        );
+        throw new AdapterError('SESS_UNAVAILABLE', RECEIPT_CHECK_DEFERRED_LINE, true);
       }
       if (verification === 'configuration') {
         // No trusted workspace audience: an owner configuration problem, not a bad answer.
         // Nothing is recorded and the state is unchanged; the same answer verifies once configured.
         this.#options.diagnostics('verification_not_configured', { code: sessCode(error) });
-        throw new AdapterError(
-          'NOT_CONFIGURED',
-          'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was accepted or changed.',
-        );
+        throw new AdapterError('NOT_CONFIGURED', ANSWER_NOT_CONFIGURED_LINE);
       }
       if (verification === 'newer') {
         // The receipt is newer than this package can check (a later Sess receipt type or revision
@@ -1569,10 +1585,7 @@ export class SessMcpAdapter {
       if (verification === 'genuine') {
         this.#options.diagnostics('verification_failed', { code: sessCode(error) });
         await this.#block(record, 'VERIFICATION_FAILED', false);
-        throw new AdapterError(
-          'VERIFICATION_FAILED',
-          'An answer arrived but its Sess receipt did not verify. It was not accepted; the exchange is blocked for owner review.',
-        );
+        throw new AdapterError('VERIFICATION_FAILED', ANSWER_RECEIPT_REFUSED_LINE);
       }
       if (error instanceof SessError && error.kind === 'aborted')
         return await this.#transition(record, 'needs_resume');

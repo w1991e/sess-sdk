@@ -529,6 +529,53 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     ]);
   });
 
+  it('receipt keys unavailable for one respondent: no answer of the read is released, the signed line says so, and the same call verifies it later', async () => {
+    const asks = new FakeAsks();
+    const lines: string[] = [];
+    const calls: string[] = [];
+    const accept = verifierFor(asks, calls);
+    let deferFor: string | undefined;
+    // What the SDK throws when the trusted key set cannot be loaded (a transient verification failure).
+    const verify = (async (input: { sessionId: string; response: AcceptedResponse }, options: object) => {
+      if (input.sessionId === deferFor)
+        throw new SessError('receipt_verification', 'keys', { code: 'KEY_FETCH_COOLDOWN' });
+      return (accept as any)(input, options);
+    }) as unknown as Verify;
+    const { client } = await connect(asks, verify, lines);
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+      .structuredContent.interaction;
+    asks.answer(asks.start(), { understood: 'Yes' });
+    const second = asks.start();
+    asks.answer(second, { understood: 'No' });
+    deferFor = second;
+    const read = await call(client, 'sess_response', { handle, revision: 1 });
+    expect(read.isError).toBe(true);
+    expect(read.structuredContent).toBeUndefined();
+    // Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062), written out: the error
+    // and nothing else, no respondent, answer or count, and no request to answer again.
+    expect(read.content[0]!.text).toBe(
+      JSON.stringify({
+        error: {
+          code: 'SESS_UNAVAILABLE',
+          message:
+            'An answer arrived, but Sess receipt keys were unavailable, so it is not verified and nothing was released or recorded. Call sess_response again shortly; the person does not need to answer again.',
+          retryable: true,
+        },
+      }),
+    );
+    expect(lines.join('')).not.toContain('verification_failed');
+    // The keys are back: the same handle and call verify the deferred answer and release both.
+    deferFor = undefined;
+    const before = calls.filter((id) => id === second).length;
+    const again = (await call(client, 'sess_response', { handle, revision: 1 })).structuredContent
+      .interaction;
+    expect(calls.filter((id) => id === second).length).toBe(before + 1);
+    expect(again.ask.respondents.map((r: any) => r.response.data)).toEqual([
+      { understood: 'Yes' },
+      { understood: 'No' },
+    ]);
+  });
+
   it('releases no answer given by another action than submit', async () => {
     const asks = new FakeAsks();
     const { client } = await connect(asks, verifierFor(asks));

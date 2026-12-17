@@ -7,6 +7,7 @@ import {
   INBOX_PERMISSION_LINE,
   INBOX_RETIRED_LINE,
   INBOX_QUESTION_UNAVAILABLE_LINE,
+  INBOX_RECEIPT_CHECK_DEFERRED_LINE,
   INBOX_RETIRE_UNCONFIRMED_LINE,
   SessMcpAdapter,
   sdkClient,
@@ -832,7 +833,8 @@ describe('sess_response with the inbox selector', () => {
         {
           code: 'SESS_UNAVAILABLE',
           message:
-            "Sess's receipt keys could not be loaded, so no answers were released. Call sess_response again shortly.",
+            // Signed by Fable, 17 December 2026 (message 841 item 1 d; Sess L-1064).
+            'Sess receipt keys were unavailable, so no answers were released. Call sess_response again shortly.',
           retryable: true,
         },
       ],
@@ -858,6 +860,8 @@ describe('sess_response with the inbox selector', () => {
       expect(errorOf(result), code).toMatchObject(expected);
       expect(result.content[0]!.text).not.toContain('Moles');
     }
+    // The exported line is the signed text written out above (message 841 item 1 d).
+    expect(INBOX_RECEIPT_CHECK_DEFERRED_LINE).toBe(cases[1]![1].message);
   });
 
   it('lists the workspace’s inboxes and checks names', async () => {
