@@ -34,6 +34,7 @@ inputs and results.
 - `sess_inbox`'s description said a retired inbox's name can name a new inbox. It cannot: retiring
   closes the inbox for good and frees a place on the plan, and a new inbox needs another available
   name. To use its address again later, pause the inbox instead.
+- Reading one person's answer or an Ask's while Sess receipt keys are unavailable, `sess_response` now says the answer is not verified and nothing was released or recorded, and that the person does not need to answer again. For one person's answer it no longer says nothing was accepted, which it cannot know. The code is still `SESS_UNAVAILABLE`, and the same call verifies the answer later. `NOT_CONFIGURED` and `VERIFICATION_FAILED` on one person's answer now say it was not released, in place of not accepted.
 
 ## 0.10.0
 

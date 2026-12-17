@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SessError } from '@sess.si/sdk';
 import type { AdapterConfig } from '../src/config.js';
 import { AdapterError } from '../src/errors.js';
-import { SessMcpAdapter, type SessClient } from '../src/operations.js';
+import {
+  ANSWER_NOT_CONFIGURED_LINE,
+  ANSWER_RECEIPT_REFUSED_LINE,
+  SessMcpAdapter,
+  type SessClient,
+} from '../src/operations.js';
 import { parseRequestArgs } from '../src/validate.js';
 import {
   ANSWER_1,
@@ -38,6 +43,11 @@ async function failure(promise: Promise<unknown>): Promise<AdapterError> {
   throw new Error('expected an AdapterError');
 }
 const request = () => parseRequestArgs({ interaction: ROUND_1 });
+/** One person's answer, the lines as signed (Fable, 17 December 2026, message 841 item 1 b and c), written out. */
+const NOT_CONFIGURED_SIGNED =
+  'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
+const RECEIPT_REFUSED_SIGNED =
+  'An answer arrived but its Sess receipt did not verify. It was not released; the exchange is blocked for owner review.';
 
 describe('vendored shared core (adapters/CONTRACT.md, Convergence)', () => {
   it('src/internal/shared.ts is byte-identical to adapters/shared/core.ts', () => {
@@ -60,6 +70,14 @@ describe('verification configuration errors', () => {
     expect(error.code).toBe('NOT_CONFIGURED');
     expect(error.retryable).toBe(false);
     expect(error.message).toContain('SESS_EXPECTED_WORKSPACE_ID');
+    // Signed by Fable, 17 December 2026 (message 841 item 1 b; Sess L-1064): nothing released,
+    // nothing said about acceptance.
+    expect(error.message).toBe(NOT_CONFIGURED_SIGNED);
+    expect(ANSWER_NOT_CONFIGURED_LINE).toBe(NOT_CONFIGURED_SIGNED);
+    expect(JSON.stringify({ ...error, message: error.message })).not.toContain(
+      String(ANSWER_1.data.activity),
+    );
+    expect(record(interaction.handle).answer).toBeUndefined();
     expect(JSON.stringify(record(interaction.handle))).toBe(before);
     expect(lines.join('\n')).toContain('VERIFICATION_CONTEXT_MISSING');
     expect(lines.join('\n')).not.toContain('blocked');
@@ -81,10 +99,23 @@ describe('verification configuration errors', () => {
     fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id, options);
     const error = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
     expect(error.code).toBe('VERIFICATION_FAILED');
+    // Signed by Fable, 17 December 2026 (message 841 item 1 c; Sess L-1064): not released, blocked.
+    expect(error.message).toBe(RECEIPT_REFUSED_SIGNED);
+    expect(ANSWER_RECEIPT_REFUSED_LINE).toBe(RECEIPT_REFUSED_SIGNED);
+    expect(JSON.stringify({ ...error, message: error.message })).not.toContain(
+      String(ANSWER_1.data.activity),
+    );
     expect(lines.join('\n')).toContain(`receipt_verification/${sdkCode}`);
     const saved = record(interaction.handle);
     expect(saved.state).toBe('blocked');
     expect(saved.answer).toBeUndefined();
+    // Blocked afterwards: the same handle stays blocked and still releases nothing.
+    const again = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
+    expect(again.code).toBe('RECOVERY_BLOCKED');
+    expect(JSON.stringify({ ...again, message: again.message })).not.toContain(
+      String(ANSWER_1.data.activity),
+    );
+    expect(record(interaction.handle).state).toBe('blocked');
   });
 });
 
