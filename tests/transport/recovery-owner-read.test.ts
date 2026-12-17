@@ -10,7 +10,8 @@
 // (share) and link answer (not inboxes.ack, inboxes.retire or asks.close).
 // Timing: the budget, spacing, recovery and 504-504-200 cases run on vitest's fake clock; the
 // others run on real timers, so each one that retries (the other-Session read, complete, publish,
-// inbox create, inbox update, link answer) sleeps one real backoff (200 to 300 ms) before its resend.
+// inbox create, inbox update, link answer) sleeps one real backoff (200 to 300 ms) before each
+// resend; the other-Session read makes two calls, so two.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Sess, SessError, answerLink, newLinkGrant, type RequestEvent } from '../../src/index.js';
 import { compileAsk } from '../../src/ask.js';
@@ -388,7 +389,8 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
 
   // 13: as it is today (Sess L-1062), an inbox update (share, a PATCH setting `shared`) is retried
   // on 504 as the identical request with no Idempotency-Key: it sets a value, so a repeat leaves
-  // the same result, but it is the one retried write without a replay key.
+  // the same result. It is one of the retried writes without a replay key (with pause, ack,
+  // retire and Ask close; none of those is pinned here).
   it('retries an inbox update (share) as the identical PATCH with no Idempotency-Key, as it is today', async () => {
     const requests: RequestInit[] = [];
     const urls: string[] = [];
