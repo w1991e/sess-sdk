@@ -1,4 +1,5 @@
 import { compactVerify, importJWK } from 'jose';
+import { SessError } from '../errors.js';
 import type { InteractiveSurfaceRevision } from '../types.js';
 import {
   abortError,
@@ -617,15 +618,87 @@ export function trustedKeyLookup(
         if (signal?.aborted) throw abortError(signal);
         // Callback failures may contain arbitrary application or upstream material,
         // including caller-created SessError instances. Do not forward their fields.
-        throw verificationError(
-          'KEY_RESOLUTION_FAILED',
-          'The trusted receipt key resolver could not supply verification keys.',
-        );
+        throw keyLookupError('KEY_RESOLUTION_FAILED', RESOLUTION_FAILED_MESSAGE);
       }
-      trusted = validateKeySet(resolved);
+      // Validating the returned value can run resolver code too (a Proxy's traps), so the same rule
+      // holds here: nothing caught is forwarded (L-1062). A set that is not one is a fresh error with
+      // this SDK's code and fixed message; anything else thrown while reading it is a resolver
+      // failure. A trap that imitates one of those codes gets that code's fixed message, and
+      // nothing of its own.
+      try {
+        trusted = validateKeySet(resolved);
+      } catch (e) {
+        if (signal?.aborted) throw abortError(signal);
+        throw resolvedKeySetError(e);
+      }
     }
     return trusted?.keys.find((key) => key.kid === kid);
   };
+}
+
+const RESOLUTION_FAILED_MESSAGE = 'The trusted receipt key resolver could not supply verification keys.';
+
+/**
+ * This SDK's own messages for a value that is not a key set, by code (validateKeySet and
+ * snapshotJson); the first is used when a caught message is not one of them.
+ */
+export const KEY_SET_MESSAGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  INVALID_KEY_SET: ['The trusted receipt key set is malformed or exceeds its safety limit.'],
+  INVALID_PUBLIC_KEY: ['Receipt keys must be unambiguous public Ed25519 verification keys.'],
+  DUPLICATE_KEY_ID: ['The trusted key set contains duplicate key IDs.'],
+  INVALID_JSON: [
+    'Verification data must be JSON without coercion.',
+    'Verification data exceeds the supported JSON complexity.',
+    'Verification data must contain well-formed Unicode.',
+    'Verification data must be acyclic JSON.',
+    'Verification arrays must have ordinary JSON array semantics.',
+    'Verification data must contain only plain JSON objects.',
+    'Verification arrays cannot have named properties.',
+    'Verification arrays cannot be sparse or contain accessors.',
+    'Verification objects cannot contain accessors or hidden properties.',
+    'Verification data is not canonicalizable JSON.',
+  ],
+});
+
+/** The errors trustedKeyLookup itself made: fresh, with this SDK's fixed text only. */
+const KEY_LOOKUP_ERRORS = new WeakSet<SessError>();
+
+function keyLookupError(code: string, message: string): SessError {
+  const error = verificationError(code, message);
+  KEY_LOOKUP_ERRORS.add(error);
+  return error;
+}
+
+/**
+ * Whether an error is one trustedKeyLookup made for a resolver (its failure, or a set it returned
+ * that is not one), never one caught from elsewhere (internal).
+ */
+export function isKeyLookupError(error: unknown): boolean {
+  return error instanceof SessError && KEY_LOOKUP_ERRORS.has(error);
+}
+
+/**
+ * The fresh error for a failure while validating a key set: the code of this SDK's own refusal
+ * with its fixed message, or, for anything else, the resolver failure. Reading the caught value is
+ * itself guarded, since it may be resolver-made.
+ */
+export function resolvedKeySetError(caught: unknown): SessError {
+  try {
+    if (caught instanceof SessError && caught.kind === 'receipt_verification') {
+      const code = caught.code;
+      const fixed =
+        typeof code === 'string' && Object.hasOwn(KEY_SET_MESSAGES, code)
+          ? KEY_SET_MESSAGES[code]
+          : undefined;
+      if (code !== undefined && fixed !== undefined) {
+        const message = caught.message;
+        return keyLookupError(code, fixed.find((m) => m === message) ?? (fixed[0] as string));
+      }
+    }
+  } catch {
+    /* a value that cannot even be read is the resolver's failure */
+  }
+  return keyLookupError('KEY_RESOLUTION_FAILED', RESOLUTION_FAILED_MESSAGE);
 }
 
 /**

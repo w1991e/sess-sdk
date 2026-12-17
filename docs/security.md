@@ -218,7 +218,9 @@ its compact JWS) or a kept file (keep-v1 to keep-v4). It adds no verification of
   is never read from the file; it must be an `https` origin): no credential, cookie or referrer,
   no redirect, a 5-second deadline and the 256 KiB key-set bound, then `validateKeySet`. Nothing
   else is sent. If the keys cannot be fetched or are not a valid key set, nothing is checked
-  (exit 4).
+  (exit 4). With `--json` the output is `valid: false` with `reason` `keys_unreachable` or
+  `keys_unusable`: read the reason and the exit code, not `valid` alone. That is no verdict on the
+  file; run it again once the keys are available.
 - **Time.** Each answer is judged at the time Sess says it signed its receipt (its signed `iat`),
   as Sess's own closing set check does, unless `--now` is given. So an answer past its `exp`
   still verifies; its `exp` is shown, not judged. The signing time is still checked against this
