@@ -7,7 +7,10 @@
 // against the file, no key inside the file and no other key is trusted in its place, and when the
 // keys return the same original file verifies while a one-number edit of a copy is rejected.
 // Covered on the library function the command uses (fetchPublishedKeys), the command in process
-// (runCli), the real executable, and the SDK's own receipt verification (sess.receipts).
+// (runCli), the command built from source as a real Node process (src/cli/main.ts bundled with
+// esbuild, as tests/unit/cli.test.ts does; not the published package), and the SDK's own receipt
+// verification (sess.receipts). Timing: one test waits the real 5-second key-fetch deadline; the
+// SDK receipt cases move only the Date clock; nothing else sleeps.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -186,7 +189,10 @@ describe('observation 14: sess verify, in process', () => {
       noVerdict(await sess(verify(original), respond), why);
       const asJson = await sess(verify(original, '--json'), respond);
       expect(asJson.code).toBe(EXIT.keysUnavailable);
-      // The JSON names only that the keys failed: no status, no rounds, no checked answer.
+      // The JSON names only that the keys failed: no status, no rounds, no checked answer. As it is
+      // today (Sess L-1062): it says `"valid": false`, which a reader of `valid` alone could take
+      // for a rejection; `reason: keys_*` and exit 4 tell it apart. A deliberate correction of this
+      // field is an explained expectation change, not a regression.
       expect(JSON.parse(asJson.stdout)).toEqual({ valid: false, reason: `keys_${why}`, keys_url: KEYS_URL });
     },
   );
@@ -277,7 +283,7 @@ globalThis.fetch = async (url) => {
 };
 `;
 
-describe('observation 14: the real executable', () => {
+describe('observation 14: the command built from source, as a process', () => {
   let cli: string;
   let preload: string;
   beforeAll(async () => {
@@ -313,7 +319,8 @@ describe('observation 14: the real executable', () => {
     });
   }
 
-  // 14: the released command's process exits 4 twice, then verifies the same file when keys return.
+  // 14: the command built from source, as a process, exits 4 while the keys fail, then verifies the
+  // same file when they return.
   it('exits 4 with no verdict while the keys fail, then verifies the same file and rejects the edit', async () => {
     const before = await digest(original);
     for (const [mode, why] of [

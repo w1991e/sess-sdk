@@ -4,13 +4,18 @@
 // synthetic runtime in tests/fixtures/fake-runtime.mjs and scripted fetches; nothing reaches a Sess
 // deployment): the give-up is the typed error the docs promise and never a success or another
 // Session, the recovered read is the same exchange with the same answer and event identifiers,
-// only GETs are sent, and the attempts and their spacing are the documented bound. Each write's
-// behaviour on a 504 is pinned beside it, as it is today.
+// only GETs are sent, the attempt count is the documented `maxRetries` bound, and the spacing is
+// the implementation's backoff as it is today. Beside it, as it is today, a 504 is pinned for these
+// writes only: Session create, Ask create, redelivery, complete, publish, inbox create, inbox update
+// (share) and link answer (not inboxes.ack, inboxes.retire or asks.close).
+// Timing: the budget, spacing, recovery and 504-504-200 cases run on vitest's fake clock; the
+// others run on real timers, so each one that retries (the other-Session read, complete, publish,
+// inbox create, inbox update, link answer) sleeps one real backoff (200 to 300 ms) before its resend.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Sess, SessError, answerLink, newLinkGrant, type RequestEvent } from '../../src/index.js';
 import { compileAsk } from '../../src/ask.js';
 import { createFakeRuntime, FAKE_SESSION_ID, type FakeRuntime } from '../fixtures/fake-runtime.mjs';
-import { API_KEY, INTERACTION, SESSION_ID, json } from '../fixtures/api.js';
+import { API_KEY, INTERACTION, SESSION_ID, json, session } from '../fixtures/api.js';
 
 afterEach(() => vi.useRealTimers());
 
@@ -21,7 +26,12 @@ const gateway504 = () =>
     headers: { 'content-type': 'text/html' },
   });
 
-/** The SDK's documented retry budget (docs/api.md: `maxRetries`, 2 extra attempts by default). */
+/**
+ * The SDK's documented retry budget (docs/api.md: `maxRetries`, 2 extra attempts by default, 0 to
+ * 10). docs/api.md documents only the count and that the backoff is exponential with jitter and
+ * respects Retry-After; the millisecond values asserted below are the implementation's
+ * (src/transport.ts, `200 * 2 ** (attempts - 1) + Math.random() * 100`), as it is today.
+ */
 const DEFAULT_MAX_RETRIES = 2;
 
 async function failure(promise: Promise<unknown>): Promise<SessError> {
@@ -122,12 +132,12 @@ describe('observation 13: a transient owner read, on a fixture', () => {
     expect(sent).toHaveLength(maxRetries + 1);
   });
 
-  // 13: the spacing is the documented exponential backoff with jitter (200 ms doubling, plus under
-  // 100 ms of jitter), read on the fake clock, never a wall-clock sleep.
+  // 13: the spacing, as it is today: exponential with jitter (documented), with the implementation's
+  // values (200 ms doubling, plus under 100 ms of jitter; not documented), read on the fake clock.
   it.each([
     ['no jitter', 0, [200, 400]],
     ['the most jitter', 0.999999, [300, 500]],
-  ])('spaces the attempts by exponential backoff (%s)', async (_label, random, gaps) => {
+  ])('spaces the attempts by exponential backoff, as it is today (%s)', async (_label, random, gaps) => {
     vi.useFakeTimers();
     vi.spyOn(Math, 'random').mockReturnValue(random);
     const { runtime } = await answeredRuntime();
@@ -212,15 +222,25 @@ describe('observation 13: a transient owner read, on a fixture', () => {
   });
 
   // 13: a 504 attempt followed by a reply naming another Session is never taken for this one.
+  // The second reply is a well-formed Session that differs only in its id, so the only check that
+  // can refuse it is the id check (src/internal/decode.ts decodeSession); the sibling call with the
+  // same reply under the asked id succeeds, so nothing else in the reply is refused.
   it('never returns a different Session than the one asked for after a 504', async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValueOnce(gateway504())
-      .mockResolvedValueOnce(
-        json({ id: 'ses_00000000000000000000000002', revision: 1, status: 'active' }, 200, { etag: '"x"' }),
-      );
+    const OTHER = 'ses_00000000000000000000000002';
+    const reply = (id: string) => json(session({ id }), 200, { etag: '"x"' });
+    const same = vi.fn().mockResolvedValueOnce(gateway504()).mockResolvedValueOnce(reply(SESSION_ID));
+    const ok = await new Sess({ apiKey: API_KEY, fetch: same }).sessions.retrieve(SESSION_ID);
+    expect([ok.data.id, ok.meta.attempts]).toEqual([SESSION_ID, 2]);
+    const fetch = vi.fn().mockResolvedValueOnce(gateway504()).mockResolvedValueOnce(reply(OTHER));
     const error = await failure(new Sess({ apiKey: API_KEY, fetch }).sessions.retrieve(SESSION_ID));
-    expect(error).toMatchObject({ kind: 'protocol', code: 'INVALID_RESPONSE', attempts: 2 });
+    // The SDK's id refusal is its generic protocol refusal: the message does not name the id.
+    expect(error).toMatchObject({
+      kind: 'protocol',
+      code: 'INVALID_RESPONSE',
+      operation: 'sessions.retrieve',
+      attempts: 2,
+      message: 'The response does not match the Sess API this SDK supports.',
+    });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
@@ -318,7 +338,9 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
   // 13: a publish is retried only with the same If-Match, Idempotency-Key and body.
   it('retries a publish only as the same keyed request', async () => {
     const requests: RequestInit[] = [];
-    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+      urls.push(String(url));
       requests.push(init!);
       return requests.length === 1 ? gateway504() : json({ id: SESSION_ID, revision: 2 }, 200);
     });
@@ -331,6 +353,7 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
     );
     // The second reply is not a valid Session, so the call fails there: two sends, one identity.
     expect(requests).toHaveLength(2);
+    expect(urls).toEqual([`https://api.sess.si/v1/sessions/${SESSION_ID}`, urls[0]]);
     for (const r of requests) {
       expect(r.method).toBe('PATCH');
       expect(r.body).toBe(requests[0]!.body);
@@ -342,7 +365,9 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
   // 13: an inbox create is retried on 504 only with the same Idempotency-Key and body.
   it('retries an inbox create only with the same Idempotency-Key and body', async () => {
     const requests: RequestInit[] = [];
-    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+      urls.push(String(url));
       requests.push(init!);
       return requests.length === 1 ? gateway504() : json(inbox, 201);
     });
@@ -353,16 +378,42 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
     });
     expect(created.id).toBe(inbox.id);
     expect(requests).toHaveLength(2);
+    expect(urls).toEqual(['https://api.sess.si/v1/inboxes', 'https://api.sess.si/v1/inboxes']);
+    expect(requests.map((r) => r.method)).toEqual(['POST', 'POST']);
     expect(requests[1]!.body).toBe(requests[0]!.body);
     const key = headersOf(requests[0]!).get('idempotency-key');
     expect(key).toMatch(/^[A-Za-z0-9_.:-]{1,128}$/);
     expect(headersOf(requests[1]!).get('idempotency-key')).toBe(key);
   });
 
+  // 13: as it is today (Sess L-1062), an inbox update (share, a PATCH setting `shared`) is retried
+  // on 504 as the identical request with no Idempotency-Key: it sets a value, so a repeat leaves
+  // the same result, but it is the one retried write without a replay key.
+  it('retries an inbox update (share) as the identical PATCH with no Idempotency-Key, as it is today', async () => {
+    const requests: RequestInit[] = [];
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+      urls.push(String(url));
+      requests.push(init!);
+      return requests.length === 1 ? gateway504() : json({ ...inbox, status: 'active' }, 200);
+    });
+    const shared = await new Sess({ apiKey: API_KEY, fetch }).inbox.share(inbox.id);
+    expect(shared.status).toBe('active');
+    expect(requests).toHaveLength(2);
+    const path = `https://api.sess.si/v1/inboxes/${inbox.id}`;
+    expect(urls).toEqual([path, path]);
+    expect(requests.map((r) => r.method)).toEqual(['PATCH', 'PATCH']);
+    expect(JSON.parse(String(requests[0]!.body))).toEqual({ shared: true });
+    expect(requests[1]!.body).toBe(requests[0]!.body);
+    for (const r of requests) expect(headersOf(r).get('idempotency-key')).toBeNull();
+  });
+
   // 13: answering a link after a lost 504 reply resends exactly the saved answer with its grant.
   it('retries a link answer only as the same answer with the same grant', async () => {
     const bodies: string[] = [];
-    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+      urls.push(String(url));
       bodies.push(String(init!.body));
       return bodies.length === 1 ? gateway504() : json({ status: 'accepted', surface_revision: 1 });
     });
@@ -377,6 +428,7 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
     expect(result.data).toEqual({ status: 'accepted', surface_revision: 1 });
     expect(result.meta.attempts).toBe(2);
     expect(bodies).toHaveLength(2);
+    expect(urls).toEqual([`https://sess.example/n/${code}`, `https://sess.example/n/${code}`]);
     expect(bodies[1]).toBe(bodies[0]);
     expect(JSON.parse(bodies[0]!)).toEqual({
       surface_revision: 1,
