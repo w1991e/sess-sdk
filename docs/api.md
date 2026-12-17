@@ -46,22 +46,23 @@ All methods return `{data, meta}`. Metadata contains HTTP `status`, `attempts`, 
 `requestId`, `etag`, `workspaceId` and `idempotencyKey`. Create/retrieve/publish/complete validate
 and require strong quoted ETags. ETags are opaque; preserve their quotes and original value.
 
-| Method                                             | HTTP                                                       | Successful data                                                  |
-| -------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------- |
-| `sessions.create(body, options?)`                  | POST `/v1/sessions` → 201                                  | `CreateSessionResponse`                                          |
-| `sessions.retrieve(id, options?)`                  | GET `/v1/sessions/{id}` → 200                              | `Session` display/interactive union                              |
-| `sessions.publish(id, body, options)`              | PATCH `/v1/sessions/{id}` → 200                            | Active `InteractiveSession`                                      |
-| `sessions.complete(id, options)`                   | POST `/v1/sessions/{id}/complete` → 200                    | Completed `InteractiveSession`                                   |
-| `sessions.listEvents(id, options?)`                | GET `/v1/sessions/{id}/events` → 200                       | `SessionEvents`; current full unpaginated history                |
-| `sessions.retrieveSurface(id, revision, options?)` | GET `/v1/sessions/{id}/surfaces/{revision}` → 200          | Exact immutable display/interactive `SurfaceRevision`            |
-| `sessions.listDeliveries(id, options?)`            | GET `/v1/sessions/{id}/deliveries` → 200                   | `Deliveries` diagnostics                                         |
-| `sessions.redeliverEvent(id, eventId, options?)`   | POST `/v1/sessions/{id}/events/{event_id}/redeliver` → 202 | `RedeliverResponse` containing `delivery`                        |
-| `webhooks.register({url}, options?)`               | PUT `/v1/webhook` → 201                                    | `WebhookRegisterResponse`; secret may be returned once           |
-| `webhooks.retrieve(options?)`                      | GET `/v1/webhook` → 200                                    | `WebhookResponse`                                                |
-| `webhooks.verifyEndpoint(options?)`                | POST `/v1/webhook/verify` → 200                            | `WebhookVerifyResponse` containing `endpoint`                    |
-| `webhooks.rotateSecret(options?)`                  | POST `/v1/webhook/secrets/rotate` → 201                    | `WebhookRotateResponse`; once-returned secret                    |
-| `asks.retrieve(id, {cursor?, limit?, ...options})` | GET `/v1/asks/{id}` → 200                                  | `AskResponse`; one page of respondents, answers not yet verified |
-| `asks.close(id, options?)`                         | POST `/v1/asks/{id}/close` → 200                           | `AskCloseResponse`; safe to repeat                               |
+| Method                                                 | HTTP                                                       | Successful data                                                     |
+| ------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| `sessions.create(body, options?)`                      | POST `/v1/sessions` → 201                                  | `CreateSessionResponse`                                             |
+| `sessions.retrieve(id, options?)`                      | GET `/v1/sessions/{id}` → 200                              | `Session` display/interactive union                                 |
+| `sessions.publish(id, body, options)`                  | PATCH `/v1/sessions/{id}` → 200                            | Active `InteractiveSession`                                         |
+| `sessions.complete(id, options)`                       | POST `/v1/sessions/{id}/complete` → 200                    | Completed `InteractiveSession`                                      |
+| `sessions.listEvents(id, options?)`                    | GET `/v1/sessions/{id}/events` → 200                       | `SessionEvents`; current full unpaginated history                   |
+| `sessions.retrieveSurface(id, revision, options?)`     | GET `/v1/sessions/{id}/surfaces/{revision}` → 200          | Exact immutable display/interactive `SurfaceRevision`               |
+| `sessions.listDeliveries(id, options?)`                | GET `/v1/sessions/{id}/deliveries` → 200                   | `Deliveries` diagnostics                                            |
+| `sessions.redeliverEvent(id, eventId, options?)`       | POST `/v1/sessions/{id}/events/{event_id}/redeliver` → 202 | `RedeliverResponse` containing `delivery`                           |
+| `sessions.exportDecisionBundle(id, eventId, options?)` | GET `/v1/sessions/{id}/events/{event_id}/bundle` → 200     | `ExportedDecisionBundle`, exactly as Sess sent it; not yet verified |
+| `webhooks.register({url}, options?)`                   | PUT `/v1/webhook` → 201                                    | `WebhookRegisterResponse`; secret may be returned once              |
+| `webhooks.retrieve(options?)`                          | GET `/v1/webhook` → 200                                    | `WebhookResponse`                                                   |
+| `webhooks.verifyEndpoint(options?)`                    | POST `/v1/webhook/verify` → 200                            | `WebhookVerifyResponse` containing `endpoint`                       |
+| `webhooks.rotateSecret(options?)`                      | POST `/v1/webhook/secrets/rotate` → 201                    | `WebhookRotateResponse`; once-returned secret                       |
+| `asks.retrieve(id, {cursor?, limit?, ...options})`     | GET `/v1/asks/{id}` → 200                                  | `AskResponse`; one page of respondents, answers not yet verified    |
+| `asks.close(id, options?)`                             | POST `/v1/asks/{id}/close` → 200                           | `AskCloseResponse`; safe to repeat                                  |
 
 Advanced: a single-inbox call with `{ withMeta: true }` returns `{ data, meta }`, and
 `meta.inboxResolution` says how Sess holds that inbox's address, when Sess sent it. `readLink` of
@@ -96,6 +97,36 @@ closing receipt as `closing`, beside `events` (never one of them).
 `receipts.verifyClosing({sessionId, closing, expectedWorkspaceId?}, options?)` returns deeply
 readonly `{claims, closing}` after full verification; see
 [Security](security.md#closing-receipt).
+
+`sessions.exportDecisionBundle(id, eventId, options?)` exports one accepted answer as a
+[decision bundle](security.md#decision-bundles): its receipt exactly as issued, the page and the
+answer it covers, and Sess's public receipt keys. Anyone you give it to can check it without an
+account. It is a read with your API key, and it returns the bundle exactly as Sess sent it,
+unverified; nothing else in the SDK calls it. Check it with `verifyDecisionBundle`, using keys you
+trust, never the bundle's own. Sess's refusals come back unchanged as a `SessError` of kind `api`:
+404 (`SESSION_NOT_FOUND` or `NOT_FOUND`) when your workspace has no such Session, the Session has
+no such accepted answer with a receipt, or its content was deleted; 409 `EVIDENCE_RESTRICTED` while
+the receipt is restricted; and 410 `EVIDENCE_DELETED` once it was deleted.
+
+```ts
+import { Sess } from '@sess.si/sdk';
+import { verifyDecisionBundle, type ReceiptKeySet } from '@sess.si/sdk/receipts';
+
+declare const sessionId: string; // the Session you created
+declare const eventId: string; // a response.accepted Event's event_id
+declare const trustedKeys: ReceiptKeySet; // Sess's published receipt keys, obtained yourself
+
+const sess = new Sess({ apiKey: process.env.SESS_API_KEY });
+const { data: bundle } = await sess.sessions.exportDecisionBundle(sessionId, eventId);
+const result = await verifyDecisionBundle(bundle, {
+  issuer: 'https://api.sess.si',
+  trustedKeys,
+  expectedContext: { sessionId, eventId },
+});
+if (result.valid) {
+  // Share the bundle with whom you mean to show this decision.
+}
+```
 
 `verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.
 

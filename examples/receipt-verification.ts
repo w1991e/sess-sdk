@@ -1,5 +1,22 @@
 import { Sess, type AcceptedResponse } from '@sess.si/sdk';
-import { verifyDecisionReceipt, type ReceiptKeySet } from '@sess.si/sdk/receipts';
+import { verifyDecisionBundle, verifyDecisionReceipt, type ReceiptKeySet } from '@sess.si/sdk/receipts';
+
+/**
+ * Exports one accepted answer's decision bundle with the client's API key, then checks it with
+ * keys you trust. Share the bundle only when it verifies, and only with whom you mean to show it.
+ */
+export async function exportVerifiedBundle(
+  sess: Sess,
+  input: { issuer: string; sessionId: string; eventId: string; trustedKeys: ReceiptKeySet },
+) {
+  const { data: bundle } = await sess.sessions.exportDecisionBundle(input.sessionId, input.eventId);
+  const result = await verifyDecisionBundle(bundle, {
+    issuer: input.issuer,
+    trustedKeys: input.trustedKeys,
+    expectedContext: { sessionId: input.sessionId, eventId: input.eventId },
+  });
+  return { bundle, result };
+}
 
 /** The application supplies configuration explicitly; imports do not contact any service. */
 export async function verifyAcceptedResponse(

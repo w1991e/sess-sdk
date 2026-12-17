@@ -20,6 +20,7 @@ import type {
   WebhookRotateResponse,
   WebhookVerifyResponse,
   RedeliverResponse,
+  ExportedDecisionBundle,
 } from '../types.js';
 
 export const ulid = '[0-9A-HJKMNP-TV-Z]{26}';
@@ -635,4 +636,13 @@ export function decodeRedelivery(value: unknown, expectedEvent: string): Redeliv
   decodeDelivery(v.delivery);
   if (object(v.delivery).event_id !== expectedEvent) protocol();
   return value as RedeliverResponse;
+}
+/**
+ * A decision bundle as exported: only that it is one is checked here. Its members, bounds and
+ * version are verifyDecisionBundle's to judge (a later version is `unsupported_version`, never a
+ * protocol fault), so the body is returned exactly as parsed, never rebuilt.
+ */
+export function decodeExportedBundle(value: unknown): ExportedDecisionBundle {
+  if (object(value).type !== 'sess.decision-bundle') protocol();
+  return value as ExportedDecisionBundle;
 }

@@ -7,6 +7,7 @@ import {
   decodeSession,
   decodeSurface,
   decodeRedelivery,
+  decodeExportedBundle,
 } from './internal/decode.js';
 import { boundedNumber } from './internal/time.js';
 import { waitForResponse } from './polling.js';
@@ -28,6 +29,7 @@ import type {
   WaitOptions,
   WaitResult,
   RedeliverResponse,
+  ExportedDecisionBundle,
 } from './types.js';
 
 function mutationIdentity(options: MutationOptions): {
@@ -259,6 +261,31 @@ export class Sessions {
         status: 202,
         retry: 'never',
         parse: (value) => decodeRedelivery(value, eventId),
+      },
+      options,
+    );
+  }
+  /**
+   * Exports one accepted answer as a decision bundle: its receipt exactly as issued, the page and
+   * the answer it covers, and the issuer's public keys. A read with your API key. Sess refuses
+   * another workspace's Session and an Event that is not an accepted answer with a receipt (404),
+   * a restricted receipt (409 `EVIDENCE_RESTRICTED`) and a deleted one (410 `EVIDENCE_DELETED`).
+   * Nothing else in the SDK calls it. Check the bundle with `verifyDecisionBundle` from
+   * `@sess.si/sdk/receipts`, with keys you trust, never the bundle's own.
+   */
+  exportDecisionBundle(
+    id: string,
+    eventId: string,
+    options?: RequestOptions,
+  ): Promise<ApiResult<ExportedDecisionBundle>> {
+    return this.#transport.request(
+      {
+        name: 'sessions.exportDecisionBundle',
+        method: 'GET',
+        path: `/v1/sessions/${pathSegment(id)}/events/${pathSegment(eventId)}/bundle`,
+        status: 200,
+        retry: 'safe',
+        parse: (value) => decodeExportedBundle(value),
       },
       options,
     );

@@ -26,6 +26,12 @@
 - The documentation of `sess.inbox.retire` said a retired inbox's name can name a new inbox. It
   cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
   another available name. To use its address again later, pause the inbox instead.
+- `sess.sessions.exportDecisionBundle(sessionId, eventId)` exports one accepted answer's decision
+  bundle with your API key, through the existing `GET /v1/sessions/{id}/events/{event_id}/bundle`.
+  It returns the bundle exactly as Sess sent it, typed `ExportedDecisionBundle`; check it with
+  `verifyDecisionBundle`. Sess's refusals come back unchanged: 404 for another workspace's Session
+  or no such accepted answer, 409 `EVIDENCE_RESTRICTED` and 410 `EVIDENCE_DELETED`. Nothing else in
+  the SDK calls it.
 
 ## 0.10.1 — 2026-12-16
 

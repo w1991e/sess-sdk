@@ -323,6 +323,10 @@ from `@sess.si/sdk/receipts` ([Security](docs/security.md#decision-bundles)). Fo
 [receipt-v1](docs/spec/receipt-v1.md), [bundle-v1](docs/spec/bundle-v1.md) and
 [closing-receipt-v1](docs/spec/closing-receipt-v1.md).
 
+To give someone a decision bundle for one of your answers, export it with your API key:
+`sess.sessions.exportDecisionBundle(sessionId, eventId)` returns it exactly as Sess sent it, for
+you to check with `verifyDecisionBundle` and share ([API](docs/api.md#owner-resources)).
+
 ## Show the link as a QR code
 
 When the person is at a laptop and would answer on their phone, draw the link as a QR code, locally,

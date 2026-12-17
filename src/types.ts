@@ -1,4 +1,4 @@
-import type { components } from './generated/openapi.js';
+import type { components, operations } from './generated/openapi.js';
 import type { RevisionEnvelope } from './receipts/envelope.js';
 
 /** Unmodified types generated from the reviewed public HTTP contract. */
@@ -81,6 +81,13 @@ export type WebhookResponse = Schemas['WebhookResponse'];
 export type WebhookRotateResponse = Schemas['WebhookRotateResponse'];
 export type WebhookVerifyResponse = Schemas['WebhookVerifyResponse'];
 export type RedeliverResponse = Schemas['RedeliverResponse'];
+/**
+ * One accepted answer's decision bundle, as `sessions.exportDecisionBundle()` returns it: the body
+ * Sess sent, unchanged (the generated `exportDecisionBundle` 200 response). Check it with
+ * `verifyDecisionBundle` from `@sess.si/sdk/receipts`; nothing in it is verified until then.
+ */
+export type ExportedDecisionBundle =
+  operations['exportDecisionBundle']['responses'][200]['content']['application/json'];
 export type WebhookDelivery = Schemas['WebhookDelivery'] & AcceptedThroughMember;
 export type WebhookVerification = Schemas['WebhookVerification'];
 export type DisplayInteraction = DisplaySession['interaction'];
