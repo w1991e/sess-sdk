@@ -12,6 +12,7 @@ import { generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { inspect } from 'node:util';
 import { CompactSign } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkClosingAuthenticity, checkReceiptAuthenticity } from '../../src/receipts/authenticity.js';
@@ -25,7 +26,11 @@ import {
   type ReceiptKeyHistory,
 } from '../../src/receipts/key-history.js';
 import { createReceiptResource, type VerificationRequestOptions } from '../../src/receipts/resource.js';
-import { verifyDecisionReceipt } from '../../src/receipts/verify.js';
+import {
+  KEY_SET_MESSAGES,
+  verifyDecisionReceipt,
+  verifyRendererIdentities,
+} from '../../src/receipts/verify.js';
 import { closingClaimsOf } from '../fixtures/bundle/closing-corpus-vectors.js';
 import {
   canonicalJson,
@@ -1369,6 +1374,298 @@ describe('checkClosingAuthenticity when the keys cannot be had (L-1062)', async 
     ).rejects.toMatchObject({ kind: 'aborted' });
   });
 
+  // Review B1 and N4: reading the value a resolver returns can run its code (a Proxy's traps).
+  // Whatever such code throws, nothing of it reaches the caller: an imitation of this SDK's own
+  // key-set refusal is rebuilt from the fixed text for its code; anything else is the sanitized
+  // resolver failure. The same rule in all three public verifiers and the historical check.
+  const trapping = (thrown: () => unknown) =>
+    new Proxy({ keys: [jwk] } as Record<string, unknown>, {
+      ownKeys() {
+        throw thrown();
+      },
+    });
+  /** What a trap throws, made with the SessError class of the package under test. */
+  const imitationsOf = (
+    SessError: typeof import('../../src/errors.js').SessError,
+  ): [string, () => unknown, { code: string; message: string }][] => [
+    [
+      "a SessError imitating this SDK's INVALID_KEY_SET",
+      () =>
+        new SessError('receipt_verification', DETAIL, {
+          code: 'INVALID_KEY_SET',
+          requestId: DETAIL,
+          operation: DETAIL,
+        }),
+      {
+        code: 'INVALID_KEY_SET',
+        message: 'The trusted receipt key set is malformed or exceeds its safety limit.',
+      },
+    ],
+    [
+      "a SessError imitating this SDK's INVALID_JSON",
+      () => new SessError('receipt_verification', DETAIL, { code: 'INVALID_JSON' }),
+      { code: 'INVALID_JSON', message: 'Verification data must be JSON without coercion.' },
+    ],
+    ['a plain Error', () => new Error(DETAIL), RESOLUTION_FAILED],
+    [
+      'a SessError of another kind with a key-set code',
+      () => new SessError('api', DETAIL, { code: 'INVALID_KEY_SET', requestId: DETAIL }),
+      RESOLUTION_FAILED,
+    ],
+    [
+      'a value that cannot even be read',
+      () =>
+        new Proxy(new Error(DETAIL), {
+          getPrototypeOf() {
+            throw new Error(DETAIL);
+          },
+        }),
+      RESOLUTION_FAILED,
+    ],
+  ];
+  const imitations = imitationsOf(SessError);
+  /** Nothing of the thrown value in the error's message, JSON form, own fields, stack or inspection. */
+  const nothingOf = (e: SessError, what: string) => {
+    expect(e, what).toBeInstanceOf(SessError);
+    const ownFields = Object.entries(e);
+    for (const rendered of [
+      e.message,
+      JSON.stringify(e),
+      JSON.stringify(ownFields),
+      String(e.stack),
+      inspect(e),
+    ])
+      expect(rendered, what).not.toContain(DETAIL);
+    expect(e.requestId, what).toBeUndefined();
+    expect(e.operation, what).toBeUndefined();
+  };
+  /** Key sets that are not one, with the code and message each has had all along (pinned). */
+  const pinned: [string, unknown, string, string][] = [
+    [
+      'an empty array',
+      { keys: [] },
+      'INVALID_KEY_SET',
+      'The trusted receipt key set is malformed or exceeds its safety limit.',
+    ],
+    [
+      'an invalid public key',
+      { keys: [{ ...jwk, x: 'not-a-key' }] },
+      'INVALID_PUBLIC_KEY',
+      'Receipt keys must be unambiguous public Ed25519 verification keys.',
+    ],
+    [
+      'a private key',
+      { keys: [{ ...jwk, d: jwk.x }] },
+      'INVALID_PUBLIC_KEY',
+      'Receipt keys must be unambiguous public Ed25519 verification keys.',
+    ],
+    [
+      'duplicate keys',
+      { keys: [jwk, jwk] },
+      'DUPLICATE_KEY_ID',
+      'The trusted key set contains duplicate key IDs.',
+    ],
+    [
+      'a set holding a function',
+      { keys: [jwk], extra: () => 1 },
+      'INVALID_JSON',
+      'Verification data must be JSON without coercion.',
+    ],
+    [
+      'a set with an accessor',
+      Object.defineProperty({}, 'keys', { get: () => [jwk], enumerable: true }),
+      'INVALID_JSON',
+      'Verification objects cannot contain accessors or hidden properties.',
+    ],
+  ];
+  /** The three public verifiers and the historical check, each with only this resolver. */
+  const verifiers = (() => {
+    const decision = fixture();
+    const { keys: _held, ...decisionInput } = decision.input;
+    const listText = independentCanonical({
+      iat: Math.floor(Date.parse('2026-11-02T00:00:00Z') / 1000),
+      identities: [{ renderer_version: 'sess-html-form-3', since: '2026-11-02' }],
+      iss: FIXTURE_ISSUER,
+      seq: 2,
+      sess_renderer_identities: 1,
+    });
+    const [p, payload, signature] = signPayload(listText, {
+      alg: 'EdDSA',
+      kid: 'rfc8032-test-1',
+      typ: 'sess-renderer-identities+jwt',
+    }).split('.') as [string, string, string];
+    return [
+      [
+        'checkClosingAuthenticity',
+        (keyResolver: unknown) => checkClosingAuthenticity({ ...input, keyResolver: keyResolver as never }),
+      ],
+      [
+        'verifyClosingReceipt',
+        (keyResolver: unknown) => verifyClosingReceipt({ ...input, keyResolver: keyResolver as never }),
+      ],
+      [
+        'verifyDecisionReceipt',
+        (keyResolver: unknown) =>
+          verifyDecisionReceipt(
+            { ...decisionInput, keyResolver: keyResolver as never },
+            { now: new Date(now) },
+          ),
+      ],
+      [
+        'verifyRendererIdentities',
+        (keyResolver: unknown) =>
+          verifyRendererIdentities(
+            { protected: p, payload, signature },
+            { issuer: FIXTURE_ISSUER, keyResolver: keyResolver as never },
+          ),
+      ],
+    ] as const;
+  })();
+
+  it('a key set from a resolver whose reading throws: nothing of what was thrown reaches the caller, in every verifier', async () => {
+    for (const [name, verify] of verifiers)
+      for (const [what, thrown, expected] of imitations) {
+        const e = await failureOf(verify(() => trapping(thrown)));
+        expect({ kind: e.kind, code: e.code, message: e.message }, `${name}: ${what}`).toEqual({
+          kind: 'receipt_verification',
+          ...expected,
+        });
+        nothingOf(e, `${name}: ${what}`);
+      }
+  });
+
+  it('a key set from a resolver that is not one keeps the code and message it has always had, in every verifier', async () => {
+    for (const [name, verify] of verifiers)
+      for (const [what, set, code, message] of pinned) {
+        const e = await failureOf(verify(() => set));
+        expect({ kind: e.kind, code: e.code, message: e.message }, `${name}: ${what}`).toEqual({
+          kind: 'receipt_verification',
+          code,
+          message,
+        });
+      }
+  });
+
+  it('the resolver failure itself is unchanged in every verifier, and a cancellation while reading a trapping set stays a cancellation', async () => {
+    for (const [name, verify] of verifiers) {
+      const e = await failureOf(verify(offline));
+      expect(e, name).toMatchObject(RESOLUTION_FAILED);
+      nothingOf(e, name);
+    }
+    const during = new AbortController();
+    await expect(
+      checkClosingAuthenticity(
+        {
+          ...input,
+          keyResolver: () =>
+            new Proxy(
+              { keys: [jwk] },
+              {
+                ownKeys() {
+                  during.abort();
+                  throw new SessError('receipt_verification', DETAIL, { code: 'INVALID_KEY_SET' });
+                },
+              },
+            ),
+        },
+        { signal: during.signal },
+      ),
+    ).rejects.toMatchObject({ kind: 'aborted' });
+  });
+
+  it("the fixed messages are this SDK's own: every key-set and INVALID_JSON message the validators can give", () => {
+    const root = join(import.meta.dirname, '..', '..');
+    const source = ['verify.ts', 'json.ts']
+      .map((f) => readFileSync(join(root, 'src', 'receipts', f), 'utf8'))
+      .join('\n');
+    for (const code of ['INVALID_KEY_SET', 'INVALID_PUBLIC_KEY', 'DUPLICATE_KEY_ID', 'INVALID_JSON']) {
+      const thrown = [
+        ...source.matchAll(new RegExp(`verificationError\\(\\s*'${code}',\\s*'([^']+)'`, 'g')),
+      ].map((m) => m[1]);
+      expect(thrown.length, code).toBeGreaterThan(0);
+      expect([...(KEY_SET_MESSAGES[code] ?? [])].sort(), code).toEqual([...new Set(thrown)].sort());
+    }
+  });
+
+  it('a KEY_RESOLUTION_FAILED imitated from elsewhere than the key lookup is never passed on as one', async () => {
+    // A SessError imitating the lookup's failure, thrown from the caller's own `expected`, is not
+    // the lookup's: it is not thrown on, and the check gives a refusal (as before L-1062).
+    const expectedTrap = new Proxy(
+      { sessionId: KEPT_SESSION },
+      {
+        ownKeys() {
+          throw new SessError('receipt_verification', DETAIL, { code: 'KEY_RESOLUTION_FAILED' });
+        },
+      },
+    );
+    const r = await checkClosingAuthenticity({ ...input, expected: expectedTrap, keys: corpusTrustedKeys() });
+    expect(r).toMatchObject({ valid: false, claims: null });
+    expect(JSON.stringify(r)).not.toContain(DETAIL);
+  });
+
+  // Changed expectations (review): keys the caller supplies are trust input, judged first. Each of
+  // these was a `receipt_malformed` result before L-1062 and is now a TypeError.
+  it('keys supplied directly that are not a key set are a TypeError in every combination, with nothing of a trap', async () => {
+    const empty = { keys: [] };
+    const cases: [string, Promise<unknown>][] = [
+      ['a well-formed receipt', checkClosingAuthenticity({ ...input, keys: empty as never })],
+      ['keys: null', checkClosingAuthenticity({ ...input, keys: null as never })],
+      [
+        'with a key history that holds the key',
+        checkClosingAuthenticity({ ...input, keys: empty as never }, { keyHistory: holds() }),
+      ],
+      [
+        'together with a resolver',
+        checkClosingAuthenticity({ ...input, keys: empty as never, keyResolver: () => corpusTrustedKeys() }),
+      ],
+    ];
+    for (const [what, check] of cases) await expect(check, what).rejects.toBeInstanceOf(TypeError);
+    serveGlobally(new TypeError('network down'));
+    await expect(
+      checkClosingAuthenticity({ ...input, keys: empty as never }, { keyHistory: 'fetch' }),
+      'with a key history that cannot be had',
+    ).rejects.toBeInstanceOf(TypeError);
+    for (const [what, thrown] of imitations) {
+      const e = (await failureOf(
+        checkClosingAuthenticity({ ...input, keys: trapping(thrown) as never }),
+      )) as unknown as Error;
+      expect(e, what).toBeInstanceOf(TypeError);
+      for (const rendered of [e.message, String(e.stack), inspect(e)])
+        expect(rendered, what).not.toContain(DETAIL);
+    }
+  });
+
+  it('reads the input as the caller holds it: inherited fields and getters count, as before', async () => {
+    const inherited = Object.create({ ...input, keys: corpusTrustedKeys() }) as typeof input;
+    class Accessors {
+      get receipt() {
+        return input.receipt;
+      }
+      get issuer() {
+        return input.issuer;
+      }
+      get audience() {
+        return input.audience;
+      }
+      get expected() {
+        return input.expected;
+      }
+      get rounds() {
+        return input.rounds;
+      }
+      get keyResolver() {
+        return () => corpusTrustedKeys();
+      }
+    }
+    for (const given of [inherited, new Accessors()])
+      await expect(checkClosingAuthenticity(given as never)).resolves.toMatchObject({
+        valid: true,
+        reason: null,
+        context: { status: 'verified', checked: ['session_id'] },
+        round_set: 'matched',
+      });
+  });
+
   it('the public entry and the built package (its ./receipts export) behave the same', async () => {
     expect(publicReceipts.checkClosingAuthenticity).toBe(checkClosingAuthenticity);
     const root = join(import.meta.dirname, '..', '..');
@@ -1404,5 +1701,21 @@ describe('checkClosingAuthenticity when the keys cannot be had (L-1062)', async 
     await expect(
       built.checkClosingAuthenticity({ ...input, receipt: MALFORMED[1]!, keyResolver: offline }),
     ).resolves.toMatchObject({ valid: false, reason: 'receipt_malformed' });
+    // A trapping set from the resolver: only this SDK's fixed text, in the built package too (an
+    // imitation is made with the built package's own SessError, as a caller of it would).
+    const builtRoot = (await import(
+      pathToFileURL(join(root, manifest.exports['.']!.import)).href
+    )) as typeof import('../../src/index.js');
+    for (const [what, thrown, expected] of imitationsOf(builtRoot.SessError)) {
+      const e = await failureOf(
+        built.checkClosingAuthenticity({ ...input, keyResolver: () => trapping(thrown) as never }),
+      );
+      expect({ kind: e.kind, code: e.code, message: e.message }, what).toEqual({
+        kind: 'receipt_verification',
+        ...expected,
+      });
+      for (const rendered of [e.message, JSON.stringify(e), String(e.stack), inspect(e)])
+        expect(rendered, what).not.toContain(DETAIL);
+    }
   });
 });
