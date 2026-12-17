@@ -377,8 +377,9 @@ function headerKid(jws: unknown): string {
  * material for the issuer, then its key's standing at its signed `iat`; once all of that passed, a
  * closing receipt signed in the future is refused as `not_yet_valid`. Every refusal is a typed
  * result; throws a TypeError only for invalid input or options (no trusted issuer or workspace,
- * malformed bindings or rounds, keys and a resolver both, no keys without a history), and passes
- * on a cancellation or a key resolver's own failure.
+ * malformed bindings or rounds, keys and a resolver both, no keys without a history, keys that are
+ * not a key set), and passes on a cancellation, or a key resolver's failure
+ * (`KEY_RESOLUTION_FAILED`, or the error of a key set it returned that is not one).
  */
 export async function checkClosingAuthenticity(
   input: CheckClosingAuthenticityInput,
