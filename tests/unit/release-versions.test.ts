@@ -9,7 +9,7 @@
 // version bump updates them (was the SDK 0.10.0 with @sess.si/mcp 0.10.0 released with it; mcp's
 // test below now holds it to the published pin instead of to the package version, since this
 // release does not bump it).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SDK_VERSION } from '../../src/internal/version.js';
@@ -30,6 +30,28 @@ const released = [...text('CHANGELOG.md').matchAll(/^## (\d+\.\d+\.\d+) — (.+)
   .filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m[2]!))
   .map((m) => m[1]!);
 const installable = released.includes(sdk) ? sdk : released[0]!;
+
+/**
+ * Each sentence that names `version` (not a candidate such as `version-rc.1`) and says it is not
+ * published, and each line of `version`'s own section of a CHANGELOG.md that says so (Fable message
+ * 836 item 2b).
+ */
+function unpublishedLines(files: Record<string, string>, version: string): string[] {
+  const v = version.replace(/\./g, '\\.');
+  const named = new RegExp(`(?<![\\w.-])${v}(?![\\w-]|\\.\\d)`);
+  const unpublished = /not yet published|not published|unpublished/i;
+  const found: string[] = [];
+  for (const [file, body] of Object.entries(files)) {
+    for (const sentence of body.replace(/\s+/g, ' ').split(/(?<=[.!?:])\s/))
+      if (named.test(sentence) && unpublished.test(sentence)) found.push(`${file}: ${sentence}`);
+    if (file.endsWith('CHANGELOG.md')) {
+      const own = new RegExp(`^## ${v}(?![\\w.-])[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm');
+      for (const line of (own.exec(body)?.[1] ?? '').split('\n'))
+        if (unpublished.test(line)) found.push(`${file}: ${line}`);
+    }
+  }
+  return found;
+}
 
 describe('the 0.11.0 release versions', () => {
   it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
@@ -117,6 +139,75 @@ describe('the 0.11.0 release versions', () => {
       ...text('docs/migration.md').matchAll(/npm install --save-exact @sess\.si\/sdk@([^\s`]+)/g),
     ];
     expect(migration.map((m) => m[1])).toEqual([installable]);
+  });
+
+  // Fable message 836 item 2b: "The release check refuses a tag of a version while any line in the
+  // package says that version is not published." Once the package version's changelog entry is dated
+  // (the state above), no file either package packs says that version is not yet published, nor do
+  // docs/api.md and the connector's README, packed or not. Each package's `files` names what it
+  // packs; `dist/` is built from `src/**/*.ts`, so its source is read. Before the release, the
+  // expectations above stand alone.
+  it('once released, no shipped line says the package version is not yet published', () => {
+    if (installable !== sdk) return;
+    const walk = (dir: string): string[] =>
+      readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
+      );
+    const packed = (base: string) =>
+      (json(join(base, 'package.json')).files as string[]).flatMap((entry) =>
+        entry === 'dist/' ? walk(join(base, 'src')) : [join(base, entry)],
+      );
+    const files = [
+      ...new Set([...packed('.'), ...packed('adapters/mcp'), 'docs/api.md', 'adapters/mcp/README.md']),
+    ];
+    expect(files).toEqual(
+      expect.arrayContaining([
+        'README.md',
+        'CHANGELOG.md',
+        'adapters/mcp/CHANGELOG.md',
+        'adapters/mcp/compatibility.json',
+        'src/index.ts',
+        'adapters/mcp/src/tools.ts',
+      ]),
+    );
+    expect(unpublishedLines(Object.fromEntries(files.map((f) => [f, text(f)])), sdk)).toEqual([]);
+    // The two "In <version>, not yet published." lines read "Since <version>." at the release.
+    for (const file of ['docs/api.md', 'adapters/mcp/README.md']) {
+      expect(text(file), file).toContain(`Since ${sdk}.`);
+      expect(text(file), file).not.toContain(`In ${sdk}, not yet published`);
+    }
+  });
+
+  it('the not-yet-published scan finds each form it refuses, and passes other versions (controls)', () => {
+    expect(
+      unpublishedLines(
+        {
+          'a.md': 'In 1.2.0, not yet published. `answer` answers.',
+          'b.md': '`1.1.0` is the current release; `1.2.0` is not\n  yet published.',
+          'c.json': '{ "status": "1.2.0 was prepared, not yet published, with schema 9." }',
+          'CHANGELOG.md':
+            '# Changelog\n\n## 1.2.0\n\nPrepared, not yet published.\n\n## 1.1.0 — 2026-01-01\n',
+        },
+        '1.2.0',
+      ),
+    ).toEqual([
+      'a.md: In 1.2.0, not yet published.',
+      'b.md: `1.1.0` is the current release; `1.2.0` is not yet published.',
+      'c.json: "1.2.0 was prepared, not yet published, with schema 9." }',
+      // Once as the sentence that follows its heading, once as a line of the version's own section.
+      'CHANGELOG.md: # Changelog ## 1.2.0 Prepared, not yet published.',
+      'CHANGELOG.md: Prepared, not yet published.',
+    ]);
+    expect(
+      unpublishedLines(
+        {
+          'a.md': 'Since 1.2.0. The unpublished 1.2.0-rc.1 below. 1.2.01 is not published.',
+          'CHANGELOG.md':
+            '## 1.2.0 — 2026-01-02\n\n- Shipped.\n\n## 1.0.0 — 2025-01-01\n\nUnpublished candidate.\n',
+        },
+        '1.2.0',
+      ),
+    ).toEqual([]);
   });
 
   // ASTRA-SDK-105-1: the README installs and names the published release (the record's

@@ -32,7 +32,7 @@ import {
   type AnswerInput,
   type AnswerOptions,
 } from '../../src/index.js';
-import { ANSWER_EXIT, ANSWER_WORDS, runAnswer } from '../../src/cli/answer.js';
+import { ANSWER_EXIT, ANSWER_USAGE, ANSWER_WORDS, runAnswer } from '../../src/cli/answer.js';
 import { json } from '../fixtures/api.js';
 import {
   canonicalJson,
@@ -1267,6 +1267,18 @@ describe('sess answer', () => {
     expect(r.out.stdout).toBe(
       `${ANSWER_WORDS.notAnswered} ${ANSWER_WORDS.action}\n  Code        ACTION_NOT_FOUND\n`,
     );
+  });
+
+  it('its retry words name the grant file and the saved request (Fable message 836 item 3b)', () => {
+    // Recovery depends on the original request and its grant, not on sending the same data again.
+    expect(ANSWER_USAGE).toContain(
+      '\nIf it does not finish, run the same command again with the same grant file in place: it sends the same saved request, never a second answer.\n',
+    );
+    expect(ANSWER_WORDS.unknown).toBe(
+      'It is not known whether the answer was accepted. Run the same command again with the same grant file in place: it sends the same saved request, never a second answer.',
+    );
+    for (const old of ['it sends the same answer, never a second one'])
+      expect(`${ANSWER_USAGE}${ANSWER_WORDS.unknown}`).not.toContain(old);
   });
 
   it('an uncertain send is exit 4; a later refusal says what Sess answered, never "Not answered"', async () => {

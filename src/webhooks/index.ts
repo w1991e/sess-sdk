@@ -33,7 +33,7 @@ export interface AskClosed {
   ask_id: string;
   /** `max`: the last place was started; `owner`: you closed it. */
   closed_by: 'max' | 'owner';
-  /** How many people had started when it closed. */
+  /** How many exchanges had started when it closed. */
   started: number;
   /** When it closed (ISO 8601, milliseconds, UTC). */
   closed_at: string;
