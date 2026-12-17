@@ -231,7 +231,39 @@ describe('sessions.exportDecisionBundle (L-1047)', () => {
       'a key of another algorithm',
       (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], alg: 'RS256' }] } }),
     ],
+    ['a key with no x', (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], x: undefined }] } })],
+    [
+      'a key on another curve',
+      (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], crv: 'X25519' }] } }),
+    ],
+    ['a key for another use', (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], use: 'enc' }] } })],
     ['a revision envelope that is not an object', (b: Body) => ({ ...b, revision_envelope: null })],
+    ['an empty revision envelope', (b: Body) => ({ ...b, revision_envelope: {} })],
+    [
+      'a revision envelope without its titles',
+      (b: Body) => {
+        const { titles: _, ...envelope } = b.revision_envelope as Record<string, unknown>;
+        return { ...b, revision_envelope: envelope };
+      },
+    ],
+    [
+      'a revision envelope whose titles lack owner_name',
+      (b: Body) => {
+        const envelope = b.revision_envelope as Record<string, unknown> & { titles: Record<string, unknown> };
+        const { owner_name: _, ...titles } = envelope.titles;
+        return { ...b, revision_envelope: { ...envelope, titles } };
+      },
+    ],
+    [
+      'a revision envelope whose agent_target lacks its name',
+      (b: Body) => {
+        const envelope = b.revision_envelope as Record<string, unknown> & {
+          agent_target: Record<string, unknown>;
+        };
+        const { name: _, ...agentTarget } = envelope.agent_target;
+        return { ...b, revision_envelope: { ...envelope, agent_target: agentTarget } };
+      },
+    ],
   ] as const)('refuses a body with %s as a protocol fault, before any verification', async (_, change) => {
     const body = change(structuredClone((await realBundle(2)) as Body));
     const fetch = vi.fn(async () => json(body));
@@ -242,6 +274,25 @@ describe('sessions.exportDecisionBundle (L-1047)', () => {
       ),
     ).rejects.toMatchObject({ kind: 'protocol', code: 'INVALID_RESPONSE', attempts: 1 });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the pairings the contract allows (v1 with an envelope, v2 without) for the verifier to refuse', async () => {
+    const v1 = (await realBundle(1)) as Body;
+    const v2 = (await realBundle(2)) as Body;
+    const v1WithEnvelope = { ...v1, revision_envelope: v2.revision_envelope };
+    const { revision_envelope: _, ...v2WithoutEnvelope } = v2;
+    const options = { issuer: CORPUS_ISSUER, trustedKeys: corpusTrustedKeys(), now: CORPUS_NOW };
+    for (const [body, reason] of [
+      [v1WithEnvelope, 'malformed'],
+      [v2WithoutEnvelope, 'revision'],
+    ] as const) {
+      const exported = await new Sess({
+        apiKey: API_KEY,
+        fetch: vi.fn(async () => json(body)),
+      }).sessions.exportDecisionBundle(CORPUS_SESSION, CORPUS_EVENT);
+      expect(exported.data).toEqual(body);
+      expect(await verifyDecisionBundle(exported.data, options)).toMatchObject({ valid: false, reason });
+    }
   });
 
   it('returns a described bundle with a bad signature or another context as it came: the verifier refuses it', async () => {

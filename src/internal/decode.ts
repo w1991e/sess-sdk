@@ -1,4 +1,5 @@
 import { SessError } from '../errors.js';
+import { parseFullRevisionEnvelope } from '../receipts/envelope.js';
 import type {
   AcceptedResponse,
   AddressNames,
@@ -640,15 +641,20 @@ export function decodeRedelivery(value: unknown, expectedEvent: string): Redeliv
 /**
  * A decision bundle as exported: the members the contract's DecisionBundle requires, of the types
  * it declares, and a version it describes (1 or 2), so the declared type is true; anything else is
- * the protocol fault. Bounds, digests, the signature and the context are verifyDecisionBundle's to
- * judge. The body is returned exactly as parsed, never rebuilt.
+ * the protocol fault; a revision envelope is read in full (below). Bounds, digests, the signature
+ * and the context are verifyDecisionBundle's to judge. The body is returned exactly as parsed,
+ * never rebuilt.
  */
 export function decodeExportedBundle(value: unknown): ExportedDecisionBundle {
   const v = object(value);
   if (v.type !== 'sess.decision-bundle' || (v.version !== 1 && v.version !== 2)) protocol();
   string(v.receipt, undefined, 32768);
-  // Absent beside a receipt v1; an object beside a receipt v2. Its members are the verifier's.
-  if (v.revision_envelope !== undefined) object(v.revision_envelope);
+  // Optional at either version (the contract ties it to neither). When present, a full envelope by
+  // the receipts' own strict reader: every required member, `titles` and `agent_target` included.
+  // That reader is stricter than the schema (ID prefixes, the shared title rule), but the verifier
+  // refuses the same envelopes with `revision`. Only its verdict is used; the body is not rebuilt.
+  if (v.revision_envelope !== undefined && parseFullRevisionEnvelope(v.revision_envelope) === null)
+    protocol();
   const content = object(v.content);
   object(content.surface);
   object(content.input);
