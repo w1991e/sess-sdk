@@ -130,7 +130,7 @@ if (result.valid) {
 }
 ```
 
-`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.
+`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`. If your `keyResolver` cannot supply keys, `checkClosingAuthenticity` gives no result and throws its error (`receipt_verification`, `KEY_RESOLUTION_FAILED`): nothing about the record was judged. Check again once the keys are available.
 
 ## Ask one question
 
@@ -342,15 +342,16 @@ receipt audience for this question. Creation is attempted once; an uncertain cre
    by reading it back;
 7. returns frozen typed values. Later calls return the same result without network access.
 
-| Error                                                         | Meaning                                    |
-| ------------------------------------------------------------- | ------------------------------------------ |
-| `wait_ended` `WAIT_TIMEOUT`, or `aborted`                     | Local wait ended; call `answer()` again    |
-| `wait_ended` `REVISION_SUPERSEDED`, `CLOSED_WITHOUT_RESPONSE` | The question is no longer the current step |
-| `wait_ended` `LINK_EXPIRED`                                   | The link closed with no answer; final      |
-| `receipt_verification`                                        | Not accepted; nothing was completed        |
-| `api` 401, 403 or 404                                         | Access revoked, or the Session is gone     |
-| `api` with `outcome: "rejected"`                              | The completion was refused                 |
-| Any error with `outcome: "unknown"`                           | Completion not confirmed; call again       |
+| Error                                                         | Meaning                                                                                                                                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wait_ended` `WAIT_TIMEOUT`, or `aborted`                     | Local wait ended; call `answer()` again                                                                                                                                                                                   |
+| `wait_ended` `REVISION_SUPERSEDED`, `CLOSED_WITHOUT_RESPONSE` | The question is no longer the current step                                                                                                                                                                                |
+| `wait_ended` `LINK_EXPIRED`                                   | The link closed with no answer; final                                                                                                                                                                                     |
+| `receipt_verification` `KEY_RESOLUTION_FAILED`                | Sess's keys were unavailable, so the answer is not verified and nothing was completed. This does not establish whether an answer was accepted. Call `answer()` again on the same handle; the person does not answer again |
+| `receipt_verification`, any other code                        | The answer did not verify; nothing was released or completed. This does not establish whether an answer was accepted                                                                                                      |
+| `api` 401, 403 or 404                                         | Access revoked, or the Session is gone                                                                                                                                                                                    |
+| `api` with `outcome: "rejected"`                              | The completion was refused                                                                                                                                                                                                |
+| Any error with `outcome: "unknown"`                           | Completion not confirmed; call again                                                                                                                                                                                      |
 
 **Advanced: link lifetime.** `sess.ask()` and `sessions.create()` take an optional `expires_in`, in
 whole seconds from creation: from 30 up to your plan's link lifetime (Sess checks the ceiling;

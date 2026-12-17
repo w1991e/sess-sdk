@@ -48,7 +48,13 @@ import {
   type ReceiptKeyHistoryOption,
   type ReceiptSigningKey,
 } from './key-history.js';
-import type { ReceiptKeySet } from './verify.js';
+import {
+  isKeyLookupError,
+  KEY_SET_MESSAGES,
+  resolvedKeySetError,
+  validateKeySet,
+  type ReceiptKeySet,
+} from './verify.js';
 
 /** What the historical check answers, as its result names it. */
 export const RECEIPT_AUTHENTICITY_CHECK = 'authenticity_at_signing';
@@ -371,8 +377,9 @@ function headerKid(jws: unknown): string {
  * material for the issuer, then its key's standing at its signed `iat`; once all of that passed, a
  * closing receipt signed in the future is refused as `not_yet_valid`. Every refusal is a typed
  * result; throws a TypeError only for invalid input or options (no trusted issuer or workspace,
- * malformed bindings or rounds, keys and a resolver both, no keys without a history), and passes
- * on a cancellation or a key resolver's own failure.
+ * malformed bindings or rounds, keys and a resolver both, no keys without a history, keys that are
+ * not a key set), and passes on a cancellation, or a key resolver's failure
+ * (`KEY_RESOLUTION_FAILED`, or the error of a key set it returned that is not one).
  */
 export async function checkClosingAuthenticity(
   input: CheckClosingAuthenticityInput,
@@ -394,7 +401,10 @@ export async function checkClosingAuthenticity(
   const receipt = input?.receipt;
   const iat = signedIssuedAt(receipt);
   const judged_at = iat === null ? null : new Date(iat * 1000).toISOString();
-  const expected = input?.expected ?? {};
+  const issuer = input?.issuer;
+  const rawExpected = input?.expected;
+  const rounds = input?.rounds;
+  const expected = rawExpected ?? {};
   const checked = [
     ...(expected.sessionId !== undefined ? (['session_id'] as const) : []),
     ...(expected.closureId !== undefined ? (['closure_id'] as const) : []),
@@ -405,9 +415,35 @@ export async function checkClosingAuthenticity(
     judged_at,
     live_eligibility: null,
   } as const;
+  // The keys are trust input, never evidence (L-1062). Keys the caller supplies are checked first,
+  // as checkReceiptAuthenticity checks its trusted keys: invalid ones are a TypeError.
+  // Only this SDK's fixed text is used, never anything caught from the value itself.
+  const suppliedKeys = input?.keys;
+  let keys: ReceiptKeySet | undefined;
+  if (suppliedKeys !== undefined)
+    try {
+      keys = validateKeySet(suppliedKeys);
+    } catch (e) {
+      const own = resolvedKeySetError(e);
+      const message =
+        own.code === 'KEY_RESOLUTION_FAILED'
+          ? (KEY_SET_MESSAGES.INVALID_KEY_SET?.[0] as string)
+          : own.message;
+      throw new TypeError(`checkClosingAuthenticity: ${message}`);
+    }
   try {
+    // Each field read once, as the caller's object holds it (own or inherited), and the checked
+    // keys in place of the supplied ones.
     const verified = await verifyClosingReceiptWith(
-      input as VerifyClosingReceiptInput,
+      {
+        receipt,
+        issuer,
+        audience: input?.audience,
+        expected: rawExpected,
+        rounds,
+        keys,
+        keyResolver: input?.keyResolver,
+      } as VerifyClosingReceiptInput,
       options?.signal ? { signal: options.signal } : {},
       loader,
     );
@@ -428,7 +464,7 @@ export async function checkClosingAuthenticity(
       reason: null,
       ...rest,
       context: { status: checked.length > 0 ? 'verified' : 'unchecked', checked },
-      round_set: input.rounds !== undefined ? 'matched' : 'not_checked',
+      round_set: rounds !== undefined ? 'matched' : 'not_checked',
       claims: verified.claims,
       signing_key: verified.signingKey ?? null,
     };
@@ -438,6 +474,10 @@ export async function checkClosingAuthenticity(
     const code = e.code ?? '';
     if (CLOSING_INPUT_ERRORS.has(code) || code === 'INVALID_KEY_HISTORY')
       throw new TypeError(`checkClosingAuthenticity: ${e.message}`);
+    // The keys could not be had (the resolver failed, or the set it returned is not one): nothing
+    // about the receipt was judged, so no reason is given. Only the lookup's own fresh errors, with
+    // this SDK's fixed text, are passed on; an imitation from anywhere else is not.
+    if (isKeyLookupError(e)) throw e;
     const reason = CLOSING_REASONS[code] ?? 'receipt_malformed';
     const forTheKey = reason === 'key_window' || reason === 'key_compromised' || reason === 'key_withdrawn';
     return {
@@ -447,7 +487,7 @@ export async function checkClosingAuthenticity(
       context: { status: reason === 'context_mismatch' ? 'mismatch' : 'not_checked', checked },
       round_set: 'not_checked',
       claims: null,
-      signing_key: forTheKey ? signingKeyFor(source, input.issuer, headerKid(receipt)) : null,
+      signing_key: forTheKey ? signingKeyFor(source, issuer, headerKid(receipt)) : null,
     };
   }
 }

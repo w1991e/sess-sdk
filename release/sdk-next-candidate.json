@@ -3,8 +3,8 @@
   "name": "@sess.si/sdk",
   "version": "0.11.0",
   "filename": "sess.si-sdk-0.11.0.tgz",
-  "sha256": "d5e49b3e33e61df9eb6e644f4e4beef08e8545b16925cf56f33f1f3b93a4e771",
-  "integrity": "sha512-vmRrXLy3BqewlQ+bOQ/327T8G9h8ZJW+ExcSLVfqC2kmEbatnX9N4GRiANaiP5j/jM+i53Oezg6/HvhrhMeIzA==",
+  "sha256": "47e7cd7c0d5c01d43cba3db93251923295b8631d264c7b62270d6001b239b993",
+  "integrity": "sha512-48l/C46d+X01j3dJBLkC6U6bhF8yc0wAR0zg1nD+08XS/kJCSXPo/PWjDSjcOOLASSzCdipzdOtAJgb3yW8s5g==",
   "package": {
     "license": "Apache-2.0",
     "dependencies": {
