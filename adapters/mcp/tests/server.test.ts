@@ -271,6 +271,22 @@ describe('MCP server', () => {
     const RESPONDENTS_DESCRIPTION =
       'A respondent is one start, not one person: one person can start more than once.';
     const PINNED_RESPONDENTS_DESCRIPTION = 'A respondent is a browser, not a person.';
+    // And they stand for the counting lines of `respondents.max` and `respondents.respondent_expires_in`
+    // (Sess L-946; Fable message 838 items 3a and 3b): exchanges that start, not people. Only those
+    // two descriptions changed; the hashes are taken with the descriptions they had when pinned, and
+    // the new descriptions are asserted just after.
+    const MAX_DESCRIPTION =
+      'The maximum number of exchanges that can start: at least 2, at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100). ' +
+      'The cap is exact: it is checked at each start, so it cannot be overshot.';
+    const PINNED_MAX_DESCRIPTION =
+      'How many people may start: at least 2, at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100). ' +
+      'The cap is exact: it is checked when a person starts, so it cannot be overshot.';
+    const RESPONDENT_EXPIRES_IN_DESCRIPTION =
+      'Advanced: each respondent’s link life from its start, in whole seconds, at least 30, never past the deadline. ' +
+      'Leave it out to use what remains of the deadline.';
+    const PINNED_RESPONDENT_EXPIRES_IN_DESCRIPTION =
+      'Advanced: each person’s link life from when they start, in whole seconds, at least 30, never past the deadline. ' +
+      'Leave it out to use what remains of the deadline.';
     const asPinned = <T extends object>(name: string, tool: T): T => {
       if (name !== 'sess_ask') return tool;
       const current = tool as Record<string, any>;
@@ -287,14 +303,36 @@ describe('MCP server', () => {
                 RESPONDENTS_DESCRIPTION,
                 PINNED_RESPONDENTS_DESCRIPTION,
               ),
+              properties: {
+                ...respondents.properties,
+                max: {
+                  ...respondents.properties.max,
+                  description: respondents.properties.max.description.replace(
+                    MAX_DESCRIPTION,
+                    PINNED_MAX_DESCRIPTION,
+                  ),
+                },
+                respondent_expires_in: {
+                  ...respondents.properties.respondent_expires_in,
+                  description: respondents.properties.respondent_expires_in.description.replace(
+                    RESPONDENT_EXPIRES_IN_DESCRIPTION,
+                    PINNED_RESPONDENT_EXPIRES_IN_DESCRIPTION,
+                  ),
+                },
+              },
             },
           },
         },
       } as T;
     };
-    expect(TOOLS.find((t) => t.name === 'sess_ask')!.inputSchema.properties.respondents.description).toBe(
+    const askRespondents = TOOLS.find((t) => t.name === 'sess_ask')!.inputSchema.properties.respondents;
+    expect(askRespondents.description).toBe(
       'Advanced: one link that many people can answer, each on their own page. Leave it out to ask one person. ' +
         `${RESPONDENTS_DESCRIPTION} Read their answers with sess_response.`,
+    );
+    expect(askRespondents.properties.max.description).toBe(MAX_DESCRIPTION);
+    expect(askRespondents.properties.respondent_expires_in.description).toBe(
+      RESPONDENT_EXPIRES_IN_DESCRIPTION,
     );
     const hashes = (version: string) =>
       Object.fromEntries(

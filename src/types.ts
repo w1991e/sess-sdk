@@ -259,8 +259,8 @@ export interface CreateAskRequest {
   interaction: InteractiveInteraction;
   respondents: {
     /**
-     * How many people may start: at least 2, at most the plan's active-Session limit (Free 25,
-     * Starter 50, Pro 100; a trial Ask 2). Exact: it is checked when a person starts.
+     * The maximum number of exchanges that can start: at least 2, at most the plan's active-Session
+     * limit (Free 25, Starter 50, Pro 100; a trial Ask 2). Exact: it is checked at each start.
      */
     max: number;
     /** Advanced: one required "Your name" text field, named `name`, before the first field. Default false. */
