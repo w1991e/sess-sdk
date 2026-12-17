@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 — unreleased
+## 0.11.0 — 2026-12-18
 
 - Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends the
   answer, checks the signed file and returns once it is saved. Calling it again sends the same
@@ -26,6 +26,8 @@
 - The documentation of `sess.inbox.retire` said a retired inbox's name can name a new inbox. It
   cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
   another available name. To use its address again later, pause the inbox instead.
+- The 0.10.0 notes said an inbox keeps what people send until you read it. Reading deletes nothing
+  and keeps nothing longer: each answer is kept for your plan's retention period.
 - Contract snapshot from Sess runtime commit `5e0d545` (see `contract/contract-lock.json`). Generated
   types now include `GET /s/{token}` (`readLink`) and its schemas, `accepted_through` on accepted
   answers, `can_start` and `missing` on an agent address's sharing settings, and
@@ -34,7 +36,7 @@
 - `checkClosingAuthenticity` no longer reports a genuine closing receipt as `receipt_malformed` when
   its keys are unavailable. If your `keyResolver` fails, it throws `KEY_RESOLUTION_FAILED` (kind
   `receipt_verification`), as `verifyClosingReceipt` does; if the set your resolver returns is not a
-  key set, it throws that set's error (`INVALID_KEY_SET`, `INVALID_PUBLIC_KEY` or
+  key set, it throws that set's error (`INVALID_JSON`, `INVALID_KEY_SET`, `INVALID_PUBLIC_KEY` or
   `DUPLICATE_KEY_ID`); keys you pass that are not a key set throw a TypeError. Check again once the
   keys are available.
 - The documentation of `answer()`'s errors said a `receipt_verification` error means "Not accepted".
