@@ -185,6 +185,8 @@ const ADDED = {
     'KeptAnswerCheck',
     'KeptAnswerExpectation',
     'checkKeptAnswer',
+    // L-1047 (unreleased): the type of an owner's exported decision bundle, the generated body.
+    'ExportedDecisionBundle',
     'keepLink',
     'linkGrant',
     'linkStatus',
@@ -388,6 +390,8 @@ describe('public exports', () => {
       'complete',
       'constructor',
       'create',
+      // L-1047 (unreleased): the owner's export of one accepted answer's decision bundle.
+      'exportDecisionBundle',
       'listDeliveries',
       'listEvents',
       'publish',
