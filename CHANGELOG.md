@@ -31,6 +31,16 @@
   answers, `can_start` and `missing` on an agent address's sharing settings, and
   `Sess-Inbox-Resolution` on responses that return a single inbox. The inbox answer type drops
   `revision_envelope`, which Sess never returned there.
+- `checkClosingAuthenticity` no longer reports a genuine closing receipt as `receipt_malformed` when
+  its keys are unavailable. If your `keyResolver` fails, it throws `KEY_RESOLUTION_FAILED` (kind
+  `receipt_verification`), as `verifyClosingReceipt` does; if the set your resolver returns is not a
+  key set, it throws that set's error (`INVALID_KEY_SET`, `INVALID_PUBLIC_KEY` or
+  `DUPLICATE_KEY_ID`); keys you pass that are not a key set throw a TypeError. Check again once the
+  keys are available.
+- The documentation of `answer()`'s errors said a `receipt_verification` error means "Not accepted".
+  A verification failure does not establish whether an answer was accepted. When Sess's keys were
+  unavailable (`KEY_RESOLUTION_FAILED`) the answer may have arrived and is only not verified yet:
+  call `answer()` again on the same handle. The person does not answer again.
 
 ## 0.10.1 — 2026-12-16
 
