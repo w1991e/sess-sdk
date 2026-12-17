@@ -324,8 +324,8 @@ from `@sess.si/sdk/receipts` ([Security](docs/security.md#decision-bundles)). Fo
 [closing-receipt-v1](docs/spec/closing-receipt-v1.md).
 
 To give someone a decision bundle for one of your answers, export it with your API key:
-`sess.sessions.exportDecisionBundle(sessionId, eventId)` returns it exactly as Sess sent it, for
-you to check with `verifyDecisionBundle` and share ([API](docs/api.md#owner-resources)).
+`sess.sessions.exportDecisionBundle(sessionId, eventId)` returns it exactly as Sess sent it. Check
+it with `verifyDecisionBundle` before you share it ([API](docs/api.md#owner-resources)).
 
 ## Show the link as a QR code
 
