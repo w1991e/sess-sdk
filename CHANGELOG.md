@@ -26,6 +26,11 @@
 - The documentation of `sess.inbox.retire` said a retired inbox's name can name a new inbox. It
   cannot: retiring closes the inbox for good and frees a place on your plan, and a new inbox needs
   another available name. To use its address again later, pause the inbox instead.
+- Contract snapshot from Sess runtime commit `5e0d545` (see `contract/contract-lock.json`). Generated
+  types now include `GET /s/{token}` (`readLink`) and its schemas, `accepted_through` on accepted
+  answers, `can_start` and `missing` on an agent address's sharing settings, and
+  `Sess-Inbox-Resolution` on responses that return a single inbox. The inbox answer type drops
+  `revision_envelope`, which Sess never returned there.
 
 ## 0.10.1 — 2026-12-16
 
