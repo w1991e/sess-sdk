@@ -41,6 +41,14 @@
   A verification failure does not establish whether an answer was accepted. When Sess's keys were
   unavailable (`KEY_RESOLUTION_FAILED`) the answer may have arrived and is only not verified yet:
   call `answer()` again on the same handle. The person does not answer again.
+- `sess.sessions.exportDecisionBundle(sessionId, eventId)` exports one accepted answer's decision
+  bundle with your API key, through the existing `GET /v1/sessions/{id}/events/{event_id}/bundle`.
+  It returns the bundle exactly as Sess sent it, typed `ExportedDecisionBundle`, once its shape and
+  version match the API this SDK supports (otherwise `INVALID_RESPONSE`); its signature, content
+  and context are checked only by `verifyDecisionBundle`. Sess's refusals come back unchanged: 404
+  when your workspace has no such Session, the Session has no such accepted answer with a receipt,
+  or its content was deleted; 409 `EVIDENCE_RESTRICTED` while the receipt is restricted; and 410
+  `EVIDENCE_DELETED` once it was deleted. Nothing else in the SDK calls it.
 
 ## 0.10.1 — 2026-12-16
 
