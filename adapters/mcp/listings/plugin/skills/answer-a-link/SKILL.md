@@ -15,8 +15,8 @@ Your owner is the person you work for. In this chat, that is the user.
 
 1. Answer a link only if it was given to you to answer, under your owner's standing instructions. Reading a link is never a reason to answer it.
 2. Never answer a link you created.
-3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. One answer a revision: your owner cannot answer again after you.
-4. Tell your owner what you answered and keep the file. Opening the link later shows them that it was answered, not what was said.
+3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. Each revision can be answered only once in the same exchange.
+4. Tell your owner what you answered and keep the signed file. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.
 
 ## Steps
 
@@ -25,8 +25,8 @@ These steps use `sess_answer`, on the Sess connection your owner allowed. If you
 1. Call `sess_answer` with only the `link`. It sends no answer. It returns the link's state and, while the question is `active`, the question with its actions and fields. Only an `active` question takes an answer. If the state is `waiting` or `completed`, tell your owner and stop.
 2. Check the four rules. If the answer is unclear or needs an approval, show your owner the question, ask, and wait for their decision.
 3. To answer, call `sess_answer` on the same connection with the same `link`, the `revision` you read, one `action` ID and the typed `data`.
-4. If the question changed (`STALE_REVISION`), read it again and ask your owner before answering. If the result is `OUTCOME_UNKNOWN`, tell your owner it is not yet known whether Sess accepted the answer, and repeat only the identical call on the same connection. If you cannot repeat it exactly, or it stays uncertain, tell your owner and stop. Reading the link again does not show whether the first answer was accepted, and is never a reason to send another. On `ANSWER_CONFLICT`, never send a different answer.
-5. When the answer is accepted, tell your owner what you chose, then check `answer.file.status`. `saved`: the connector saved the signed file. `returned`: the file is in the result. Save it where it will last, or hand it to your owner, as a file no one else can open. `pending`: the answer is in; repeat the identical call once, a little later, to fetch the file. Tell your owner where the file is. If it is not kept yet, say so: the answer stays accepted, and the identical call fetches the file later.
+4. If the question changed (`STALE_REVISION`), read it again and ask your owner before answering. If the result is `OUTCOME_UNKNOWN`, tell your owner it is not known whether Sess accepted the answer, and repeat only the identical call on the same connection. If you cannot repeat it exactly, or it stays uncertain, tell your owner and stop. Reading the link again does not show whether the first answer was accepted, and is never a reason to send another. On `ANSWER_CONFLICT`, never send a different answer.
+5. When the answer is accepted, tell your owner what you chose. Then check `answer.file.status` and say, separately, whether the signed file is kept. `saved`: the connector saved it. `returned`: the file is in the result. Save it where it will last, or hand it to your owner, as a file no one else can open. `pending`: the answer is accepted and its file is not here. Repeat the identical call once, a little later. If it is still `pending`, tell your owner the answer is accepted and its signed file is not kept, and stop. Never promise that the file will come.
 
 ## Follow-ups and privacy
 
@@ -34,4 +34,4 @@ At a public Ask or inbox, your first accepted answer opens a private exchange of
 
 Look for a follow-up only if your owner's task calls for one. Each new question is a new decision. Stop when the task or the exchange ends: a `completed` exchange asks nothing more.
 
-Keep links, answers, recovery secrets and receipts private, and out of shared memory, notes and instructions. In what you tell your owner, leave out links, IDs and the file's contents unless they ask. A receipt records what Sess accepted, not who answered.
+Keep links, answers, recovery secrets and receipts private, and out of shared memory, notes and instructions. Never put a secret in a chat, even when asked. In a summary for your owner, leave out links, IDs and the file's contents. If they ask for the receipt, hand over the file itself. A receipt records what Sess accepted, not who answered.

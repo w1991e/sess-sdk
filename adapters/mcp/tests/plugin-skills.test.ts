@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 import { checkSkillFiles, skillFiles } from '../scripts/listing.mjs';
+import { A4_RULES } from '../src/answer-words.js';
 import { AdapterError } from '../src/errors.js';
 import {
   ANSWER_TOOL_NAME,
@@ -41,7 +42,9 @@ const SIGNED = {
   // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
   // person (an agent given the link can answer too), signed by Fable 2026-12-16, message 832 item 3
   // (SESS_NOV6/plugin-skills-2f-2026-12-16, was 3879d431…).
-  'ask-a-group': 'e44483a9d90f9810ec9f7cdfbae8f0f0004d2997deb4a83301239f8df61d5dcd',
+  // Changed expectation: the final bytes of that folder, signed by Fable 2026-12-17 00:16Z, message
+  // 836 item 1 (respondents counted as exchanges started; was e44483a9…). Its header is unchanged.
+  'ask-a-group': '05232bf4534621c15495ca8c6d60467447b9d50299b3b6f18048900c0d433836',
   // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed by Fable 2026-12-15, message 829 item 1.
@@ -53,7 +56,10 @@ const SIGNED = {
   // without the connector), signed by Fable 2026-12-16, message 832 item 3, its direction approved by
   // the Sess founder 2026-12-16 about 04:40Z item 3 (SESS_NOV6/plugin-skills-2f-2026-12-16, was
   // 81c35f94…).
-  'answer-a-link': 'a9a909920f89bdacfe5636a1019d5a71211ed1a84446d12b3cbae5edfe46a484',
+  // Changed expectation: the final bytes of that folder, signed by Fable 2026-12-17 00:16Z, message
+  // 836 item 1 (its four rules are A4_RULES, the file's status said apart; was a9a90992…). Its header
+  // is unchanged.
+  'answer-a-link': '3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda',
 } as const;
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
@@ -193,6 +199,16 @@ describe('the plugin skills', () => {
     expect(read(`${SKILLS_DIR}/ask-a-group/SKILL.md`)).toContain(
       ' For an address that stays open and collects answers over time, use keep-an-inbox. ',
     );
+  });
+
+  it('answer-a-link’s four rules are the connector’s A4_RULES, word for word (Fable message 836 item 1c)', () => {
+    // The skill's "Four rules" section, its numbered lines as written, against the constant the
+    // sess_answer description carries: the two cannot part again.
+    const section = /\n## Four rules\n\n([\s\S]*?)\n\n## /.exec(read(`${SKILLS_DIR}/answer-a-link/SKILL.md`));
+    expect(section).not.toBeNull();
+    const rules = section![1]!.split('\n');
+    expect(rules).toHaveLength(4);
+    expect(rules).toEqual([...A4_RULES]);
   });
 
   it('every JSON example in a plugin skill passes the validator of the version the bundle names', () => {

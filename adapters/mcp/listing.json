@@ -246,7 +246,7 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "e44483a9d90f9810ec9f7cdfbae8f0f0004d2997deb4a83301239f8df61d5dcd"
+            "sha256": "05232bf4534621c15495ca8c6d60467447b9d50299b3b6f18048900c0d433836"
           },
           {
             "name": "keep-an-inbox",
@@ -256,7 +256,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "a9a909920f89bdacfe5636a1019d5a71211ed1a84446d12b3cbae5edfe46a484",
+            "sha256": "3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda",
             "published": { "name": "answer-a-link-with-sess", "on": [], "copies": {} }
           }
         ]
