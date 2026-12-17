@@ -206,19 +206,72 @@ describe('sessions.exportDecisionBundle (L-1047)', () => {
     },
   );
 
-  it('returns a bundle it cannot judge as it came, for the verifier to judge', async () => {
-    const later = { ...((await realBundle(2)) as Record<string, unknown>), version: 3 };
-    const exported = await new Sess({
+  type Body = Record<string, unknown> & {
+    content: Record<string, unknown>;
+    keys: { keys: Record<string, unknown>[] };
+  };
+  it.each([
+    // A version the contract snapshot does not describe fails closed, like the rest of the client.
+    ['a version the contract does not describe (3)', (b: Body) => ({ ...b, version: 3 })],
+    ['a version that is not a number', (b: Body) => ({ ...b, version: '2' })],
+    ['only its type', () => ({ type: 'sess.decision-bundle' })],
+    ['no receipt', ({ receipt: _, ...b }: Body) => b],
+    ['a receipt that is not a string', (b: Body) => ({ ...b, receipt: 1 })],
+    ['no content', ({ content: _, ...b }: Body) => b],
+    ['content without its input', (b: Body) => ({ ...b, content: { surface: b.content.surface } })],
+    [
+      'content whose surface is not an object',
+      (b: Body) => ({ ...b, content: { ...b.content, surface: [] } }),
+    ],
+    ['no keys', ({ keys: _, ...b }: Body) => b],
+    ['keys that are not a list', (b: Body) => ({ ...b, keys: { keys: {} } })],
+    ['a key of another type', (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], kty: 'EC' }] } })],
+    ['a key with no kid', (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], kid: undefined }] } })],
+    [
+      'a key of another algorithm',
+      (b: Body) => ({ ...b, keys: { keys: [{ ...b.keys.keys[0], alg: 'RS256' }] } }),
+    ],
+    ['a revision envelope that is not an object', (b: Body) => ({ ...b, revision_envelope: null })],
+  ] as const)('refuses a body with %s as a protocol fault, before any verification', async (_, change) => {
+    const body = change(structuredClone((await realBundle(2)) as Body));
+    const fetch = vi.fn(async () => json(body));
+    await expect(
+      new Sess({ apiKey: API_KEY, fetch, maxRetries: 10 }).sessions.exportDecisionBundle(
+        CORPUS_SESSION,
+        CORPUS_EVENT,
+      ),
+    ).rejects.toMatchObject({ kind: 'protocol', code: 'INVALID_RESPONSE', attempts: 1 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a described bundle with a bad signature or another context as it came: the verifier refuses it', async () => {
+    const vectors = await buildCorpusVectors();
+    const tampered = vectors.find((v) => v.id === 'tampered-signature')?.bundle;
+    expect(tampered).toBeDefined();
+    const fetch = vi.fn(async () => json(tampered));
+    const exported = await new Sess({ apiKey: API_KEY, fetch }).sessions.exportDecisionBundle(
+      CORPUS_SESSION,
+      CORPUS_EVENT,
+    );
+    expect(exported.data).toEqual(tampered);
+    const options = { issuer: CORPUS_ISSUER, trustedKeys: corpusTrustedKeys(), now: CORPUS_NOW };
+    expect(
+      await verifyDecisionBundle(exported.data, { ...options, expectedContext: FULL_CONTEXT }),
+    ).toMatchObject({ valid: false, reason: 'signature' });
+
+    // A genuine bundle for another Session than the one the caller expects.
+    const genuine = await realBundle(2);
+    const other = await new Sess({
       apiKey: API_KEY,
-      fetch: vi.fn(async () => json(later)),
+      fetch: vi.fn(async () => json(genuine)),
     }).sessions.exportDecisionBundle(CORPUS_SESSION, CORPUS_EVENT);
-    expect(exported.data).toEqual(later);
-    const result = await verifyDecisionBundle(exported.data, {
-      issuer: CORPUS_ISSUER,
-      trustedKeys: corpusTrustedKeys(),
-      now: CORPUS_NOW,
-    });
-    expect(result).toMatchObject({ valid: false, reason: 'unsupported_version' });
+    expect(other.data).toEqual(genuine);
+    expect(
+      await verifyDecisionBundle(other.data, {
+        ...options,
+        expectedContext: { ...FULL_CONTEXT, sessionId: 'ses_another_session' },
+      }),
+    ).toMatchObject({ valid: false, reason: 'context_mismatch' });
   });
 
   it('is never called by another client method: reading a result fetches no bundle', async () => {

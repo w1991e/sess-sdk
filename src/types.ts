@@ -83,8 +83,9 @@ export type WebhookVerifyResponse = Schemas['WebhookVerifyResponse'];
 export type RedeliverResponse = Schemas['RedeliverResponse'];
 /**
  * One accepted answer's decision bundle, as `sessions.exportDecisionBundle()` returns it: the body
- * Sess sent, unchanged (the generated `exportDecisionBundle` 200 response). Check it with
- * `verifyDecisionBundle` from `@sess.si/sdk/receipts`; nothing in it is verified until then.
+ * Sess sent, unchanged (the generated `exportDecisionBundle` 200 response). Its shape and version
+ * are checked when it is read; its signature, content and context are not until you check it with
+ * `verifyDecisionBundle` from `@sess.si/sdk/receipts`.
  */
 export type ExportedDecisionBundle =
   operations['exportDecisionBundle']['responses'][200]['content']['application/json'];

@@ -638,11 +638,27 @@ export function decodeRedelivery(value: unknown, expectedEvent: string): Redeliv
   return value as RedeliverResponse;
 }
 /**
- * A decision bundle as exported: only that it is one is checked here. Its members, bounds and
- * version are verifyDecisionBundle's to judge (a later version is `unsupported_version`, never a
- * protocol fault), so the body is returned exactly as parsed, never rebuilt.
+ * A decision bundle as exported: the members the contract's DecisionBundle requires, of the types
+ * it declares, and a version it describes (1 or 2), so the declared type is true; anything else is
+ * the protocol fault. Bounds, digests, the signature and the context are verifyDecisionBundle's to
+ * judge. The body is returned exactly as parsed, never rebuilt.
  */
 export function decodeExportedBundle(value: unknown): ExportedDecisionBundle {
-  if (object(value).type !== 'sess.decision-bundle') protocol();
+  const v = object(value);
+  if (v.type !== 'sess.decision-bundle' || (v.version !== 1 && v.version !== 2)) protocol();
+  string(v.receipt, undefined, 32768);
+  // Absent beside a receipt v1; an object beside a receipt v2. Its members are the verifier's.
+  if (v.revision_envelope !== undefined) object(v.revision_envelope);
+  const content = object(v.content);
+  object(content.surface);
+  object(content.input);
+  for (const item of array(object(v.keys).keys)) {
+    const key = object(item);
+    if (key.kty !== 'OKP' || key.crv !== 'Ed25519') protocol();
+    string(key.x);
+    string(key.kid);
+    if (key.alg !== undefined && key.alg !== 'EdDSA') protocol();
+    if (key.use !== undefined && key.use !== 'sig') protocol();
+  }
   return value as ExportedDecisionBundle;
 }

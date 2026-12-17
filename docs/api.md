@@ -101,9 +101,11 @@ readonly `{claims, closing}` after full verification; see
 `sessions.exportDecisionBundle(id, eventId, options?)` exports one accepted answer as a
 [decision bundle](security.md#decision-bundles): its receipt exactly as issued, the page and the
 answer it covers, and Sess's public receipt keys. Anyone you give it to can check it without an
-account. It is a read with your API key, and it returns the bundle exactly as Sess sent it,
-unverified; nothing else in the SDK calls it. Check it with `verifyDecisionBundle`, using keys you
-trust, never the bundle's own. Sess's refusals come back unchanged as a `SessError` of kind `api`:
+account. It is a read with your API key; nothing else in the SDK calls it. It returns the bundle
+exactly as Sess sent it once its shape and version match the API this SDK supports (otherwise a
+`SessError` of kind `protocol`, `INVALID_RESPONSE`); its signature, content and context are not
+checked until you verify it with `verifyDecisionBundle`, using keys you trust, never the bundle's
+own. Sess's refusals come back unchanged as a `SessError` of kind `api`:
 404 (`SESSION_NOT_FOUND` or `NOT_FOUND`) when your workspace has no such Session, the Session has
 no such accepted answer with a receipt, or its content was deleted; 409 `EVIDENCE_RESTRICTED` while
 the receipt is restricted; and 410 `EVIDENCE_DELETED` once it was deleted.

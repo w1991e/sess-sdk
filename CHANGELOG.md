@@ -28,10 +28,12 @@
   another available name. To use its address again later, pause the inbox instead.
 - `sess.sessions.exportDecisionBundle(sessionId, eventId)` exports one accepted answer's decision
   bundle with your API key, through the existing `GET /v1/sessions/{id}/events/{event_id}/bundle`.
-  It returns the bundle exactly as Sess sent it, typed `ExportedDecisionBundle`; check it with
-  `verifyDecisionBundle`. Sess's refusals come back unchanged: 404 for another workspace's Session
-  or no such accepted answer, 409 `EVIDENCE_RESTRICTED` and 410 `EVIDENCE_DELETED`. Nothing else in
-  the SDK calls it.
+  It returns the bundle exactly as Sess sent it, typed `ExportedDecisionBundle`, once its shape and
+  version match the API this SDK supports (otherwise `INVALID_RESPONSE`); its signature, content
+  and context are checked only by `verifyDecisionBundle`. Sess's refusals come back unchanged: 404
+  when your workspace has no such Session, the Session has no such accepted answer with a receipt,
+  or its content was deleted; 409 `EVIDENCE_RESTRICTED` while the receipt is restricted; and 410
+  `EVIDENCE_DELETED` once it was deleted. Nothing else in the SDK calls it.
 
 ## 0.10.1 — 2026-12-16
 
