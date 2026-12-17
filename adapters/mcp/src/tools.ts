@@ -262,8 +262,8 @@ const respondentsSchema = {
       type: 'integer',
       minimum: RESPONDENTS_FLOOR,
       description:
-        'How many people may start: at least 2, at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100). ' +
-        'The cap is exact: it is checked when a person starts, so it cannot be overshot.',
+        'The maximum number of exchanges that can start: at least 2, at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100). ' +
+        'The cap is exact: it is checked at each start, so it cannot be overshot.',
     },
     name: {
       type: 'boolean',
@@ -281,7 +281,7 @@ const respondentsSchema = {
       type: 'integer',
       minimum: 30,
       description:
-        'Advanced: each person’s link life from when they start, in whole seconds, at least 30, never past the deadline. ' +
+        'Advanced: each respondent’s link life from its start, in whole seconds, at least 30, never past the deadline. ' +
         'Leave it out to use what remains of the deadline.',
     },
   },

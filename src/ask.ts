@@ -129,15 +129,15 @@ export type AskAnswer<F extends readonly AskField[]> = Simplify<
 >;
 
 /**
- * One link that many people can answer, each on their own page (a Sess Ask). Each person who
- * starts gets an ordinary Session of their own. A respondent is one start, not one person: one
- * person can start more than once.
+ * One link that many people can answer, each on their own page (a Sess Ask). Each start gets an
+ * ordinary Session of its own. A respondent is one start, not one person: one person can start
+ * more than once.
  */
 export interface AskRespondents {
   /**
-   * How many people may start: at least 2, at most your plan's active-Session limit (Free 25,
-   * Starter 50, Pro 100; Sess checks the ceiling). The cap is exact: it is checked when a person
-   * starts, so it cannot be overshot. The Ask closes at the last place.
+   * The maximum number of exchanges that can start: at least 2, at most your plan's active-Session
+   * limit (Free 25, Starter 50, Pro 100; Sess checks the ceiling). The cap is exact: it is checked
+   * at each start, so it cannot be overshot. The Ask closes at the last place.
    */
   readonly max: number;
   /**

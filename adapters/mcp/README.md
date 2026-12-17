@@ -324,7 +324,7 @@ final, and nothing was completed. An answer accepted before the end is still ret
 Advanced: `respondents: { max }` on `sess_ask` asks many people through one link (a Sess Ask):
 share the link with everyone who should answer; each person gets their own page. A respondent is
 one start, not one person: one person can start more than once. The cap is exact: it is checked
-when a person starts, so it cannot be overshot. `respondents` also takes `name` (a required "Your name" field), `expires_in` (the one
+at each start, so it cannot be overshot. `respondents` also takes `name` (a required "Your name" field), `expires_in` (the one
 deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; each person's page
 completes when their answer is accepted. The result carries `interaction.ask.id`. `sess_response`
 on that handle reads once, without waiting, and returns `interaction.ask`: whether it is open, the
