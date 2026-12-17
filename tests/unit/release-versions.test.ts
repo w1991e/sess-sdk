@@ -38,11 +38,14 @@ const installable = released.includes(sdk) ? sdk : released[0]!;
  */
 function unpublishedLines(files: Record<string, string>, version: string): string[] {
   const v = version.replace(/\./g, '\\.');
-  const named = new RegExp(`(?<![\\w.-])${v}(?![\\w-]|\\.\\d)`);
-  const unpublished = /not yet published|not published|unpublished/i;
+  // The version alone, as `v<version>`, or as a tag's `<name>-v<version>`; never a candidate
+  // (`<version>-rc.N`) or another version that contains it.
+  const named = new RegExp(`(?:(?<![\\w.-])v?|(?<=-)v)${v}(?![\\w-]|\\.\\d)`);
+  const unpublished = /not yet published|not published|unpublished|isn[’']t (?:yet )?published/i;
   const found: string[] = [];
   for (const [file, body] of Object.entries(files)) {
-    for (const sentence of body.replace(/\s+/g, ' ').split(/(?<=[.!?:])\s/))
+    // A colon does not end a sentence: "Status of <version>: not yet published." is one.
+    for (const sentence of body.replace(/\s+/g, ' ').split(/(?<=[.!?])\s/))
       if (named.test(sentence) && unpublished.test(sentence)) found.push(`${file}: ${sentence}`);
     if (file.endsWith('CHANGELOG.md')) {
       const own = new RegExp(`^## ${v}(?![\\w.-])[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm');
@@ -128,7 +131,16 @@ function connectorRelease(tree: Tree) {
   );
   const files = [...new Set([...packedFiles(tree, base), join(base, 'README.md')])];
   const versions = [...new Set([version, ...sdkVersions])];
-  return { version, sdkVersions, released, files, found: released ? scan(tree, files, versions) : [] };
+  // `sectionFound`: whether the heading parsed at all. The always-running test requires it, so a
+  // heading in another form fails now instead of leaving the check unreached at the tag.
+  return {
+    version,
+    sdkVersions,
+    sectionFound: section !== null,
+    released,
+    files,
+    found: released ? scan(tree, files, versions) : [],
+  };
 }
 
 describe('the 0.11.0 release versions', () => {
@@ -243,6 +255,8 @@ describe('the 0.11.0 release versions', () => {
     const release = connectorRelease(checkout);
     const mcp = json('adapters/mcp/package.json');
     expect(release.version).toBe(mcp.version);
+    // Always: the connector's heading for its version parses, so the check below is reached at its tag.
+    expect(release.sectionFound).toBe(true);
     expect(release.sdkVersions).toContain(mcp.dependencies['@sess.si/sdk']);
     expect(release.files).toEqual(
       expect.arrayContaining([
@@ -295,7 +309,15 @@ describe('the 0.11.0 release versions', () => {
     };
     // The SDK's release: its own lines are clean; the connector's unpublished lines are not read.
     expect(sdkRelease(tree(files))).toMatchObject({ released: true, found: [] });
-    expect(connectorRelease(tree(files))).toMatchObject({ released: false, found: [] });
+    expect(connectorRelease(tree(files))).toMatchObject({ sectionFound: true, released: false, found: [] });
+    // A heading in a form the parser cannot read is reported, so the always-running test fails on it.
+    for (const heading of ['## 1.2.0 (published 2026-02-02)', '## 1.2.0 ', '## v1.2.0'])
+      expect(
+        connectorRelease(
+          tree({ ...files, 'adapters/mcp/CHANGELOG.md': `# Changelog\n\n${heading}\n\n- A tool.\n` }),
+        ),
+        heading,
+      ).toMatchObject({ sectionFound: false, released: false });
     // The SDK's release refuses its own line, wherever it ships.
     expect(sdkRelease(tree({ ...files, 'src/index.ts': '// 1.3.0 is not yet published.\n' })).found).toEqual([
       'src/index.ts: // 1.3.0 is not yet published.',
@@ -310,7 +332,7 @@ describe('the 0.11.0 release versions', () => {
       released: true,
       sdkVersions: ['1.3.0', '1.3.0'],
       found: [
-        'adapters/mcp/README.md: In 1.2.0, not yet published:',
+        'adapters/mcp/README.md: In 1.2.0, not yet published: a tool.',
         // Minified JSON has no space after the full stop: the record is one sentence.
         `adapters/mcp/compatibility.json: ${compatibility('prepared')}`,
       ],
@@ -342,6 +364,10 @@ describe('the 0.11.0 release versions', () => {
           'a.md': 'In 1.2.0, not yet published. `answer` answers.',
           'b.md': '`1.1.0` is the current release; `1.2.0` is not\n  yet published.',
           'c.json': '{ "status": "1.2.0 was prepared, not yet published, with schema 9." }',
+          'd.md': 'v1.2.0 is not yet published.',
+          'e.md': 'The tag mcp-v1.2.0 waits. mcp-v1.2.0 is not yet published.',
+          'f.md': 'Status of 1.2.0: not yet published.',
+          'g.md': "1.2.0 isn't published.",
           'CHANGELOG.md':
             '# Changelog\n\n## 1.2.0\n\nPrepared, not yet published.\n\n## 1.1.0 — 2026-01-01\n',
         },
@@ -350,7 +376,12 @@ describe('the 0.11.0 release versions', () => {
     ).toEqual([
       'a.md: In 1.2.0, not yet published.',
       'b.md: `1.1.0` is the current release; `1.2.0` is not yet published.',
-      'c.json: "1.2.0 was prepared, not yet published, with schema 9." }',
+      // A colon does not end the sentence, so the JSON member is read whole.
+      'c.json: { "status": "1.2.0 was prepared, not yet published, with schema 9." }',
+      'd.md: v1.2.0 is not yet published.',
+      'e.md: mcp-v1.2.0 is not yet published.',
+      'f.md: Status of 1.2.0: not yet published.',
+      "g.md: 1.2.0 isn't published.",
       // Once as the sentence that follows its heading, once as a line of the version's own section.
       'CHANGELOG.md: # Changelog ## 1.2.0 Prepared, not yet published.',
       'CHANGELOG.md: Prepared, not yet published.',
@@ -359,6 +390,9 @@ describe('the 0.11.0 release versions', () => {
       unpublishedLines(
         {
           'a.md': 'Since 1.2.0. The unpublished 1.2.0-rc.1 below. 1.2.01 is not published.',
+          'b.md':
+            'v1.2.0-rc.2 is not yet published. mcp-v1.2.0-rc.1 is unpublished. v11.2.0 is not published. ' +
+            'mcp-v1.3.0: not yet published. Status of 1.2.0: published.',
           'CHANGELOG.md':
             '## 1.2.0 — 2026-01-02\n\n- Shipped.\n\n## 1.0.0 — 2025-01-01\n\nUnpublished candidate.\n',
         },
