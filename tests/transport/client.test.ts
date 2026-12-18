@@ -590,7 +590,7 @@ describe('deadlines, bounded responses and metadata', () => {
     expect(JSON.stringify(error)).not.toContain(API_KEY);
   });
   // A reflected human-link token (/s/ 43 characters, /n/ short link 22) is never surfaced as an id,
-  // whatever its letter case and whether or not it is glued to other characters (ASTRA-807-01).
+  // whatever its letter case and whether or not it is glued to other characters (a review finding).
   const canonical = 'abcdefghijklmnopqrstug'; // a canonical 16-byte base64url token, one letter case
   const tokenShaped = [
     'Zq3-x_9Kp0LmN4rTv7Wy2a',

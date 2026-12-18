@@ -1,4 +1,4 @@
-// L-1047: sessions.exportDecisionBundle, the owner's export of one accepted answer's decision bundle
+// sessions.exportDecisionBundle, the owner's export of one accepted answer's decision bundle
 // (GET /v1/sessions/{id}/events/{event_id}/bundle, exportDecisionBundle in contract/openapi.json).
 // The bundles served here are real signed material: the shared bundle-v1 and bundle-v2 corpora's
 // valid vectors, signed with their labelled test-only Ed25519 seeds and checked against the frozen
@@ -49,7 +49,7 @@ function owner(bundle: unknown) {
   return { fetch, calls };
 }
 
-describe('sessions.exportDecisionBundle (L-1047)', () => {
+describe('sessions.exportDecisionBundle', () => {
   it.each([1, 2] as const)(
     'exports a real accepted answer (bundle-v%i) that verifyDecisionBundle accepts unchanged',
     async (version) => {

@@ -68,7 +68,7 @@ public verification keys through the same configured transport. It verifies:
   accepted typed input. Descriptions, labels, Unicode, and numeric values stay intact.
 - Action ID, label, and summary, where the summary is the stored action's `intent`
   or an empty string. The current return channel is `null`.
-- The renderer identity (`surface.renderer_version`, Decision 0009 Amendment 13): one this
+- The renderer identity (`surface.renderer_version`): one this
   release bundles (`sess-html-form-1`, `sess-html-form-2`), or one on the issuer's renderer list
   whose signature verifies under the same trusted keys and issuer
   (`/.well-known/sess-renderer-identities.json`; `verifyRendererIdentities`). `verifyResponse()`

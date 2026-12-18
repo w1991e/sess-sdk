@@ -1,6 +1,6 @@
 // The bundle-v2 conformance corpus (docs/spec/bundle-v2.md §7), rebuilt deterministically on every
-// run beside bundle-v1's. Ported from the Sess server core's builder (packages/security/test/
-// fixtures/bundle-v2-corpus-vectors.ts at the commit recorded in docs/spec/source.json);
+// run beside bundle-v1's. Ported from the Sess server core's bundle-v2 corpus builder (at the
+// commit recorded in docs/spec/source.json);
 // bundle-v2-corpus.json is that core's frozen corpus, verbatim. The same labelled test-only seeds
 // as bundle-v1 (corpus-vectors.ts): public by construction, never trusted outside tests.
 //

@@ -1,5 +1,4 @@
-// The starter's installed runtime graph reaches no picomatch (founder 2026-11-17 22:05Z item 1;
-// ASTRA-70-R1).
+// The starter's installed runtime graph reaches no picomatch.
 //
 //   node scripts/check-starter-graph.mjs <package-lock.json>
 //

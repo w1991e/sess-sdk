@@ -1,6 +1,6 @@
 // The closing-receipt-v1 conformance corpus (docs/spec/closing-receipt-v1.md §9), rebuilt
-// deterministically on every run. Ported from the Sess server core's builder (packages/security/
-// test/fixtures/closing-corpus-vectors.ts at the commit recorded in docs/spec/source.json);
+// deterministically on every run. Ported from the Sess server core's closing corpus builder (at
+// the commit recorded in docs/spec/source.json);
 // closing-receipt-v1-corpus.json is that core's frozen corpus, verbatim. The test-only Ed25519 keys
 // take their 32-byte seed from the SHA-256 of a fixed, labelled string: public by construction,
 // never trusted outside tests. Nothing token-shaped is committed.

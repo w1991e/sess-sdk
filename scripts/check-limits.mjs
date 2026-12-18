@@ -1,4 +1,4 @@
-// Sess founder 2026-11-07 01:30Z (one source, everywhere): every Surface text limit the SDK, its
+// One source, everywhere (ruled 2026-11-07): every Surface text limit the SDK, its
 // adapters and their documents state equals the reviewed contract snapshot (contract/openapi.json;
 // scripts/surface-limits.mjs reads it). npm run check:contract runs this check. Each limit
 // constant in the code (CONSTANTS) must equal the contract, key by key, and a key that is neither

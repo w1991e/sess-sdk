@@ -1,4 +1,4 @@
-// RECIPE-BUDGET-LEDGER-01 (sess-sdk #71), stale-lock recovery: the deterministic two-contender
+// RECIPE-BUDGET-LEDGER-01 (w1991e/sess-sdk#71), stale-lock recovery: the deterministic two-contender
 // interleavings over real filesystem operations. Two contenders read the same dead owner's lock and
 // are paused before acting on it. One breaks and takes it; the other's token re-check under
 // `<lock>.break` fails, so it neither breaks the replacement nor holds the lock at the same time.

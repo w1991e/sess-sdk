@@ -159,7 +159,7 @@ assert.ok(qr('https://sess.si/s/synthetic', { format: 'png' }) instanceof Uint8A
 assert.equal(typeof verifyDecisionReceipt, 'function');
 assert.equal(typeof verifyWebhook, 'function');
 {
-  // Sess Decision 0022 A1: the packed verifier accepts the signed route member, form or json only.
+  // A1: the packed verifier accepts the signed route member, form or json only.
   const { createHmac } = await import('node:crypto');
   const secret = 'whsec_' + Buffer.alloc(32, 7).toString('base64');
   const id = 'evt_01JABCDEFGHJKMNPQRSTVWXYZ1';

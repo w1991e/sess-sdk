@@ -1,4 +1,4 @@
-// Sess L-1059, field observation 13 (17 December, production): an owner's `sessions.retrieve`
+// Field observation 13 (17 December, production): an owner's `sessions.retrieve`
 // answered 504 three times in a row; the SDK retried and gave up with `kind: api, status: 504`, and
 // the same read two minutes later succeeded. Reproduced here on isolated fixtures only (the
 // synthetic runtime in tests/fixtures/fake-runtime.mjs and scripted fetches; nothing reaches a Sess
@@ -387,7 +387,7 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
     expect(headersOf(requests[1]!).get('idempotency-key')).toBe(key);
   });
 
-  // 13: as it is today (Sess L-1062), an inbox update (share, a PATCH setting `shared`) is retried
+  // 13: as it is today, an inbox update (share, a PATCH setting `shared`) is retried
   // on 504 as the identical request with no Idempotency-Key: it sets a value, so a repeat leaves
   // the same result. It is one of the retried writes without a replay key (with pause, ack,
   // retire and Ask close; none of those is pinned here).

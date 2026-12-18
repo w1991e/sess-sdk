@@ -1,19 +1,19 @@
 // The dependency audit excepted GHSA-fc5q-39xc-vjpf (picomatch) until that advisory was withdrawn on
 // 2026-11-18 at 15:38:56Z; its exception in .github/audit-exceptions.json is deleted. Its reason
 // started "development and test toolchain only; the globs it parses come from our own
-// configuration". This check stays (founder 2026-11-17 22:05Z item 1): picomatch, or anything that brings it in, must not be reachable in the
+// configuration". This check stays (ruled 2026-11-17): picomatch, or anything that brings it in, must not be reachable in the
 // runtime graph (dependencies, optionalDependencies, peerDependencies, transitively) of any published
 // package: @sess.si/sdk, @sess.si/mcp, @sess.si/openclaw and @sess.si/create-agent with its starter.
 // Each graph is read from the lockfile that package's CI installs from. The starter ships no
 // lockfile; its installed graph is checked by scripts/check-starter-graph.mjs in the clean install.
 //
-// One family of routes is allowed, and nothing else (Sess founder 2026-11-18 01:38Z, and 02:01Z
-// option 1): under @sess.si/openclaw's host peer, a route that enters through openclaw > npm, stays
+// One family of routes is allowed, and nothing else (ruled 2026-11-18, the first option): under
+// @sess.si/openclaw's host peer, a route that enters through openclaw > npm, stays
 // inside that npm's own install directory and reaches picomatch only through node-gyp > tinyglobby
 // (optionally then fdir), ending at the one installed copy openclaw > npm > node-gyp > tinyglobby >
 // picomatch ends at. These routes are inside the host's own npm: the user's OpenClaw brings it with
 // or without our plugin, and our code never loads it. Every route under the host is checked on its
-// own (ASTRA-69-R2); any route outside the family fails. Each published package's own dependencies
+// own; any route outside the family fails. Each published package's own dependencies
 // and optionalDependencies (and any other peer) must still not reach picomatch by any route.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -150,7 +150,7 @@ describe('the picomatch audit exception: picomatch stays out of every published 
     // behind the root while a successor is prepared (scripts/sdk-pin.mjs). The pin records that
     // version's own dependencies, and comparing them with the root's is a drift check only. Equal
     // direct pins do not pin their transitive resolutions, and the starter ships no lockfile, so
-    // neither this nor the root lockfile's walk below is proof of the starter's graph (ASTRA-70-R1).
+    // neither this nor the root lockfile's walk below is proof of the starter's graph.
     // That graph is checked where it is resolved: scripts/check-starter-graph.mjs walks the lockfile
     // of each real starter install made by create-agent/scripts/clean-install-check.mjs (CI
     // "Create-agent clean install"); tests/dependencies/starter-graph.test.ts tests that check.
@@ -232,7 +232,7 @@ describe('the picomatch audit exception: picomatch stays out of every published 
         expect(walk({ peerDependencies: { openclaw: '1' } }, HOST)).toEqual([ALLOWED]);
       });
 
-      // Each side of the family's boundary (founder 02:01Z item 4), on the same installed copy.
+      // Each side of the family's boundary (as ruled), on the same installed copy.
       it('allows every route in the family: a longer route inside npm, and the fdir tail through its peer', () => {
         const family = {
           ...HOST,
@@ -259,8 +259,8 @@ describe('the picomatch audit exception: picomatch stays out of every published 
         );
       });
 
-      it("fails a new route to the same copy outside the family: ASTRA's shortcut, another tail, an optional edge", () => {
-        // ASTRA-69-R2: openclaw > shortcut > picomatch, listed before npm, to the same hoisted copy.
+      it("fails a new route to the same copy outside the family: the review's shortcut, another tail, an optional edge", () => {
+        // The review's case: openclaw > shortcut > picomatch, listed before npm, to the same hoisted copy.
         const hoisted: Record<string, Record<string, unknown>> = {
           'node_modules/openclaw': { version: '1.0.0', dependencies: { shortcut: '1', npm: '1' } },
           'node_modules/shortcut': { version: '1.0.0', dependencies: { picomatch: '4' } },
@@ -274,7 +274,7 @@ describe('the picomatch audit exception: picomatch stays out of every published 
         expect(shortcut.allowed.some((route) => route.includes('shortcut'))).toBe(false);
         // Hoisted out of npm's own directory, the named route is outside the family too.
         expect(shortcut.allowed).toEqual([]);
-        // ASTRA-69-R2, the cycle case: openclaw > npm and openclaw > shortcut, with npm > shortcut >
+        // The cycle case: openclaw > npm and openclaw > shortcut, with npm > shortcut >
         // npm a cycle. openclaw > shortcut > npm > node-gyp > tinyglobby > picomatch does not enter
         // through openclaw > npm, so it is outside the family and must be found.
         const cycle = {

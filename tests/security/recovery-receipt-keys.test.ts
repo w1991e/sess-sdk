@@ -1,4 +1,4 @@
-// Sess L-1059, field observation 14 (17 December, production): the released verifier
+// Field observation 14 (17 December, production): the released verifier
 // (`npx @sess.si/sdk verify …`) could not fetch Sess's published receipt keys and exited 4 twice;
 // minutes later the comparison of receipts and a one-number edit of a copy behaved correctly.
 // Reproduced here on isolated fixtures only (the bundle corpus's public test keys, scripted key
@@ -190,7 +190,7 @@ describe('observation 14: sess verify, in process', () => {
       const asJson = await sess(verify(original, '--json'), respond);
       expect(asJson.code).toBe(EXIT.keysUnavailable);
       // The JSON names only that the keys failed: no status, no rounds, no checked answer. As it is
-      // today (Sess L-1062): it says `"valid": false`, which a reader of `valid` alone could take
+      // today: it says `"valid": false`, which a reader of `valid` alone could take
       // for a rejection; `reason: keys_*` and exit 4 tell it apart. A deliberate correction of this
       // field is an explained expectation change, not a regression.
       expect(JSON.parse(asJson.stdout)).toEqual({ valid: false, reason: `keys_${why}`, keys_url: KEYS_URL });

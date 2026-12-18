@@ -1,11 +1,11 @@
 // Receipt v2 (docs/spec/receipt-v2.md) on the frozen revision envelope, `sess_revision: 2` (frozen
-// by the Sess founder on 2026-11-17: ten common members, then exactly one of `titles` or
+// by Sess on 2026-11-17: ten common members, then exactly one of `titles` or
 // `titles_digest`; `revision_hash` over the digest form; no key label). verifyDecisionReceipt
 // dispatches on the protected typ: sess-receipt+jwt stays receipt v1 and is verified exactly as
 // before (receipts.test.ts); sess-receipt-2+jwt is verified only with the envelope it commits to.
 //
-// The refusal vectors are those of the Sess security core's reader (packages/security/test/
-// receipts-v2.test.ts at the commit recorded in docs/spec/source.json), each signed over by hand
+// The refusal vectors are those of the Sess security core's reader (its receipt v2 tests at the
+// commit recorded in docs/spec/source.json), each signed over by hand
 // (revision_hash recomputed independently, as a forger holding the key would) so that the reader's
 // own rule, not a digest mismatch, is what refuses it. A receipt newer than this release (a later
 // Sess typ or a later sess_revision) is reported with kind `receipt_newer` and code
@@ -602,7 +602,7 @@ describe('receipt v2: decoders keep revision_envelope beside the receipt', () =>
   });
 });
 
-describe('Sess Decision 0022 A1: the reads keep accepted_through beside the receipt', () => {
+describe('A1: the reads keep accepted_through beside the receipt', () => {
   it.each(['form', 'json'] as const)('AcceptedResponse and SessionEvents keep the route %s', (route) => {
     for (const response of [fixture().response, fixtureV2().response]) {
       const routed = { ...response, accepted_through: route };
@@ -798,7 +798,7 @@ describe('receipt v2: the response.accepted webhook message', () => {
   });
 
   it.each(['form', 'json'] as const)(
-    'carries the route %s before the envelope, and its receipt still verifies with it (Sess Decision 0022 A1)',
+    'carries the route %s before the envelope, and its receipt still verifies with it (A1)',
     async (route) => {
       const v2 = fixtureV2();
       const routed = { ...message(v2.response), accepted_through: route, revision_envelope: v2.envelope };

@@ -1,6 +1,6 @@
 name: Skill file
 
-# Every public skill production is expected to publish (Sess ledger L-125, L-934; the expected set is
+# Every public skill production is expected to publish (the expected set is
 # adapters/mcp/listing.json's providers.agentPlugin.skills `published`) must be listed in its skills
 # index and in both catalogs, and served at its own path with the bytes of its copy under skills/.
 # Public GETs to sess.si, no secret and no install: scripts/check-skill.mjs. Any skill missing,

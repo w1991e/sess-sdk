@@ -70,7 +70,7 @@ test('every omitted tracked location and default upstream path exclusion detects
   });
 });
 
-test('ASTRA-SDK-19-01: a human link token glued to further token characters is caught by the fast boundary and the maintained scanner', async () => {
+test('a human link token glued to further token characters is caught by the fast boundary and the maintained scanner', async () => {
   await withScanWorkspace(async (workspace) => {
     const config = await prepareConfig(workspace);
     const legacy = 'A'.repeat(43);

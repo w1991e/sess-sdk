@@ -1,4 +1,4 @@
-// Recipe repairs (sess-sdk #71), mocked only, on the real @sess.si/sdk client where Sess is
+// Recipe repairs (w1991e/sess-sdk#71), mocked only, on the real @sess.si/sdk client where Sess is
 // involved: the synthetic Sess server of examples/recipes/dry-run.mjs signs receipts, checks
 // If-Match and treats a repeated idempotency key with a different body as IDEMPOTENCY_CONFLICT.
 // - RECIPE-PUBLISH-REPLAY-01: a mutation whose reply was lost is retried byte for byte.

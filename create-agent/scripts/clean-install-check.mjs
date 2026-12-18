@@ -15,7 +15,7 @@
 //    `npm start`. The clock stops when the agent prints "Agent running.".
 // 3. Accepts the install only if @sess.si/sdk is the pinned version from the public registry with
 //    the integrity recorded in release/sdk-candidate.json, its installed runtime graph reaches no
-//    picomatch (scripts/check-starter-graph.mjs on the lockfile this install wrote; ASTRA-70-R1),
+//    picomatch (scripts/check-starter-graph.mjs on the lockfile this install wrote),
 //    and the generated files pass the template parity check.
 // 4. Lets the agent finish both rounds against the offline fake world (create-agent/test/
 //    fake-world.mjs: fake SESS API with genuinely signed receipts, fake MET Norway and NWS). Every
@@ -26,8 +26,8 @@
 //    initializer exits with the agent's code.
 // 6. The packed initializer's own bytes (index.mjs from the exercised tarball) run once more with
 //    create-agent/test/fake-npm standing in for npm: the install call receives neither SESS_API_KEY
-//    nor SESS_DEMO_CONTACT from the environment, and only the start call receives them
-//    (ASTRA-SDK-86-01). The fake records the key only as a SHA-256.
+//    nor SESS_DEMO_CONTACT from the environment, and only the start call receives them.
+//    The fake records the key only as a SHA-256.
 //
 // Network: only the npm install of the SDK and its pinned dependencies (npm's cache is preferred;
 // --offline forbids the network and fails if the cache lacks them). No SESS or weather traffic.
@@ -294,7 +294,7 @@ function checkInstall(app) {
   if (entry.integrity !== pin.integrity) fail(`${pin.name} integrity ${entry.integrity} is not the pin`);
   const scripts = Object.entries(lock.packages ?? {}).filter(([, value]) => value.hasInstallScript);
   if (scripts.length) fail(`dependencies with install scripts: ${scripts.map(([key]) => key).join(', ')}`);
-  // The graph this install resolved, transitively; the SDK's direct pins do not fix it (ASTRA-70-R1).
+  // The graph this install resolved, transitively; the SDK's direct pins do not fix it.
   const chains = starterChains(lockText, `${app}/package-lock.json`);
   if (chains.length) fail(`${WANTED} is in the starter's installed runtime graph: ${chains.join('; ')}`);
 }
