@@ -2,9 +2,9 @@
 // and @sess.si/mcp 0.11.0, released on it (sess_answer). @sess.si/create-agent (0.3.3) and the
 // openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
-// published SDK versions, so the template's and the adapters' dependency stays on the published pin
-// (release/sdk-candidate.json) while 0.11.0 is a prepared successor (release/sdk-next-candidate.json),
-// and moves to 0.11.0 only at the registry transition (`npm run pin:update`, docs/releasing.md).
+// published SDK versions, so the template's and the adapters' dependency stayed on the published pin
+// (release/sdk-candidate.json) while 0.11.0 was a prepared successor (release/sdk-next-candidate.json),
+// and moved to 0.11.0 at the registry transition (`npm run pin:update`, docs/releasing.md).
 // These tests hold both states. They name this release's numbers on purpose: the next release's
 // version bump updates them (was the SDK 0.10.0 with @sess.si/mcp 0.10.0 released with it; mcp's
 // test below now holds it to the published pin instead of to the package version, since this
@@ -463,7 +463,13 @@ describe('the 0.11.0 release versions', () => {
     expect(status).toContain(`\`${published}\` is the current release`);
     const publishedSdk = /^(\d+\.\d+\.\d+) \(registry\)$/.exec(compatibility.publication.sessSdk)?.[1];
     expect(publishedSdk).toBeDefined();
-    if (published === manifest.version) expect(manifest.dependencies['@sess.si/sdk']).toBe(publishedSdk);
+    // Changed expectation (the SDK 0.11.0 registry transition): openclaw is not bumped in this
+    // release, and `npm run pin:update` moves every consumer to the published pin, so the published
+    // version's dependency is its published SDK or, once a later SDK is published and pinned, that
+    // pin (as at the 0.6.0, 0.7.0 and 0.8.0 transitions, with 0.3.0 unbumped); never anything else.
+    // The README still names what npm serves: the published release and its own SDK.
+    if (published === manifest.version)
+      expect([publishedSdk, pin.version]).toContain(manifest.dependencies['@sess.si/sdk']);
     expect(status).toContain(`It depends on \`@sess.si/sdk@${publishedSdk}\`.`);
   });
 

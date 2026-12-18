@@ -2,14 +2,13 @@
 
 ## 0.11.0
 
-Prepared, not yet published.
-
 Tool schemas are `sess-mcp-tools/9` (was `sess-mcp-tools/8`). There is a seventh tool,
 `sess_answer`, listed only where your agent may answer; the other six tools keep their names,
 inputs and results.
 
-- This release depends on `@sess.si/sdk` 0.11.0, up from 0.10.0. The adapter uses the SDK to
-  answer a Sess link and to check the signed file of the answer.
+- This release depends on `@sess.si/sdk` 0.11.0, up from 0.10.0, installed from the npm registry.
+  The SDK package's SHA-256 is `5ee56d86fef796849d4e07dba8b2ef29a46509dbafbc6dae3330608632b7bd99`.
+  The adapter uses the SDK to answer a Sess link and to check the signed file of the answer.
 - `sess_answer` answers a Sess link someone gave your agent. With `link` alone it reads the
   question and sends nothing. With `link`, `revision`, `action` and `data` it sends one answer and
   says whether it was accepted. Its signed file is checked, then saved beside your other state on a

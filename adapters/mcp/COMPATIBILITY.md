@@ -9,9 +9,9 @@ version.
 
 - `@sess.si/mcp@0.11.0`, tool schema `sess-mcp-tools/9` (a seventh tool, `sess_answer`), on
   `@sess.si/sdk@0.11.0`, is prepared and not yet published. It ships only on `@sess.si/sdk@0.11.0`,
-  which is prepared and not yet published; until the SDK's registry transition its dependency stays
-  on `@sess.si/sdk@0.10.0` and the release guard holds it (`release.prepared` in
-  `compatibility.json`, dated 2026-12-15). Until it is published, npm `latest` is `0.10.0`.
+  published on npm `latest` on 2026-12-18, and its dependency is on it from the registry
+  (`release.prepared` in `compatibility.json`, dated 2026-12-18). Until it is published, npm
+  `latest` is `0.10.0`.
 - `@sess.si/mcp@0.10.0`, tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, is on npm
   `latest` since 2026-12-14 (tag `mcp-v0.10.0`, release run 49409126415, read back from the
   registry). It replaced `0.9.0` (tool schema `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, `latest`
@@ -31,10 +31,10 @@ version.
   `release.earlier`). The copy packed in the 0.10.0 tarball is the snapshot dated at the artifact's
   preparation (2026-12-14), which records 0.10.0 as prepared and not yet published; it stays true of
   that moment. It now records 0.11.0 as prepared and not yet published (`release.prepared`), as a
-  snapshot dated at the artifact's preparation (2026-12-15).
-- The README names the published `@sess.si/mcp@0.10.0` in every install line, and marks `sess_answer`
-  as not yet published. When the package depends on the SDK 0.11.0 it ships on (the registry
-  transition), the line moves to 0.11.0 and the mark goes.
+  snapshot dated at the artifact's preparation (2026-12-18).
+- The README names `@sess.si/mcp@0.11.0` in every install line, and `sess_answer` reads "Since
+  0.11.0.": the package depends on the SDK 0.11.0 it ships on (the registry transition). Until
+  0.11.0 is published, that line does not install.
 
 ## Node
 

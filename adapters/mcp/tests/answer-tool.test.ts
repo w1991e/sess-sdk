@@ -437,9 +437,12 @@ describe('sess_answer words and wiring', () => {
       );
   });
 
-  it('is not available on the pinned SDK, which has no link operations', () => {
-    expect(answeringAvailable()).toBe(false);
-    expect(sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig)).toBeUndefined();
+  // Changed expectation (the SDK 0.11.0 registry transition, as the inbox's at 0.10.0): the pinned
+  // SDK is 0.11.0, which has every link operation, so sess_answer is available on it. An SDK without
+  // one of them (checkKeptAnswer, below) still leaves it unavailable.
+  it('is available on the pinned SDK, which has every link operation', () => {
+    expect(answeringAvailable()).toBe(true);
+    expect(sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig)).toBeDefined();
   });
 
   it('over an SDK with every export, sends the secret only to Keep, as a grant', async () => {

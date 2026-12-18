@@ -212,6 +212,9 @@ process.env = env;
           'sess_complete',
           'sess_ask',
           'sess_inbox',
+          // The local server lists sess_answer whenever its SDK has the link operations
+          // (server.ts, answeringAvailable): the published @sess.si/sdk 0.11.0 it installs does.
+          'sess_answer',
         ]),
       'tool list drift',
     );
@@ -312,9 +315,12 @@ process.stdout.write(JSON.stringify({
 `,
   );
   const httpSmoke = JSON.parse(run(process.execPath, ['http-smoke.mjs'], consumer));
+  // The smoke grant holds no sess:answer (ANSWER_SCOPE), so the hosted list is the local one
+  // without sess_answer: a hosted connection lists it only with that permission.
   assert(
     httpSmoke.listStatus === 200 &&
-      JSON.stringify(httpSmoke.tools) === JSON.stringify(tools.map((t) => t.name)),
+      JSON.stringify(httpSmoke.tools) ===
+        JSON.stringify(tools.map((t) => t.name).filter((name) => name !== 'sess_answer')),
     'HTTP export tools/list drift',
   );
   assert(
