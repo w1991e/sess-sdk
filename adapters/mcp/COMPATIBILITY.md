@@ -21,8 +21,8 @@ version.
   `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at
   `0.1.0-rc.4`. No version is prepared. `npm view @sess.si/mcp dist-tags` shows what the registry
   serves now.
-- Sess's hosted server still runs 0.10.0 until Sess's own pin car ships, and answering on a hosted
-  connection stays disabled in Sess; this release does not turn it on.
+- As read on 2026-12-18, Sess's hosted server runs 0.10.0 and answering on a hosted connection is
+  disabled in Sess. Publishing this release changes neither.
 - The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the founder submitted it on
   2026-12-09; read 2026-12-13). Submitting `server.json` 0.11.0 is the owner's step, after the
   hosted server runs mcp 0.11.0.

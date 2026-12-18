@@ -28,9 +28,8 @@ replacing `0.10.0`. Its contents are the `0.11.0` entry in [CHANGELOG.md](CHANGE
 ([release/v0.1.1-packet.md](release/v0.1.1-packet.md)) were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
-2026-12-13). Sess's hosted server still runs 0.10.0 until Sess's own pin car ships, and answering on
-a hosted connection stays disabled in Sess; this release does not turn it on. No version is
-prepared.
+2026-12-13). As read on 2026-12-18, Sess's hosted server runs 0.10.0 and answering on a hosted
+connection is disabled in Sess. Publishing this release changes neither. No version is prepared.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in [release/rc4-packet.md](release/rc4-packet.md) and `compatibility.json`). `0.1.0-rc.3` ([release/rc3-packet.md](release/rc3-packet.md)), `0.1.0-rc.2`
