@@ -1,7 +1,8 @@
 // The reader of the receipt key history: the historical
 // key-status document a Sess runtime publishes at
-// `<issuer>/.well-known/sess-receipt-key-history.json`, and a key's standing at a receipt's signed
-// time, the window rule and its reasons: a retired, uncompromised key's receipt needs
+// `<issuer>/.well-known/sess-receipt-key-history.json` (Decision 0009 Amendment 14, rule 3 and its
+// key-history proposal), and a key's standing at a receipt's signed time, the rule and reasons of
+// Sess's car 3 (Amendment 16 §7): a retired, uncompromised key's receipt needs
 // `activated_at <= iat <= retired_at`, equality passing.
 //
 // The reader and the standing functions are internal: only the caller's option
@@ -14,7 +15,7 @@
 // compromised and withdrawn keys kept, withdrawn material left out. The reader is strict: exactly
 // the members the runtime publishes, bounded in size and key count like the published key set.
 // When the document cannot be fetched or read, the answer is "unavailable": a cutoff is never
-// guessed.
+// guessed (Amendment 16 §7, question 3).
 import type { SessError } from '../errors.js';
 import type { ReceiptPublicKey } from './verify.js';
 import {
@@ -30,7 +31,7 @@ import {
 } from './json.js';
 
 export const RECEIPT_KEY_HISTORY_PATH = '/.well-known/sess-receipt-key-history.json';
-/** The schema version the runtime publishes (`version`, 1). */
+/** The schema version the runtime publishes (Amendment 14: `version`, 1). */
 export const RECEIPT_KEY_HISTORY_VERSION = 1;
 /** The same bounds as the published key set's reader (MAX_RECEIPT_KEY_SET_BYTES, 64 keys). */
 export const MAX_RECEIPT_KEY_HISTORY_BYTES = 256 * 1024;
@@ -348,7 +349,7 @@ export function keyWindowFor(history: ReceiptKeyHistory, kid: string): ReceiptKe
 
 /**
  * The typed reasons a key's standing adds to the receipt checks (Sess's KEY_STANDING_REJECTIONS,
- * the key history's window rule). Each is a refusal (`valid: false`); there is no third verdict.
+ * the key history's car 3). Each is a refusal (`valid: false`); there is no third verdict.
  * - `key_window`: the receipt's signed time is outside its key's window in the history;
  * - `key_compromised`: the key is compromised and nothing independent shows the receipt existed
  *   before the compromise (this SDK holds no witness evidence, so a compromised key never passes);
@@ -441,7 +442,7 @@ export type ReceiptKeyStanding =
 
 /**
  * A key's standing for one receipt whose signature and other checks already passed (Sess's
- * receiptKeyStanding, the key history's window rule). Pure; never throws.
+ * receiptKeyStanding, car 3; Decision 0009 Amendment 14 and Amendment 16 §7). Pure; never throws.
  * - active: activated_at <= iat; retired, uncompromised: activated_at <= iat <= retired_at; both
  *   compared in whole seconds (each bound floored, `iat` is whole seconds), equality passing;
  *   outside: `key_window`;
@@ -473,9 +474,9 @@ export function receiptKeyStanding(
 
 /**
  * The signing key's facts as the issuer's key history holds them, as typed fields with no sentence
- * ("The historical interface returns the key's status and dates as typed fields, with no
- * sentence"). The same members as Sess's `signing_key` on its historical and archival checks
- * (ReceiptSigningKey): the `kid` and status, `activated_at` and
+ * (Decision 0009 Amendment 14 §3: "The historical interface returns the key's status and dates as
+ * typed fields, with no sentence"). The same members as Sess's `signing_key` on its historical and
+ * archival checks (car 3c, ReceiptSigningKey): the `kid` and status, `activated_at` and
  * `retired_at`, a compromised key's `compromised_from` (a time, or "unknown") and
  * `compromise_published_at`, and its material with `withdrawn_at`. Never its public key, its
  * reason line or when a compromise was discovered.

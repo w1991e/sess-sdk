@@ -1,5 +1,6 @@
-// The historical check (Sess's receipt key history): "is this record genuine?", answered at the
-// moment the receipt was signed. It is a function of its own beside the live checks, which are unchanged:
+// The historical check (Sess's receipt key history; Decision 0009 Amendment 14, gates 1 to 3, and
+// its §3 and §4 item 5): "is this record genuine?", answered at the moment the receipt was
+// signed. It is a function of its own beside the live checks, which are unchanged:
 // verifyDecisionReceipt, verifyDecisionBundle and receipts.verifyResponse keep refusing a receipt
 // at its `exp` ("may I act on this now?"). It mirrors Sess's own historical check
 // (checkReceiptAuthenticity in Sess's security package) and its result's meaning.
@@ -21,7 +22,7 @@
 //   compromised one never (a bundle carries no independent evidence: `key_compromised`), withdrawn
 //   material `key_withdrawn`, and a history that cannot be had `key_trust_unavailable`. Each is a
 //   refusal (`valid: false`); there is no third verdict. The result carries the signing key's
-//   status and dates as typed fields, with no sentence.
+//   status and dates as typed fields, with no sentence (Amendment 14 §3).
 import {
   BUNDLE_LIMITS,
   CLOCK_TOLERANCE_S,
@@ -243,7 +244,8 @@ export async function checkReceiptAuthenticity(
 }
 
 // ------------------------------------------------------------------------------------------------
-// The closing receipt (the same authenticity interface and key history apply to it)
+// The closing receipt (Decision 0016 §5: Amendment 14's authenticity interface and key history
+// apply to it)
 // ------------------------------------------------------------------------------------------------
 
 /**
@@ -413,7 +415,7 @@ export async function checkClosingAuthenticity(
     judged_at,
     live_eligibility: null,
   } as const;
-  // The keys are trust input, never evidence. Keys the caller supplies are checked first,
+  // The keys are trust input, never evidence (L-1062). Keys the caller supplies are checked first,
   // as checkReceiptAuthenticity checks its trusted keys: invalid ones are a TypeError.
   // Only this SDK's fixed text is used, never anything caught from the value itself.
   const suppliedKeys = input?.keys;

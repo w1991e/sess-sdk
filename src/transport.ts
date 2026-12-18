@@ -47,7 +47,7 @@ export interface Operation<T> {
    */
   pageRefusal?: { code: string; message: string };
   /**
-   * This route's own response metadata, read from the named fields of a successful
+   * L-1030: this route's own response metadata, read from the named fields of a successful
    * response after its body is decoded (`get` returns one field's value or null; raw headers are
    * never handed on). What it returns joins `meta`; what it throws is the operation's error.
    */

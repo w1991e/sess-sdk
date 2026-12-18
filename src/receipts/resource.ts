@@ -279,7 +279,7 @@ export function createReceiptResource(context: Context): ReceiptResource {
             'An accepted response requires an interactive immutable Surface.',
           );
         }
-        // A renderer identity this release does not bundle is
+        // Decision 0009 Amendment 13: a renderer identity this release does not bundle is
         // accepted only on the issuer's signed list, fetched from the same API origin as the keys.
         const renderer = namedRenderer(response.receipt);
         let rendererIdentities: RendererIdentitiesDocument | undefined;

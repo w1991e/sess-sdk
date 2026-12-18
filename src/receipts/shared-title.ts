@@ -3,7 +3,7 @@
 // `titles.target_title`, `titles.owner_name`): the frozen receipt v2 format says each title "is
 // normalised by the shared title rule before storage, and stored as normalised", so a title this
 // rule would change or refuse is not a valid envelope title. Ported from the Sess security core
-// (its shared title rule, at the commit recorded in docs/spec/source.json) with the
+// (packages/security/src/shared-title.ts at the commit recorded in docs/spec/source.json) with the
 // same behaviour and the same refusal vectors (tests/security/receipts-v2.test.ts).
 
 /** A title's bound, in code points. */

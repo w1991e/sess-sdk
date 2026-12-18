@@ -92,7 +92,8 @@ export interface ReceiptClaimsV1 {
   step_id: string;
   event_id: string;
   /**
-   * `renderer_version`: the renderer identity the revision was shown under: one this release bundles, or one on a list signed by the issuer's trusted keys.
+   * `renderer_version`: the renderer identity the revision was shown under (Decision 0009
+   * Amendment 13): one this release bundles, or one on a list signed by the issuer's trusted keys.
    */
   surface: { revision: number; hash: string; renderer_version: string };
   action: { id: string; label: string; summary: string };
@@ -533,7 +534,7 @@ export async function verifyDecisionReceipt(
     );
   }
   if (claims.sess_receipt === 2) checkRevisionEnvelope(claims, suppliedEnvelope);
-  // The renderer identity is one this release bundles, or one on the
+  // Decision 0009 Amendment 13: the renderer identity is one this release bundles, or one on the
   // issuer's list that verifies under the same trusted keys.
   const renderer = claims.surface.renderer_version;
   if (!BUNDLED_RENDERER_IDENTITIES.includes(renderer)) {
@@ -620,7 +621,7 @@ export function trustedKeyLookup(
         throw keyLookupError('KEY_RESOLUTION_FAILED', RESOLUTION_FAILED_MESSAGE);
       }
       // Validating the returned value can run resolver code too (a Proxy's traps), so the same rule
-      // holds here: nothing caught is forwarded. A set that is not one is a fresh error with
+      // holds here: nothing caught is forwarded (L-1062). A set that is not one is a fresh error with
       // this SDK's code and fixed message; anything else thrown while reading it is a resolver
       // failure. A trap that imitates one of those codes gets that code's fixed message, and
       // nothing of its own.
@@ -701,7 +702,7 @@ export function resolvedKeySetError(caught: unknown): SessError {
 }
 
 /**
- * Verifies an issuer's signed renderer-identity list under the keys
+ * Verifies an issuer's signed renderer-identity list (Decision 0009 Amendment 13) under the keys
  * you trust for that issuer: exactly one of `keys` or `keyResolver`. Offline with explicit keys.
  * Returns the verified edition: `seq` (order lists by it; see newerRendererList), `iat` and the
  * listed identities, in order.

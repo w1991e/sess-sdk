@@ -2,7 +2,7 @@
 // Surface revision that a receipt v2 commits to through `surface.revision_hash`. Sess computes it
 // from the stored revision and returns it beside every receipt v2; a verifier recomputes the digest
 // from the envelope it is given. It is read here exactly as the Sess verification core reads it
-// (its revision envelope reader, at the commit recorded in docs/spec/source.json:
+// (packages/security/src/revision-envelope.ts at the commit recorded in docs/spec/source.json:
 // same members, types, identifier and title rules), so an envelope one accepts the other accepts.
 //
 // The format, `sess_revision: 2` (receipt-v2 §2, frozen): ten common members, then exactly one of

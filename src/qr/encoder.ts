@@ -2,7 +2,7 @@
 // (up to 213 bytes). Pure and deterministic, with no network access and no dependency.
 //
 // Vendored verbatim (apart from this header and the removal of the page-specific SVG drawing) from
-// the Sess renderer's QR Code encoder, at its commit b48e8e7. Its parity with
+// the Sess repository, packages/renderer/src/qr.ts at commit b48e8e7 (w1991e/sess). Its parity with
 // that copy is tested against the same vectors (tests/unit/qr.test.ts).
 //
 // Structure after Project Nayuki's QR Code generator library (https://www.nayuki.io/page/qr-code-generator-library):

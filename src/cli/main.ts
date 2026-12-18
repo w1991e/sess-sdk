@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The `sess` executable: `sess verify <file>` (see ./verify.ts) and `sess answer <link>` (see
-// ./answer.ts).
+// ./answer.ts, Sess Decision 0022 car d).
 import { runAnswer } from './answer.js';
 import { runCli } from './verify.js';
 
