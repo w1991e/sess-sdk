@@ -213,7 +213,9 @@ describe('complete reconciliation', () => {
 /** Real SDK client over the fake API, with optional per-method overrides and a call log. */
 function instrumented(
   fake: FakeSess,
-  overrides: Partial<Record<'complete' | 'verifyResponse', (...args: any[]) => Promise<any>>> = {},
+  overrides: Partial<
+    Record<'complete' | 'verifyResponse' | 'retrieve' | 'waitForResponse', (...args: any[]) => Promise<any>>
+  > = {},
 ) {
   const log: string[] = [];
   const createClient = (config: AdapterConfig): SessClient => {
@@ -227,8 +229,11 @@ function instrumented(
     return {
       sessions: {
         create: wrap('create', (...a) => (real.sessions.create as any)(...a)),
-        retrieve: wrap('retrieve', (...a) => (real.sessions.retrieve as any)(...a)),
-        waitForResponse: wrap('waitForResponse', (...a) => (real.sessions.waitForResponse as any)(...a)),
+        retrieve: wrap('retrieve', overrides.retrieve ?? ((...a) => (real.sessions.retrieve as any)(...a))),
+        waitForResponse: wrap(
+          'waitForResponse',
+          overrides.waitForResponse ?? ((...a) => (real.sessions.waitForResponse as any)(...a)),
+        ),
         publish: wrap('publish', (...a) => (real.sessions.publish as any)(...a)),
         complete: wrap('complete', overrides.complete ?? ((...a) => (real.sessions.complete as any)(...a))),
       } as SessClient['sessions'],
@@ -292,6 +297,28 @@ describe('clarified response rules', () => {
       const error = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
       expect(error.code).toBe(code);
       expect(error.retryable).toBe(retryable);
+      expect(JSON.stringify(record(interaction.handle))).toBe(before);
+    },
+  );
+
+  it.each([
+    ['read', 'retrieve', 0],
+    ['wait', 'waitForResponse', 1100],
+  ] as const)(
+    'a %s Sess answered with a response this client cannot accept is SESS_PROTOCOL_ERROR: nothing was changed',
+    async (_, method, waitMs) => {
+      const fake = new FakeSess();
+      const { adapter } = instrumented(fake, {
+        [method]: async () => {
+          throw new SessError('protocol', 'synthetic', { code: 'INVALID_RESPONSE' } as never);
+        },
+      });
+      const { interaction } = await adapter.request(request());
+      const before = JSON.stringify(record(interaction.handle));
+      const error = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs }));
+      expect(error.code).toBe('SESS_PROTOCOL_ERROR');
+      expect(error.message).toMatch(/Nothing was changed\.$/);
+      expect(error.retryable).toBe(false);
       expect(JSON.stringify(record(interaction.handle))).toBe(before);
     },
   );

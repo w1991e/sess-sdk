@@ -625,6 +625,61 @@ describe('sess_inbox', () => {
     }
   });
 
+  // Before this change, a share, pause or mark_read that Sess answered with a response this client
+  // cannot accept was SESS_PROTOCOL_ERROR, "Nothing was changed", which it cannot know.
+  it.each(['share', 'pause', 'mark_read'] as const)(
+    'a %s Sess answered with a response this client cannot accept is unconfirmed and safe to repeat',
+    async (action) => {
+      const inboxes = new FakeInboxes();
+      inboxes.failure = {
+        op: action === 'mark_read' ? 'ack' : action,
+        error: new SessError('protocol', 'The response does not match the Sess API this SDK supports.', {
+          code: 'INVALID_RESPONSE',
+        }),
+      };
+      const { mcp } = await connect(clientOver(inboxes));
+      const result = await call(
+        mcp,
+        'sess_inbox',
+        action === 'mark_read' ? { action, name: NAME, event_ids: [evt(1)] } : { action, name: NAME },
+      );
+      expect(result.isError).toBe(true);
+      expect(errorOf(result)).toEqual({
+        code: 'OUTCOME_UNKNOWN',
+        message: 'Sess did not confirm this change. It is safe to repeat: make the same call again.',
+        retryable: true,
+      });
+      expect(result.content[0]!.text).not.toContain('Nothing was changed');
+      expect(result.structuredContent?.inbox).toBeUndefined();
+      expect(result.structuredContent?.marked).toBeUndefined();
+    },
+  );
+
+  it('an inbox read, list or name check Sess answered with a response this client cannot accept stays SESS_PROTOCOL_ERROR: nothing was changed', async () => {
+    for (const [op, args] of [
+      ['retrieve', { inbox: NAME }],
+      ['read', { inbox: NAME }],
+      ['list', { list_inboxes: true }],
+      ['checkNames', { check_names: ['a-name'] }],
+    ] as const) {
+      const inboxes = new FakeInboxes();
+      inboxes.failure = {
+        op,
+        error: new SessError('protocol', 'The response does not match the Sess API this SDK supports.', {
+          code: 'INVALID_RESPONSE',
+        }),
+      };
+      const { mcp } = await connect(clientOver(inboxes));
+      const result = await call(mcp, 'sess_response', args);
+      expect(result.isError, op).toBe(true);
+      expect(errorOf(result), op).toMatchObject({
+        code: 'SESS_PROTOCOL_ERROR',
+        message: expect.stringMatching(/Nothing was changed\.$/),
+      });
+      expect(errorOf(result).retryable, op).not.toBe(true);
+    }
+  });
+
   it('refuses with NOT_CONFIGURED, before anything is sent, when the client has no inbox (a test double)', async () => {
     const fake = new FakeSess();
     const { mcp } = await connect(clientFor(fake)({ apiKey: API_KEY, origin: ORIGIN } as never));

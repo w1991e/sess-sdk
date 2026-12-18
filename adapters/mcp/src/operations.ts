@@ -1082,7 +1082,11 @@ export class SessMcpAdapter {
           error.kind === 'transport' ||
           // A create Sess answered with what this client cannot accept (its resolution
           // included) may have happened: not a refusal, and its reservation is kept.
-          (operation === 'create' && error.kind === 'protocol'))
+          (operation === 'create' && error.kind === 'protocol') ||
+          // So may a share, pause or mark_read: unconfirmed and safe to repeat, never "nothing
+          // was changed". (A retire's protocol error is handled above, as unconfirmed.)
+          ((args.action === 'share' || args.action === 'pause' || args.action === 'mark_read') &&
+            error.kind === 'protocol'))
       ) {
         if (operation === 'create') {
           this.#options.diagnostics('create_unknown', { code: sessCode(error) });
