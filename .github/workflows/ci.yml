@@ -50,6 +50,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  public-source:
+    # Every tracked file carries no private process or private-repository reference: the packed
+    # check's process table over git ls-files (a file named NOTICE is the one exception).
+    name: Public source check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.21.0'
+      - run: node scripts/check-packed-hygiene.mjs --tracked
+
   check:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
     name: Full checks / Node ${{ matrix.node }}

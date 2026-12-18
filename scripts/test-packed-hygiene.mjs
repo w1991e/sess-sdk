@@ -12,9 +12,12 @@ import { gzipSync } from 'node:zlib';
 import {
   CONTENT_RULES,
   PATH_RULES,
+  PROCESS_RULES,
+  TRACKED_EXCEPTIONS,
   checkTarball,
   formatFinding,
   readTarball,
+  scanTracked,
 } from './check-packed-hygiene.mjs';
 
 const guard = join(dirname(fileURLToPath(import.meta.url)), 'check-packed-hygiene.mjs');
@@ -110,36 +113,70 @@ const MORE_SECRETS = [
   ['private-key', ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ')],
   ['human-link-token', `https://sess.si/n/${r(22)}`],
   ['human-link-token', `/n/${r(22, 'x-_9')}`],
-  // A canonical single-case token, and tokens glued to more token characters (ASTRA-807-01).
+  // A canonical single-case token, and tokens glued to more token characters (a review finding).
   ['human-link-token', `/n/${r(22, 'abcdefghijklmnopqrstug')}`],
   ['human-link-token', `/n/${r(23)}`],
   ['human-link-token', `/n/${r(42, 'x-_9')}`],
   ['human-link-token', `/s/${r(44)}`],
 ];
 
+// Private process references are assembled from fragments too, so this file passes the tip check
+// (npm run check:public-source) that the same table defines.
+const j = (...parts) => parts.join('');
 const INTERNAL = {
-  'internal-docs': 'See DOCS/spec/receipt-v1.md.',
-  'internal-execution': 'Recorded in EXECUTION/NOW.md.',
-  'internal-review': 'Approved in ASTRA review.',
-  'internal-founder': 'Waits on the Founder.',
-  'internal-orchestrator': 'The orchestrator merges it.',
+  'internal-docs': j('See DO', 'CS/spec/receipt-v1.md.'),
+  'internal-execution': j('Recorded in EXEC', 'UTION/NOW.md.'),
+  'internal-review': j('Approved in AST', 'RA review.'),
+  'internal-decision-maker': j('Waits on the Found', 'er.'),
+  'internal-agent-process': j('The orches', 'trator merges it.'),
   'internal-worktree': 'Built in a registered worktree.',
-  'local-path': 'Built in /Users/someone/dev.',
-  'agent-config': 'Policy in .claude/settings.json.',
+  'local-path': j('Built in /Us', 'ers/someone/dev.'),
+  'agent-config': j('Policy in .cla', 'ude/settings.json.'),
   'local-keychain': 'Key from the macOS Keychain.',
-  'private-pr': 'Fixed by sess-sdk #27.',
-  'private-commit': `Runtime from sess ${'e63d0074'.repeat(5)}.`,
+  'private-pr': j('Fixed by se', 'ss-sdk #27.'),
+  'private-commit': j('Runtime from se', `ss ${'e63d0074'.repeat(5)}.`),
+  'private-repo-path': j('Built from ap', 'ps/api/src/index.ts.'),
+  'private-package': j('Uses @se', 'ss/core at runtime.'),
+  'private-repo': j('Cloned from w1991e', '/sess.'),
+  'internal-signer': j('Signed by Fab', 'le.'),
+  'internal-row-id': j('Tracked as L', '-1030.'),
+  'internal-decision': j('Per Deci', 'sion 0022.'),
+  'internal-mailbox': j('In her mess', 'age 849.'),
+  'internal-train': j('Shipped in ca', 'r e.'),
   'source-map-comment': '//# sourceMappingURL=index.js.map',
   'non-public-host-name': 'Deployed to sess-api-abc12.ondigitalocean.app.',
 };
 const MORE_INTERNAL = [
-  ['local-path', 'Home is /home/runner/work.'],
-  ['private-pr', 'Sess PR #444 merged.'],
-  ['private-pr', 'sess #12 merged.'],
-  ['private-pr', 'Snapshot (w1991e/sess master, PR #431).'],
+  ['local-path', j('Home is /ho', 'me/runner/work.')],
+  ['private-pr', j('Se', 'ss PR #444 merged.')],
+  ['private-pr', j('se', 'ss #12 merged.')],
+  [['private-repo', 'private-pr'], j('Snapshot (w1991e', '/sess master, PR #431).')],
+  ['private-repo', j('See https://github.com/w1991e', '/sess/pull/1.')],
+  ['private-repo-path', j('Checked against pack', 'ages/security/test/fixtures/a.json.')],
+  ['private-repo-path', j('Origin from infra/digital', 'ocean/production.yaml.')],
+  ['private-package', j('Built in @se', 'ss/evidence.')],
+  ['internal-decision-maker', j('The found', "er's ruling, the found", 'ers.')],
+  ['internal-row-id', j('Moved (Se', 'ss L', '-853).')],
+  ['internal-decision', j('Under deci', 'sions 0012 and 0017.')],
+  ['internal-decision', j('Per Amend', 'ment 14 §3.')],
+  ['internal-mailbox', j('Mess', 'ages 826 and 829.')],
+  ['internal-train', j('The pin ca', 'r ships next.')],
+  ['internal-train', j('Sheet ca', 'r-e-and-receiving-skills.')],
   ['non-public-host-name', 'Preview at preview.sess.si.'],
   ['non-public-host-name', 'Staging at app.sigstage.dev.'],
 ];
+
+// Public names and plain words the process rules must not flag.
+const PUBLIC_PROSE = [
+  'Source: https://github.com/w1991e/sess-sdk and npm i @sess.si/sdk @sess.si/mcp @sess.si/openclaw.',
+  'Registry names io.github.w1991e/sess (0.1.0) and si.sess/sess; hosts mcp.sess.si and api.sess.si.',
+  'The SDK was once called @sess/sdk; npm create @sess.si/agent makes apps/weekend or packages/lib.',
+  'A cart, a card, a careful carrier, Carlos and a vicar are not the word.',
+  'Tokens URL-1, CL-26, x-L-2, L-shaped and HL-7 are not row ids.',
+  'Decision: proceed. The decision, decisions 7 and the amendment are English; a message arrived.',
+  'Show message 1 of 3; the founding team; an orchestration step.',
+  'Home directories are /Users/ and /home/ on a machine (no user name here).',
+].join('\n');
 
 test('every content rule has a failing fixture', () => {
   const covered = new Set([...Object.keys(SECRETS), ...Object.keys(INTERNAL)]);
@@ -163,10 +200,100 @@ for (const [rule, text] of [...Object.entries(INTERNAL), ...MORE_INTERNAL]) {
     const { findings } = checkTarball(write({ ...CLEAN, 'README.md': `# Example\n\n${text}\n` }));
     assert.deepEqual(
       findings.map((f) => [f.file, f.line, f.rule]),
-      [['README.md', 3, rule]],
+      [rule].flat().map((id) => ['README.md', 3, id]),
     );
   });
 }
+
+test('every process rule is a packed content rule', () => {
+  const content = new Set(CONTENT_RULES);
+  for (const rule of PROCESS_RULES) assert.ok(content.has(rule), `${rule.id} is not packed`);
+});
+
+test('public names and plain words pass the process rules', () => {
+  const { findings } = checkTarball(write({ ...CLEAN, 'README.md': PUBLIC_PROSE }));
+  assert.deepEqual(findings, [], findings.map(formatFinding).join('\n'));
+});
+
+test('a packed NOTICE is still checked: the named exception is the tip check only', () => {
+  const { findings } = checkTarball(write({ ...CLEAN, NOTICE: `\n${INTERNAL['internal-row-id']}\n` }));
+  assert.deepEqual(
+    findings.map((f) => [f.file, f.line, f.rule]),
+    [['NOTICE', 2, 'internal-row-id']],
+  );
+});
+
+/** A git repository with these files tracked (and an untracked one beside them). */
+function trackedRepo(files) {
+  const root = mkdtempSync(join(work, 'tracked-'));
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  }
+  const git = (...args) => execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+  git('init', '--quiet');
+  git('add', '--', ...Object.keys(files));
+  writeFileSync(join(root, 'untracked.md'), `${INTERNAL['internal-signer']}\n`);
+  return root;
+}
+const tip = (root) => spawnSync(process.execPath, [guard, '--tracked'], { cwd: root, encoding: 'utf8' });
+
+test('the tip check refuses every process rule in a tracked file, listing file:line', () => {
+  const lines = [...Object.entries(INTERNAL), ...MORE_INTERNAL].filter(([rule]) =>
+    [rule].flat().every((id) => PROCESS_RULES.some((p) => p.id === id)),
+  );
+  const root = trackedRepo({ 'docs/notes.md': lines.map(([, text]) => text).join('\n') });
+  const { findings } = scanTracked(root);
+  assert.deepEqual(
+    findings.map((f) => [f.file, f.line, f.rule]),
+    lines.flatMap(([rule], index) => [rule].flat().map((id) => ['docs/notes.md', index + 1, id])),
+  );
+  for (const rule of PROCESS_RULES)
+    assert.ok(
+      findings.some((f) => f.rule === rule.id),
+      `no tip fixture for ${rule.id}`,
+    );
+  const out = tip(root);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /public-source: FAIL/);
+  assert.match(out.stderr, /docs\/notes\.md:1 internal-docs:/);
+});
+
+test('the tip check passes public prose, skips binary, untracked and NOTICE files', () => {
+  const word = INTERNAL['internal-row-id'];
+  const root = trackedRepo({
+    'README.md': PUBLIC_PROSE,
+    'src/a.ts': '// packaged and carefully carded\nexport const a = 1;\n',
+    NOTICE: `${word}\n`,
+    'adapters/x/NOTICE': `${word}\n`,
+    'assets/logo.bin': Buffer.concat([Buffer.from([0, 1, 2]), Buffer.from(word)]),
+  });
+  assert.deepEqual(scanTracked(root), { files: 3, findings: [] });
+  const out = tip(root);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /public-source: PASS \(3 tracked files\)/);
+});
+
+test('NOTICE is excepted by its exact name only', () => {
+  const word = INTERNAL['internal-row-id'];
+  const root = trackedRepo({ 'NOTICE.md': `${word}\n`, 'docs/NOTICES': `${word}\n` });
+  assert.deepEqual(
+    scanTracked(root).findings.map((f) => [f.file, f.rule]),
+    [
+      ['NOTICE.md', 'internal-row-id'],
+      ['docs/NOTICES', 'internal-row-id'],
+    ],
+  );
+  assert.deepEqual([...TRACKED_EXCEPTIONS], ['NOTICE']);
+});
+
+test('the check and this self-test pass the tip check they define', () => {
+  const root = join(dirname(guard), '..');
+  const own = scanTracked(root).findings.filter((f) =>
+    ['scripts/check-packed-hygiene.mjs', 'scripts/test-packed-hygiene.mjs'].includes(f.file),
+  );
+  assert.deepEqual(own, [], own.map(formatFinding).join('\n'));
+});
 
 for (const path of [
   'dist/index.js.map',
@@ -263,7 +390,10 @@ test('the CLI exits 1 for every model-provider key shape and URL userinfo, print
 
 test('the CLI exits 1 listing file:line and never the credential', () => {
   const secret = SECRETS['sess-credential'];
-  const path = write({ ...CLEAN, 'dist/leak.js': `const k = '${secret}';\nconst d = 'DOCS/x';\n` });
+  const path = write({
+    ...CLEAN,
+    'dist/leak.js': `const k = '${secret}';\nconst d = '${j('DO', 'CS/x')}';\n`,
+  });
   const out = spawnSync(process.execPath, [guard, path], { encoding: 'utf8' });
   assert.equal(out.status, 1);
   assert.match(out.stderr, /dist\/leak\.js:1 sess-credential/);
