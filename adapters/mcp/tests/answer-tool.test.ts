@@ -1,4 +1,4 @@
-// sess_answer as a tool (Sess Decision 0022 car e): listed and callable only where answering is
+// sess_answer as a tool: listed and callable only where answering is
 // allowed (the local server once the SDK has what it needs; a hosted grant only with ANSWER_SCOPE
 // and an answer store), its two call shapes, and the SDK wiring's refusal on an SDK without it.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -152,20 +152,20 @@ describe('sess_answer on a hosted connection', () => {
     });
   }
 
-  // L-1031 (ASTRA 7753298582, her eight red cases as she wrote them; 7758264803 "reverse the
-  // re-arm test"): a *new* read started after purge, not a read racing an earlier admission.
+  // The review's eight red cases as written, with the re-arm test reversed: a *new* read started
+  // after purge, not a read racing an earlier admission.
   for (const [kind, spelling] of [
     ['ask', 'literal'],
     ['address', 'literal'],
     ['address', 'case-hyphen'],
     ['address', 'api'],
-    // Added (L-1030, the one configured API/apex pair): an Ask's link on the other origin.
+    // Added (the one configured API/apex pair): an Ask's link on the other origin.
     ['ask', 'api'],
   ] as const) {
     for (const outcome of ['accepted', 'lost reply'] as const) {
-      // The case/hyphen and API-origin spellings use L-1030's resolved key (the held address and
+      // The case/hyphen and API-origin spellings use the resolved key (the held address and
       // the one API/apex pair).
-      it(`L-1031: ${kind} ${spelling}, ${outcome}: restarting and rereading after purge cannot rearm a delayed answer`, async () => {
+      it(`${kind} ${spelling}, ${outcome}: restarting and rereading after purge cannot rearm a delayed answer`, async () => {
         const backend = new MemoryAnswerBackend();
         const card = new FakePublicLink(kind);
         const ops = card.operations();
@@ -338,7 +338,7 @@ describe('sess_answer words and wiring', () => {
     expect(ANSWER_DESCRIPTION).toContain('Reading a link is never a reason to answer it.');
   });
 
-  it('carries the guide’s rules as signed: rules 1 and 2 unchanged, rule 3 (Fable, 16 December) and rule 4 (the founder, 16 December)', () => {
+  it('carries the guide’s rules as signed: rules 1 and 2 unchanged, rules 3 and 4 (16 December)', () => {
     const rules = [
       "1. Answer a link only if it was given to you to answer, under your owner's standing instructions. Reading a link is never a reason to answer it.",
       '2. Never answer a link you created.',
@@ -361,17 +361,16 @@ describe('sess_answer words and wiring', () => {
   });
 
   it('holds the signed words exactly, and lists every other word as unsigned', () => {
-    // Signed by the founder, 14 December 2026 (about 22:58Z).
+    // Signed 14 December 2026.
     expect(ANSWER_SCOPE).toBe('sess:answer');
     expect(words.ANSWER_TITLE).toBe('Read or answer a Sess link you were given');
     expect(ANSWER_TOOL.title).toBe(words.ANSWER_TITLE);
-    // Changed expectation (Fable message 845 item 2d): the consent line is CA-06's, signed by the
-    // founder 2026-12-15 about 03:58Z item 5d; AX-01's "It can also read and answer Sess links for
-    // you" is retired.
+    // Changed expectation: the consent line is CA-06's, signed 2026-12-15; AX-01's "It can also
+    // read and answer Sess links for you" is retired.
     expect(words.ANSWER_CONSENT_LINE).toBe(
       'It can send answers on your behalf. Reading alone sends no answer.',
     );
-    // The founder's signature of Fable's v2 sheet, section 1 (block about 23:13Z), and Fable's lines.
+    // The signed v2 sheet, section 1, and its developer lines.
     expect(ANSWER_DESCRIPTION.split('\n\n')[0]).toBe(
       'Reads a Sess link when your owner asks, and answers it when their instructions allow.',
     );
@@ -388,15 +387,15 @@ describe('sess_answer words and wiring', () => {
       .filter((name) => name !== 'WORDS')
       .sort();
     expect([...words.WORDS.signed, ...words.WORDS.unsigned].sort()).toEqual(exported);
-    // Changed expectation: Fable signed PROPOSED_MESSAGES and PUBLIC_LINK_NOTE on 15 December 2026
-    // (developer lines, section 2), two with her changes. Changed again (L-1031): one line is
-    // proposed for her signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
+    // Changed expectation: PROPOSED_MESSAGES and PUBLIC_LINK_NOTE were signed on 15 December 2026
+    // (developer lines, section 2), two with the signer's changes. Changed again: one line is
+    // proposed for signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
     expect([...words.WORDS.unsigned]).toEqual(['UNSIGNED_MESSAGES']);
-    // Changed again (L-1031, the re-arm reversed, ASTRA 7758264803): the crossed read's line no
+    // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
-    // Added (L-1030): the uncertain own address, a spelling that reads as another inbox, and an
-    // answer finished only at the spelling it was started with. Added (the audit after
-    // ASTRA-SDK-126-1): a read that crossed other reads, where the signed `busy` is not true.
+    // Added (the held address): the uncertain own address, a spelling that reads as another inbox,
+    // and an answer finished only at the spelling it was started with. Added (the audit after a
+    // review finding): a read that crossed other reads, where the signed `busy` is not true.
     expect(Object.keys(words.UNSIGNED_MESSAGES)).toEqual([
       'readCrossedAnswer',
       'readCrossedRead',
@@ -415,7 +414,7 @@ describe('sess_answer words and wiring', () => {
       storeInconsistent:
         'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
     });
-    // Changed expectation: Fable's shorter form (message 829 item 1 h), which promises no follow-up.
+    // Changed expectation: the signer's shorter form, which promises no follow-up.
     expect(words.PUBLIC_LINK_NOTE).toBe(
       'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.',
     );
@@ -630,7 +629,7 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
     expect(second.link.reads).toBe(0);
   });
 
-  // L-1030 (ASTRA 7758264803 §1 and §2): the owner operations remember the address with its
+  // The held address: the owner operations remember the address with its
   // resolution; sess_answer decides another spelling from the marks alone, before any request.
   const RESOLUTION = {
     version: 1,
@@ -646,7 +645,7 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
   const asking = async (client: Client, link: string) =>
     parsed(await client.callTool({ name: 'sess_answer', arguments: { link } }));
 
-  it('L-1030: an address shared with its resolution refuses its other spellings before any request; another inbox’s address is read', async () => {
+  it('an address shared with its resolution refuses its other spellings before any request; another inbox’s address is read', async () => {
     const { client, link } = await server(undefined, withResolution);
     expect(
       (await client.callTool({ name: 'sess_inbox', arguments: { action: 'share', name: 'chemistry-4b' } }))
@@ -665,7 +664,7 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
     expect(saved).not.toContain('chemistry');
   });
 
-  it('L-1030: an address remembered without its resolution (as 0.10 did) refuses every inbox address as uncertain, not private links or Asks', async () => {
+  it('an address remembered without its resolution (as 0.10 did) refuses every inbox address as uncertain, not private links or Asks', async () => {
     const { client, link } = await server();
     await client.callTool({ name: 'sess_inbox', arguments: { action: 'share', name: 'chemistry-4b' } });
     for (const address of ['https://sess.test/a/chemistry4b', 'https://sess.test/a/someone-else']) {
@@ -678,7 +677,7 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
   });
 
   for (const resolved of [false, true])
-    it(`L-1030: sess_response’s read of one inbox remembers its address as this connection’s own (${resolved ? 'with' : 'without'} its resolution); a list of inboxes remembers nothing`, async () => {
+    it(`sess_response’s read of one inbox remembers its address as this connection’s own (${resolved ? 'with' : 'without'} its resolution); a list of inboxes remembers nothing`, async () => {
       const page = { inbox_id: `tgt_${'0'.repeat(25)}1`, submissions: [], next_cursor: null };
       const { client, link } = await server(undefined, (inbox) => ({
         retrieve: async () => structuredClone(inbox),
@@ -702,7 +701,7 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
       await client.close();
     });
 
-  it('L-1030: a create Sess answered with what this client cannot accept may have happened: CREATE_OUTCOME_UNKNOWN, and its place is kept', async () => {
+  it('a create Sess answered with what this client cannot accept may have happened: CREATE_OUTCOME_UNKNOWN, and its place is kept', async () => {
     const { client } = await server(1, () => ({
       resolved: {
         create: async () => {

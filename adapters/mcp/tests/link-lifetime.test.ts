@@ -17,7 +17,7 @@ import {
   tempDir,
 } from './helpers.js';
 
-// Decision 0009 Amendment 7 (S-09) in the MCP tools: an optional `expires_in` on sess_request and
+// Link lifetime (S-09) in the MCP tools: an optional `expires_in` on sess_request and
 // sess_ask with the API's name and range, the link's expiry on create, and an expired link reported
 // as the final state "expired" (never a completion, never an error needing owner review).
 
@@ -181,7 +181,7 @@ function linkExpiredWait(fake: FakeSess): SessMcpAdapter {
   });
 }
 
-// Decision 0009 Amendment 10: a link of 20 hours or less can be extended by the person up to a
+// Link timing: a link of 20 hours or less can be extended by the person up to a
 // fixed horizon. A lapsed link (past its deadline, still extendable) takes no answer but is still
 // open: sess_response (and so sess_ask) reports "waiting", never "expired", until a read shows the
 // link expired.

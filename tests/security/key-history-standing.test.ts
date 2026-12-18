@@ -1,12 +1,12 @@
-// The key history in the receipt checks (Sess L-198, the key history's car 4; ASTRA-93-1). The
+// The key history in the receipt checks. The
 // historical check is a function of its own, checkReceiptAuthenticity: a decision bundle judged at
 // its receipt's signed `iat`, checked under the issuer's key history, then by its key's standing:
-// car 3's window rule and its four reasons (key_window, key_compromised, key_trust_unavailable,
+// the key history's window rule and its four reasons (key_window, key_compromised, key_trust_unavailable,
 // key_withdrawn), each a typed refusal, never a third verdict, with the signing key's status and
 // dates as typed fields. Crossing `exp` never changes its verdict. The live checks
 // (verifyDecisionReceipt, verifyDecisionBundle, verifyClosingReceipt, receipts.verifyResponse and
 // receipts.verifyClosing) take no key history and keep refusing at `exp`. The command's
-// programmatic key history (CliIo.keyHistory, no flag; L-462) uses the internal closing check.
+// programmatic key history (CliIo.keyHistory, no flag) uses the internal closing check.
 // Every key here is a throwaway key generated in this test.
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -56,7 +56,7 @@ import {
   signPayload,
 } from './fixtures.js';
 
-/** D7 as the founder signed it on 2026-12-02 at 17:29Z (part E), word for word. */
+/** D7 as signed on 2026-12-02, word for word. */
 const D7_SIGNED =
   "`verifyResponse` and `verifyDecisionBundle` answer whether an app may act on a receipt now, and refuse it after its expiry. To ask whether a record is genuine, before or after a receipt's expiry, use `checkReceiptAuthenticity` for a decision bundle and `checkClosingAuthenticity` for a closing receipt. A record that fails comes back as a result, not an error: `valid` is false and `reason` says why. Invalid arguments throw a TypeError. With `keyHistory: 'fetch'`, or a key history you hold, each also checks the signing key against Sess's key history at the time the receipt was signed, and returns the key's status and dates when the record passes or fails on its key. The reasons this adds are `key_window`, `key_compromised`, `key_withdrawn` and `key_trust_unavailable`.";
 
@@ -177,7 +177,7 @@ const reversedJson = (o: Record<string, unknown>) =>
   JSON.stringify(Object.fromEntries(Object.entries(o).reverse()));
 
 // ------------------------------------------------------------------------------------------------
-// The live checks take no key history (ASTRA-93-1: the historical interface is a function of its
+// The live checks take no key history (the historical interface is a function of its
 // own; the live checks keep refusing at `exp`)
 // ------------------------------------------------------------------------------------------------
 
@@ -284,7 +284,7 @@ describe('the live checks take no key history and keep refusing at exp', async (
 });
 
 // ------------------------------------------------------------------------------------------------
-// checkReceiptAuthenticity: before, at and after `exp` (ASTRA-93-1's controls)
+// checkReceiptAuthenticity: before, at and after `exp` (the review's controls)
 // ------------------------------------------------------------------------------------------------
 
 describe('checkReceiptAuthenticity: crossing exp changes nothing', async () => {
@@ -667,7 +667,7 @@ describe('checkReceiptAuthenticity with a key history', async () => {
 });
 
 // ------------------------------------------------------------------------------------------------
-// The rotation corpus (Amendment 14 §4 item 5 as Amendment 16 §2 has it)
+// The rotation corpus
 // ------------------------------------------------------------------------------------------------
 
 describe('the rotation corpus', async () => {
@@ -757,7 +757,7 @@ describe('verifyClosingReceiptWith a key history (internal)', async () => {
 });
 
 // ------------------------------------------------------------------------------------------------
-// checkClosingAuthenticity (Decision 0016 §5; ASTRA-93-2): the closing receipt's historical check
+// checkClosingAuthenticity: the closing receipt's historical check
 // ------------------------------------------------------------------------------------------------
 
 describe('checkClosingAuthenticity', async () => {
@@ -848,7 +848,7 @@ describe('checkClosingAuthenticity', async () => {
     });
   });
 
-  it("ASTRA's control: a compromised key's closing receipt passes the live verifier with held keys, and is refused here with the facts", async () => {
+  it("the review's control: a compromised key's closing receipt passes the live verifier with held keys, and is refused here with the facts", async () => {
     await expect(verifyClosingReceipt({ ...bound, keys: held })).resolves.toMatchObject({ iat });
     const history = historyOf(compromised(key, CORPUS_ISSUER, at(iat - 9), at(iat + 86_400)));
     await expect(
@@ -1041,7 +1041,7 @@ describe('checkClosingAuthenticity', async () => {
     ).resolves.toEqual(refusal('unknown_kid'));
   });
 
-  // ASTRA-93-4: a closing receipt signed in the future, refused once its signature verified, with
+  // A closing receipt signed in the future, refused once its signature verified, with
   // the same 60-second tolerance as checkReceiptAuthenticity.
   it('signed in the future: iat at the clock + 60 s passes, + 61 s is not_yet_valid, and a forgery is still a forgery', async () => {
     const keyHistory = historyOf(active(key, CORPUS_ISSUER, at(iat - 9)));
@@ -1090,7 +1090,7 @@ describe('checkClosingAuthenticity', async () => {
 // ------------------------------------------------------------------------------------------------
 
 describe('the reasons', () => {
-  it("are car 3's four, exported as values", () => {
+  it("are the key history's four, exported as values", () => {
     expect([...KEY_STANDING_REJECTIONS]).toEqual([
       'key_window',
       'key_compromised',
@@ -1101,9 +1101,9 @@ describe('the reasons', () => {
   });
 
   // D8 to D11, signed 2026-11-30 19:17Z (the key history, item 4: "D8 to D11: signed"), in the
-  // words of Fable's packet, section D. Each expectation is the signed line, copied. They are the
+  // words of the signed packet, section D. Each expectation is the signed line, copied. They are the
   // messages of the internal throwing closing check; the historical check returns reasons, with no
-  // sentence (Amendment 14 §3).
+  // sentence.
   it('carry the signed messages, D8 to D11', () => {
     const messages = Object.fromEntries(
       KEY_STANDING_REJECTIONS.map((reason) => {
@@ -1132,8 +1132,8 @@ describe('the reasons', () => {
   });
 
   // D7 was signed 2026-11-30 19:17Z "as written while the check is an option". The live methods
-  // no longer take the option (ASTRA-93-1), so that paragraph is gone (ASTRA-93-3). Changed
-  // expectation: the founder signed D7's rewording on 2026-12-02 at 17:29Z (part E): it stands once
+  // no longer take the option, so that paragraph is gone. Changed
+  // expectation: D7's rewording was signed on 2026-12-02: it stands once
   // on the API page, word for word, and it is the only rendered text that names `keyHistory`, which
   // it gives to the two historical checks, never to the live methods. HTML comments are not
   // rendered text.
@@ -1160,13 +1160,13 @@ describe('the reasons', () => {
 });
 
 // ------------------------------------------------------------------------------------------------
-// L-1062 (ASTRA's note of 17 December, 19:22Z): keys that cannot be had are not a malformed
+// A review note of 17 December: keys that cannot be had are not a malformed
 // receipt. checkClosingAuthenticity passes on a key resolver's failure, as its contract says, and
 // keeps invalid trust input (a TypeError, or the resolver's own error) apart from invalid evidence
 // (a typed result). The synthetic corpus only: tests/fixtures/kept.ts's rounds and closing receipt.
 // ------------------------------------------------------------------------------------------------
 
-describe('checkClosingAuthenticity when the keys cannot be had (L-1062)', async () => {
+describe('checkClosingAuthenticity when the keys cannot be had', async () => {
   const rounds = [await roundReceipt(1), await roundReceipt(2)];
   const receipt = await closingReceipt(rounds);
   const input = {
@@ -1589,7 +1589,7 @@ describe('checkClosingAuthenticity when the keys cannot be had (L-1062)', async 
 
   it('a KEY_RESOLUTION_FAILED imitated from elsewhere than the key lookup is never passed on as one', async () => {
     // A SessError imitating the lookup's failure, thrown from the caller's own `expected`, is not
-    // the lookup's: it is not thrown on, and the check gives a refusal (as before L-1062).
+    // the lookup's: it is not thrown on, and the check gives a refusal (as before this change).
     const expectedTrap = new Proxy(
       { sessionId: KEPT_SESSION },
       {
@@ -1604,7 +1604,7 @@ describe('checkClosingAuthenticity when the keys cannot be had (L-1062)', async 
   });
 
   // Changed expectations (review): keys the caller supplies are trust input, judged first. Each of
-  // these was a `receipt_malformed` result before L-1062 and is now a TypeError.
+  // these was a `receipt_malformed` result before this change and is now a TypeError.
   it('keys supplied directly that are not a key set are a TypeError in every combination, with nothing of a trap', async () => {
     const empty = { keys: [] };
     const cases: [string, Promise<unknown>][] = [

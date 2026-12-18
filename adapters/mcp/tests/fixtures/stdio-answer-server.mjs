@@ -1,4 +1,4 @@
-// A separate stdio process for tests/answer-stdio.test.ts (Sess L-1038): the connector's own stdio
+// A separate stdio process for tests/answer-stdio.test.ts: the connector's own stdio
 // entry (`main` in src/server.ts) over the repository root's SDK source (0.11.0, which has the link
 // operations, so sess_answer is listed). The test bundles that entry to plain JavaScript with the
 // rolldown its vitest already installs (tests/answer-stdio.test.ts), so this child needs no type
@@ -51,7 +51,7 @@ globalThis.fetch = async (input, init = {}) => {
     },
     kind === 'address' ? { 'content-location': url.pathname.toLowerCase() } : {},
   );
-  // L-1030: an inbox's read names its held address, as Sess does; the root SDK requires it there.
+  // An inbox's read names its held address, as Sess does; the root SDK requires it there.
 };
 
 const { main } = await import(pathToFileURL(process.argv[2]).href);

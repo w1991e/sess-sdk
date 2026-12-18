@@ -28,7 +28,7 @@ const refuse = (message) => {
 };
 
 /**
- * The SDK this package version ships on (ASTRA-SDK-81-1). compatibility.json's release entry for
+ * The SDK this package version ships on. compatibility.json's release entry for
  * the package version (release.prepared, or release.published once publication is recorded)
  * names it as `sessSdkVersion`, an exact version. The manifest dependency, the pinned
  * compatibility.json sessSdk and, when given, the lock must all be exactly that version;
@@ -105,7 +105,7 @@ export function checkIdentity({ manifest, server, ref, repository, compatibility
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * compatibility.json is packed and stays in the tarball after publication, so the status of a
- * version not yet published is a dated snapshot that remains true afterwards (ASTRA-75-R2): it
+ * version not yet published is a dated snapshot that remains true afterwards: it
  * opens "At this artifact's preparation (YYYY-MM-DD), <version> was prepared" and says the
  * version was "not yet published".
  */

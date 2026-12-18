@@ -1,4 +1,4 @@
-// The founder's doctrine item 3 (2026-11-27 22:11Z): "The Sess service shows and checks what the
+// Sess's product doctrine, item 3 (2026-11-27): "The Sess service shows and checks what the
 // agent states; it never works out a number, a total or an answer of its own. The SDK may add and
 // multiply the whole amounts an agent gives it, inside the agent's own program, and nothing more:
 // no rounding, no tax, no discounts, no conversion."

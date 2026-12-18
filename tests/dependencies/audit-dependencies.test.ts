@@ -1,5 +1,5 @@
 // The dependency audit's rules (scripts/audit-dependencies.mjs), on synthetic `npm audit --json`
-// reports shaped like npm 11's auditReportVersion 2 (founder 2026-11-17 22:05Z item 1).
+// reports shaped like npm 11's auditReportVersion 2.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EXCEPTIONS_PATH, NPM_ARGS, evaluate, parseExceptions } from '../../scripts/audit-dependencies.mjs';
@@ -101,7 +101,7 @@ describe('the dependency audit with dated advisory exceptions', () => {
     expect(run(PICOMATCH_ENTRIES, { now: new Date(Date.parse(UNTIL) - 1) }).ok).toBe(true);
   });
 
-  it('a duplicate listing at a lower severity never hides the higher one or its expiry (ASTRA-69-R1)', () => {
+  it('a duplicate listing at a lower severity never hides the higher one or its expiry', () => {
     const duplicated: Entry[] = [
       entry('picomatch', 'high', [
         advisory(PICOMATCH, 'picomatch', 'high'),

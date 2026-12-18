@@ -8,25 +8,20 @@ never to `latest`; a stable version (`X.Y.Z`) goes to `latest`, the same rule as
 adapter and create-agent (owner decision 2026-10-31).
 
 The current release, `0.4.1`, is published on `latest` (tag `openclaw-v0.4.1`, on `@sess.si/sdk`
-0.10.0, since 2026-12-14T22:43:57Z; release run 49410904548; tarball below;
-[release/v0.4.1-packet.md](release/v0.4.1-packet.md) is its published record). It replaced `0.4.0`
-(on `@sess.si/sdk` 0.9.0, published 2026-12-04; release run 47445249316;
-[release/v0.4.0-packet.md](release/v0.4.0-packet.md); not deprecated), which replaced `0.3.0`
-(on `@sess.si/sdk` 0.5.0, published 2026-11-22; release run 44971548345;
-[release/v0.3.0-packet.md](release/v0.3.0-packet.md); not deprecated), which replaced `0.2.0`
-(on `@sess.si/sdk` 0.4.0, published 2026-11-19; [release/v0.2.0-packet.md](release/v0.2.0-packet.md)),
-which replaced `0.1.0` (published 2026-11-01; [release/v0.1.0-packet.md](release/v0.1.0-packet.md)). `next` stays at the last
-release candidate, `0.1.0-rc.5` (published 2026-10-27; integrity and SHA-256 as recorded in
-[release/rc5-packet.md](release/rc5-packet.md) and `compatibility.json`); the stable release does
-not move it. `0.1.0-rc.4` ([release/rc4-packet.md](release/rc4-packet.md)), `0.1.0-rc.3`
-([release/rc3-packet.md](release/rc3-packet.md)), `0.1.0-rc.2`
-([release/rc2-packet.md](release/rc2-packet.md)) and `0.1.0-rc.1`
-([release/rc1-packet.md](release/rc1-packet.md)) are published as well. Each candidate gets such a
-packet, `release/rc<N>-packet.md`, updated in the same PR as any packed change.
+0.10.0, since 2026-12-14T22:43:57Z; release run 49410904548; tarball below; its release record
+is kept by the maintainers; its published facts are on npm, and its tag is in this repository). It
+replaced `0.4.0` (on `@sess.si/sdk` 0.9.0, published 2026-12-04; release run 47445249316; not
+deprecated), which replaced `0.3.0` (on `@sess.si/sdk` 0.5.0, published 2026-11-22; release run
+44971548345; not deprecated), which replaced `0.2.0` (on `@sess.si/sdk` 0.4.0, published
+2026-11-19), which replaced `0.1.0` (published 2026-11-01). `next` stays at the last release
+candidate, `0.1.0-rc.5` (published 2026-10-27; integrity and SHA-256 as recorded in its release
+record and `compatibility.json`); the stable release does not move it. `0.1.0-rc.4`,
+`0.1.0-rc.3`, `0.1.0-rc.2` and `0.1.0-rc.1` are published as well. Each candidate gets such a
+release record, updated with any packed change.
 
 The `0.4.1` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run's staged
 artifact and the registry integrity equal it). The `0.4.0`, `0.3.0` and `0.2.0` tarballs are
-recorded in their packets. No version is prepared.
+recorded in their release records. No version is prepared.
 
 | Field     | Value                                                                                             |
 | --------- | ------------------------------------------------------------------------------------------------- |

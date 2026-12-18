@@ -1,7 +1,7 @@
 // `sess verify <file>`, the CLI face of bundle-v1 verification. The CLI source is bundled once and
 // run as a real Node process with every network entry point replaced by a hard failure. Every
 // corpus vector must reach the same outcome and reason as the library face for a trusting caller
-// (at the corpus time) and for a public verifier (at the receipt's own signing time, Sess L-151),
+// (at the corpus time) and for a public verifier (at the receipt's own signing time),
 // with the documented exit codes, and the output must never contain the receipt, the disclosed
 // content or key material. With --keys nothing is fetched; without it, the one network use is the
 // fetch of the published keys (cli-receipts.test.ts checks what that fetch sends).
@@ -140,7 +140,7 @@ function signingTime(bundle: unknown): Date {
 
 /**
  * The one vector whose public result changes when an answer is judged at its own signing time
- * instead of the current time (Sess L-151, ruling B, as Sess's own set check does): `expired`
+ * instead of the current time (as Sess's own set check does): `expired`
  * (signed 2026-01-01, exp 2026-02-01) verifies at its signing time. `future` (signed 2100-01-01)
  * keeps its frozen `not_yet_valid`: a signing time later than the clock is judged at the clock.
  * The trusted face, at the fixed corpus time, still reaches the frozen `expired`.
@@ -450,7 +450,7 @@ Run sess <command> --help for its options.
   });
 });
 
-// Decision 0009 Amendment 13 (rc.8): `--renderers <file>` takes the issuer's signed renderer list.
+// Renderer identities (rc.8): `--renderers <file>` takes the issuer's signed renderer list.
 // With it, the receipt's renderer identity must be one this release knows or one on that list; the
 // list is trusted only through its signature under --keys and --issuer. Without it, bundle-v1
 // verification is unchanged.

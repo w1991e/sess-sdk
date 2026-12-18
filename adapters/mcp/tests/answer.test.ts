@@ -1,4 +1,4 @@
-// sess_answer, the connector's answering tool (Sess Decision 0022 §4 A3, car e): the store
+// sess_answer, the connector's answering tool (A3): the store
 // contract and the design's scenarios, for the local profile store and a hosted-style store.
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -190,10 +190,10 @@ describe('sess_answer link check', () => {
   });
 });
 
-// L-1031 (ASTRA #1955, her proposed regression cases, kept as she wrote them): the memory backend
+// The review's proposed regression cases, kept as written: the memory backend
 // models an isolated connection. Count effects, not returned data. The public card survives when
-// the child intent is purged. (Her L-1030 spellings are in tests/answer-tool.test.ts's matrix and
-// the scenarios.)
+// the child intent is purged. (Its held-address spellings are in tests/answer-tool.test.ts's
+// matrix and the scenarios.)
 describe('an inbox opening is not fresh authority to repeat a submission', () => {
   const setup = () => {
     const store = new MemoryAnswerBackend();
@@ -276,7 +276,7 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
   }
 });
 
-// L-1031 (ASTRA 7758264803): "A child, expiring read or prunable intent alone cannot remember
+// The review: "A child, expiring read or prunable intent alone cannot remember
 // consumption. Keep only the non-renewable admission fact within the permitted parent/authority
 // lifetime." The local store prunes resolved intents and reads after ANSWER_RETENTION_MS; the
 // public start's admission fact is not either of them: an inbox address is permanent, and so is
@@ -369,9 +369,9 @@ describe('the local store keeps a public start past the answer records’ retent
   });
 });
 
-// L-1030 on the local store's own-address index: the upgrade from 0.10's marks, a mark interrupted
-// between its index entry and its file, and unreadable mark files (whose they are is unknown until
-// they can be read).
+// The held address on the local store's own-address index: the upgrade from 0.10's marks, a mark
+// interrupted between its index entry and its file, and unreadable mark files (whose they are is
+// unknown until they can be read).
 describe('the local store’s own inbox addresses across upgrade, interruption and unreadable marks', () => {
   async function setup() {
     const dir = tempDir();

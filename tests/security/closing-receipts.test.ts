@@ -1,4 +1,4 @@
-// Decision 0016 car 5, the SDK half (C-50, C-52, C-53; WX-11): the closing receipt.
+// The closing receipt, the SDK half (C-50, C-52, C-53; WX-11).
 //
 // - The closing-receipt-v1 conformance corpus (docs/spec/closing-receipt-v1.md §9) is rebuilt from
 //   its labelled public test seeds, checked byte for byte against the frozen corpus copied from Sess
@@ -89,7 +89,7 @@ const verifyCorpus = (receipt: string, extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 
-describe('closing-receipt-v1 conformance corpus (Decision 0016 C-50)', () => {
+describe('closing-receipt-v1 conformance corpus (C-50)', () => {
   it('rebuilds every round, vector and commitment byte for byte', () => {
     expect(FROZEN.issuer).toBe(CLOSING_CORPUS_ISSUER);
     expect(FROZEN.audience).toBe(CLOSING_CORPUS_AUDIENCE);
@@ -141,7 +141,7 @@ describe('closing-receipt-v1 conformance corpus (Decision 0016 C-50)', () => {
   });
 });
 
-describe('the round set a closing receipt signs (Decision 0016 C-50, closing-receipt-v1 §3)', () => {
+describe('the round set a closing receipt signs (C-50, closing-receipt-v1 §3)', () => {
   it('accepts exactly the signed rounds, in order', async () => {
     const claims = await verifyCorpus(vector('valid-final-expiry'), {
       rounds: roundsOf('round-1-v1', 'round-2-v1', 'round-3-v1'),
@@ -237,7 +237,7 @@ describe('the round set a closing receipt signs (Decision 0016 C-50, closing-rec
     });
   });
 
-  it('checks the whole header before its key resolver sees anything (ASTRA-SDK-80-1)', async () => {
+  it('checks the whole header before its key resolver sees anything', async () => {
     const payload = Buffer.from(JSON.stringify(closingClaimsOf(corpus.base))).toString('base64url');
     const signature = vector('valid-final-expiry').split('.')[2];
     const jws = (headerJson: string) =>
@@ -285,7 +285,7 @@ describe('the round set a closing receipt signs (Decision 0016 C-50, closing-rec
   });
 });
 
-describe('each verifier refuses the other receipt type (Decision 0016 C-50)', () => {
+describe('each verifier refuses the other receipt type (C-50)', () => {
   it('the round receipt verifier refuses a closing receipt as newer (RECEIPT_NEWER), as before', async () => {
     const f = fixture();
     const options = { now: new Date(now) };
@@ -351,7 +351,7 @@ function closingOf(receipt: string, over: Partial<SessionClosing> = {}): Session
   };
 }
 
-describe('sessions.listEvents carries the closing receipt as its own member (Decision 0016 C-49, C-50)', () => {
+describe('sessions.listEvents carries the closing receipt as its own member (C-49, C-50)', () => {
   it('absent when the Session has none: the body is as before', () => {
     const decoded = decodeEvents(logOf(['a.b.c']), LOG_SESSION);
     expect('closing' in decoded).toBe(false);
@@ -398,7 +398,7 @@ describe('sessions.listEvents carries the closing receipt as its own member (Dec
   });
 });
 
-describe('receipts.verifyClosing against the authorized Event log (Decision 0016 C-50, C-53)', () => {
+describe('receipts.verifyClosing against the authorized Event log (C-50, C-53)', () => {
   let receipt: string;
   let rounds: string[];
   beforeAll(async () => {
@@ -573,7 +573,7 @@ describe('receipts.verifyClosing against the authorized Event log (Decision 0016
   });
 });
 
-describe('webhooks stay response.accepted only (Decision 0016 C-52)', () => {
+describe('webhooks stay response.accepted only (C-52)', () => {
   const secret = `whsec_${Buffer.alloc(32, 7).toString('base64')}`;
   function headers(raw: string) {
     const timestamp = Math.floor(now / 1000);

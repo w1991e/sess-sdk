@@ -36,7 +36,7 @@ function* nodes(value) {
 /**
  * The schemas a new page is written against. A response schema (named `…Response`) carries the
  * limits a page is read back under: Sess keeps a revision published under older, wider limits
- * readable exactly as written (STORED_SURFACE_TEXT_LIMITS in Sess's packages/spec/src/interactive.ts),
+ * readable exactly as written (STORED_SURFACE_TEXT_LIMITS in Sess's spec package),
  * so a response's maxLength may exceed the line it shares with the request. The SDK checks what it
  * sends, so it reads the request side only.
  */

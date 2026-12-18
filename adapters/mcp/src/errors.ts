@@ -40,7 +40,7 @@ export const ADAPTER_ERROR_CODES = [
   'NAME_TAKEN',
   /** Too many calls of this kind for now; the same call may succeed after a wait. */
   'RATE_LIMITED',
-  // sess_answer (sess-mcp-tools/9; Sess Decision 0022 car e): nothing was sent for the call.
+  // sess_answer (sess-mcp-tools/9): nothing was sent for the call.
   /** The question changed after it was read: read it again. */
   'STALE_REVISION',
   /** The link takes no answer here now: waiting, completed, or answered on its page. */

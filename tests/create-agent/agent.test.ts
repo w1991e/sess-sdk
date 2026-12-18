@@ -97,7 +97,7 @@ describe('generated starter agent', { timeout: 60_000 }, () => {
     expect(run.code).toBe(0);
     const lines = run.stdout.split('\n');
     expect(lines[0]).toBe('Agent running. Asking where and when.');
-    // The link is its own token (still clickable), then two spaces and the hint (founder 2026-10-27 04:05Z item 4).
+    // The link is its own token (still clickable), then two spaces and the hint (signed 2026-10-27).
     const link = lines.findIndex((line) =>
       /^ {2}https:\/\/app\.sess\.si\/s\/\S+ {2}Cmd-click to open\.$/.test(line),
     );
@@ -236,7 +236,7 @@ describe('generated starter agent', { timeout: 60_000 }, () => {
     expect(world.pollsBeforeAnswer).toEqual([1, 1]);
   });
 
-  it('verifies receipts under sess-html-form-2, and under a later renderer identity on the signed list, with no template change (Decision 0009 Amendment 13)', async () => {
+  it('verifies receipts under sess-html-form-2, and under a later renderer identity on the signed list, with no template change', async () => {
     for (const options of [
       { renderer: 'sess-html-form-2' },
       { renderer: 'sess-html-form-3', listed: 'sess-html-form-3' },

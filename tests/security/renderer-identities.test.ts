@@ -1,4 +1,4 @@
-// Decision 0009 Amendment 13 (rc.8): a receipt's `surface.renderer_version` verifies when it is an
+// Renderer identities (rc.8): a receipt's `surface.renderer_version` verifies when it is an
 // identity this release bundles (sess-html-form-1, sess-html-form-2) or one on the issuer's list
 // whose signature verifies under the same trusted keys and issuer. A forged, unsigned, re-typed,
 // foreign, tampered or malformed list is refused; an identity missing from a valid list is
@@ -63,7 +63,7 @@ function withRenderer(renderer: string) {
   return { ...f, input: { ...f.input, receipt: signClaims(f.claims as ReceiptClaims) } };
 }
 
-describe('renderer identities: the receipt verifier (Decision 0009 Amendment 13)', () => {
+describe('renderer identities: the receipt verifier', () => {
   it('bundles sess-html-form-1 and sess-html-form-2: an old receipt and a sess-html-form-2 receipt verify offline with no list', async () => {
     expect(BUNDLED_RENDERER_IDENTITIES).toEqual(['sess-html-form-1', 'sess-html-form-2']);
     const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('must stay offline'));

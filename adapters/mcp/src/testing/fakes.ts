@@ -16,7 +16,7 @@ import {
 import type { ExpectedDecision, LinkOperations, LinkReadView } from '../answer.js';
 import { AdapterError } from '../errors.js';
 import { canonicalJson } from '../internal/shared.js';
-// The hosted-style answer store has its own file, built from @sess.si/mcp/http alone (L-1069).
+// The hosted-style answer store has its own file, built from @sess.si/mcp/http alone.
 export { MemoryAnswerBackend } from './hosted-store.js';
 import type { JsonObject } from '../validate.js';
 
@@ -298,7 +298,7 @@ export class FakePublicLink {
           ...view,
           help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
           door: 'public',
-          // An inbox address reads with the held address Sess read it by (L-1030).
+          // An inbox address reads with the held address Sess read it by.
           ...(new URL(this.href).pathname.startsWith('/a/') ? { heldPath: new URL(this.href).pathname } : {}),
         };
       },

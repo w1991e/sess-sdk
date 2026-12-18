@@ -10,11 +10,11 @@
 //   met: 'ok' | 'busy' (one 429, then ok) | 'outage' (503 every time) | 'revalidate' (304 when asked)
 //   nws: 'ok' | 'outage'
 //   tamper: <revision> signs that revision's receipt over altered input (verification must fail).
-//   lapsed: true serves link timing (Decision 0009 Amendment 10): every unanswered read shows the
+//   lapsed: true serves link timing: every unanswered read shows the
 //     link lapsed, an hour past its deadline with its horizon an hour ahead; the person then asks
 //     for more time and answers, so the answering read shows it live with one extension.
 //   renderer: the renderer identity the receipts name (default sess-html-form-1). The API also
-//     serves its signed renderer list (Decision 0009 Amendment 13), naming sess-html-form-1,
+//     serves its signed renderer list, naming sess-html-form-1,
 //     sess-html-form-2 and, when given, `listed`.
 //   weather: 'live' sends the weather requests to the real services instead (manual checks only).
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';

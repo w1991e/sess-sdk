@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { assertPackedHygiene } from './check-packed-hygiene.mjs';
+import { assertPackedHygiene, processRulesFor } from './check-packed-hygiene.mjs';
 import { readmeExamples } from './readme-examples.mjs';
 
 const root = process.cwd();
@@ -82,8 +82,10 @@ for (const file of packed.files) {
     throw new Error('Private or development content in package.');
 }
 // Hygiene of the exact packed bytes: no maps, fixtures, non-public hosts, credential-shaped
-// strings or internal references (scripts/check-packed-hygiene.mjs).
-assertPackedHygiene(tarball);
+// strings or internal references (scripts/check-packed-hygiene.mjs). The published bytes of the
+// pinned version stay as published, so the process table applies from the SDK's next version on.
+const pinned = JSON.parse(await readFile('release/sdk-candidate.json', 'utf8'));
+assertPackedHygiene(tarball, { processRules: processRulesFor(manifest.version, pinned.version) });
 for (const entry of Object.values(manifest.exports)) {
   if (
     !packed.files.some((f) => `./${f.path}` === entry.import) ||
@@ -159,7 +161,7 @@ assert.ok(qr('https://sess.si/s/synthetic', { format: 'png' }) instanceof Uint8A
 assert.equal(typeof verifyDecisionReceipt, 'function');
 assert.equal(typeof verifyWebhook, 'function');
 {
-  // Sess Decision 0022 A1: the packed verifier accepts the signed route member, form or json only.
+  // A1: the packed verifier accepts the signed route member, form or json only.
   const { createHmac } = await import('node:crypto');
   const secret = 'whsec_' + Buffer.alloc(32, 7).toString('base64');
   const id = 'evt_01JABCDEFGHJKMNPQRSTVWXYZ1';

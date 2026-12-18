@@ -116,7 +116,7 @@ export interface InboxOperations {
     options: { signal?: AbortSignal },
   ): Promise<{ names: { name: string; free: boolean; reason?: string }[] }>;
   /**
-   * L-1030: the single-inbox operations with `{ withMeta: true }` (@sess.si/sdk 0.11.0), each with
+   * The single-inbox operations with `{ withMeta: true }` (@sess.si/sdk 0.11.0), each with
    * the checked Sess-Inbox-Resolution when Sess sent it. Absent on an SDK without them (0.10.0):
    * the marks those operations write are then digest-only.
    */
@@ -129,7 +129,7 @@ export interface InboxOperations {
   };
 }
 
-/** How Sess's resolver holds an inbox's address (the SDK's `InboxResolution`, L-1030). */
+/** How Sess's resolver holds an inbox's address (the SDK's `InboxResolution`). */
 export interface InboxResolutionView {
   held: string;
   family: string;
@@ -143,7 +143,7 @@ export interface ResolvedInbox {
 }
 
 /**
- * The inbox operations over the SDK's `sess.inbox`. `resolved` (L-1030): whether the SDK takes
+ * The inbox operations over the SDK's `sess.inbox`. `resolved`: whether the SDK takes
  * `{ withMeta: true }` on its single-inbox operations; by default, whether it is the SDK sess_answer
  * runs on (0.11.0, `answeringAvailable`), since an older one refuses the option before sending.
  */
@@ -250,7 +250,7 @@ function instant(value: unknown): number | undefined {
 }
 
 /**
- * Whether the read shows the link still open (Decision 0009 Amendment 10): `live`, or `lapsed`,
+ * Whether the read shows the link still open (link timing): `live`, or `lapsed`,
  * past its deadline but still extendable by the person. Never expired while either.
  */
 function stillOpen(session: object): boolean {
@@ -260,7 +260,7 @@ function stillOpen(session: object): boolean {
 
 /**
  * What a read with no answer for the revision shows about the link's end:
- * - `false`: still open, or not yet past its end. live or lapsed (link timing, Amendment 10) is
+ * - `false`: still open, or not yet past its end. live or lapsed (link timing) is
  *   never expired; a lapsed link can still be extended.
  * - `'final'`: expired, with the runtime clock the grace past the link's end (its horizon while an
  *   extension is left, else its deadline); or, from a runtime before link timing (no link_state),
@@ -344,7 +344,7 @@ export interface OperationContext {
   /** Upper bound and default for one sess_response wait. */
   maxWaitMs: number;
   /**
-   * sess_answer (Sess Decision 0022 car e): the answer store bound to the same authority as
+   * sess_answer: the answer store bound to the same authority as
    * `store`, and the link operations. Without both, sess_answer is refused before anything is sent.
    */
   answers?: AnswerStore;
@@ -501,7 +501,7 @@ function unavailable(error: unknown): AdapterError {
   );
 }
 
-// ---- The inbox (sess-mcp-tools/8; Sess Decision 0012 Amendment 5 §6, L-588) -------------------
+// ---- The inbox (sess-mcp-tools/8) --------------------------------------------------------------
 
 /**
  * (a), the signed line of 7 Dec, standing on 12 Dec: the connection has no permission for inboxes, or
@@ -514,7 +514,7 @@ export const INBOX_RETIRED_LINE =
   'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
 /** A retire Sess answered without the inbox retired (signed 12 Dec): unconfirmed, safe to repeat. */
 /**
- * Signed by Fable, 15 December 2026 (developer lines, section 3): a read of an inbox whose question
+ * Signed 15 December 2026 (developer lines, section 3): a read of an inbox whose question
  * Sess no longer holds (retired, its question removed) and that still has answers. Nothing is
  * released.
  */
@@ -523,16 +523,16 @@ export const INBOX_QUESTION_UNAVAILABLE_LINE =
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
   'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
 /**
- * Signed by Fable, 15 December 2026 (developer lines, section 3): Sess made the change, but its
+ * Signed 15 December 2026 (developer lines, section 3): Sess made the change, but its
  * address could not be remembered as this agent's own.
  */
 export const INBOX_NOT_REMEMBERED_LINE =
   'Sess made the change, but this server could not save the inbox address locally, so it is not shown. Do not repeat the call: ask the owner to check the local state directory.';
-/** Proposed (L-1030): an inbox read whose address could not be remembered as this connection's own. */
+/** Proposed: an inbox read whose address could not be remembered as this connection's own. */
 export const INBOX_READ_NOT_REMEMBERED_LINE =
   'This server could not save the inbox address locally, so the inbox is not shown. Nothing was changed on Sess. Ask the owner to check the local state directory.';
 /**
- * Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062): an answer arrived but its
+ * Signed 17 December 2026: an answer arrived but its
  * receipt could not be checked because Sess receipt keys were unavailable (a transient verification
  * failure). Sess may already have accepted it, so the line says nothing about acceptance: no answer
  * data is released, nothing is recorded locally, and the same sess_response call re-reads and
@@ -541,14 +541,14 @@ export const INBOX_READ_NOT_REMEMBERED_LINE =
 export const RECEIPT_CHECK_DEFERRED_LINE =
   'An answer arrived, but Sess receipt keys were unavailable, so it is not verified and nothing was released or recorded. Call sess_response again shortly; the person does not need to answer again.';
 /**
- * Signed by Fable, 17 December 2026 (message 841 item 1 d; Sess L-1064): an inbox read whose answer
+ * Signed 17 December 2026: an inbox read whose answer
  * could not be checked because Sess receipt keys were unavailable. The read throws, so no answer of
  * it is released, and the same read verifies it later.
  */
 export const INBOX_RECEIPT_CHECK_DEFERRED_LINE =
   'Sess receipt keys were unavailable, so no answers were released. Call sess_response again shortly.';
 /**
- * Signed by Fable, 17 December 2026 (message 841 item 1 b; Sess L-1064): one person's answer that
+ * Signed 17 December 2026: one person's answer that
  * cannot be verified because no trusted workspace is known. Nothing is released or recorded and the
  * handle's state is unchanged; Sess may still hold the answer as accepted, so the line says nothing
  * about acceptance.
@@ -556,7 +556,7 @@ export const INBOX_RECEIPT_CHECK_DEFERRED_LINE =
 export const ANSWER_NOT_CONFIGURED_LINE =
   'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
 /**
- * Signed by Fable, 17 December 2026 (message 841 item 1 c; Sess L-1064): one person's answer whose
+ * Signed 17 December 2026: one person's answer whose
  * Sess receipt did not verify. No answer data is released and the handle is blocked; whether Sess
  * accepted it is not known here, so the line says it was not released.
  */
@@ -754,7 +754,7 @@ export class SessMcpAdapter {
 
   /**
    * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
-   * through the one saved intent for that revision (Sess Decision 0022 car e, src/answer.ts).
+   * through the one saved intent for that revision (src/answer.ts).
    */
   async answerLink(args: AnswerArgs, signal?: AbortSignal): Promise<LinkReadResult | LinkAnswerResult> {
     const ctx = await this.#ctx();
@@ -836,7 +836,7 @@ export class SessMcpAdapter {
    * sess_response with the inbox selector: read-only, bounded and non-consuming. One inbox's page
    * of answers (each fully verified before it is released), one page of the workspace's inboxes,
    * or the name check. Nothing is written on Sess; locally, only one inbox's address is remembered as
-   * this connection's own (L-1030).
+   * this connection's own.
    */
   async inboxQuery(args: InboxQueryArgs, signal?: AbortSignal): Promise<InboxQueryResult> {
     const { inboxes, answers: store } = await this.#inboxes();
@@ -855,7 +855,7 @@ export class SessMcpAdapter {
         ? await inboxes.resolved.retrieve(args.inbox, options)
         : { data: await inboxes.retrieve(args.inbox, options) };
       const inbox = got.data;
-      // L-1030: an inbox this connection may read is its own: its address is remembered (with its
+      // An inbox this connection may read is its own: its address is remembered (with its
       // resolution when given) before anything of it is returned, so that sess_answer refuses it.
       // A workspace list is not ownership, and marks nothing.
       await this.#rememberOwn(store, inbox.address, 'address', undefined, got.meta?.inboxResolution).catch(
@@ -1016,7 +1016,7 @@ export class SessMcpAdapter {
     // A create's place is reserved before it is dispatched (#115-1): settled by its mark, released
     // on a known refusal, kept (to age out) when the outcome is unknown.
     const place = args.action === 'create' ? await answers?.reserveOwnLink() : undefined;
-    // L-1030: with its resolution (the SDK's `{ withMeta: true }`) when the SDK and Sess give one.
+    // With its resolution (the SDK's `{ withMeta: true }`) when the SDK and Sess give one.
     const r = inboxes.resolved;
     const own = async ({ data: inbox, meta }: ResolvedInbox): Promise<{ inbox: InboxView }> => {
       await this.#rememberOwn(answers, inbox.address, 'address', place, meta?.inboxResolution).catch(() => {
@@ -1080,7 +1080,7 @@ export class SessMcpAdapter {
           error.outcome === 'unknown' ||
           error.kind === 'timeout' ||
           error.kind === 'transport' ||
-          // L-1030: a create Sess answered with what this client cannot accept (its resolution
+          // A create Sess answered with what this client cannot accept (its resolution
           // included) may have happened: not a refusal, and its reservation is kept.
           (operation === 'create' && error.kind === 'protocol'))
       ) {
@@ -1222,7 +1222,7 @@ export class SessMcpAdapter {
   /**
    * sess_ask with respondents: one Ask, created once through the SDK's `sess.ask`. Its outcome is
    * never uncertain here: a create that may have happened is not kept, because an unused Ask
-   * reserves nothing (Sess Decision 0011), so the same call may simply be made again.
+   * reserves nothing, so the same call may simply be made again.
    */
   async #createAsk(interaction: JsonObject, ask: NonNullable<RequestArgs['ask']>): Promise<AdapterResult> {
     const { store, client, answers } = await this.#ctx();
@@ -1290,7 +1290,7 @@ export class SessMcpAdapter {
     const saved = this.#rememberOwn(answers, created.link, 'link', place).then(() => store.save(record));
     await saved.catch(() => {
       // Unlike a Session, the Ask's remedy is the same call again: its link is lost here, and an
-      // unused Ask reserves nothing. Signed by Fable, 15 December 2026 (developer lines, section 3).
+      // unused Ask reserves nothing. Signed 15 December 2026 (developer lines, section 3).
       throw new AdapterError(
         'CREATED_NOT_SAVED',
         'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',

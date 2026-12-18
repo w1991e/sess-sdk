@@ -4,7 +4,7 @@ import { LINK_EXPIRY_GRACE_MS } from '../../src/polling.js';
 import type { LinkExtension } from '../../src/types.js';
 import { API_KEY, EVENT_ID, RESPONSE, SESSION_ID, json, session } from '../fixtures/api.js';
 
-// Decision 0009 Amendment 10 (rc.8): a Sess link of 20 hours or less can be extended by the
+// Link timing (rc.8): a Sess link of 20 hours or less can be extended by the
 // person, at most ten times, up to a fixed horizon. Session reads carry link_state (live, lapsed,
 // expired), action_expires_horizon, extensions_used and the extensions history; the Session log
 // lists link_extensions beside its Events. A lapsed link takes no answer but the Session is still

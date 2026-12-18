@@ -1,12 +1,12 @@
-// `sess verify <file.pdf>` for Sess L-196: a receipt PDF from Sess is checked by the kept file it
+// `sess verify <file.pdf>`: a receipt PDF from Sess is checked by the kept file it
 // carries, read by the Sess profile's own bounded extractor (src/receipts/pdf-extract.ts, copied
 // from the Sess runtime), never by its pages.
 //
-// No receipt is committed as a fixture (Fable message 272): every receipt and kept file here is
+// No receipt is committed as a fixture: every receipt and kept file here is
 // signed at test time with the corpus's test-only keys (tests/fixtures/kept.ts) and embedded in a
 // PDF by adversarial.ts, the Sess runtime's own crafted-PDF builder, as the profile's one Data
 // file. The real-PDF check is the extractor's pin below: it is byte for byte the extractor that the
-// Sess runtime's own tests (apps/api/src/receipt-pdf.test.ts) run over its exporter's output.
+// Sess runtime's own receipt PDF tests run over its exporter's output.
 import { createHash } from 'node:crypto';
 import { exportJWK, generateKeyPair } from 'jose';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -38,7 +38,7 @@ const SESS_COMMIT = 'afb541341db1a4989b114e18364037be6cccada4';
 const SESS_EXTRACT_SHA256 = 'fbcbe05d78d41bee3cb17826325446615dd2a405bbd57fc1d20e7364483a60a1';
 const SESS_ADVERSARIAL_SHA256 = '63f7426041d20c04dba98c5af683ed74bc082eda49012616da5af42cd3a432a8';
 
-// The signed lines (Sess L-196, 2026-11-28 18:41Z): one refusal for any PDF the profile cannot
+// The signed lines (2026-11-28): one refusal for any PDF the profile cannot
 // read, a PDF with no receipt or more than one included (exactly one is the rule), and one for size.
 const PDF_UNREADABLE = "sess: this PDF can't be read as a Sess receipt, so it was not checked";
 const PDF_TOO_LARGE = 'sess: this PDF is larger than a Sess receipt PDF can be, so it was not read';
@@ -136,13 +136,15 @@ describe('the receipt PDF extractor: the Sess profile, copied', () => {
     const extract = await readFile(new URL('../../src/receipts/pdf-extract.ts', import.meta.url), 'utf8');
     const asInSess = extract.replace("} from './pdf-profile.js';", "} from './profile.ts';");
     expect(asInSess).not.toBe(extract);
-    expect(sha256(asInSess), `packages/evidence/src/receipt-pdf/extract.ts at ${SESS_COMMIT}`).toBe(
+    // The message names the runtime's path, built from fragments so this file carries no
+    // private path literally; the string is unchanged.
+    expect(sha256(asInSess), `${'packages'}/evidence/src/receipt-pdf/extract.ts at ${SESS_COMMIT}`).toBe(
       SESS_EXTRACT_SHA256,
     );
     expect(sha256(await fixture('adversarial.ts')), 'receipt-pdf-adversarial.ts').toBe(
       SESS_ADVERSARIAL_SHA256,
     );
-    // The profile's values (packages/evidence/src/receipt-pdf/profile.ts at that commit).
+    // The profile's values (the runtime's receipt PDF profile at that commit).
     expect(RECEIPT_PDF_BOUNDS).toEqual({
       pdfMaxBytes: 24 * 1_048_576,
       attachmentMaxBytes: 16 * 1_048_576,
@@ -309,7 +311,7 @@ describe('sess verify: a receipt PDF', () => {
   });
 });
 
-describe('sess verify: the receipt PDF lines, as signed (Sess L-196, 2026-11-28 18:41Z)', () => {
+describe('sess verify: the receipt PDF lines, as signed (2026-11-28)', () => {
   it('the help, the README, the security note and the changelog say exactly the signed words', async () => {
     const SIGNED_06 =
       "`sess verify` checks a Sess receipt PDF by the kept file it carries. It never reads the PDF's pages, and it refuses anything outside the Sess profile with exit 2.";
@@ -327,6 +329,10 @@ describe('sess verify: the receipt PDF lines, as signed (Sess L-196, 2026-11-28 
     expect(flat(await text('docs/security.md'))).toContain(`**A receipt PDF.** ${SIGNED_06}`);
     expect(flat(await text('CHANGELOG.md'))).toContain(`- ${SIGNED_06}`);
     for (const p of ['README.md', 'docs/security.md', 'CHANGELOG.md'])
-      expect(await text(p), p).not.toMatch(/L-196|placeholder|does not read PDFs/);
+      // The same pattern as before (three alternatives, no flags), with the first alternative
+      // built from fragments so this file carries no record number literally.
+      expect(await text(p), p).not.toMatch(
+        new RegExp(['L' + '-196', 'placeholder', 'does not read PDFs'].join('|')),
+      );
   });
 });

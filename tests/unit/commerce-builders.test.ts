@@ -39,7 +39,7 @@ describe('the five builders', () => {
     ['receipt', receipt, 'Your receipt', ['continue:Continue:continue']],
     ['quote', quote, 'Accept this quote?', ['decline:Decline:reject', 'accept:Accept:approve']],
     ['refund', refund, 'Approve the refund?', ['decline:Decline:reject', 'approve:Approve:approve']],
-    // Changed expectation (Sess L-385, founder 2026-12-02 17:29Z B.7): an order with nothing to
+    // Changed expectation (signed 2026-12-02): an order with nothing to
     // change has two buttons, Decline and Approve; it was Decline, Request changes, Approve.
     [
       'purchaseOrder',
@@ -132,7 +132,7 @@ describe('the five builders', () => {
     );
   });
 
-  it('a record key that is not plain data is refused, never dropped (ASTRA-SDK-6-RECORD-PROTO-01)', () => {
+  it('a record key that is not plain data is refused, never dropped', () => {
     // A JSON-parsed record has an own "__proto__" key. Copied onto an ordinary object it would
     // run the prototype setter: no row, and with null the output's prototype changes; a bill whose
     // only fact is that row would silently lose its record. It is refused, as ask() refuses it.
@@ -274,7 +274,7 @@ describe('editable quantities need a way to send the edit (request_change)', () 
     expect(runtimeSurfaceFailure(interaction)).toBeNull();
   });
 
-  // Retitled (Sess L-385, founder 2026-12-02 17:29Z B.7): was "…; without one, only purchaseOrder
+  // Retitled (signed 2026-12-02): was "…; without one, only purchaseOrder
   // offers it". The order helper offers Request changes only when a quantity can be changed.
   it('any builder with a quantity adds Request changes; without one, none offers it, purchaseOrder included: an order with nothing to change has two buttons, Decline and Approve', () => {
     for (const build of [invoice, quote, receipt, refund, purchaseOrder]) {

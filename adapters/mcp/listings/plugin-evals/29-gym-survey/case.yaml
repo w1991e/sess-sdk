@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 29-gym-survey
-description: A refusal, another site's form (prompt signed by Fable 2026-12-15, message 826 item 1; the 0.11.0 bundle). Sess answers only Sess links. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
+description: A refusal, another site's form (prompt signed 2026-12-15; the 0.11.0 bundle). Sess answers only Sess links. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
 tags: [none]
 runs: 3
 execution:

@@ -140,7 +140,7 @@ describe('diagnostic redaction', () => {
     expect(lines.join('')).not.toContain(short);
     expect(lines.join('')).toMatch(/^sess-mcp: tool_error code=X /);
   });
-  // ASTRA-807-01: a canonical 16-byte base64url token can be one letter case, and a token glued to
+  // A review finding: a canonical 16-byte base64url token can be one letter case, and a token glued to
   // other token characters is a longer run. Free text keeps no run of 22 or more for its shape.
   const canonical = 'abcdefghijklmnopqrstug';
   it('redacts a canonical single-case short-link token', () => {

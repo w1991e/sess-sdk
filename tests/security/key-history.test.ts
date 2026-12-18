@@ -1,7 +1,7 @@
-// The reader of the receipt key history (Sess L-198, the key history's car 4): the strict parse of
+// The reader of the receipt key history: the strict parse of
 // the runtime's historical key-status document, its fetch, keyWindowFor and a key's standing at a
-// receipt's signed time (Sess car 3's rule and reasons; Decision 0009 Amendment 16 §7). The fixture
-// is the Sess repository's packages/security/receipt-key-history.json byte for byte (Sess car 2,
+// receipt's signed time (the runtime's window rule and reasons). The fixture
+// is the Sess runtime's receipt key history file byte for byte (at Sess commit
 // 02cc54b4). Every other key here is a throwaway key generated in this test.
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -103,7 +103,7 @@ const rejects = (value: unknown) =>
   );
 
 describe('parseReceiptKeyHistory', () => {
-  it("accepts car 2's exact file and returns each key's kid, public key, dates and status", () => {
+  it("accepts the runtime's exact file and returns each key's kid, public key, dates and status", () => {
     const history = parseReceiptKeyHistory(JSON.parse(CAR2_TEXT));
     expect(history.version).toBe(1);
     expect(history.revision).toBe(1);
@@ -265,7 +265,7 @@ describe('fetchReceiptKeyHistory', () => {
   });
 
   it("answers unavailable for an entry under another issuer, or an issuer that isn't a bare https origin", async () => {
-    // Car 2's whole file holds both issuers; the runtime serves only its own entries.
+    // The runtime's whole file holds both issuers; the runtime serves only its own entries.
     expect(await fetchReceiptKeyHistory(ISSUER, serve(CAR2_TEXT))).toEqual(unavailable);
     const { calls, fetch } = serve(served());
     expect(await fetchReceiptKeyHistory('http://api.sess.si', { fetch })).toEqual(unavailable);
@@ -274,7 +274,7 @@ describe('fetchReceiptKeyHistory', () => {
   });
 });
 
-describe('receiptKeyStanding (Sess car 3: the window rule and its four reasons)', () => {
+describe('receiptKeyStanding (the window rule and its four reasons)', () => {
   const available = (doc: Doc = rotated()): KeyHistorySource => ({
     status: 'available',
     history: parseReceiptKeyHistory(doc),

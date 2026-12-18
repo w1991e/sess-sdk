@@ -1,6 +1,6 @@
 // Test-only: the Sess runtime's semantic checks of an items component and of the Surface around it
-// (w1991e/sess packages/core/src/items.ts `checkItems` and the request_change rule of
-// packages/core/src/interactive.ts, at the source_runtime_commit of runtime-items-contract.json),
+// (the runtime core's `checkItems` and its request_change rule for interactive Surfaces, at the
+// source_runtime_commit of runtime-items-contract.json),
 // ported line for line so the builders' output is checked against the runtime's equations rather
 // than the SDK's own. It returns the runtime's failure pointer, or null when Sess would accept.
 import { readFileSync } from 'node:fs';

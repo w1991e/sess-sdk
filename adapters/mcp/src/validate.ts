@@ -470,7 +470,7 @@ export interface RequestArgs {
   /** Advanced: the link lifetime in seconds (from 30; the plan's ceiling is checked by Sess). */
   expiresIn?: number;
   /**
-   * sess_ask with `respondents` (a Sess Ask, Decision 0011): the create body's members besides
+   * sess_ask with `respondents` (a Sess Ask): the create body's members besides
    * `interaction`, exactly as given (Sess applies the defaults), and the checked arguments, which
    * the SDK's `sess.ask` takes as they are. `surface` is round one exactly as each respondent's
    * Session stores it (Sess's "Your name" field added when `name` is true, response policy
@@ -503,7 +503,7 @@ export interface AskBody {
   respondent_expires_in?: number;
 }
 
-/** The shortest link lifetime Sess accepts, in seconds (Decision 0009 Amendment 7). */
+/** The shortest link lifetime Sess accepts, in seconds. */
 export const LINK_LIFETIME_FLOOR_SECONDS = 30;
 /** The fewest respondents an Ask takes; the most is the plan's active-Session limit, checked by Sess. */
 export const RESPONDENTS_FLOOR = 2;
@@ -555,7 +555,7 @@ export interface CompleteArgs {
 }
 
 /**
- * Sess's limits for the agent's result on completion (Sess Decision 0019 rule 6; the contract's
+ * Sess's limits for the agent's result on completion (the contract's
  * CompleteSessionRequest), in Unicode code points. Sess checks the same numbers and never
  * truncates; it refuses nothing else in the strings (spaces and line breaks are shown as sent).
  */
@@ -617,7 +617,7 @@ export function parseResponseArgs(raw: unknown): ResponseArgs {
 export const INBOX_SELECTOR_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 /** One name to check: printable, without a space or a comma (Sess separates names with commas). */
 export const CHECKED_NAME_PATTERN = /^[\x21-\x2b\x2d-\x7e]{1,64}$/;
-/** The inbox's limits on the connector (Sess Decision 0012 Amendment 5; the API's own bounds). */
+/** The inbox's limits on the connector (the API's own bounds). */
 export const INBOX_LIMITS = Object.freeze({ checkNames: 5, eventIds: 100, name: 64 });
 
 /** sess_response's inbox selector: one inbox's answers, the workspace's inboxes, or a name check. */

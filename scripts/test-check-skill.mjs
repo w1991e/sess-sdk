@@ -20,7 +20,7 @@ const sender = bytesOf(SENDER);
 const receiver = bytesOf(RECEIVER);
 const urlOf = (name) => `${ORIGIN}${skillPath(name)}`;
 
-/** Both skills expected on production, each with its copy: the set after L-934 publishes the receiver. */
+/** Both skills expected on production, each with its copy: the set once production publishes the receiver. */
 const both = {
   origin: ORIGIN,
   skills: [
@@ -92,11 +92,11 @@ test('the copy in the repository is the generated file', async () => {
   const { skills } = expectedSkills(listing, 'production');
   const bytes = await readFile(skills[0].copy);
   assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
-  // Changed (L-760): the copy takes the served file whole (the pin 0.9.0, the 2-day link life and
+  // Changed: the copy takes the served file whole (the pin 0.9.0, the 2-day link life and
   // every line served since 11 Dec); this is the digest production serves and its discovery index lists.
   // Changed (Sess production deploy 41, 15 Dec 2026): the served file's verify command names
   // @sess.si/sdk@0.10.0 where it named 0.9.0; one line, nothing else. The copy is that file again.
-  // Changed (Sess production deploy 44, 17 Dec 2026; Sess L-1055): the served file's verify command
+  // Changed (Sess production deploy 44, 17 Dec 2026): the served file's verify command
   // names @sess.si/sdk@0.10.1 where it named 0.10.0; one line, nothing else. The copy is that file again.
   assert.equal(digestOf(bytes), 'sha256:ecc3fc4bf9f371ed8dd28c1db4144f5923798f0987bb1c143e1fd1731bb4cb5f');
 });
@@ -111,7 +111,7 @@ test('the expected set per deployment comes from the bundle’s skill declaratio
   assert.deepEqual(expectedSkills(listing, 'preview').skills, [
     { name: SENDER, url: `https://preview.sess.si${skillPath(SENDER)}`, copy: undefined },
   ]);
-  // The flip: when L-934 publishes the receiver on production, its `on` and its copy join, and the
+  // The flip: when production publishes the receiver, its `on` and its copy join, and the
   // same check expects both.
   const after = structuredClone(listing);
   const answer = after.providers.agentPlugin.skills.files.find((f) => f.name === 'answer-a-link');
@@ -146,7 +146,7 @@ test('every expected skill served and listed in the index and both catalogs matc
   for (const p of CATALOG_PATHS) assert.ok(calls.includes(`${ORIGIN}${p}`));
 });
 
-test('ASTRA #1926 fixture 1: an empty index with the sender file still reachable fails', async () => {
+test('review fixture 1: an empty index with the sender file still reachable fails', async () => {
   // Before this change it returned a match.
   const sole = { ...both, skills: both.skills.slice(0, 1) };
   const routes = { ...served([SENDER]), [`${ORIGIN}${INDEX_PATH}`]: [200, index()] };
@@ -156,7 +156,7 @@ test('ASTRA #1926 fixture 1: an empty index with the sender file still reachable
   assert.match(r.lines.join('\n'), /ask-a-person-with-sess: .*index.json does not list it/);
 });
 
-test('ASTRA #1926 fixture 2: a valid sender and a bad receiving digest fail, naming the receiver', async () => {
+test('review fixture 2: a valid sender and a bad receiving digest fail, naming the receiver', async () => {
   // Before this change it returned a match, and the receiving file was never requested.
   const calls = [];
   const routes = { ...served([SENDER, RECEIVER]), [urlOf(RECEIVER)]: [200, bytesOf(RECEIVER, 'Altered')] };

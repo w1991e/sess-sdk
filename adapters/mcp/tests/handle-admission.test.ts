@@ -1,4 +1,4 @@
-// ASTRA-SDK-HANDLES-1: the handle store's bound (MAX_ACTIVE_RECORDS unfinished exchanges per
+// The handle store's bound (MAX_ACTIVE_RECORDS unfinished exchanges per
 // authority) is admitted atomically by `save` of a new record, for the local profile store and the
 // hosted-style store alike: two different creates at the last place never both get it.
 import { randomBytes } from 'node:crypto';

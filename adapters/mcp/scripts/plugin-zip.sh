@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the plugin ZIP the founder uploads: listings/plugin's contents at the ZIP's root, so
+# Builds the plugin ZIP the owner uploads: listings/plugin's contents at the ZIP's root, so
 # .claude-plugin/plugin.json is one directory deep. Named for the version Claude's manifest carries.
 #
 # Usage: adapters/mcp/scripts/plugin-zip.sh [out.zip]   (default adapters/mcp/.artifacts/sess-plugin-<version>.zip)

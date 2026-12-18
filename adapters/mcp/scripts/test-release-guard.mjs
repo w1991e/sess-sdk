@@ -132,7 +132,7 @@ const serverFor = (other) => {
   return s;
 };
 
-test('sdk requirement: mcp 0.10.0 is refused on sdk 0.9.0 in the manifest, the lock or compatibility (ASTRA-SDK-81-1)', () => {
+test('sdk requirement: mcp 0.10.0 is refused on sdk 0.9.0 in the manifest, the lock or compatibility', () => {
   const ref = 'refs/tags/mcp-v0.10.0';
   const repository = 'w1991e/sess-sdk';
   const ready = consistentRecords('0.10.0', '0.10.0');
@@ -160,7 +160,7 @@ test('sdk requirement: mcp 0.10.0 is refused on sdk 0.9.0 in the manifest, the l
     if (which.includes('compatibility')) r.compatibility.sessSdk.version = '0.9.0';
     return r;
   };
-  // ASTRA's reproduction: every record still on 0.9.0. All three checks and prepare refuse, and
+  // The review's reproduction: every record still on 0.9.0. All three checks and prepare refuse, and
   // the packed artifact's record says it is not releasable.
   const astra = onOld(ready, ['manifest', 'lock', 'compatibility']);
   refuses(

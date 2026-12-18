@@ -100,7 +100,7 @@ function files(dir: string): string[] {
     return statSync(path).isDirectory() ? files(path) : [path];
   });
 }
-// The next steps, exactly (founder 2026-10-27 04:05Z item 4): the read line stands alone between blank
+// The next steps, exactly (signed 2026-10-27): the read line stands alone between blank
 // lines, because pasting it together with the next line feeds that line into `read`.
 const NEXT_BLOCK = `Next:
   cd my-agent
@@ -127,7 +127,7 @@ describe('@sess.si/create-agent: the one command', { timeout: 30_000 }, () => {
     ]);
     expect(run.calls.every((call) => call.cwd === app)).toBe(true);
     expect(run.calls[1]).toMatchObject({ keySha256: sha256(KEY), contact: CONTACT });
-    // ASTRA-SDK-86-01: the install never receives the key or the contact from the environment.
+    // The install never receives the key or the contact from the environment.
     expect(run.calls[0]).toMatchObject({ keySha256: null, contact: null });
     expect(run.stdout).not.toContain('Paste your Sess API key');
     expect(run.stdout).not.toContain('Next:');
@@ -144,7 +144,7 @@ describe('@sess.si/create-agent: the one command', { timeout: 30_000 }, () => {
     expect(`${run.stdout}${run.stderr}`).not.toContain(KEY);
   });
 
-  it('ASTRA-SDK-86-02: an API key as the only argument is refused before anything is written or echoed', async () => {
+  it('an API key as the only argument is refused before anything is written or echoed', async () => {
     const canonical = `sess_sk_${'Q7x-'.repeat(11).slice(0, 43)}`;
     const run = await oneCommand({ args: [canonical], env: { SESS_DEMO_CONTACT: CONTACT } });
     expect(run.code).toBe(1);

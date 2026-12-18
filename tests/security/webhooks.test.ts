@@ -392,7 +392,7 @@ describe('Ask webhook messages (0.3.1)', () => {
   });
 });
 
-describe('the route an answer was accepted through (Sess Decision 0022 A1)', () => {
+describe('the route an answer was accepted through (A1)', () => {
   it.each(['form', 'json'])('accepts the signed route %s', (route) => {
     const event = { ...acceptedEvent(), accepted_through: route };
     const raw = JSON.stringify(event);

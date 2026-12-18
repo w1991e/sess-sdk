@@ -19,7 +19,7 @@ import {
   type FakeRuntime,
 } from '../../../tests/fixtures/fake-runtime.mjs';
 
-/** The Ask (Sess P2-24(d), Decision 0011): sess_ask's Advanced `respondents`, read by sess_response. */
+/** The Ask (Sess P2-24(d)): sess_ask's Advanced `respondents`, read by sess_response. */
 const ASK_ID = `ask_01JASK${'0'.repeat(20)}`;
 const QUESTION = {
   question: 'End of class check',
@@ -551,7 +551,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     const read = await call(client, 'sess_response', { handle, revision: 1 });
     expect(read.isError).toBe(true);
     expect(read.structuredContent).toBeUndefined();
-    // Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062), written out: the error
+    // Signed 17 December 2026, written out: the error
     // and nothing else, no respondent, answer or count, and no request to answer again.
     expect(read.content[0]!.text).toBe(
       JSON.stringify({

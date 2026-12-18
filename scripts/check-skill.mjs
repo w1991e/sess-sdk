@@ -1,4 +1,4 @@
-// The public skill files (Sess ledger L-125, L-934; founder 2026-11-26 22:18Z item 3(b)): each
+// The public skill files: each
 // public web skill a deployment publishes, compared with what it serves, every one independently.
 //
 // What is expected comes from the one declaration of the bundle's skills,
@@ -22,7 +22,7 @@
 // Usage: node scripts/check-skill.mjs [production|preview]   (default production)
 // Self-test: node --test scripts/test-check-skill.mjs
 // To refresh a copy, build the Sess site with that deployment's origins and feature set and copy
-// apps/site/dist/.well-known/agent-skills/<name>/SKILL.md.
+// its built .well-known/agent-skills/<name>/SKILL.md.
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';

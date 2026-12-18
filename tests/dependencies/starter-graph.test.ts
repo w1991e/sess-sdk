@@ -1,5 +1,5 @@
 // scripts/check-starter-graph.mjs: the walk over a real starter install's lockfile that keeps
-// picomatch out of the starter's runtime graph (founder 2026-11-17 22:05Z item 1; ASTRA-70-R1).
+// picomatch out of the starter's runtime graph.
 // The starter ships no lockfile, so its graph is what `npm install` resolves from the published
 // SDK's ranges; equal direct pins and a clean SDK root lockfile do not establish it.
 import { execFileSync } from 'node:child_process';
@@ -45,7 +45,7 @@ const CLEAN: Record<string, Record<string, unknown>> = {
   'node_modules/@stablelib/base64': { version: '1.0.1' },
   'node_modules/fast-sha256': { version: '1.3.0' },
 };
-// ASTRA-70-R1's control: the same direct pins, but `fast-sha256 ^1.3.0` resolves to a later
+// The review's control: the same direct pins, but `fast-sha256 ^1.3.0` resolves to a later
 // release that brings picomatch.
 const DRIFTED: Record<string, Record<string, unknown>> = {
   ...CLEAN,
@@ -84,7 +84,7 @@ describe("the starter's installed graph: scripts/check-starter-graph.mjs", () =>
     expect(run.out).toMatch(/no picomatch in the starter's installed runtime graph/);
   });
 
-  it("fails a closure with the same direct pins whose one transitive resolution differs (ASTRA-70-R1), while the SDK root lockfile's walk passes", () => {
+  it("fails a closure with the same direct pins whose one transitive resolution differs, while the SDK root lockfile's walk passes", () => {
     // The direct-declaration comparison sees no difference between the two closures.
     const sdkOf = (packages: Record<string, Record<string, unknown>>) =>
       packages['node_modules/@sess.si/sdk']?.dependencies;

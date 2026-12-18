@@ -23,7 +23,7 @@ version.
   serves now.
 - As read on 2026-12-18, Sess's hosted server runs 0.10.0 and answering on a hosted connection is
   disabled in Sess. Publishing this release changes neither.
-- The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the founder submitted it on
+- The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the owner submitted it on
   2026-12-09; read 2026-12-13). Submitting `server.json` 0.11.0 is the owner's step, after the
   hosted server runs mcp 0.11.0.
 - `compatibility.json` in this repository records 0.11.0's publication readback

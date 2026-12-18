@@ -209,7 +209,7 @@
       "previewRun": {
         "date": "2026-10-27",
         "run": "2026-10-27T04:46:01Z, one bounded attempt",
-        "profile": "Sess harness agent-turn path (apps/site/scripts/host-qualification.ts): the host installs the plugin from npm, runs openclaw sess setup --yes, runs one agent turn with `openclaw agent --local` (not a messaging channel, not a dashboard conversation), the model calls sess_request and shows the Sess link, headless Chromium (Pixel 7) answers it, the model calls sess_response and reports the verified answer, and the accepted event's bundle is exported and verified by POST /v1/receipts/verify",
+        "profile": "Sess harness agent-turn path (the Sess host qualification script): the host installs the plugin from npm, runs openclaw sess setup --yes, runs one agent turn with `openclaw agent --local` (not a messaging channel, not a dashboard conversation), the model calls sess_request and shows the Sess link, headless Chromium (Pixel 7) answers it, the model calls sess_response and reports the verified answer, and the accepted event's bundle is exported and verified by POST /v1/receipts/verify",
         "model": "openrouter/anthropic/claude-haiku-5.5",
         "adapter": "@sess.si/openclaw@0.1.0-rc.4 from npm, integrity sha512-xCtfm5sw/85k6DDQve1py4jSNkTyN4ZYgcTOPSeEmZptAv3mHbIFHIkCjG6cPxFhN6LaZMptBLQ93XhiQP62Eg==",
         "target": "the Sess preview environment (pre-production API and MCP), /version git_sha 1b645b978f5505bb0d02394293a785edb7eda884, build 20261027T023910Z-79470880",

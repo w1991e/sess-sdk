@@ -1,6 +1,6 @@
 // The repository's dependency audit: `npm audit` over every dependency, development dependencies
 // included, at --audit-level=moderate, with dated exceptions for named advisories read from
-// .github/audit-exceptions.json (founder 2026-11-17 22:05Z item 1). npm audit has no per-advisory
+// .github/audit-exceptions.json. npm audit has no per-advisory
 // ignore, so this reads its JSON report and decides.
 //
 //   node scripts/audit-dependencies.mjs
@@ -147,7 +147,7 @@ export function evaluate({ npm, exceptions, now }) {
       }
       const advisory = { id: match[1], package: via.name, severity: via.severity, title: via.title };
       // The same advisory may be listed more than once; it keeps its highest severity, so a later
-      // lower listing never hides a higher one from rules 6 and 8 (ASTRA-69-R1).
+      // lower listing never hides a higher one from rules 6 and 8.
       const key2 = `${advisory.id} ${advisory.package}`;
       const prior = advisories.get(key2);
       if (!prior || SEVERITIES.indexOf(advisory.severity) > SEVERITIES.indexOf(prior.severity))

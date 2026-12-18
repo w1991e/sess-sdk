@@ -102,7 +102,7 @@ const ADDED = {
     'AskHandle',
     'AskInput',
     'AskOptions',
-    // Decision 0009 Amendment 10: the link timing types (rc.8).
+    // The link timing types (rc.8).
     'LinkExtension',
     'LinkState',
     // P2-22 Commerce B (rc.9): money, the items builder, the five builders and their types.
@@ -120,7 +120,7 @@ const ADDED = {
     'Money',
     'RefundInput',
     'TextLintFinding',
-    // Sess Decision 0011 (0.2.0): the Ask, `respondents` in sess.ask, and `sess.asks`.
+    // The Ask (0.2.0): the Ask, `respondents` in sess.ask, and `sess.asks`.
     'AskCloseResponse',
     'AskClosed',
     'AskCounts',
@@ -143,13 +143,13 @@ const ADDED = {
     'EnvelopeTitles',
     'RevisionEnvelopeCompact',
     'RevisionEnvelopeFull',
-    // Decision 0016 (unreleased): the closing receipt beside a Session's Events, a type only.
+    // Closing receipts (unreleased): the closing receipt beside a Session's Events, a type only.
     'SessionClosing',
-    // Sess Decision 0019 (unreleased): the agent's result on completion, types only.
+    // Unreleased: the agent's result on completion, types only.
     'AgentResult',
     'CompleteOptions',
     'CompleteSessionRequest',
-    // Sess Decision 0012 Amendment 5 (unreleased): the inbox, `sess.inbox`, types only.
+    // Unreleased: the inbox, `sess.inbox`, types only.
     'AddressNames',
     'CreateInboxRequest',
     'Inbox',
@@ -162,10 +162,10 @@ const ADDED = {
     'InboxListOptions',
     'InboxReadOptions',
     'InboxResource',
-    // L-1030 (ASTRA 7758264803 item 1, unreleased): the opt-in metadata of single-inbox results.
+    // Unreleased: the opt-in metadata of single-inbox results.
     'InboxResolution',
     'WithMeta',
-    // Sess Decision 0022 car d (unreleased): reading and answering a person's private link.
+    // Unreleased: reading and answering a person's private link.
     'LinkAnswerAcknowledgment',
     'LinkAnswerInput',
     'LinkGrant',
@@ -181,11 +181,11 @@ const ADDED = {
     'AnswerResult',
     'answer',
     'answerLink',
-    // For the connector's sess_answer (Sess car e): answer's own check of a kept file.
+    // For the connector's sess_answer: answer's own check of a kept file.
     'KeptAnswerCheck',
     'KeptAnswerExpectation',
     'checkKeptAnswer',
-    // L-1047 (unreleased): the type of an owner's exported decision bundle, the generated body.
+    // Unreleased: the type of an owner's exported decision bundle, the generated body.
     'ExportedDecisionBundle',
     'keepLink',
     'linkGrant',
@@ -202,7 +202,7 @@ const ADDED = {
     'receipt',
     'refund',
   ],
-  // Decision 0009 Amendment 13 (rc.8): renderer identities on a signed list.
+  // Renderer identities (rc.8): renderer identities on a signed list.
   './receipts': [
     'BUNDLED_RENDERER_IDENTITIES',
     'BUNDLED_RENDERER_LIST',
@@ -222,7 +222,7 @@ const ADDED = {
     'EnvelopeTitles',
     'RevisionEnvelopeCompact',
     'RevisionEnvelopeFull',
-    // Decision 0016 (unreleased): the closing receipt verifier, its one runtime export, and types.
+    // Unreleased: the closing receipt verifier, its one runtime export, and types.
     'ClosingCause',
     'ClosingReceiptClaims',
     'VerifiedClosing',
@@ -230,8 +230,8 @@ const ADDED = {
     'VerifyClosingReceiptInput',
     'VerifyClosingReceiptOptions',
     'verifyClosingReceipt',
-    // Sess L-198, the key history's car 4 (unreleased): the historical check, a function of its
-    // own (ASTRA-93-1), its options and result, the history's types and the four key-standing
+    // The key history (unreleased): the historical check, a function of its
+    // own, its options and result, the history's types and the four key-standing
     // reasons; the reader itself stays internal and the live checks take no key history.
     'CheckClosingAuthenticityInput',
     'CheckClosingAuthenticityOptions',
@@ -312,8 +312,8 @@ describe('public exports', () => {
   });
 
   it('add no runtime value exports beyond the Commerce builders and the link operations', () => {
-    // Commerce B adds only its pure builders and their constants (no client or network). Sess
-    // Decision 0022 car d adds the link functions: they hold no key and send none.
+    // Commerce B adds only its pure builders and their constants (no client or network). The
+    // private link reader adds the link functions: they hold no key and send none.
     expect(Object.keys(root).sort()).toEqual([
       'COMMERCE_DEFAULTS',
       'ITEMS_DEFAULT_LABELS',
@@ -344,13 +344,13 @@ describe('public exports', () => {
       'BUNDLED_RENDERER_IDENTITIES',
       'BUNDLED_RENDERER_LIST',
       'BUNDLE_LIMITS',
-      // Sess L-198 (unreleased): the key history's four reasons, as values.
+      // Unreleased: the key history's four reasons, as values.
       'KEY_STANDING_REJECTIONS',
-      // Sess L-198 (unreleased): the historical checks (ASTRA-93-1, ASTRA-93-2).
+      // Unreleased: the historical checks.
       'checkClosingAuthenticity',
       'checkReceiptAuthenticity',
       'newerRendererList',
-      // Decision 0016 (unreleased): the closing receipt verifier.
+      // Unreleased: the closing receipt verifier.
       'verifyClosingReceipt',
       'verifyDecisionBundle',
       'verifyDecisionReceipt',
@@ -365,8 +365,8 @@ describe('public exports', () => {
 
   it('keep every existing client resource and add only the ask method, the Ask read/close and the inbox', () => {
     const sess = new Sess({ apiKey: API_KEY, fetch: () => Promise.reject(new Error('no network')) });
-    // Sess Decision 0011: `asks` reads and closes an Ask by ID; it has no create (one verb: ask).
-    // Sess Decision 0012 Amendment 5 §6: `inbox` creates one when called, and manages and reads it.
+    // `asks` reads and closes an Ask by ID; it has no create (one verb: ask).
+    // `inbox` creates one when called, and manages and reads it.
     expect(Object.keys(sess)).toEqual(['sessions', 'webhooks', 'receipts', 'asks', 'inbox']);
     expect(typeof sess.inbox).toBe('function');
     expect(Object.keys(sess.inbox).sort()).toEqual([
@@ -390,7 +390,7 @@ describe('public exports', () => {
       'complete',
       'constructor',
       'create',
-      // L-1047 (unreleased): the owner's export of one accepted answer's decision bundle.
+      // Unreleased: the owner's export of one accepted answer's decision bundle.
       'exportDecisionBundle',
       'listDeliveries',
       'listEvents',
@@ -400,7 +400,7 @@ describe('public exports', () => {
       'retrieveSurface',
       'waitForResponse',
     ]);
-    // Decision 0016 (unreleased): verifyClosing beside verifyResponse.
+    // Unreleased: verifyClosing beside verifyResponse.
     expect(Object.keys(sess.receipts)).toEqual(['verifyResponse', 'verifyClosing']);
   });
 });

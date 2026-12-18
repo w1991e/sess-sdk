@@ -57,8 +57,8 @@ export const TEXT_LIMITS = Object.freeze({
 const T = TEXT_LIMITS;
 /**
  * Each human-visible string's purpose and style, one line, and examples inside its limit: exactly
- * Sess's SURFACE_TEXT_DOCS (packages/spec/src/interactive.ts), shared with the MCP tools, the SDK
- * JSDoc, the API reference and llms.txt.
+ * Sess's SURFACE_TEXT_DOCS (the contract's interactive text documentation), shared with the MCP
+ * tools, the SDK JSDoc, the API reference and llms.txt.
  */
 export const TEXT_DOCS = Object.freeze({
   title: {

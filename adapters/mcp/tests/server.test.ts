@@ -68,7 +68,7 @@ describe('MCP server', () => {
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
     expect(descriptionOf('sess_complete')).toMatch(/^Required once you are done with the person’s answer/);
-    // What it does, said once (founder's ruling on #43).
+    // What it does, said once (ruled on w1991e/sess-sdk#43).
     expect(descriptionOf('sess_complete')).toContain(
       'It closes the page to new answers and does not delete what was given. Call it after you have checked the answer and confirm the completed state.',
     );
@@ -90,7 +90,7 @@ describe('MCP server', () => {
         'Not for clarifying what they just asked, or for anything you can work out yourself. ' +
         'Anyone who has the link can answer. A receipt records what was shown and chosen, not who answered.',
     );
-    // 0.3.0: the signed choice sentence (founder 2026-11-10 05:04Z item 2) now opens the
+    // 0.3.0: the signed choice sentence (signed 2026-11-10) now opens the
     // mechanics line, before the unchanged "Shortcut for sess_request" sentence.
     expect(rest.join('\n')).toMatch(
       new RegExp(
@@ -101,7 +101,7 @@ describe('MCP server', () => {
     );
   });
 
-  // Signed verbatim (founder 2026-11-10 05:04Z item 2): one sentence in each description tells
+  // Signed verbatim (2026-11-10): one sentence in each description tells
   // the host which of sess_ask and sess_request to use.
   const SIGNED_ASK_CHOICE =
     'Use sess_ask for one question with up to 12 simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject.';
@@ -147,8 +147,8 @@ describe('MCP server', () => {
     'call sess_response again with the same handle and revision and no wait_ms, up to three times after your first call (about two minutes more). ' +
     'If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do. ' +
     'Do not poll beyond that, and do not ask the same question again.';
-  it('the plugin skill and the server carry the same re-wait sentences, word for word (founder 2026-11-04 22:50Z)', () => {
-    // Changed expectation (founder 2026-12-13 05:29Z item 3, D): the rewritten ask-a-person keeps the
+  it('the plugin skill and the server carry the same re-wait sentences, word for word (signed 2026-11-04)', () => {
+    // Changed expectation (signed 2026-12-13): the rewritten ask-a-person keeps the
     // waiting step's signed sentences word for word, in order, in one step, and adds the sentence on
     // how long the link stays open between the last two; so each sentence is held, not one run.
     const shared = REWAIT.slice(REWAIT.indexOf('up to three times after your first call'));
@@ -222,7 +222,7 @@ describe('MCP server', () => {
     expect(JSON.parse((answered.content as any)[0].text)).toEqual(answered.structuredContent);
   });
 
-  // `annotations.title` is the one later addition (founder 2026-11-05 00:55Z); the pins stand without it.
+  // `annotations.title` is the one later addition (2026-11-05); the pins stand without it.
   const withoutAnnotationTitle = (rest: { annotations: { title?: string } }) => {
     const { title: _title, ...annotations } = rest.annotations;
     return { ...rest, annotations };
@@ -251,20 +251,20 @@ describe('MCP server', () => {
     // Renewed for sess-mcp-tools/6: Sess's tighter text limits (maxLength and the limit prose) in
     // sess_request, sess_publish and sess_ask; sess_response and sess_complete change only by the
     // version their meta names (with /5 in its place they hash to their /5 pins).
-    // Renewed for sess-mcp-tools/7: sess_complete takes the optional `result` (Sess Decision 0019
-    // rule 6); the other four change only by the version their meta names (with /6 in its place
+    // Renewed for sess-mcp-tools/7: sess_complete takes the optional `result` (the agent's
+    // result); the other four change only by the version their meta names (with /6 in its place
     // they hash to their /6 pins, checked below).
-    // Renewed for sess-mcp-tools/8: the inbox (Sess Decision 0012 Amendment 5 §6). sess_inbox is
+    // Renewed for sess-mcp-tools/8: the inbox. sess_inbox is
     // new and sess_response takes the inbox selector and returns its results; sess_request,
     // sess_publish, sess_complete and sess_ask change only by the version their meta names (with
     // /7 in its place they hash to their /7 pins, checked below).
-    // The pins stand for the word "exchange" (Sess L-892, founder 2026-12-12 19:00Z items 3 and 4):
+    // The pins stand for the word "exchange" (ruled 2026-12-12):
     // sess_complete's title changed from "Finish the Sess interaction" to "Finish the Sess exchange"
     // and nothing else did. The hashes are taken with the title it had when they were pinned, so a
     // change to any schema, annotation or meta still breaks them; the new title is asserted below.
     const PINNED_TITLES: Readonly<Record<string, string>> = { sess_complete: 'Finish the Sess interaction' };
     // The pins stand, likewise, for the respondent sentence in sess_ask's `respondents` description
-    // (Sess L-946; Fable message 834 item 4b, as 4f assigns it): "A respondent is a browser, not a
+    // (a signed developer line): "A respondent is a browser, not a
     // person." became "A respondent is one start, not one person: one person can start more than
     // once." and nothing else changed. The hashes are taken with the description it had when they
     // were pinned; the new description is asserted just after.
@@ -272,7 +272,7 @@ describe('MCP server', () => {
       'A respondent is one start, not one person: one person can start more than once.';
     const PINNED_RESPONDENTS_DESCRIPTION = 'A respondent is a browser, not a person.';
     // And they stand for the counting lines of `respondents.max` and `respondents.respondent_expires_in`
-    // (Sess L-946; Fable message 838 items 3a and 3b): exchanges that start, not people. Only those
+    // (signed developer lines): exchanges that start, not people. Only those
     // two descriptions changed; the hashes are taken with the descriptions they had when pinned, and
     // the new descriptions are asserted just after.
     const MAX_DESCRIPTION =
@@ -348,7 +348,7 @@ describe('MCP server', () => {
           ];
         }),
       );
-    // Renewed for sess-mcp-tools/9: sess_answer (Sess Decision 0022 car e) is ANSWER_TOOL, outside
+    // Renewed for sess-mcp-tools/9: sess_answer is ANSWER_TOOL, outside
     // this list (listed only where answering is allowed, checked in answer-tool.test.ts); the six
     // tools change only by the version their meta names (with /8 in its place they hash to their
     // /8 pins, checked just below).
@@ -393,7 +393,7 @@ describe('MCP server', () => {
       idempotentHint: true,
       openWorldHint: true,
     });
-    // The hint a host reads for sess_complete: terminal, so marked destructive (founder's ruling on #43).
+    // The hint a host reads for sess_complete: terminal, so marked destructive (ruled on w1991e/sess-sdk#43).
     expect(TOOLS.find((t) => t.name === 'sess_complete')!.title).toBe('Finish the Sess exchange');
     expect(TOOLS.find((t) => t.name === 'sess_complete')!.annotations).toEqual({
       title: 'Finish the Sess exchange',

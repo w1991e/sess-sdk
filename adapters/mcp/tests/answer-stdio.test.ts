@@ -1,4 +1,4 @@
-// Sess L-1038 (ASTRA #1957 §4 and §6), the stdio row: the connector's stdio entry in a spawned
+// Real, validating MCP clients, the stdio row: the connector's stdio entry in a spawned
 // process (tests/fixtures/stdio-answer-server.mjs: the root SDK's `readLink` decoding a synthetic
 // response), driven by the official MCP client 1.32.1, which lists the tools first and so validates
 // each read's structuredContent against sess_answer's listed output schema. Three reads: a private
@@ -88,12 +88,12 @@ const read = async (path: string) => {
   return (result.structuredContent as { link: Record<string, unknown> }).link;
 };
 
-describe('L-1038, stdio, SDK 1.32.1: the spawned connector’s reads validate in the client', () => {
+describe('stdio, SDK 1.32.1: the spawned connector’s reads validate in the client', () => {
   it('1. a private link reads active, with no start note', async () => {
     const link = await read(LINKS.private);
     expect(link).toMatchObject({ state: 'active', revision: 1 });
     expect(link).not.toHaveProperty('start');
-    // Fable message 832 item 4: of the link's help, the tool relays `what` alone; the fixture
+    // As signed: of the link's help, the tool relays `what` alone; the fixture
     // serves five more members, the guide's address among them.
     expect(link.help).toEqual({ what: 'A question for you.' });
     expect(JSON.stringify(link)).not.toContain('/guide');

@@ -1,6 +1,6 @@
 // The bundle-v1 conformance corpus (docs/spec/bundle-v1.md §7), rebuilt deterministically on every
-// run. Ported from the Sess server core's builder (packages/security/test/fixtures/
-// bundle-corpus-vectors.ts at the commit recorded in docs/spec/source.json); bundle-v1-corpus.json
+// run. Ported from the Sess server core's bundle corpus builder (at the commit recorded in
+// docs/spec/source.json); bundle-v1-corpus.json
 // is that core's frozen corpus, verbatim. Nothing token-shaped is committed: the test-only Ed25519
 // keys take their 32-byte seed from the SHA-256 of a fixed, labelled string, so they are public by
 // construction and must never sign anything outside tests. Ed25519 is deterministic, so every
@@ -188,7 +188,7 @@ export async function corpusBundleWithClaims(over: Record<string, unknown>): Pro
 }
 
 /**
- * Decision 0009 Amendment 13 (not part of the frozen corpus): a bundle of the base vector whose
+ * Renderer identities (not part of the frozen corpus): a bundle of the base vector whose
  * receipt names `renderer`, signed by the issuer's current key.
  */
 export async function corpusBundleWithRenderer(renderer: string): Promise<unknown> {
@@ -199,7 +199,7 @@ export async function corpusBundleWithRenderer(renderer: string): Promise<unknow
 }
 
 /**
- * Decision 0009 Amendment 13: a renderer-identity list document (flattened JWS JSON) signed by the
+ * Renderer identities: a renderer-identity list document (flattened JWS JSON) signed by the
  * named corpus key, for `issuer`, edition `seq` signed at `iat`.
  */
 export async function corpusRendererList(

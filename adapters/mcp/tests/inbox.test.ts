@@ -21,7 +21,7 @@ import { INBOX_DESCRIPTION, INBOX_READ_RULE, TOOLS } from '../src/tools.js';
 import { parseInboxArgs, parseResponseArgs, parseResponseQuery } from '../src/validate.js';
 import { API_KEY, FakeSess, ORIGIN, clientFor, env, tempDir } from './helpers.js';
 
-/** The inbox (Sess Decision 0012 Amendment 5 §6, L-588): sess_inbox and sess_response's selector. */
+/** The inbox: sess_inbox and sess_response's selector. */
 const INBOX_ID = `tgt_${'0'.repeat(25)}1`;
 const NAME = 'chemistry-4b';
 const QUESTION = {
@@ -251,7 +251,7 @@ describe('the inbox tools: schemas', () => {
     expect(s.properties.event_ids).toMatchObject({ minItems: 1, maxItems: 100, uniqueItems: true });
     // The fields are sess_ask's own, item for item.
     expect(s.properties.fields.items).toEqual(tool('sess_ask').inputSchema.properties.fields.items);
-    // Signed lines (Fable, 7 and 12 Dec).
+    // Signed lines (7 and 12 Dec).
     expect(s.properties.name.description).toBe(
       "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. Check it first with check_names. Once anyone has used the address, the name is never given to another workspace.",
     );
@@ -833,7 +833,7 @@ describe('sess_response with the inbox selector', () => {
         {
           code: 'SESS_UNAVAILABLE',
           message:
-            // Signed by Fable, 17 December 2026 (message 841 item 1 d; Sess L-1064).
+            // Signed 17 December 2026.
             'Sess receipt keys were unavailable, so no answers were released. Call sess_response again shortly.',
           retryable: true,
         },
@@ -860,7 +860,7 @@ describe('sess_response with the inbox selector', () => {
       expect(errorOf(result), code).toMatchObject(expected);
       expect(result.content[0]!.text).not.toContain('Moles');
     }
-    // The exported line is the signed text written out above (message 841 item 1 d).
+    // The exported line is the signed text written out above.
     expect(INBOX_RECEIPT_CHECK_DEFERRED_LINE).toBe(cases[1]![1].message);
   });
 

@@ -280,7 +280,7 @@ export class FakeSess {
         });
       if (method === 'POST') {
         s.status = 'completed';
-        // Sess Decision 0019 rule 6: the agent's result is stored with the completion and read
+        // The agent's result is stored with the completion and read
         // back on the completed Session, exactly as sent; no body completes with none.
         if (init.body !== undefined && init.body !== null) {
           const body = JSON.parse(String(init.body)) as Json;

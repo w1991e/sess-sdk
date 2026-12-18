@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 14-approval-workflow
-description: Fable's sheet claude-plugin-skills-2026-12-13, section 4 item 3, prompt 14. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
+description: The plugin skills eval sheet of 2026-12-13, prompt 14. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
 tags: [none]
 runs: 3
 execution:

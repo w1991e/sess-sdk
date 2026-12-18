@@ -14,7 +14,7 @@ const version = JSON.parse(await readFile('node_modules/openapi-typescript/packa
 if (version !== lock.generator_version) throw new Error('Contract generator version drift.');
 const config = await prettier.resolveConfig('src/generated/openapi.ts');
 // The snapshot's descriptions cite the runtime repository's internal document paths
-// (DOCS/spec/<name>.md). The generated JSDoc ships in the package's .d.ts, so it names the
+// (its spec directory's <name>.md). The generated JSDoc ships in the package's .d.ts, so it names the
 // specification instead (scripts/check-packed-hygiene.mjs refuses internal paths). Types are unchanged.
 const publicDescriptions = (text) =>
   text.replace(/DOCS\/spec\/([a-z0-9-]+)\.md/g, 'the Sess $1 specification');

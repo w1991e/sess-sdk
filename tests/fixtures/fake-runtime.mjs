@@ -38,7 +38,7 @@ function failure(status, code, extra = {}) {
 }
 
 /**
- * The completion body's result as Sess checks it (Decision 0019; Sess core checkAgentResult): the
+ * The completion body's result as Sess checks it (Sess core checkAgentResult): the
  * first value over its limit, as a 400 INVALID_SCHEMA's field, limit and length, or an empty rows
  * array; undefined when the body is acceptable.
  */
@@ -160,7 +160,7 @@ export function createFakeRuntime(options = {}) {
     return eventId;
   }
 
-  // The Ask (Sess Decision 0011): one link, and an ordinary Session for each person who starts.
+  // The Ask: one link, and an ordinary Session for each person who starts.
   let ask;
   const respondents = [];
   let autoRespondents = options.autoRespondents;

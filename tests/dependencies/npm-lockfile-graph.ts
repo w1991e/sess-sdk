@@ -6,8 +6,8 @@
 // format change cannot make the walk silently find nothing. The one skip is a peer dependency that
 // peerDependenciesMeta marks optional and that the lockfile does not install. runtimeChainsAllowing
 // allows one family of routes inside a host peer's own npm and nothing else, checked route by route
-// (Sess founder 2026-11-18 01:38Z and 02:01Z; ASTRA-69-R2).
-// Used by dev-only-picomatch.test.ts (founder 2026-11-17 22:05Z item 1).
+// (ruled 2026-11-18).
+// Used by dev-only-picomatch.test.ts.
 
 export type LockEntry = {
   name?: string;
@@ -120,7 +120,7 @@ export function chainEnd(lock: Lock, names: readonly string[]): string | null {
 }
 
 /**
- * The host's own routes that may reach `wanted` (Sess founder 2026-11-18 02:01Z, option 1): a route
+ * The host's own routes that may reach `wanted` (ruled 2026-11-18, the first option): a route
  * enters through the root's peer `peer` and then its `dependencies` edge to `enter`, stays inside
  * `enter`'s own install directory, and reaches `wanted` only through one of `tails` (each step's
  * package and edge), ending at the one installed copy that `[peer, enter, ...tails[0]]` ends at.
@@ -136,7 +136,7 @@ export type HostFamily = {
  *  - the root's dependencies, optionalDependencies and every other peer: every `wanted` reached
  *    here is `found`, by whatever chain, so the package's own graph never uses the allowance;
  *  - the host peer alone: every distinct runtime route to a `wanted` entry is enumerated, not only
- *    the first route to each entry (ASTRA-69-R2), so a second route to the same installed copy is
+ *    the first route to each entry, so a second route to the same installed copy is
  *    checked on its own. A route is `allowed` only when it is in `family` (HostFamily); every
  *    other route under the host, to the same copy or another, is `found`.
  * With no family, nothing is allowed. With a family whose named chain the lockfile no longer
@@ -210,7 +210,7 @@ function hostPaths(lock: Lock, peer: string, wanted: string): Step[][] {
     return steps;
   };
   // Which entries under the host can reach `wanted` at all, computed once and independent of any
-  // walk's current path (ASTRA-69-R2, the cycle case): a forward pass collects every entry under
+  // walk's current path (the cycle case): a forward pass collects every entry under
   // the peer and its edges, then a reverse pass marks each entry with an edge to `wanted` and,
   // transitively, every entry with an edge to a marked one. Graph reachability never drops a simple
   // route, so pruning with it is exact; the route walk keeps its own path-local cycle guard.

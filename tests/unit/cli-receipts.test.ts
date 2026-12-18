@@ -1,4 +1,4 @@
-// `sess verify <file>` for Sess L-151 (receipt car 8): a decision bundle, a closing receipt and a
+// `sess verify <file>`: a decision bundle, a closing receipt and a
 // kept file (keep-v1 to keep-v4), checked with the SDK's own verifiers, from keys given in a file
 // or fetched once from the issuer's published key set. Runs the command in process with an
 // injected fetch, so every request it makes is recorded; the subprocess harness in cli.test.ts
@@ -111,7 +111,7 @@ describe('sess verify: a kept file', () => {
       expect([r.code, r.stderr, r.calls.length], file).toEqual([EXIT.valid, '', 0]);
       expect(firstLine(r)).toBe('Verified: a kept file with 2 answers, each checked.');
       expect(r.stdout).toContain('Closing     this file carries no closing receipt');
-      // Changed expectation: SV-27 in the founder's wording (2026-11-29 18:26Z item 2).
+      // Changed expectation: SV-27 in its signed wording (2026-11-29).
       expect(r.stdout).toContain(`Keys        your file ${keysFile}; nothing was fetched from the internet`);
       expect(r.stdout).toContain('Checked at  each answer (when Sess says it was signed)');
       expect(r.stdout).toContain("Not checked the file's archival records, holder keys and witness evidence");
@@ -199,7 +199,7 @@ describe('sess verify: a kept file', () => {
     const failed = await sess(withKeys(tampered));
     expect([failed.code, firstLine(failed)]).toEqual([
       EXIT.invalid,
-      // Changed expectation: SV-54 in the founder's wording (2026-11-29 18:26Z item 2).
+      // Changed expectation: SV-54 in its signed wording (2026-11-29).
       'Unverified. Answer 2 of 2: The answer in this file is not the one the receipt signed.',
     ]);
   });
@@ -422,7 +422,7 @@ describe('sess verify: the published keys', () => {
     ]);
     expect(Object.keys(init.headers as Record<string, string>)).toEqual(['accept']);
     expect(init.body).toBeUndefined();
-    // Changed expectation: SV-28 in the founder's wording (2026-11-29 18:26Z item 2).
+    // Changed expectation: SV-28 in its signed wording (2026-11-29).
     expect(r.stdout).toContain(
       `Keys        Sess's published keys at ${CORPUS_ISSUER}/.well-known/sess-receipt-keys.json, fetched once`,
     );
@@ -488,7 +488,7 @@ describe('sess verify: what it does not read', () => {
         'receipt.pdf',
         Buffer.from('%PDF-1.7\n%âã\n'),
         [],
-        // Changed expectation (Sess L-196): a PDF is read now; this one is too short to be a
+        // Changed expectation (receipt PDFs): a PDF is read now; this one is too short to be a
         // receipt PDF of the Sess profile, so it is refused as one this command cannot read.
         "sess: this PDF can't be read as a Sess receipt, so it was not checked",
       ],

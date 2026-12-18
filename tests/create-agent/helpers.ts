@@ -70,7 +70,7 @@ export interface WorldOptions {
   met?: 'ok' | 'busy' | 'outage' | 'revalidate';
   nws?: 'ok' | 'outage';
   tamper?: number;
-  /** Serve link timing with every unanswered read lapsed (Decision 0009 Amendment 10). */
+  /** Serve link timing with every unanswered read lapsed. */
   lapsed?: boolean;
   /** The renderer identity the receipts name, and an extra identity on the signed list. */
   renderer?: string;

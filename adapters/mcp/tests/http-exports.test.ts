@@ -1,4 +1,4 @@
-// What @sess.si/mcp/http promises: its runtime exports, by name, and (L-1069) that the answer
+// What @sess.si/mcp/http promises: its runtime exports, by name, and that the answer
 // store's rules it exports are the connector's own, so a hosted store built from this entry applies
 // exactly the rules the connector's own stores do. The contract suite runs on such a store: the
 // hosted-style store of @sess.si/mcp/testing (src/testing/hosted-store.ts MemoryAnswerBackend,
@@ -69,9 +69,9 @@ const HTTP_EXPORTS = [
 ];
 
 /**
- * L-1069: the answer store's rules and errors ./http gains for the admission fact and the L-1030
+ * The answer store's rules and errors ./http gains for the admission fact and the held-address
  * associations. 0.10.0's ./http exported no answer-store names at all; its others were added
- * earlier in 0.11.0's preparation (car e).
+ * earlier in 0.11.0's preparation.
  */
 const STORE_RULES_0_11 = [
   'AnswerAliasConflict',
@@ -94,7 +94,7 @@ describe('@sess.si/mcp/http exports', () => {
     expect(Object.keys(http).sort()).toEqual([...HTTP_EXPORTS].sort());
   });
 
-  it('L-1069: the store rules a hosted store applies are the connector’s own, not copies', () => {
+  it('the store rules a hosted store applies are the connector’s own, not copies', () => {
     for (const name of STORE_RULES_0_11) {
       expect(typeof http[name], name).toBe('function');
       expect(http[name], name).toBe(store[name]);
@@ -105,7 +105,7 @@ describe('@sess.si/mcp/http exports', () => {
     expect(http.isStoreError(new Error('other'), 'AnswerStartSpent')).toBe(false);
   });
 
-  it('L-1069: the record types a hosted store writes and reads are named by ./http', () => {
+  it('the record types a hosted store writes and reads are named by ./http', () => {
     // Type-level: these compile only while ./http exports the types (tsconfig.check.json).
     const admission: AnswerAdmissionRecord['type'] = 'sess.answer-admission';
     const alias: AnswerAliasRecord['type'] = 'sess.answer-alias';
@@ -121,7 +121,7 @@ describe('@sess.si/mcp/http exports', () => {
     ]);
   });
 
-  it('L-1069: the hosted-style store the contract suite runs on imports runtime values only from ./http and Node built-ins', () => {
+  it('the hosted-style store the contract suite runs on imports runtime values only from ./http and Node built-ins', () => {
     const source = readFileSync(new URL('../src/testing/hosted-store.ts', import.meta.url), 'utf8');
     const imports = [...source.matchAll(/^(import|export)\s+(type\s+)?[^;]*?\sfrom\s+'([^']+)';/gm)];
     expect(imports.length).toBeGreaterThan(0);

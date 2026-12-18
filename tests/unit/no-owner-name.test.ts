@@ -1,4 +1,4 @@
-// No public package or listing names UppaGo (founder 2026-11-07 05:15Z: the legal entity is
+// No public package or listing names UppaGo (ruled 2026-11-07: the legal entity is
 // "Sess Labs Inc."). "Ships publicly" is what `npm pack --dry-run` lists for each published package,
 // computed the way the package checks compute it, plus every directory listing (adapters/mcp/listings/**
 // and each listing.json, server.json and plugin.json in the repository).
@@ -86,8 +86,8 @@ describe('no public package or listing names UppaGo', { timeout: 60_000 }, () =>
 
   // The root package is excluded from the scans above, and only here: its NOTICE still reads
   // "Copyright 2026 UppaGo (Sess)". Changing it changes the packed bytes of the published
-  // @sess.si/sdk 0.2.0, so the change waits for the SDK's next version, which the founder chooses
-  // (founder 2026-11-07 05:15Z). That line is the one known exception; any other occurrence, in any
+  // @sess.si/sdk 0.2.0, so the change waits for the SDK's next version (ruled 2026-11-07).
+  // That line is the one known exception; any other occurrence, in any
   // package or listing, root included, fails here.
   it('the root NOTICE line is the only occurrence among every packed file and listing', () => {
     const files = [
