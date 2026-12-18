@@ -815,6 +815,8 @@ export interface AnswerStore {
    * means null (none). Written only by `readSaveAllowed`, else `AnswerIntentStale`. Saved as
    * `readSaveRecord` says. `alias` (L-1030): a digest to associate with `record.linkDigest` in the
    * same step, by `aliasDecision`, before the read is written; `AnswerAliasConflict` writes nothing.
+   * A home is never itself associated: a read at a digest that holds an association (`loadAlias`)
+   * throws `AnswerAliasConflict` in that same step and writes nothing (no chain), with no helper.
    */
   saveRead(
     record: LinkReadRecord,
