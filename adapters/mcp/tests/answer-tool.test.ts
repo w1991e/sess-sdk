@@ -365,7 +365,12 @@ describe('sess_answer words and wiring', () => {
     expect(ANSWER_SCOPE).toBe('sess:answer');
     expect(words.ANSWER_TITLE).toBe('Read or answer a Sess link you were given');
     expect(ANSWER_TOOL.title).toBe(words.ANSWER_TITLE);
-    expect(words.ANSWER_CONSENT_LINE).toBe('It can also read and answer Sess links for you');
+    // Changed expectation (Fable message 845 item 2d): the consent line is CA-06's, signed by the
+    // founder 2026-12-15 about 03:58Z item 5d; AX-01's "It can also read and answer Sess links for
+    // you" is retired.
+    expect(words.ANSWER_CONSENT_LINE).toBe(
+      'It can send answers on your behalf. Reading alone sends no answer.',
+    );
     // The founder's signature of Fable's v2 sheet, section 1 (block about 23:13Z), and Fable's lines.
     expect(ANSWER_DESCRIPTION.split('\n\n')[0]).toBe(
       'Reads a Sess link when your owner asks, and answers it when their instructions allow.',
