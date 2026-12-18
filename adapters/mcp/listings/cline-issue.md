@@ -2,7 +2,7 @@
 
 Signed text, not opened. Open it only after the 400x400 icon is merged and deployed and the README-alone install test has passed: https://github.com/cline/mcp-marketplace/issues/new?template=mcp-server-submission.yml
 
-The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator.
+The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically.
 
 Every OWNER: line is for the owner to do, then delete. Everything else in the sections below `## Title` goes into the form as written.
 

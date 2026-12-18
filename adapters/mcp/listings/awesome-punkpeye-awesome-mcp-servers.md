@@ -1,6 +1,6 @@
 # punkpeye/awesome-mcp-servers entry
 
-Unposted draft for the founder's review. Nothing here is forked, opened or posted. The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator. punkpeye/awesome-mcp-servers had 97,536 stars on GitHub's public API on 2026-11-09: https://github.com/punkpeye/awesome-mcp-servers
+Unposted draft for the owner's review. Nothing here is forked, opened or posted. The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically. punkpeye/awesome-mcp-servers had 97,536 stars on GitHub's public API on 2026-11-09: https://github.com/punkpeye/awesome-mcp-servers
 
 Where each rule was read:
 
@@ -20,7 +20,7 @@ Every OWNER: line is for the owner to do, then delete.
 - [w1991e/sess-sdk](https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp) 🎖️ 📇 ☁️ - Let your agent ask people for answers and approvals by link, with signed receipts.
 ```
 
-The markers are the Legend's, in the order 🎖️ 📇 ☁️ (🎖️ the vendor's own implementation, claimed by the founder on 2026-11-09 at 21:36Z; 📇 TypeScript; ☁️ talks to a remote API, Sess). No operating-system marker is set; the package runs wherever Node runs. The list takes servers you install and run yourself: this entry is the npm stdio package @sess.si/mcp (version 0.11.0 on npm). The hosted endpoint is the awesome-remote-mcp-servers draft.
+The markers are the Legend's, in the order 🎖️ 📇 ☁️ (🎖️ the vendor's own implementation; 📇 TypeScript; ☁️ talks to a remote API, Sess). No operating-system marker is set; the package runs wherever Node runs. The list takes servers you install and run yourself: this entry is the npm stdio package @sess.si/mcp (version 0.11.0 on npm). The hosted endpoint is the awesome-remote-mcp-servers draft.
 
 OWNER: most entries carry a Glama score badge after the link; the Glama server page for w1991e/sess-sdk answered 404 on 2026-11-09, so this entry has none. Add it only once that page exists.
 
