@@ -8,8 +8,9 @@ Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.1
 
 - Since 0.11.0, and missing from its notes: when Sess answers an inbox create with a response this server cannot accept, `sess_inbox` reports `CREATE_OUTCOME_UNKNOWN`, as it already did for a create that timed out. In 0.10.0 that case was `SESS_PROTOCOL_ERROR`, whose message said nothing was changed, which it could not know. Call `sess_response` with `list_inboxes`: if the inbox is listed, it was created.
 - When Sess answers an inbox share, pause or mark_read with a response this server cannot accept, `sess_inbox` now reports `OUTCOME_UNKNOWN` and says the call is safe to repeat. Before, it reported `SESS_PROTOCOL_ERROR` and said nothing was changed, which it cannot know.
-- `sess_response`'s title is now "Read Sess answers and inboxes", in place of "Read the person's Sess answer": it reads inboxes as well as one person's answer. Its name, inputs and results are unchanged.
-- An inbox's `started` count, in the results of `sess_response` and `sess_inbox`, now says what it counts: exchanges started at the inbox, not people, respondents or answers. Its value is unchanged.
+- A share, pause or retire of an inbox whose address this server has not yet remembered now takes a place in its store before Sess is asked. When the store is full, `sess_inbox` refuses with `STATE_STORE_FULL` and Sess changes nothing. Before, Sess made the change, and `sess_inbox` then reported `STATE_STORE_ERROR`: the change was made, but the address could not be saved.
+- `sess_response`'s title is now "Read Sess answers and inboxes". It was "Read the person's Sess answer", which did not fit reading an inbox, listing inboxes or checking names. The tool, its inputs and its results are unchanged.
+- The inbox list's `started` now has a description: exchanges started at this inbox, not people, respondents or answers.
 
 ## 0.11.0
 

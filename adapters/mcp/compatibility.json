@@ -199,7 +199,7 @@
       "sessSdk": "0.11.0 (registry)",
       "sessSdkVersion": "0.11.0",
       "mcpName": "si.sess/sess",
-      "readBack": "2026-12-18: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal release/v0.11.0-packet.md"
+      "readBack": "2026-12-18: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal its release record"
     },
     "earlier": [
       {
@@ -216,7 +216,7 @@
         "sessSdk": "0.10.0 (registry)",
         "sessSdkVersion": "0.10.0",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-12-14: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal release/v0.10.0-packet.md"
+        "readBack": "2026-12-14: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal its release record"
       },
       {
         "version": "0.9.0",
@@ -232,7 +232,7 @@
         "sessSdk": "0.9.0 (registry)",
         "sessSdkVersion": "0.9.0",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-12-04: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals release/v0.9.0-packet.md"
+        "readBack": "2026-12-04: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals its release record"
       },
       {
         "version": "0.8.0",
@@ -248,7 +248,7 @@
         "sessSdk": "0.8.0 (registry)",
         "sessSdkVersion": "0.8.0",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-12-04: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals release/v0.8.0-packet.md"
+        "readBack": "2026-12-04: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals its release record"
       },
       {
         "version": "0.7.0",
@@ -264,7 +264,7 @@
         "sessSdk": "0.7.0 (registry)",
         "sessSdkVersion": "0.7.0",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-29: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals release/v0.7.0-packet.md"
+        "readBack": "2026-11-29: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals its release record"
       },
       {
         "version": "0.6.0",
@@ -280,7 +280,7 @@
         "sessSdk": "0.6.0 (registry)",
         "sessSdkVersion": "0.6.0",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-24: the release job's readback (integrity and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals release/v0.6.0-packet.md"
+        "readBack": "2026-11-24: the release job's readback (integrity and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the integrity equals its release record"
       },
       {
         "version": "0.5.0",
@@ -296,7 +296,7 @@
         "sessSdk": "0.5.0 (registry)",
         "sessSdkVersion": "0.5.0",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies, mcpName and dist-tags; the registry tarball's SHA-256 and integrity equal release/v0.5.0-packet.md"
+        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies, mcpName and dist-tags; the registry tarball's SHA-256 and integrity equal its release record"
       },
       {
         "version": "0.4.0",
@@ -311,7 +311,7 @@
         "toolSchema": "sess-mcp-tools/5",
         "sessSdk": "0.4.0 (registry)",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies and mcpName; the registry tarball's SHA-256 and integrity equal release/v0.4.0-packet.md"
+        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies and mcpName; the registry tarball's SHA-256 and integrity equal its release record"
       },
       {
         "version": "0.3.0",
@@ -326,7 +326,7 @@
         "toolSchema": "sess-mcp-tools/5",
         "sessSdk": "0.3.0 (registry)",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies and mcpName; the registry tarball's SHA-256 and integrity equal release/v0.3.0-packet.md"
+        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies and mcpName; the registry tarball's SHA-256 and integrity equal its release record"
       },
       {
         "version": "0.2.0",
@@ -340,7 +340,7 @@
         "toolSchema": "sess-mcp-tools/5",
         "sessSdk": "0.2.0 (registry)",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies and mcpName; the registry tarball's SHA-256 and integrity equal release/v0.2.0-packet.md. Its release run is no longer listed by the GitHub API (read 2026-11-22)."
+        "readBack": "2026-11-22: registry time, dist.integrity, dist.attestations, dependencies and mcpName; the registry tarball's SHA-256 and integrity equal its release record. Its release run is no longer listed by the GitHub API (read 2026-11-22)."
       },
       {
         "version": "0.1.1",
@@ -354,7 +354,7 @@
         "toolSchema": "sess-mcp-tools/4",
         "sessSdk": "0.1.1 (registry)",
         "mcpName": "si.sess/sess",
-        "readBack": "2026-11-06: registry time, dist.integrity, dist.attestations, dependencies, mcpName and dist-tags; the registry tarball's SHA-256 and integrity equal release/v0.1.1-packet.md"
+        "readBack": "2026-11-06: registry time, dist.integrity, dist.attestations, dependencies, mcpName and dist-tags; the registry tarball's SHA-256 and integrity equal its release record"
       },
       {
         "version": "0.1.0",
@@ -365,7 +365,7 @@
         "integrity": "sha512-eAr2sbDyDIBy8seEyaF/VBeu94MOqT45qoLUPCzeDcrRJPnv29n2QfJZ7knIRIuDpmtRQ4xnH+Qij7OfWtMipQ==",
         "sessSdk": "0.1.0 (registry)",
         "mcpName": "io.github.w1991e/sess",
-        "readBack": "2026-11-05: registry time, dist.integrity, dist.attestations and dist-tags; the registry tarball's SHA-256 and integrity equal release/v0.1.0-packet.md"
+        "readBack": "2026-11-05: registry time, dist.integrity, dist.attestations and dist-tags; the registry tarball's SHA-256 and integrity equal its release record"
       },
       {
         "version": "0.1.0-rc.4",
@@ -379,7 +379,7 @@
         "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/40469984410",
         "mcpName": "io.github.w1991e/sess",
         "sessSdk": "0.1.0-rc.8, which bundles the sess-html-form-1 and sess-html-form-2 renderer identities",
-        "readBack": "2026-10-27: npm view time, dist.integrity, dist.attestations and dist-tags.next; the registry tarball's SHA-256 and integrity equal release/rc4-packet.md",
+        "readBack": "2026-10-27: npm view time, dist.integrity, dist.attestations and dist-tags.next; the registry tarball's SHA-256 and integrity equal its release record",
         "registryInstall": "not yet qualified: npx -y @sess.si/mcp@0.1.0-rc.4 has not been run as a recorded test"
       },
       {
@@ -394,7 +394,7 @@
         "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/39995114814",
         "mcpName": "io.github.w1991e/sess",
         "sessSdk": "0.1.0-rc.8, which bundles the sess-html-form-1 and sess-html-form-2 renderer identities",
-        "readBack": "2026-10-23: npm view time, dist.integrity and dist-tags.next; the registry tarball's SHA-256 and integrity equal release/rc3-packet.md",
+        "readBack": "2026-10-23: npm view time, dist.integrity and dist-tags.next; the registry tarball's SHA-256 and integrity equal its release record",
         "registryInstall": "not yet qualified: npx -y @sess.si/mcp@0.1.0-rc.3 has not been run as a recorded test"
       },
       {
