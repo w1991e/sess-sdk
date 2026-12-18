@@ -28,7 +28,7 @@ This plugin runs nothing on your computer. Its tools send your questions to Sess
 
 - `sess_ask`: Ask a short question through Sess (writes)
 - `sess_request`: Ask a person through Sess (writes)
-- `sess_response`: Read the person’s Sess answer (read-only, safe to repeat)
+- `sess_response`: Read Sess answers and inboxes (read-only, safe to repeat)
 - `sess_publish`: Show the next Sess step (writes, safe to repeat)
 - `sess_complete`: Finish the Sess exchange (writes, cannot be undone, safe to repeat)
 - `sess_inbox`: Manage your Sess inboxes (writes, cannot be undone)
