@@ -147,6 +147,38 @@ function connectorRelease(tree: Tree) {
   };
 }
 
+/**
+ * What the connector's README must say about its capability lines ("Since x.y.z.") once `version`
+ * is released; each problem found, or none.
+ *
+ * The rule: a new capability ships as a minor (or major) version, a fix as a patch.
+ * - Always: the README has no "In <version>, not yet published" mark.
+ * - A minor or major release (patch number 0) adds a capability, so the README says
+ *   "Since <version>.".
+ * - A patch release (patch number above 0) adds none, so no "Since <version>." line is required.
+ *   The line of its minor ("Since <major>.<minor>.0.") must still be there, so a patch cannot
+ *   drop it.
+ * - Every "Since x.y.z." line names a version at or below the released one.
+ */
+function readmeSinceProblems(readme: string, version: string): string[] {
+  const parse = (v: string) => v.split('.').map(Number) as [number, number, number];
+  const after = (a: string, b: string) => {
+    const [x, y] = [parse(a), parse(b)];
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
+    return false;
+  };
+  const [major, minor, patch] = parse(version);
+  const problems: string[] = [];
+  if (readme.includes(`In ${version}, not yet published`))
+    problems.push(`the README still says "In ${version}, not yet published"`);
+  const lines = [...readme.matchAll(/Since (\d+\.\d+\.\d+)\./g)].map((m) => m[1]!);
+  for (const line of lines)
+    if (after(line, version)) problems.push(`the README says "Since ${line}.", after ${version}`);
+  const required = patch === 0 ? version : `${major}.${minor}.0`;
+  if (!lines.includes(required)) problems.push(`the README has no "Since ${required}." line`);
+  return problems;
+}
+
 describe('the 0.11.0 release versions', () => {
   it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
     expect(sdk).toBe('0.11.0');
@@ -274,8 +306,38 @@ describe('the 0.11.0 release versions', () => {
     expect(release.files.filter((f) => !f.startsWith('adapters/mcp/'))).toEqual([]);
     if (!release.released) return;
     expect(release.found).toEqual([]);
-    expect(text('adapters/mcp/README.md')).toContain(`Since ${release.version}.`);
-    expect(text('adapters/mcp/README.md')).not.toContain(`In ${release.version}, not yet published`);
+    // Changed expectation (the 0.11.1 patch): "Since <version>." was required of every release,
+    // which only a release adding a capability can carry. A minor or major release still must say
+    // it; a patch adds no capability, so it keeps its minor's line instead (readmeSinceProblems).
+    const readme = text('adapters/mcp/README.md');
+    if (release.version.endsWith('.0')) expect(readme).toContain(`Since ${release.version}.`);
+    expect(readme).not.toContain(`In ${release.version}, not yet published`);
+    expect(readmeSinceProblems(readme, release.version)).toEqual([]);
+  });
+
+  it('a released minor says "Since" its version; a patch keeps its minor’s line (controls)', () => {
+    // A minor without its own line fails; with it, it passes.
+    expect(readmeSinceProblems('Since 1.1.0. A tool.', '1.2.0')).toEqual([
+      'the README has no "Since 1.2.0." line',
+    ]);
+    expect(readmeSinceProblems('Since 1.1.0. A tool. Since 1.2.0. Another.', '1.2.0')).toEqual([]);
+    // A patch needs no line of its own, as long as its minor's line is still there.
+    expect(readmeSinceProblems('Since 1.1.0. A tool. Since 1.2.0. Another.', '1.2.1')).toEqual([]);
+    // A patch whose README lost its minor's line fails.
+    expect(readmeSinceProblems('Since 1.1.0. A tool.', '1.2.1')).toEqual([
+      'the README has no "Since 1.2.0." line',
+    ]);
+    // Any version with the unreleased mark fails, minor or patch.
+    expect(readmeSinceProblems('In 1.2.0, not yet published: another. Since 1.2.0. x', '1.2.0')).toEqual([
+      'the README still says "In 1.2.0, not yet published"',
+    ]);
+    expect(readmeSinceProblems('Since 1.2.0. x. In 1.2.1, not yet published: a fix.', '1.2.1')).toEqual([
+      'the README still says "In 1.2.1, not yet published"',
+    ]);
+    // A line naming a later version than the one released fails.
+    expect(readmeSinceProblems('Since 1.2.0. x. Since 1.3.0. y.', '1.2.1')).toEqual([
+      'the README says "Since 1.3.0.", after 1.2.1',
+    ]);
   });
 
   it('the split: a connector line is not refused at the SDK’s release, and is at the connector’s (controls)', () => {
