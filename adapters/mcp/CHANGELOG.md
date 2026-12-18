@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.1
+
+Prepared, not yet published.
+
+Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.11.0, as 0.11.0 does.
+
+- Since 0.11.0, and missing from its notes: when Sess answers an inbox create with a response this server cannot accept, `sess_inbox` reports `CREATE_OUTCOME_UNKNOWN`, as it already did for a create that timed out. In 0.10.0 that case was `SESS_PROTOCOL_ERROR`, whose message said nothing was changed, which it could not know. Call `sess_response` with `list_inboxes`: if the inbox is listed, it was created.
+- When Sess answers an inbox share, pause or mark_read with a response this server cannot accept, `sess_inbox` now reports `OUTCOME_UNKNOWN` and says the call is safe to repeat. Before, it reported `SESS_PROTOCOL_ERROR` and said nothing was changed, which it cannot know.
+- `sess_response`'s title is now "Read Sess answers and inboxes", in place of "Read the person's Sess answer": it reads inboxes as well as one person's answer. Its name, inputs and results are unchanged.
+- An inbox's `started` count, in the results of `sess_response` and `sess_inbox`, now says what it counts: exchanges started at the inbox, not people, respondents or answers. Its value is unchanged.
+
 ## 0.11.0
 
 Tool schemas are `sess-mcp-tools/9` (was `sess-mcp-tools/8`). There is a seventh tool,
