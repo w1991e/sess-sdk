@@ -1,4 +1,4 @@
-// Sess Decision 0022 car d (L-853): reading, answering and keeping a person's private Sess link,
+// Reading, answering and keeping a person's private Sess link,
 // against a mocked fetch. The link is a bearer secret: no request carries a cookie or an
 // Authorization header, and no error, request event or printed value carries the link.
 import { createHash } from 'node:crypto';
@@ -92,7 +92,7 @@ describe('readLink', () => {
     noCredentials(calls[0]!);
   });
 
-  it('takes Sess’s own instructions in help when they are served (car c), and the waiting view', async () => {
+  it('takes Sess’s own instructions in help when they are served, and the waiting view', async () => {
     const help = {
       what: 'w',
       answer: 'a',
@@ -123,7 +123,7 @@ describe('readLink', () => {
     expect((await refusedWith(readLink(LINK, { fetch }))).code).toBe('INVALID_RESPONSE');
   });
 
-  // Sess car c's reader contract (Sess founder 2026-12-14 02:26Z item 16): six string members and an
+  // The help reader contract (signed 2026-12-14): six string members and an
   // optional `skill`; an unknown member is tolerated only as a string, and ignored.
   describe('help, as a version 1 reader takes it', () => {
     const HELP = {
@@ -144,7 +144,7 @@ describe('readLink', () => {
       expect((await readLink(LINK, { fetch })).data.help).toEqual({ ...HELP, skill: 's' });
     });
 
-    // Sess founder 2026-12-14 04:43Z item 2 (L-982): the one named optional member, and no other.
+    // Signed 2026-12-14: the one named optional member, and no other.
     it('returns sess_uses as served, and still ignores every other unknown string', async () => {
       const sess_uses = 'Sess supports private questions. https://sess.example/llms.txt';
       const { fetch } = mockFetch(
@@ -202,7 +202,7 @@ describe('readLink', () => {
     ['credentials', `https://u:p@sess.example/n/${CODE}`],
     ['a short code', 'https://sess.example/n/short'],
     ['a sub-path', `${LINK}/keep`],
-    // Changed expectation (car e's public start): `/a/` and an inbox's name is now a public link that
+    // Changed expectation (the public start): `/a/` and an inbox's name is now a public link that
     // reads; an `/a/` path that is not an inbox's name is still refused.
     ['an /a/ path that is not an inbox’s name', `https://sess.example/a/${CODE}_x`],
     ['spaces', ` ${LINK}`],

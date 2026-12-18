@@ -1,5 +1,5 @@
-// S-07: `@sess.si/sdk/qr`. The encoder is a vendored copy of the Sess renderer's (packages/renderer/
-// src/qr.ts at w1991e/sess b48e8e7): parity is checked on the same vectors as that repository's
+// S-07: `@sess.si/sdk/qr`. The encoder is a vendored copy of the Sess renderer's (its QR Code
+// encoder at commit b48e8e7): parity is checked on the same vectors as that repository's
 // qr.test.ts, as digests of the module matrices Sess draws. Every drawing (SVG, PNG and terminal, with
 // and without colour) is read back with an independent decoder written here from the specification
 // (format bits with BCH check, function-module map, unmasking, zig-zag order, block de-interleaving,
@@ -308,7 +308,7 @@ const digest = (m: boolean[][]) =>
 
 describe('S-07 QR helper (@sess.si/sdk/qr)', () => {
   it('is the Sess encoder: the same vectors give the same module matrices as the Sess renderer', () => {
-    // Digests of encodeQr's matrices in w1991e/sess packages/renderer/src/qr.ts (b48e8e7), for the
+    // Digests of encodeQr's matrices in the Sess renderer's encoder (b48e8e7), for the
     // vectors of its qr.test.ts.
     const SESS: [string, number, string][] = [
       ['HELLO', 21, 'c346c75add5698735afe3f7eb4f3e6c57ccefd9563f45f65c6d76aa518fb6f91'],

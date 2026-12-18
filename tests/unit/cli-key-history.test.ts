@@ -1,4 +1,4 @@
-// `sess verify` and the key history's reasons (Sess L-198, the key history's car 4): with a key
+// `sess verify` and the key history's reasons: with a key
 // history (CliIo.keyHistory; no flag sets it until its help line is signed) a refusal by the key's
 // standing is reported by its code alone: `key_window`, `key_compromised`, `key_withdrawn`
 // (and `key_trust_unavailable`), with no sentence: the command's lines for them are not signed.
@@ -94,7 +94,7 @@ const row = (label: string, value: string) => `  ${label.padEnd(11)} ${value}`;
 
 describe('sess verify: the key history reasons, by code only', () => {
   // D8 to D11 (signed 2026-11-30 19:17Z) are the SDK's error messages, not `sess verify` reason
-  // lines: the command's own lines for the four ride its own car (Sess L-462) and are not signed.
+  // lines: the command's own lines for the four come with their own change and are not signed.
   it('has no sentence for any of the four: no `sess verify` line for them is signed', () => {
     for (const reason of ['key_window', 'key_compromised', 'key_trust_unavailable', 'key_withdrawn'])
       expect(REASON_TEXT).not.toHaveProperty(reason);

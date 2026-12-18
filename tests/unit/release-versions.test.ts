@@ -1,4 +1,4 @@
-// The 0.11.0 release's versions (Sess L-853, cars d and e: answering a Sess link): the SDK 0.11.0
+// The 0.11.0 release's versions (answering a Sess link): the SDK 0.11.0
 // and @sess.si/mcp 0.11.0, released on it (sess_answer). @sess.si/create-agent (0.3.3) and the
 // openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
@@ -33,8 +33,7 @@ const installable = released.includes(sdk) ? sdk : released[0]!;
 
 /**
  * Each sentence that names `version` (not a candidate such as `version-rc.1`) and says it is not
- * published, and each line of `version`'s own section of a CHANGELOG.md that says so (Fable message
- * 836 item 2b).
+ * published, and each line of `version`'s own section of a CHANGELOG.md that says so.
  */
 function unpublishedLines(files: Record<string, string>, version: string): string[] {
   const v = version.replace(/\./g, '\\.');
@@ -75,7 +74,7 @@ const checkout: Tree = {
 /** The files a package packs: its `files`, with `src/**\/*.ts` standing for the `dist/` built from it. */
 function packedFiles(tree: Tree, base: string): string[] {
   const manifest = JSON.parse(tree.text(join(base, 'package.json'))) as { files: string[] };
-  // npm always packs the manifest itself (ASTRA-SDK-127-1).
+  // npm always packs the manifest itself.
   return [
     join(base, 'package.json'),
     ...manifest.files.flatMap((entry) =>
@@ -91,7 +90,7 @@ const scan = (tree: Tree, files: string[], versions: string[]) => [
 ];
 
 /**
- * The SDK's release (Fable message 836 item 2b, per package): released once the root changelog's
+ * The SDK's release (per package): released once the root changelog's
  * heading for the root version is dated (`## <version> — <YYYY-MM-DD>`). Its check reads the root
  * package's shipped files and docs/api.md, nothing under adapters/mcp/.
  */
@@ -187,7 +186,7 @@ describe('the 0.11.0 release versions', () => {
     );
   });
 
-  // The openclaw adapter is prepared as 0.4.1 (Sess L-892); its dependency is the published pin.
+  // The openclaw adapter is prepared as 0.4.1; its dependency is the published pin.
   it('@sess.si/openclaw is 0.4.1 in every record, and depends exactly on the published pin', () => {
     const openclaw = json('adapters/openclaw/package.json');
     expect(openclaw.version).toBe('0.4.1');
@@ -202,9 +201,9 @@ describe('the 0.11.0 release versions', () => {
     expect(openclaw.dependencies['@sess.si/sdk']).toBe(pin.version);
   });
 
-  // L-384: the version lines a reader copies name the version being released.
-  // Changed expectation (Sess founder 2026-12-16 about 22:40Z item 1, "Clearly distinguish
-  // unpublished candidates from available releases"; ASTRA, Sess research #1975): a line a reader
+  // The version lines a reader copies name the version being released.
+  // Changed expectation (2026-12-16, "Clearly distinguish unpublished candidates from available
+  // releases"): a line a reader
   // runs names a version the registry serves. While the package version's changelog entry is
   // unreleased, that is the newest version the changelog dates, and the README says the package
   // version is not yet published; once its entry is dated (at the release), it is the package
@@ -235,7 +234,7 @@ describe('the 0.11.0 release versions', () => {
     expect(migration.map((m) => m[1])).toEqual([installable]);
   });
 
-  // Fable message 836 item 2b: "The release check refuses a tag of a version while any line in the
+  // The rule: "The release check refuses a tag of a version while any line in the
   // package says that version is not published." The rule is per package, each on its own release
   // (sdkRelease and connectorRelease above): the SDK's tag comes before the connector's, so a connector
   // line about its own unpublished version is not the SDK's to refuse. Before either release, the
@@ -327,7 +326,7 @@ describe('the 0.11.0 release versions', () => {
     expect(sdkRelease(tree({ ...files, 'src/index.ts': '// 1.3.0 is not yet published.\n' })).found).toEqual([
       'src/index.ts: // 1.3.0 is not yet published.',
     ]);
-    // ASTRA-SDK-127-1: each package's own manifest ships, so a stale description in it is refused.
+    // Each package's own manifest ships, so a stale description in it is refused.
     const staleSdk = sdkRelease(
       tree({
         ...files,
@@ -374,7 +373,7 @@ describe('the 0.11.0 release versions', () => {
         }),
       ),
     ).toMatchObject({ released: true, found: [] });
-    // ASTRA-SDK-127-1: the connector's own manifest, with a stale description, is refused.
+    // The connector's own manifest, with a stale description, is refused.
     const staleConnector = connectorRelease(
       tree({
         ...released,
@@ -443,7 +442,7 @@ describe('the 0.11.0 release versions', () => {
     ).toEqual([]);
   });
 
-  // ASTRA-SDK-105-1: the README installs and names the published release (the record's
+  // The README installs and names the published release (the record's
   // `publication`), never a version that is only prepared; at publication the record and the
   // README move together to the package version.
   // Changed expectation (the SDK 0.10.0 registry transition): while the package version is ahead of
@@ -473,7 +472,7 @@ describe('the 0.11.0 release versions', () => {
     expect(status).toContain(`It depends on \`@sess.si/sdk@${publishedSdk}\`.`);
   });
 
-  // The README's "Check a receipt" lines (founder 2026-12-03 02:52Z item 6): each runs the SDK at
+  // The README's "Check a receipt" lines (signed 2026-12-03): each runs the SDK at
   // the package version, and the receipt PDF's line comes first. Changed expectation (as the
   // install line above): the version the registry serves, the package version once released.
   it('every README `npx @sess.si/sdk@X verify` line names the installable version, the PDF first', () => {

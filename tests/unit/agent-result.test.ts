@@ -1,4 +1,4 @@
-// The agent's result on completion (Sess Decision 0019, rule 6): sessions.complete(id, { result }),
+// The agent's result on completion: sessions.complete(id, { result }),
 // the one-call ask()'s result function, and `result` read back on the Session and on its
 // session.completed Event. The limits and refusals are Sess's (the contract's
 // CompleteSessionRequest); the SDK sends what it is given and reports Sess's refusal.
@@ -189,7 +189,7 @@ describe('sessions.complete(id, { result })', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('a result never changes how the replay identity is checked or read (ASTRA-SDK-99-1)', async () => {
+  it('a result never changes how the replay identity is checked or read', async () => {
     // A getter identity is refused, with or without a result, and the getter never runs.
     for (const extra of [{}, { result: ORDER }, { result: undefined }]) {
       const { sess, fetch } = recorder(() => json(completed(), 200, { etag: '"done"' }));

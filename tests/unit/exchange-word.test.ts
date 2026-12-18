@@ -1,15 +1,14 @@
-// One word, "exchange" (Sess L-892; the SDK half of L-691): the copy-guard. The founder's rule
-// (Sess, 2026-12-06 21:53Z item C.1): what happens between an agent and a person on Sess is an
-// exchange, and every sentence Sess writes uses that word for it and no other. This pass (rows 101
-// to 142 of the inventory, his 7 Dec 04:48Z item 3 and Fable's marks of 7 Dec; L-711's twins and
-// L-815's lines, founder 2026-12-12 19:00Z) removed the other words from this repository; the guard
-// refuses them coming back. It is Fable's marks, section 6 item 3: the phrases this pass removed,
-// in the inventory's own search scope, with exceptions that each name their row or class.
+// One word, "exchange": the copy-guard. Sess's rule (2026-12-06): what happens between an agent
+// and a person on Sess is an exchange, and every sentence Sess writes uses that word for it and no
+// other. This pass (rows 101 to 142 of the inventory, with the review marks of 7 Dec and the lines
+// added on 12 Dec) removed the other words from this repository; the guard refuses them coming
+// back: the phrases this pass removed, in the inventory's own search scope, with exceptions that
+// each name their row or class.
 //
 // Scope: the inventory's search scope in sess-sdk (exchange-inventory-2026-12-06, "How it was
 // searched"): the READMEs, docs, examples, the create-agent template, skills, the MCP and OpenClaw
 // adapters (src, README, listings) and src. Tests, fixtures and comment lines are left out.
-// Names that code calls stay (founder 2026-12-12 19:00Z item 4): the `interaction` field, tool
+// Names that code calls stay: the `interaction` field, tool
 // names, inputs, results and `interactions-v1` are identifiers, and no phrase below matches them.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -49,7 +48,7 @@ const BANNED: readonly { what: string; re: RegExp }[] = [
         // Rows 101, 129, 140 to 142, 116, 120, 117, 137, 125, 138, 115: a word that makes it a thing had.
         String.raw`\b(?:Sess|human|hosted|saved|unfinished|active|bounded|stored|abandoned|listed|unconfirmed) interactions?\b`,
         String.raw`\bactive-interaction\b`,
-        // Rows 114, 115, 122, 136, 137; L-711: its record, handle, state and store.
+        // Rows 114, 115, 122, 136, 137 and their twins: its record, handle, state and store.
         String.raw`\binteraction (?:records?|handles?|state|store)\b`,
         // Rows 106, 107, 108, 109, 111 to 113, 119, 123, 127, 128, 131 to 134: it is, was, has, changed.
         String.raw`\b(?:this|the) interaction(?:'s)? (?:is|was|has|changed|belongs|completed|began|current)\b`,
@@ -61,7 +60,7 @@ const BANNED: readonly { what: string; re: RegExp }[] = [
         // Rows 118, 135; row 102.
         String.raw`\bFirst interaction\b`,
         String.raw`\bthe form with the next interaction\b`,
-        // Lines the inventory missed (Fable message 773 A item 2): the OpenClaw skill and the guide.
+        // Lines the inventory missed (found in review): the OpenClaw skill and the guide.
         String.raw`\breplacement interaction\b|\bresume the same interaction\b|\bbefore and after the interaction\b`,
       ].join('|'),
       'i',
@@ -78,7 +77,7 @@ const BANNED: readonly { what: string; re: RegExp }[] = [
 const EXCEPTIONS: readonly { file: string; text: string; why: string }[] = [];
 
 /**
- * The one class of exception (Fable message 773 A item 2): a verbatim copy of Sess's DOCS/spec,
+ * The one class of exception: a verbatim copy of a Sess specification,
  * recorded in docs/spec/source.json and held to its digest by `npm run check:spec`. A copy changes
  * only at its source, so its words (docs/spec/receipt-v2.md line 144, "kept conversation") stay as
  * Sess wrote them until Sess changes them and the copy is taken again.
@@ -150,10 +149,10 @@ function scan(): { hits: Hit[]; used: Set<number>; scanned: Set<string> } {
   return { hits, used, scanned };
 }
 
-describe('One word: exchange (Sess L-892, L-691)', () => {
+describe('One word: exchange', () => {
   it('no shipped line names an exchange with another word; every exception names its row or class and is still needed', () => {
     const { hits, used, scanned } = scan();
-    // The scope is read, not assumed: the places the founder named are all in it.
+    // The scope is read, not assumed: the places the rule named are all in it.
     for (const file of [
       'adapters/mcp/src/tools.ts',
       'adapters/mcp/src/store.ts',
@@ -167,7 +166,7 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
       'adapters/mcp/server.json',
     ])
       expect(scanned, file).toContain(file);
-    // The copy class names the line Fable kept, and that file is in the scope it excepts.
+    // The copy class names the line review kept, and that file is in the scope it excepts.
     expect([...COPY_CLASS.files], COPY_CLASS.why).toContain('docs/spec/receipt-v2.md');
     expect(scanned).toContain('docs/spec/receipt-v2.md');
     expect(hits.map((h) => `${h.file}:${h.line} ${h.what}: ${h.text}`)).toEqual([]);
@@ -175,7 +174,7 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
     expect(EXCEPTIONS.filter((_, i) => !used.has(i)).map((e) => `${e.file}: ${e.why}`)).toEqual([]);
   });
 
-  it('the guard refuses each removed line: the old words of rows 101 to 142 and L-711 are caught', () => {
+  it('the guard refuses each removed line: the old words of rows 101 to 142 and their twins are caught', () => {
     for (const line of [
       'Finish the Sess interaction',
       'Replace the form with the next interaction after a verified answer, keeping the same private link.',
@@ -224,7 +223,7 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
       '# Integrating a human interaction',
       '## Design the human interaction',
       '| Human capability URL | Access to the linked human interaction; possession conveys `link_holder` assurance |',
-      // Fable message 773 A item 2: the lines the inventory missed.
+      // Found in review: the lines the inventory missed.
       'ask you to continue this Sess interaction. Do **not** call `sess_response` repeatedly in a',
       'replacement interaction on your own.',
       'continues by asking you to resume the same interaction.',
@@ -258,7 +257,7 @@ describe('One word: exchange (Sess L-892, L-691)', () => {
       ).toEqual([]);
   });
 
-  it('carries the signed new lines (rows 101, 102, 116, 122, 140; L-711)', () => {
+  it('carries the signed new lines (rows 101, 102, 116, 122, 140 and their twins)', () => {
     const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
     expect(read('adapters/mcp/src/tools.ts')).toContain("title: 'Finish the Sess exchange'");
     expect(read('adapters/mcp/src/tools.ts')).toContain(

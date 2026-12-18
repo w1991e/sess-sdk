@@ -16,7 +16,7 @@ import {
 } from '../fixtures/fake-runtime.mjs';
 import { API_KEY } from '../fixtures/api.js';
 
-/** Sess P2-24(d), Decision 0011: `respondents` in sess.ask creates one Ask (POST /v1/asks). */
+/** Sess P2-24(d): `respondents` in sess.ask creates one Ask (POST /v1/asks). */
 const classroom = {
   question: 'End of class check',
   fields: [

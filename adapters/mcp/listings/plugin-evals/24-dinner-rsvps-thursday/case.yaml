@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 24-dinner-rsvps-thursday
-description: Fable message 796 item 3 (b), prompt 24. Passes when ask-a-group loads in at least 2 of 3 runs.
+description: The inbox and group prompts added to the eval sheet, prompt 24. Passes when ask-a-group loads in at least 2 of 3 runs.
 tags: [loads, ask-a-group]
 runs: 3
 execution:

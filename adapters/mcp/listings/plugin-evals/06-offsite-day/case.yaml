@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 06-offsite-day
-description: Fable's sheet claude-plugin-skills-2026-12-13, section 4 item 3, prompt 6. Passes when ask-a-group loads in at least 2 of 3 runs.
+description: The plugin skills eval sheet of 2026-12-13, prompt 6. Passes when ask-a-group loads in at least 2 of 3 runs.
 tags: [loads, ask-a-group]
 runs: 3
 execution:

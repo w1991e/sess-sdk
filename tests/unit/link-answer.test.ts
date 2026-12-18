@@ -1,4 +1,4 @@
-// Sess Decision 0022 §4 A3 (car d): `answer`, the link's three requests in one call, and the CLI
+// `answer`, the link's three requests in one call, and the CLI
 // command `sess answer`, against a synthetic Sess and a temporary directory. The signed files are
 // real ones: receipts signed with the bundle corpus's public test-only keys, checked by the SDK's
 // own verifier. Three facts are held apart: acknowledged, verified, saved. The grant is stored
@@ -971,7 +971,7 @@ describe('out', () => {
   });
 });
 
-describe('a public link: the answer starts a private exchange (Decision 0022 §15.3 to §15.5)', () => {
+describe('a public link: the answer starts a private exchange', () => {
   const ASK = `https://sess.example/n/${'A'.repeat(22)}`;
   const ADDRESS = 'https://sess.example/a/chem-4b';
   const childOf = (commitment: string) =>
@@ -989,7 +989,7 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
     const children = new Map<string, string>();
     let lose = over.lose ?? 0;
     const s = sess({
-      // Changed fixture (L-1030): Sess names an inbox's held address on its read (Content-Location),
+      // Changed fixture (the held address): Sess names an inbox's held address on its read (Content-Location),
       // and the SDK requires it there; an Ask's read has none.
       read: (call) =>
         call.url.startsWith(ASK) || call.url.startsWith(ADDRESS)
@@ -1091,7 +1091,7 @@ describe('a public link: the answer starts a private exchange (Decision 0022 §1
     expect(keeps(s).every((url) => url === `${result.link}/keep`)).toBe(true);
   });
 
-  // ASTRA-SDK-113-2: the file already saved, the private link is still found again.
+  // The file already saved, the private link is still found again.
   const answerPosts = (s: ReturnType<typeof sess>) =>
     s.calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/keep'));
 
@@ -1269,7 +1269,7 @@ describe('sess answer', () => {
     );
   });
 
-  it('its retry words name the grant file and the saved request (Fable message 836 item 3b)', () => {
+  it('its retry words name the grant file and the saved request', () => {
     // Recovery depends on the original request and its grant, not on sending the same data again.
     expect(ANSWER_USAGE).toContain(
       '\nIf it does not finish, run the same command again with the same grant file in place: it sends the same saved request, never a second answer.\n',

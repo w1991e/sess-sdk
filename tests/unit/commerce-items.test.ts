@@ -1,5 +1,5 @@
 // P2-22 Commerce B: money() and the items builder. Synthetic bills; the expected totals are the
-// runtime's own fixtures (w1991e/sess packages/core/test/fixtures/items.ts), so a bill built here
+// runtime's own items fixtures, so a bill built here
 // adds up exactly as Sess checks it.
 import { describe, expect, it } from 'vitest';
 import {

@@ -1,4 +1,4 @@
-// ASTRA-SDK-87-1 (Sess L-196): a file starting `%PDF-` is held to the receipt PDF profile's own
+// A file starting `%PDF-` is held to the receipt PDF profile's own
 // bound (24 MiB) before it is read: only its first bytes are read to know it is a PDF, and past
 // that bound it is refused with the signed VR-PDF-04, "so it was not read", true. A file that is not
 // a PDF keeps the kept file's 80 MiB bound. Every read the command makes is counted here: the
@@ -66,7 +66,7 @@ async function verify(file: string) {
   return { code, stderr, fetched };
 }
 
-describe('sess verify: a PDF past the profile bound is not read (ASTRA-SDK-87-1)', () => {
+describe('sess verify: a PDF past the profile bound is not read', () => {
   it('a 30 MiB file starting %PDF- is refused with VR-PDF-04 after reading only its first bytes, and no buffer of its size is made', async () => {
     const size = 30 * 1_048_576;
     expect(size).toBeGreaterThan(RECEIPT_PDF_BOUNDS.pdfMaxBytes);

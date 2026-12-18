@@ -1,5 +1,5 @@
 // A key Sess does not accept (HTTP 401 UNAUTHORIZED) says so in one sentence a person can act on
-// (founder 2026-10-27 04:05Z item 3), and printing any SessError never lists absent fields as
+// (signed 2026-10-27), and printing any SessError never lists absent fields as
 // `undefined`. The examples print the message first and the code and request ID on a "Details" line.
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';

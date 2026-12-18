@@ -5,7 +5,7 @@ import { Sess, SessError, type Inbox } from '../../src/index.js';
 import { compileAsk } from '../../src/ask.js';
 import { API_KEY } from '../fixtures/api.js';
 
-/** Sess Decision 0012 Amendment 5 §6: the SDK's parity for the inbox door (Sess L-588 car 2). */
+/** The SDK's parity for the inbox door. */
 
 const INBOX_ID = 'tgt_00000000000000000000000001';
 const ASK_ID = 'ask_00000000000000000000000001';

@@ -1,4 +1,4 @@
-// L-1030 (ASTRA 7758264803 item 1): the held address, parsed once in the SDK.
+// The held address, parsed once in the SDK.
 //
 // - readLink keeps ApiResult<LinkRead>; a successful read of an inbox's address carries the held
 //   path in meta.heldAddressPath, from exactly one unambiguous Content-Location of the same
@@ -143,7 +143,7 @@ function inbox(name = 'chem-4b', status = 'active'): Record<string, unknown> {
 /** Sess's own-path digest, computed apart from the SDK's. */
 const digest = (path: string) =>
   `od_${createHash('sha256').update(`sess.own-link/v1\u0000${path.toLowerCase()}`, 'utf8').digest('base64url')}`;
-/** The field as Sess serializes it (apps/api/src/inbox-resolution.ts). */
+/** The field as Sess serializes it. */
 function field(held: string, others: string[] = [], fallback = true, family = held.replaceAll('-', '')) {
   return [
     'v=1',
@@ -285,7 +285,7 @@ describe('sess.inbox with { withMeta: true }: the resolver’s projection of the
   });
 });
 
-// Fable message 836 item 3d (ASTRA-SDK-127-2): the three signed sentences on this metadata stand in
+// The three signed sentences on this metadata stand in
 // the root changelog's 0.11.0 entry and under docs/api.md's Owner resources, word for word, so the
 // two cannot part.
 describe('the signed words on withMeta and heldAddressPath', () => {

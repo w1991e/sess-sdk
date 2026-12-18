@@ -1,6 +1,6 @@
-// Every line `sess verify` prints is a signed row of Sess's DOCS/product/copy.md ("sess-sdk 0.7.0:
-// `sess verify` and the README"): SV-01 to SV-69, SV-R1 and SV-R2, signed by the founder
-// 2026-11-29 18:26Z, seven of them in his own wording (SV-27, SV-28, SV-40, SV-50, SV-53, SV-54,
+// Every line `sess verify` prints is a signed row of Sess's copy ("sess-sdk 0.7.0:
+// `sess verify` and the README"): SV-01 to SV-69, SV-R1 and SV-R2, signed
+// 2026-11-29, seven of them in the signer's own wording (SV-27, SV-28, SV-40, SV-50, SV-53, SV-54,
 // SV-55); and R19's PDF lines, VR-PDF-01, VR-PDF-04 and VR-PDF-05, signed 2026-11-28 18:41Z. Each
 // expectation below is the row's words, copied from the signed text, so a string that drifts from
 // its row fails here. `{…}` in a row is filled by the command (a path, a URL, a time, an ID).
@@ -99,9 +99,9 @@ describe('sess verify prints exactly the signed rows', () => {
         "  --keys <file>       the issuer's public keys (a JWK Set) you obtained yourself; with it,",
         '                      nothing is fetched',
         '  --issuer <url>      the receipt issuer you trust (default https://api.sess.si)',
-        // Changed from SV-01's car-8 lines ("Without --keys, the command fetches the issuer's
+        // Changed from SV-01's first lines ("Without --keys, the command fetches the issuer's
         // published keys once (<issuer>/.well-known/sess-receipt-keys.json) and sends nothing
-        // else."): the founder's item 3 gives the help SV-R2's words, so help and README agree.
+        // else."): a later signed item gives the help SV-R2's words, so help and README agree.
         "  Without --keys, it fetches Sess's published receipt keys once, from",
         '  https://api.sess.si/.well-known/sess-receipt-keys.json (or from the --issuer you name), and',
         '  nothing else; the file you check is never sent. With --keys and your own key file, it fetches',
@@ -150,8 +150,8 @@ describe('sess verify prints exactly the signed rows', () => {
   });
 
   it('the README’s first paragraph under "Check a receipt" is SV-R1, its first sentence as re-signed', () => {
-    // The first sentence is the founder's 2026-12-03 02:52Z item 6 (his 30 Nov 19:17Z item 6 and
-    // 19:42Z item 4), naming the PDF first; the second is SV-R1's, unchanged.
+    // The first sentence is as signed on 2026-12-03 (after the lines of 30 Nov), naming the PDF
+    // first; the second is SV-R1's, unchanged.
     expect(oneLine(read('README.md'))).toContain(
       'The `sess` command in this package checks a receipt on your own computer: a Sess receipt PDF, a kept file (`.json`), a decision bundle (one answer and its content) or a closing receipt. Keys inside the file are never trusted.',
     );

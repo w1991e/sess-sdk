@@ -4,7 +4,7 @@ import { Sess } from '../../src/index.js';
 import { LINK_EXPIRY_GRACE_MS } from '../../src/polling.js';
 import { API_KEY, INTERACTION, RESPONSE, SESSION_ID, json, session } from '../fixtures/api.js';
 
-// Decision 0009 Amendment 7 (S-09): an optional link lifetime on create, the link's expiry on the
+// Link lifetime (S-09): an optional link lifetime on create, the link's expiry on the
 // create response, and a wait that observes that expiry. One read made when the runtime clock is
 // LINK_EXPIRY_GRACE_MS past the expiry is final: an answer accepted before the expiry is the
 // result; with none the wait ends with LINK_EXPIRED. Nothing is ever completed by the SDK.
