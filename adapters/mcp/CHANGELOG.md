@@ -2,8 +2,6 @@
 
 ## 0.11.1
 
-Prepared, not yet published.
-
 Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.11.0, as 0.11.0 does.
 
 - Since 0.11.0, and missing from its notes: when Sess answers an inbox create with a response this server cannot accept, `sess_inbox` reports `CREATE_OUTCOME_UNKNOWN`, as it already did for a create that timed out. In 0.10.0 that case was `SESS_PROTOCOL_ERROR`, whose message said nothing was changed, which it could not know. Call `sess_response` with `list_inboxes`: if the inbox is listed, it was created.
