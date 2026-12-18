@@ -178,7 +178,7 @@
     "published": {
       "version": "0.11.0",
       "distTag": "latest",
-      "publishedAt": "2026-12-18",
+      "publishedAt": "2026-12-18T04:05:07Z",
       "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.11.0.tgz",
       "sha256": "e4d63791a280c7d73c15657218e544c5fd4b73ceb6b8ffdff465317d53c4ffb1",
       "integrity": "sha512-WbLbGKymZYYJQT9M/PsMhhhi0AA1LT9mtvbqX18GDPaPh0U75S2i4QJDu0m9XFBl9AeciwmFdGRNY7URjfKf4Q==",
