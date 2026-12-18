@@ -14,12 +14,11 @@ export const LISTING_SCHEMA = 'sess-mcp-listing/1';
 const PLUGIN_DIR = 'listings/plugin';
 /**
  * Claude's plugin icon: a byte-for-byte copy of the primary icon at the path Anthropic's plugin
- * directory looks for (founder 2026-12-13 04:46Z item 2). The OpenAI and Cursor manifests keep
- * naming the icons in assets/.
+ * directory looks for. The OpenAI and Cursor manifests keep naming the icons in assets/.
  */
 const CLAUDE_ICON = `${PLUGIN_DIR}/.claude-plugin/icon.png`;
 const PRINT_WIDTH = 110;
-/** The store bundles whose manifests carry the connection marker, each with its own value (L-962). */
+/** The store bundles whose manifests carry the connection marker, each with its own value. */
 const MARKED_BUNDLES = ['claudePlugin', 'cursorPlugin'];
 
 // Words that must not appear in any listing, and claims
@@ -58,8 +57,8 @@ export const PRICING_WORDS = [
 
 /**
  * "Free" said of an inbox's name (not yet taken), never of a price: the two phrases of the signed
- * inbox words (founder 2026-12-13 19:47Z items 2 and 3, c), "Find a free name for it" and "If the
- * user's name is not free". Only these are set aside before the pricing scan; any other "free" fails.
+ * inbox words, "Find a free name for it" and "If the user's name is not free". Only these are set
+ * aside before the pricing scan; any other "free" fails.
  */
 export const NAME_IS_FREE = /\ba free name\b|\bname is not free\b/gi;
 
@@ -293,12 +292,11 @@ function pluginJson({ listing, manifest, tools }) {
   };
 }
 
-// Cursor's plugin manifest (.cursor-plugin/plugin.json) for the public repository the founder pushes
+// Cursor's plugin manifest (.cursor-plugin/plugin.json) for the public repository the owner pushes
 // (providers.cursorPlugin.repository, the bundle at its root). One key per line, every value inline:
-// the layout of the file the founder submitted on 2026-11-06. A list of plain values too long for one
-// line takes one value per line, as Prettier writes it (Claude's ten keywords, founder 2026-12-13
-// 05:29Z item 3, B). An object too long for one line opens, a key per line, the same way, as Prettier
-// writes it (each manifest's server with its marker, L-962).
+// the layout of the file submitted on 2026-11-06. A list of plain values too long for one line takes
+// one value per line, as Prettier writes it (Claude's keywords). An object too long for one line
+// opens, a key per line, the same way, as Prettier writes it (each manifest's server with its marker).
 function formatFlatJson(value) {
   const inline = (v) => {
     if (Array.isArray(v)) return `[${v.map(inline).join(', ')}]`;
@@ -327,7 +325,7 @@ function formatFlatJson(value) {
 }
 
 /**
- * The connection marker on a bundle's hosted server entry (founder 2026-12-13 19:16Z, L-962): one
+ * The connection marker on a bundle's hosted server entry: one
  * constant header, remote.bundleHeader.name in every store's bundle, with that bundle's own value
  * (providers.<bundle>.bundleValue). It only labels the connection for the metrics count; it is never
  * a credential, and the URL stays the canonical remote address, with no query.
@@ -349,7 +347,7 @@ function cursorPluginJson({ listing, manifest }) {
     keywords: cursor.keywords,
     // Bundle-relative paths, without the ./ on the logo, as submitted.
     logo: bundlePath(primaryIcon(listing))?.slice(2),
-    // Its own server, inline, so that its marker is Cursor's alone (L-962): mcp.json, which this
+    // Its own server, inline, so that its marker is Cursor's alone: mcp.json, which this
     // manifest named until 0.10.0, is the portable bundle's (OpenAI's too) and carries no marker.
     mcpServers: {
       [listing.name]: {
@@ -363,13 +361,12 @@ function cursorPluginJson({ listing, manifest }) {
 
 // Claude Code's plugin manifest (.claude-plugin/plugin.json) for Anthropic's plugin directory, in the
 // same bundle and the same flat layout as Cursor's. Only listing.json's words: the display name and
-// Claude's own signed description and keywords (providers.claudePlugin; founder 2026-12-13 05:29Z
-// item 3, A and B, for this manifest only by item 4: every other file keeps the one-liner and the
-// seven keywords, and checkOneSource holds both). It declares its own server inline: the remote URL with the type
-// providers.claudePlugin.serverType (http; Anthropic's pre-submission checklist asks a remote server
-// for http, sse or ws, founder 2026-12-13 04:08Z item 15), with the connection marker's header
-// (L-962). mcp.json keeps streamable-http, with no header, for the OpenAI manifest. skills/ is
-// found by convention and needs no key.
+// Claude's own signed description and keywords (providers.claudePlugin, for this manifest only:
+// every other file keeps the one-liner and the seven keywords, and checkOneSource holds both). It
+// declares its own server inline: the remote URL with the type providers.claudePlugin.serverType
+// (http; Anthropic's pre-submission checklist asks a remote server for http, sse or ws), with the
+// connection marker's header. mcp.json keeps streamable-http, with no header, for the OpenAI
+// manifest. skills/ is found by convention and needs no key.
 function claudePluginJson({ listing, manifest }) {
   return {
     name: listing.name,
@@ -429,8 +426,7 @@ const hintLine = (t) => {
   const notes = [a.readOnlyHint ? 'read-only' : 'writes'];
   if (a.destructiveHint) notes.push('cannot be undone');
   if (a.idempotentHint) notes.push('safe to repeat');
-  // A tool listed only on a connection holding its own permission says so (signed by Fable,
-  // 2026-12-15, message 826 item 1).
+  // A tool listed only on a connection holding its own permission says so (signed 2026-12-15).
   const listed = t.listedWith ? `; listed only where the connection allows \`${t.listedWith}\`` : '';
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
@@ -457,9 +453,8 @@ function pluginReadme({ listing, tools }) {
   return [
     `# ${listing.displayName}`,
     '',
-    // The long's paragraphs, with the inbox's as the README's third (founder 2026-12-13 19:47Z item
-    // 3, b), then what the plugin runs as its own paragraph just before Connect (founder 2026-12-13
-    // 04:08Z item 15 signed the words; 04:30Z item 1 the place).
+    // The long's paragraphs, with the inbox's as the README's third, then what the plugin runs as
+    // its own paragraph just before Connect.
     ...readmeParagraphs(listing.copy).flatMap((p) => [p, '']),
     listing.copy.runsLine,
     '',
@@ -468,14 +463,14 @@ function pluginReadme({ listing, tools }) {
     `- Server URL: \`${listing.remote.url}\` (Streamable HTTP).`,
     ...(docs ? [`- Setup for each agent host: ${docs}`] : []),
     '',
-    // Three prompts to start with, after Connect and before Tools (founder 2026-12-13 05:29Z item 3, C).
+    // Three prompts to start with, after Connect and before Tools.
     '## Try it',
     '',
     ...listing.copy.tryIt.map((prompt) => `- "${prompt}"`),
     '',
     '## Tools',
     '',
-    // The short question first (founder 2026-11-06), then the rest in tools.ts order.
+    // The short question first, then the rest in tools.ts order.
     ...[...tools.filter((t) => t.name === 'sess_ask'), ...tools.filter((t) => t.name !== 'sess_ask')].map(
       hintLine,
     ),
@@ -495,11 +490,11 @@ export const skillFiles = (listing) => listing.providers.agentPlugin.skills?.fil
 const skillProse = (text) => text.replace(/^```[^\n]*\n[\s\S]*?^```$/gm, '');
 
 /**
- * The bundle's skills, as the founder signed them (founder 2026-12-13 05:29Z items 2 and 3, D and
- * E): each listed file exists at skills/<name>/SKILL.md and has its recorded SHA-256; its header
- * holds `name` and `description` only, the name its folder's (kebab-case, at most 64 characters) and
- * the description 1-1024 characters; every `sess_*` tool it names is one of the server's; and its
- * prose (fenced examples aside) passes the listing word scan. The examples are checked against the
+ * The bundle's skills, as signed: each listed file exists at skills/<name>/SKILL.md and has its
+ * recorded SHA-256; its header holds `name` and `description` only, the name its folder's
+ * (kebab-case, at most 64 characters) and the description 1-1024 characters; every `sess_*` tool
+ * it names is one of the server's; and its prose (fenced examples aside) passes the listing word
+ * scan. The examples are checked against the
  * connector's validator in tests/plugin-skills.test.ts.
  * @param {(path: string) => Uint8Array | undefined} read the bytes at a path relative to adapters/mcp
  * @returns {string[]} errors
@@ -520,7 +515,9 @@ export function checkSkillFiles(listing, toolNames, read) {
       continue;
     }
     if (sha256(bytes) !== skill.sha256)
-      errors.push(`${path} does not match its signed SHA-256; the skills are the founder's bytes`);
+      errors.push(
+        `${path} does not match its signed SHA-256; the skills are committed byte for byte as signed`,
+      );
     const text = Buffer.from(bytes).toString('utf8');
     const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
     const header = (front?.[1] ?? '').split('\n');
@@ -583,8 +580,8 @@ function claudeConnector({ listing, tools }) {
       "Values for Anthropic's connector submission form, generated from listing.json. There is no published schema; listing.mjs checks the documented requirements. Generation is not submission.",
     name: listing.displayName,
     oneLiner: listing.copy.oneLiner,
-    // The shared long, then Claude's own signed sentence as its last paragraph (founder 2026-12-15
-    // about 02:39Z item 2; providers.claudeConnector.descriptionAddition), for this form only.
+    // The shared long, then Claude's own signed sentence as its last paragraph
+    // (providers.claudeConnector.descriptionAddition), for this form only.
     description: [listing.copy.long, listing.providers.claudeConnector.descriptionAddition]
       .filter(Boolean)
       .join('\n\n'),
@@ -608,12 +605,12 @@ function claudeConnector({ listing, tools }) {
   });
 }
 
-/** Marks a draft's note to the founder, so it is never pasted into a form. */
+/** Marks a draft's note to the owner, so it is never pasted into a form. */
 const NOT_FOR_FORM = 'Not for the form:';
 
-/** Every submission draft says who opens it (founder 2026-11-09 21:36Z). */
-const FOUNDER_OPENS =
-  'The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator.';
+/** Every submission draft says who opens it. */
+const OWNER_OPENS =
+  'The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically.';
 
 /** The repository URL a store takes: this adapter's directory on master. */
 const adapterRepoUrl = (listing, manifest) =>
@@ -631,7 +628,7 @@ function clineIssue({ listing, manifest }) {
     '',
     `Signed text, not opened. Open it only after the ${ICON.cline}x${ICON.cline} icon is merged and deployed and the README-alone install test has passed: ${cline.form}`,
     '',
-    FOUNDER_OPENS,
+    OWNER_OPENS,
     '',
     'Every OWNER: line is for the owner to do, then delete. Everything else in the sections below `## Title` goes into the form as written.',
     '',
@@ -675,11 +672,11 @@ function clineIssue({ listing, manifest }) {
 /**
  * mcp.so's Remote Server submission form (providers.mcpso.source), field by field. The form as read
  * takes the endpoint URL and a name; any description is listing.json's signed copy, never new
- * words. The publishing option is the founder's ruling (providers.mcpso.publishing); the tab,
+ * words. The publishing option is the review route, with no fee; the tab,
  * sign-in and submitting are OWNER: lines.
  */
 /**
- * The founder's mcp.so description (2026-11-09 21:36Z): the signed one-liner, then copy.long as
+ * The mcp.so description: the signed one-liner, then copy.long as
  * drafted. When copy.long already opens with the one-liner, it is not written twice.
  */
 function openWithOneLiner(listing) {
@@ -691,8 +688,8 @@ function openWithOneLiner(listing) {
 function oneLinerNote(listing) {
   const { oneLiner, long } = listing.copy;
   return long.startsWith(oneLiner)
-    ? 'the signed one-liner, then the long text as drafted; the long text opens with the one-liner, so it is written once (founder 2026-11-09 21:48Z).'
-    : 'the signed one-liner, then the long text as drafted (founder 2026-11-09 21:48Z).';
+    ? 'the signed one-liner, then the long text as drafted; the long text opens with the one-liner, so it is written once.'
+    : 'the signed one-liner, then the long text as drafted.';
 }
 
 function mcpsoSubmission({ listing, manifest }) {
@@ -700,9 +697,9 @@ function mcpsoSubmission({ listing, manifest }) {
   return [
     '# mcp.so submission',
     '',
-    `Unposted draft for the founder's review. Nothing here has been submitted to mcp.so. Fields read from the form's own page on ${m.retrieved} (as served before sign-in): ${m.source}`,
+    `Unposted draft for the owner's review. Nothing here has been submitted to mcp.so. Fields read from the form's own page on ${m.retrieved} (as served before sign-in): ${m.source}`,
     '',
-    FOUNDER_OPENS,
+    OWNER_OPENS,
     '',
     `Every OWNER: line is for the owner to do, then delete. Every line that starts with \`${NOT_FOR_FORM}\` is a note for you, never pasted. Everything else in the sections below \`## Type\` goes into the form as written.`,
     '',
@@ -722,7 +719,7 @@ function mcpsoSubmission({ listing, manifest }) {
     '',
     '## Publishing',
     '',
-    `${NOT_FOR_FORM} choose Review, with no fee (${m.publishing}). Not the fee option that publishes without review.`,
+    `${NOT_FOR_FORM} choose Review, with no fee. Not the fee option that publishes without review.`,
     '',
     '## Sign-in and submitting',
     '',
@@ -760,7 +757,7 @@ function awesomeEntry({ listing, manifest }, list) {
   const head = [
     `# ${list.repo} entry`,
     '',
-    `Unposted draft for the founder's review. Nothing here is forked, opened or posted. ${FOUNDER_OPENS} ${list.repo} had ${list.stars.toLocaleString('en-US')} stars on GitHub's public API on ${lists.read}: https://github.com/${list.repo}`,
+    `Unposted draft for the owner's review. Nothing here is forked, opened or posted. ${OWNER_OPENS} ${list.repo} had ${list.stars.toLocaleString('en-US')} stars on GitHub's public API on ${lists.read}: https://github.com/${list.repo}`,
     '',
     'Where each rule was read:',
     '',
@@ -827,7 +824,7 @@ function awesomeEntry({ listing, manifest }, list) {
       '',
       ...owner([
         `the badge is required; ${list.glamaConnectorStatus}. Confirm that connector is yours before you rely on it.`,
-        'CONTRIBUTING.md requires the account opening the pull request to have starred the list: the founder stars it himself.',
+        'CONTRIBUTING.md requires the account opening the pull request to have starred the list: star it from that account first.',
       ]),
       '## Pull request',
       '',
@@ -846,7 +843,7 @@ function awesomeEntry({ listing, manifest }, list) {
       '```',
       '',
       ...owner([
-        `tick each box only once you have confirmed it. Fork the list and open the pull request from your own account, as drafted (${list.ruling}).`,
+        `tick each box only once you have confirmed it. Fork the list and open the pull request from your own account, as drafted.`,
       ]),
     ].join('\n');
   }
@@ -1063,7 +1060,7 @@ export function checkPackets(listing, text) {
     listing.copy.short,
     listing.copy.registry,
     listing.copy.oneLiner,
-    // Glama's server listing: its own line after the one-liner (founder 2026-11-10 20:28Z).
+    // Glama's server listing: its own line after the one-liner.
     listing.providers.glama?.serverLine,
     listing.remote.url,
     listing.repository.url,
@@ -1080,16 +1077,14 @@ export function checkPackets(listing, text) {
 }
 
 /**
- * One source for the signed one-liner and keywords (founder 2026-11-10 20:18Z item 3). The README's
+ * One source for the signed one-liner and keywords. The README's
  * first line and every generated one-liner equal copy.oneLiner; package.json's description (the npm
  * package page) is the one-liner followed by the signed receipt-check sentences that also end the
- * sess_response description (Sess copy CD-09 with R21-I2, founder 2026-11-24 18:37Z item 6 and
- * 2026-11-30 19:42Z item 3); the README carries copy.recoveryLine; and package.json's keywords and
+ * sess_response description; the README carries copy.recoveryLine; and package.json's keywords and
  * every provider keyword list in the generated files contain each of copy.keywords. Claude's plugin
- * manifest alone takes its own signed description and keywords (providers.claudePlugin, founder
- * 2026-12-13 05:29Z items 3 and 4): it must carry exactly them, and no other file may carry that
- * description or the keywords Claude's list adds. README.md and package.json are written by hand, so
- * this compares them; it generates nothing.
+ * manifest alone takes its own signed description and keywords (providers.claudePlugin): it must
+ * carry exactly them, and no other file may carry that description or the keywords Claude's list
+ * adds. README.md and package.json are written by hand, so this compares them; it generates nothing.
  * @returns {string[]} errors
  */
 export function checkOneSource({ listing, manifest, receiptCheck }, files, readme) {
@@ -1113,9 +1108,8 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
   same(`${PLUGIN_DIR}/plugin.json description`, json(`${PLUGIN_DIR}/plugin.json`).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
-  // Claude's manifest has its own signed description and keywords (founder 2026-12-13 05:29Z item 3,
-  // A and B), for that manifest only (item 4): no other file carries the description or the keywords
-  // Claude's list adds to the seven.
+  // Claude's manifest has its own signed description and keywords, for that manifest only: no other
+  // file carries the description or the keywords Claude's list adds to the seven.
   const claude = p.claudePlugin;
   const claudeManifest = json(claude.output);
   if (typeof claude.description !== 'string' || !claude.description)
@@ -1374,7 +1368,7 @@ export function validate(inputs, files, schemaTexts) {
     !cursorManifest.repository.startsWith('https://github.com/')
   )
     errors.push('Cursor plugin.json repository must be an HTTPS GitHub URL');
-  // The connection marker (founder 2026-12-13 19:16Z, L-962): one header name for every store's
+  // The connection marker: one header name for every store's
   // bundle, from remote.bundleHeader.name; a value per bundle, each its own; on the bundle's own
   // hosted server entry, whose URL is the remote URL unchanged (no query). Nothing else rides in a
   // header: a manifest is public, and a credential never goes in one.
@@ -1444,7 +1438,7 @@ export function validate(inputs, files, schemaTexts) {
   if (claudeManifest.displayName !== listing.displayName)
     errors.push("Claude plugin.json displayName must be listing.json's displayName");
   // Its own server, inline: Anthropic's pre-submission checklist asks a remote server for the type
-  // http, sse or ws; Sess's is http (founder 2026-12-13 04:08Z item 15). mcp.json is not Claude's.
+  // http, sse or ws; Sess's is http. mcp.json is not Claude's.
   if (claudePlugin.serverType !== 'http') errors.push('providers.claudePlugin.serverType must be http');
   const claudeServers =
     claudeManifest.mcpServers && typeof claudeManifest.mcpServers === 'object'
@@ -1462,8 +1456,7 @@ export function validate(inputs, files, schemaTexts) {
     errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
   markedServer('Claude', claudeManifest, 'claudePlugin');
   // The plugin README says what the plugin runs, as its own paragraph after the long and just before
-  // Connect (founder 2026-12-13 04:08Z item 15, the words; 04:30Z item 1, the place). Changed
-  // expectation (founder 2026-12-13 19:47Z item 3, b): the long's paragraphs, with the inbox's as the
+  // Connect. Changed expectation: the long's paragraphs, with the inbox's as the
   // README's third, then runsLine (was the long, whole, then runsLine).
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
   const opening =
@@ -1496,9 +1489,8 @@ export function validate(inputs, files, schemaTexts) {
     errors.push(
       `${PLUGIN_DIR}/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph`,
     );
-  // How to use it: listing.json's signed prompts, after Connect and before Tools (founder 2026-12-13
-  // 05:29Z item 3, C). Each names Sess (founder 2026-11-05, C-2: a plain "Ask me…" is answered by the
-  // host's own question panel).
+  // How to use it: listing.json's signed prompts, after Connect and before Tools. Each names Sess (a
+  // plain "Ask me…" is answered by the host's own question panel).
   const tryIt = listing.copy.tryIt;
   const connect = pluginReadmeText.indexOf('\n## Connect\n');
   const trySection = Array.isArray(tryIt)
@@ -1578,7 +1570,7 @@ export function validate(inputs, files, schemaTexts) {
     review.test_cases.negative.length !== OPENAI.negative
   )
     errors.push('plugin.json review needs exactly five positive and three negative test cases');
-  // The skills are the founder's committed bytes, checked by checkSkillFiles.
+  // The skills are committed signed bytes, checked by checkSkillFiles.
 
   // Cursor install links: decodable, within the documented length, and secret-free.
   const cursor = json(listing.providers.cursorInstall.output);
@@ -1698,7 +1690,7 @@ export function validate(inputs, files, schemaTexts) {
 
   // Owner actions before any submission. These never fail the check.
   if (listing.copy.status !== 'approved')
-    blockers.push('all: listing copy is PROPOSED and awaits the founder’s line-by-line sign-off');
+    blockers.push('all: listing copy is PROPOSED and awaits a maintainer’s line-by-line sign-off');
   for (const item of listing.copy.proposed?.items ?? [])
     blockers.push(`all: PROPOSED words await sign-off: ${item}`);
   if (listing.remote.status !== 'qualified')
@@ -1762,7 +1754,7 @@ export function validate(inputs, files, schemaTexts) {
   blockers.push(`OpenAI: ${ap.openai.qualificationNote}`);
   if (listing.providers.cursorInstall.remoteStatus !== 'qualified')
     blockers.push(
-      'Cursor: one production round through the one-click install, run by the founder, before submitting (founder 2026-11-04)',
+      'Cursor: one production round through the one-click install, run by the owner, before submitting',
     );
   blockers.push(`Docker: ${listing.providers.docker.qualificationNote}`);
   blockers.push(

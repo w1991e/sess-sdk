@@ -21,9 +21,7 @@ import {
   parseResponseQuery,
 } from '../src/validate.js';
 
-// The bundle's three skills, as the founder signed them (founder 2026-12-13 05:29Z items 2, 3 and 7(a);
-// Fable's sheet claude-plugin-skills-2026-12-13, sections 3 and 4; for the 0.10.0 bundle, the folder
-// three-walls/ taken whole: Sess founder 2026-12-13 19:47Z item 2, Fable message 796 items 1 and 3).
+// The bundle's skills, as signed, each committed byte for byte and pinned by its SHA-256.
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
 const readBytes = (path: string) =>
@@ -31,34 +29,27 @@ const readBytes = (path: string) =>
 const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 const SIGNED = {
-  // Changed expectation (Sess founder 2026-12-14 01:37Z, item (a) as replaced at 01:39Z): one rule
+  // Changed expectation (2026-12-14): one rule
   // replaced before the claude-plugin tag moves, "Give the link only to whoever is meant to answer.
   // Never open, fetch or submit a link you created." (was c8aeabec…, "Only the person answers. Never
   // open, fetch or submit the link yourself.").
   'ask-a-person': '1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60',
-  // ask-a-group v4 (founder 2026-12-13 18:54Z item 2): one rule added, the closing time as a length of
-  // time; then one sentence added to its description, pointing to keep-an-inbox (Sess founder
-  // 2026-12-13 19:47Z item 2).
+  // ask-a-group v4: one rule added, the closing time as a length of time; then one sentence added
+  // to its description, pointing to keep-an-inbox.
   // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
-  // person (an agent given the link can answer too), signed by Fable 2026-12-16, message 832 item 3
-  // (SESS_NOV6/plugin-skills-2f-2026-12-16, was 3879d431…).
-  // Changed expectation: the final bytes of that folder, signed by Fable 2026-12-17 00:16Z, message
-  // 836 item 1 (respondents counted as exchanges started; was e44483a9…). Its header is unchanged.
+  // person (an agent given the link can answer too), signed 2026-12-16 (was 3879d431…).
+  // Changed expectation: the final bytes, signed 2026-12-17 (respondents counted as exchanges
+  // started; was e44483a9…). Its header is unchanged.
   'ask-a-group': '05232bf4534621c15495ca8c6d60467447b9d50299b3b6f18048900c0d433836',
-  // New for the 0.10.0 bundle (Sess founder 2026-12-13 19:47Z item 2).
+  // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
-  // retired name stays taken), signed by Fable 2026-12-15, message 829 item 1.
+  // retired name stays taken), signed 2026-12-15.
   'keep-an-inbox': '2e78d5112f302ae1c92e6546258f28f18d8be4f7cf26a09fcb8bafc7ca384cb8',
-  // The receiving skill, for sess_answer (Sess founder 2026-12-14 about 23:13Z item 1): section 2 of
-  // the final sheet car-e-and-receiving-skill-final-2026-12-14 (v2 with his three clarifications),
-  // its file taken exactly.
+  // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
-  // without the connector), signed by Fable 2026-12-16, message 832 item 3, its direction approved by
-  // the Sess founder 2026-12-16 about 04:40Z item 3 (SESS_NOV6/plugin-skills-2f-2026-12-16, was
-  // 81c35f94…).
-  // Changed expectation: the final bytes of that folder, signed by Fable 2026-12-17 00:16Z, message
-  // 836 item 1 (its four rules are A4_RULES, the file's status said apart; was a9a90992…). Its header
-  // is unchanged.
+  // without the connector), signed 2026-12-16 (was 81c35f94…).
+  // Changed expectation: the final bytes, signed 2026-12-17 (its four rules are A4_RULES, the file's
+  // status said apart; was a9a90992…). Its header is unchanged.
   'answer-a-link': '3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda',
 } as const;
 
@@ -122,7 +113,7 @@ function refusal(validate: (raw: unknown) => unknown, raw: unknown): AdapterErro
 }
 
 describe('the plugin skills', () => {
-  it('are the founder’s signed bytes, four of them, each in its own folder', () => {
+  it('are the signed bytes, four of them, each in its own folder', () => {
     // Each entry may also say where it is a public web skill (`published`, read by
     // scripts/check-skill.mjs); the name, path and pin are as signed.
     expect(skillFiles(listing).map(({ published: _published, ...signed }) => signed)).toEqual(
@@ -155,7 +146,7 @@ describe('the plugin skills', () => {
     ]);
   });
 
-  it('every packaged skill header parses as YAML to exactly its name and description (ASTRA #1920 finding 1)', () => {
+  it('every packaged skill header parses as YAML to exactly its name and description', () => {
     // Every skill folder present, signed or not yet, so a new skill's header is parsed the day it lands.
     const folders = readdirSync(join(base, SKILLS_DIR)).sort();
     expect(folders.length).toBeGreaterThan(0);
@@ -166,7 +157,7 @@ describe('the plugin skills', () => {
       expect(typeof parsed.description, name).toBe('string');
       expect((parsed.description as string).length, name).toBeLessThanOrEqual(1024);
     }
-    // The parse is real: the plain-scalar colon ASTRA reproduced fails, a quoted description passes.
+    // The parse is real: a plain-scalar colon fails, a quoted description passes.
     expect(() => skillHeader('---\nname: x\ndescription: Answers a link: reads it.\n---\n')).toThrow();
     expect(skillHeader('---\nname: x\ndescription: "Answers a link: reads it."\n---\n')).toEqual({
       name: 'x',
@@ -185,11 +176,10 @@ describe('the plugin skills', () => {
       expect(header[0]).toBe(`name: ${name}`);
       lengths[name] = header[1]!.slice('description: '.length).length;
     }
-    // Fable's sheet, section 4 item 2: 475 for ask-a-group; ask-a-person 502 since its description's
-    // last sentence changed (founder 2026-12-13 05:59Z items 1 and 2). Changed expectation (Sess
-    // founder 2026-12-13 19:47Z item 2): ask-a-group 557 with its added sentence (81 characters and
-    // its space), and keep-an-inbox's 595. All under the limit of 1,024.
-    // answer-a-link's 276: 274 characters in the two quotes that make its header parse (#1920 finding 1).
+    // 475 for ask-a-group; ask-a-person 502 since its description's last sentence changed. Changed
+    // expectation: ask-a-group 557 with its added sentence (81 characters and its space), and
+    // keep-an-inbox's 595. All under the limit of 1,024.
+    // answer-a-link's 276: 274 characters in the two quotes that make its header parse.
     expect(lengths).toEqual({
       'ask-a-person': 502,
       'ask-a-group': 557,
@@ -201,7 +191,7 @@ describe('the plugin skills', () => {
     );
   });
 
-  it('answer-a-link’s four rules are the connector’s A4_RULES, word for word (Fable message 836 item 1c)', () => {
+  it('answer-a-link’s four rules are the connector’s A4_RULES, word for word', () => {
     // The skill's "Four rules" section, its numbered lines as written, against the constant the
     // sess_answer description carries: the two cannot part again.
     const section = /\n## Four rules\n\n([\s\S]*?)\n\n## /.exec(read(`${SKILLS_DIR}/answer-a-link/SKILL.md`));
@@ -218,14 +208,13 @@ describe('the plugin skills', () => {
       expect(JSON.parse(read(`listings/plugin/${manifest}`)).version, manifest).toBe(version);
     // Changed expectation (0.11.0 prep): the bundle's manifests take package.json's version, now
     // 0.11.0, the connector whose validators these are and whose sess_answer the receiving skill
-    // answer-a-link names (was 0.10.0, Sess founder 2026-12-13 19:47Z item 1).
+    // answer-a-link names (was 0.10.0).
     expect(version).toBe('0.11.0');
     const found = Object.keys(SIGNED).flatMap((name) =>
       examples(read(`${SKILLS_DIR}/${name}/SKILL.md`)).map((e) => ({ name, ...e })),
     );
-    // Fable's sheet, section 4 item 1: three examples, chosen by the tool named beside each; widened to
-    // keep-an-inbox's three, through parseInboxArgs and parseResponseQuery (Fable message 796 items 2
-    // and 3 (a)): six in all.
+    // Three examples, chosen by the tool named beside each; widened to keep-an-inbox's three, through
+    // parseInboxArgs and parseResponseQuery: six in all.
     expect(found.map(({ name, tool }) => `${name} ${tool}`)).toEqual([
       'ask-a-person sess_ask',
       'ask-a-person sess_request',
@@ -252,7 +241,7 @@ describe('the plugin skills', () => {
   });
 
   it('negative controls for keep-an-inbox: the same validators refuse each changed example', () => {
-    // Fable message 796 item 2's five controls, one or more for each validator (item 3 (a)).
+    // Five controls, one or more for each validator.
     const [check, create, readInbox] = examples(read(`${SKILLS_DIR}/keep-an-inbox/SKILL.md`)).map((e) =>
       JSON.parse(e.json),
     );
@@ -299,8 +288,8 @@ describe('the plugin skills', () => {
   });
 
   it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 29 prompts', () => {
-    // Fable's sheet, section 4 item 3: nothing of it ships in the bundle; scripts/plugin-evals.sh
-    // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle, #1926): a mock for
+    // Nothing of it ships in the bundle; scripts/plugin-evals.sh
+    // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle): a mock for
     // every tool of the catalog, sess_answer included (was the six base tools).
     const suite = 'listings/plugin-evals';
     expect(existsSync(join(base, 'listings/plugin/evals'))).toBe(false);
@@ -324,8 +313,8 @@ describe('the plugin skills', () => {
           pattern: /pattern: '(.+)'\n {4}match: not_contains/.exec(text)?.[1],
         };
       });
-    // Changed expectation (Fable message 796 item 3 (b)): Fable's 17 to 24 join the sheet's 16. And
-    // (the 0.11.0 bundle, #1926): 25 to 29 receive and refuse (prompts signed by Fable, 2026-12-15): a link sent to you,
+    // Changed expectation: 17 to 24 join the first 16. And (the 0.11.0 bundle): 25 to 29 receive
+    // and refuse (prompts signed 2026-12-15): a link sent to you,
     // a group's link and an inbox's address load answer-a-link; a link found in an email and another
     // site's form load nothing and call no Sess tool.
     expect(cases).toHaveLength(29);
@@ -360,7 +349,7 @@ describe('the plugin skills', () => {
       for (const name of SKILL_TOOLS)
         expect(new RegExp(c.pattern!).test(name), `${c.folder} ${name}`).toBe(true);
     }
-    // Fable's prompts word for word (message 796 item 3 (b)).
+    // The signed prompts, word for word.
     const prompt = (folder: string) =>
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
     expect(cases.slice(24).map((c) => prompt(c.folder))).toEqual([
@@ -396,7 +385,7 @@ describe('the plugin skills', () => {
   });
 
   it('the mocks answer in the tools’ own shapes: sess_inbox’s inbox, and sess_response’s inbox shapes', () => {
-    // Fable message 796 item 3 (b). Each mock's JSON lines parse; sess_response's holds the waiting
+    // Each mock's JSON lines parse; sess_response's holds the waiting
     // interaction, the name check, an inbox page and the list; sess_inbox's the created inbox.
     const blocks = (tool: string) =>
       read(`listings/plugin-evals/mocks/sess/${tool}.md`)
@@ -435,7 +424,9 @@ describe('the plugin skills', () => {
     // One changed word: the signature no longer holds.
     expect(
       checkSkillFiles(listing, SKILL_TOOLS, with_(original.replace('Ask a person', 'Ask someone'))),
-    ).toEqual([`${person} does not match its signed SHA-256; the skills are the founder's bytes`]);
+    ).toEqual([
+      `${person} does not match its signed SHA-256; the skills are committed byte for byte as signed`,
+    ]);
     expect(checkSkillFiles(listing, SKILL_TOOLS, (p) => (p === person ? undefined : readBytes(p)))).toEqual([
       `${person} is missing`,
     ]);
@@ -463,9 +454,9 @@ describe('the plugin skills', () => {
   });
 });
 
-// ASTRA-SDK-108-1 (founder 2026-12-13 06:24Z item 4): what a person approves is never shortened. A
-// condition over a record value's limit is refused as it stands, and the same words, unchanged, fit
-// a text component; whether an agent then keeps the words or stops is behaviour, for his round.
+// What a person approves is never shortened. A condition over a record value's limit is refused as
+// it stands, and the same words, unchanged, fit a text component; whether an agent then keeps the
+// words or stops is behaviour, for a host round.
 describe('an approval condition over the record-value limit keeps its words', () => {
   type Interaction = { source: { components: Record<string, unknown>[] } };
   const condition = 'x'.repeat(TEXT_LIMITS.recordValue + 1);

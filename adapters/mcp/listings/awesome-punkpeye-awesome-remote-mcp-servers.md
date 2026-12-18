@@ -1,6 +1,6 @@
 # punkpeye/awesome-remote-mcp-servers entry
 
-Unposted draft for the founder's review. Nothing here is forked, opened or posted. The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator. punkpeye/awesome-remote-mcp-servers had 2,877 stars on GitHub's public API on 2026-11-09: https://github.com/punkpeye/awesome-remote-mcp-servers
+Unposted draft for the owner's review. Nothing here is forked, opened or posted. The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically. punkpeye/awesome-remote-mcp-servers had 2,877 stars on GitHub's public API on 2026-11-09: https://github.com/punkpeye/awesome-remote-mcp-servers
 
 Where each rule was read:
 
@@ -22,11 +22,11 @@ Every OWNER: line is for the owner to do, then delete.
   🔐 - Let your agent ask people for answers and approvals by link, with signed receipts.
 ```
 
-The list's CI sends an MCP initialize request to https://mcp.sess.si/mcp; a 401 sign-in challenge is the correct answer from our endpoint (founder 2026-11-09 21:36Z).
+The list's CI sends an MCP initialize request to https://mcp.sess.si/mcp; a 401 sign-in challenge is the correct answer from our endpoint.
 
 OWNER: the badge is required; the Glama connector page for si.sess/sess answered 200, titled Sess - MCP Connector, and its badge answered 200 with image/svg+xml, on 2026-11-09. Confirm that connector is yours before you rely on it.
 
-OWNER: CONTRIBUTING.md requires the account opening the pull request to have starred the list: the founder stars it himself.
+OWNER: CONTRIBUTING.md requires the account opening the pull request to have starred the list: star it from that account first.
 
 ## Pull request
 
@@ -44,4 +44,4 @@ Body (the list's pull request template, with no box ticked):
 - [ ] Auth marker matches what the endpoint actually does
 ```
 
-OWNER: tick each box only once you have confirmed it. Fork the list and open the pull request from your own account, as drafted (founder 2026-11-09 21:36Z: submit as drafted).
+OWNER: tick each box only once you have confirmed it. Fork the list and open the pull request from your own account, as drafted.
