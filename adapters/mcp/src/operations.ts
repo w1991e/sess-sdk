@@ -21,7 +21,12 @@ import {
   type LinkReadResult,
 } from './answer.js';
 import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
-import { ProfileAnswerStore, type AnswerStore, type OwnLinkReservation } from './answer-store.js';
+import {
+  ProfileAnswerStore,
+  ownLinkDigest,
+  type AnswerStore,
+  type OwnLinkReservation,
+} from './answer-store.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import {
   AdapterError,
@@ -1014,8 +1019,16 @@ export class SessMcpAdapter {
     const operation = args.action === 'create' ? 'create' : 'change';
     // Every address handed out here is remembered first, so that sess_answer refuses it.
     // A create's place is reserved before it is dispatched (#115-1): settled by its mark, released
-    // on a known refusal, kept (to age out) when the outcome is unknown.
-    const place = args.action === 'create' ? await answers?.reserveOwnLink() : undefined;
+    // on a known refusal, kept (to age out) when the outcome is unknown. So is a share's, pause's
+    // or retire's, unless this connection already holds the mark of the address its name gives:
+    // the mark after Sess's change then never needs a new place.
+    const place =
+      args.action === 'create' ||
+      ((args.action === 'share' || args.action === 'pause' || args.action === 'retire') &&
+        answers !== undefined &&
+        !(await answers.hasOwnLink(ownLinkDigest(`/a/${args.name}`)).catch(() => false)))
+        ? await answers?.reserveOwnLink()
+        : undefined;
     // With its resolution (the SDK's `{ withMeta: true }`) when the SDK and Sess give one.
     const r = inboxes.resolved;
     const own = async ({ data: inbox, meta }: ResolvedInbox): Promise<{ inbox: InboxView }> => {

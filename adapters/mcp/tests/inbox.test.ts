@@ -2,7 +2,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Sess, SessError, type AcceptedResponse } from '@sess.si/sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { rememberOwnLink } from '../src/answer.js';
+import { ProfileAnswerStore, ownLinkDigest, type AnswerStore } from '../src/answer-store.js';
+import { ANSWER_MESSAGES } from '../src/answer-words.js';
 import { AdapterError, stderrDiagnostics } from '../src/errors.js';
+import { grantBinding, type ProfileBinding } from '../src/store.js';
+import { MemoryAnswerBackend } from '../src/testing/hosted-store.js';
 import {
   INBOX_PERMISSION_LINE,
   INBOX_RETIRED_LINE,
@@ -977,6 +983,178 @@ describe('sess_response with the inbox selector', () => {
     });
     expect(errorOf(result).code).not.toBe('INVALID_ARGUMENTS');
   });
+});
+
+describe('sess_inbox reserves a place before a change to an address it has not marked', () => {
+  const ADDRESS = `https://sess.test/a/${NAME}`;
+  const profileBinding: ProfileBinding = {
+    profile: 'default',
+    origin: ORIGIN,
+    credentialGeneration: `cg1_${'r'.padEnd(22, 'x')}`,
+  };
+  /** The two stores of the package, each with room for `cap` marks and reservations. */
+  const stores = {
+    'local profile store': (cap: number) =>
+      ProfileAnswerStore.open(join(dir.path, 'answers-state'), 'default', profileBinding, undefined, cap),
+    'hosted-style store': async (cap: number) =>
+      new MemoryAnswerBackend(cap).view(
+        grantBinding({
+          origin: ORIGIN,
+          workspaceId: 'wks_synthetic',
+          principalId: 'usr_synthetic',
+          clientId: 'client_synthetic',
+          grantId: 'grant_one',
+          grantGeneration: 'g1',
+        }),
+      ),
+  } as const;
+
+  /** What the store and Sess see, in order: reserve, mark (with its place), release; Sess's calls. */
+  function recorded(inner: AnswerStore, log: string[]): AnswerStore {
+    const overrides: Partial<AnswerStore> = {
+      reserveOwnLink: async () => {
+        const place = await inner.reserveOwnLink();
+        log.push(`reserve:${place.id}`);
+        return place;
+      },
+      releaseOwnLink: async (place) => {
+        log.push(`release:${place.id}`);
+        return inner.releaseOwnLink(place);
+      },
+      markOwnLink: async (record, place) => {
+        log.push(`mark:${record.kind}:${place?.id ?? 'none'}`);
+        return inner.markOwnLink(record, place);
+      },
+    };
+    // Every other member is the store's own, called on the store itself (its private state).
+    return new Proxy(inner, {
+      get: (target, key) => {
+        if (key in overrides) return overrides[key as keyof AnswerStore];
+        const value = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  }
+  function harness(answers: AnswerStore) {
+    const log: string[] = [];
+    const inboxes = new FakeInboxes();
+    inboxes.inbox.status = 'active';
+    for (const op of ['create', 'share', 'pause', 'retire'] as const) {
+      const original = (inboxes[op] as (...a: unknown[]) => Promise<InboxRecord>).bind(inboxes);
+      (inboxes as unknown as Record<string, unknown>)[op] = async (...a: unknown[]) => {
+        log.push(`sess:${op}`);
+        return original(...a);
+      };
+    }
+    const adapter = new SessMcpAdapter({
+      diagnostics: () => {},
+      context: async () => ({
+        client: clientOver(inboxes),
+        store: undefined as never,
+        maxWaitMs: 1000,
+        answers: recorded(answers, log),
+      }),
+    });
+    return { adapter, inboxes, log };
+  }
+  const failed = (p: Promise<unknown>) =>
+    p.then(
+      () => undefined,
+      (e: unknown) => e as AdapterError,
+    );
+  const placeOf = (log: string[]) => log.find((l) => l.startsWith('reserve:'))!.slice('reserve:'.length);
+
+  for (const [kind, open] of Object.entries(stores))
+    describe(kind, () => {
+      it.each(['share', 'pause', 'retire'] as const)(
+        'a %s reserves before Sess is asked and settles the place with the mark after its change, one for one',
+        async (action) => {
+          const answers = await open(1);
+          const { adapter, log } = harness(answers);
+          await adapter.inbox(parseInboxArgs({ action, name: NAME }));
+          const place = placeOf(log);
+          expect(log).toEqual([`reserve:${place}`, `sess:${action}`, `mark:address:${place}`]);
+          expect(await answers.hasOwnLink(ownLinkDigest(`/a/${NAME}`))).toBe(true);
+          // The mark holds the one place: nothing else is left.
+          expect((await failed(answers.reserveOwnLink()))?.code).toBe('STATE_STORE_FULL');
+        },
+      );
+
+      it('an address this connection already marked reserves nothing', async () => {
+        const answers = await open(1);
+        await rememberOwnLink(answers, ADDRESS, 'address');
+        for (const action of ['share', 'pause', 'retire'] as const) {
+          const { adapter, log } = harness(answers);
+          await adapter.inbox(parseInboxArgs({ action, name: NAME }));
+          expect(log, action).toEqual([`sess:${action}`, 'mark:address:none']);
+        }
+      });
+
+      it('a full store refuses a share, pause or retire before Sess is asked, as it refuses a create', async () => {
+        const answers = await open(1);
+        await rememberOwnLink(answers, `https://sess.test/n/${'q'.repeat(22)}`, 'link');
+        const { adapter, log } = harness(answers);
+        const create = await failed(
+          adapter.inbox(parseInboxArgs({ action: 'create', name: NAME, ...QUESTION })),
+        );
+        expect(create?.code).toBe('STATE_STORE_FULL');
+        // The package's own store words it; a hosted store words it its own way.
+        if (kind === 'local profile store') expect(create?.message).toBe(ANSWER_MESSAGES.ownLinksFull(1));
+        for (const action of ['share', 'pause', 'retire'] as const) {
+          const refused = await failed(adapter.inbox(parseInboxArgs({ action, name: NAME })));
+          expect(refused, action).toBeInstanceOf(AdapterError);
+          expect({ code: refused!.code, message: refused!.message }, action).toEqual({
+            code: create!.code,
+            message: create!.message,
+          });
+        }
+        expect(log).toEqual([]);
+      });
+
+      it('a change Sess refuses releases its reservation', async () => {
+        const answers = await open(1);
+        for (const action of ['share', 'pause', 'retire'] as const) {
+          const { adapter, inboxes, log } = harness(answers);
+          inboxes.failure = { op: action, error: refusal(404, 'NOT_FOUND', 'No inbox has this name.') };
+          expect((await failed(adapter.inbox(parseInboxArgs({ action, name: NAME }))))?.code, action).toBe(
+            'NOT_FOUND',
+          );
+          const place = placeOf(log);
+          expect(log, action).toEqual([`reserve:${place}`, `sess:${action}`, `release:${place}`]);
+        }
+        // Every place is free again.
+        await answers.releaseOwnLink(await answers.reserveOwnLink());
+      });
+
+      it.each(['share', 'pause', 'retire'] as const)(
+        'a %s whose outcome is unknown keeps its reservation: the change may have happened',
+        async (action) => {
+          const answers = await open(1);
+          const { adapter, inboxes, log } = harness(answers);
+          inboxes.failure = {
+            op: action,
+            error: new SessError('transport', 'network', { outcome: 'unknown' } as never),
+          };
+          expect((await failed(adapter.inbox(parseInboxArgs({ action, name: NAME }))))?.code).toBe(
+            'OUTCOME_UNKNOWN',
+          );
+          const place = placeOf(log);
+          expect(log).toEqual([`reserve:${place}`, `sess:${action}`]);
+          expect((await failed(answers.reserveOwnLink()))?.code).toBe('STATE_STORE_FULL');
+        },
+      );
+
+      it('a create reserves and settles as before; mark_read reserves nothing', async () => {
+        const answers = await open(2);
+        const { adapter, log } = harness(answers);
+        await adapter.inbox(parseInboxArgs({ action: 'create', name: NAME, ...QUESTION }));
+        const place = placeOf(log);
+        expect(log).toEqual([`reserve:${place}`, 'sess:create', `mark:address:${place}`]);
+        log.length = 0;
+        await adapter.inbox(parseInboxArgs({ action: 'mark_read', name: NAME, event_ids: [evt(1)] }));
+        expect(log).toEqual([]);
+      });
+    });
 });
 
 describe('sdkClient', () => {
