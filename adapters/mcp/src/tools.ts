@@ -693,7 +693,11 @@ const inboxSchema = {
       description:
         'active: the address admits visitors. paused: it admits nobody and keeps what it has. retired: closed for good.',
     },
-    started: { type: 'integer', minimum: 0 },
+    started: {
+      type: 'integer',
+      minimum: 0,
+      description: 'Exchanges started at this inbox: not people, respondents or answers.',
+    },
     createdAt: { type: 'string' },
     retiredAt: { type: 'string' },
   },
@@ -826,7 +830,7 @@ export const TOOLS = [
   },
   {
     name: 'sess_response',
-    title: 'Read the person’s Sess answer',
+    title: 'Read Sess answers and inboxes',
     description:
       'Wait a bounded time (default and maximum 45 s; wait_ms 0 reads once) for the answer to exactly this revision. ' +
       'state "answered" means the answer passed full Sess receipt verification. ' +
@@ -879,7 +883,7 @@ export const TOOLS = [
     },
     outputSchema: responseResultSchema,
     annotations: {
-      title: 'Read the person’s Sess answer',
+      title: 'Read Sess answers and inboxes',
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,

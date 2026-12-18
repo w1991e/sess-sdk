@@ -558,6 +558,30 @@ export function answerStoreContract(
     );
 
     it(
+      'a reservation settled by a mark its link already had frees its place: one place for one mark',
+      withHarness(async (h) => {
+        // A share, pause or retire reserves before Sess is asked when it cannot tell the address is
+        // already marked (an inbox named by its ID); the mark after the change settles it either way.
+        const capped = await h.openCapped(h.bindings.a, 2);
+        const codeOf = (p: Promise<unknown>) =>
+          p.then(
+            () => 'room',
+            (e: unknown) => (e as AdapterError).code,
+          );
+        const address = ownFor(h.bindings.a, ownLinkDigest('/a/marked-once'), 'address');
+        await capped.markOwnLink(address);
+        const place = await capped.reserveOwnLink();
+        expect(await codeOf(capped.reserveOwnLink())).toBe('STATE_STORE_FULL');
+        await capped.markOwnLink(address, place);
+        expect(await capped.hasOwnLink(address.linkDigest)).toBe(true);
+        // The reservation's place is free again, and only that one.
+        const next = await capped.reserveOwnLink();
+        expect(await codeOf(capped.reserveOwnLink())).toBe('STATE_STORE_FULL');
+        await capped.releaseOwnLink(next);
+      }),
+    );
+
+    it(
       'reserves an own link’s place atomically: two creates racing for the last place, one is refused before dispatch (#115-1)',
       withHarness(async (h) => {
         const capped = await h.openCapped(h.bindings.a, 3);

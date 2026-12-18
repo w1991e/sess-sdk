@@ -1,5 +1,6 @@
 // The 0.11.0 release's versions (answering a Sess link): the SDK 0.11.0
-// and @sess.si/mcp 0.11.0, released on it (sess_answer). @sess.si/create-agent (0.3.3) and the
+// and @sess.si/mcp 0.11.0, released on it (sess_answer), now followed by the patch 0.11.1 on the
+// same SDK. @sess.si/create-agent (0.3.3) and the
 // openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
 // published SDK versions, so the template's and the adapters' dependency stayed on the published pin
@@ -146,6 +147,38 @@ function connectorRelease(tree: Tree) {
   };
 }
 
+/**
+ * What the connector's README must say about its capability lines ("Since x.y.z.") once `version`
+ * is released; each problem found, or none.
+ *
+ * The rule: a new capability ships as a minor (or major) version, a fix as a patch.
+ * - Always: the README has no "In <version>, not yet published" mark.
+ * - A minor or major release (patch number 0) adds a capability, so the README says
+ *   "Since <version>.".
+ * - A patch release (patch number above 0) adds none, so no "Since <version>." line is required.
+ *   The line of its minor ("Since <major>.<minor>.0.") must still be there, so a patch cannot
+ *   drop it.
+ * - Every "Since x.y.z." line names a version at or below the released one.
+ */
+function readmeSinceProblems(readme: string, version: string): string[] {
+  const parse = (v: string) => v.split('.').map(Number) as [number, number, number];
+  const after = (a: string, b: string) => {
+    const [x, y] = [parse(a), parse(b)];
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
+    return false;
+  };
+  const [major, minor, patch] = parse(version);
+  const problems: string[] = [];
+  if (readme.includes(`In ${version}, not yet published`))
+    problems.push(`the README still says "In ${version}, not yet published"`);
+  const lines = [...readme.matchAll(/Since (\d+\.\d+\.\d+)\./g)].map((m) => m[1]!);
+  for (const line of lines)
+    if (after(line, version)) problems.push(`the README says "Since ${line}.", after ${version}`);
+  const required = patch === 0 ? version : `${major}.${minor}.0`;
+  if (!lines.includes(required)) problems.push(`the README has no "Since ${required}." line`);
+  return problems;
+}
+
 describe('the 0.11.0 release versions', () => {
   it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
     expect(sdk).toBe('0.11.0');
@@ -164,12 +197,12 @@ describe('the 0.11.0 release versions', () => {
     expect(template).toBe(pin.version);
   });
 
-  // Changed expectation (the 0.11.0 connector prep, release-prep/0.11.0): mcp is bumped to 0.11.0,
-  // released on the SDK 0.11.0 (its release entry's sessSdkVersion); its dependency stays the
-  // published pin until the registry transition, so the release guard holds it until then.
-  it('@sess.si/mcp is 0.11.0, released on the SDK 0.11.0, and depends exactly on the published pin', () => {
+  // Changed expectation (the 0.11.1 connector prep): mcp is bumped to 0.11.1, a patch released on
+  // the same SDK 0.11.0 (its release entry's sessSdkVersion), which is already the published pin;
+  // was 0.11.0.
+  it('@sess.si/mcp is 0.11.1, released on the SDK 0.11.0, and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
-    expect(mcp.version).toBe('0.11.0');
+    expect(mcp.version).toBe('0.11.1');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
     const server = json('adapters/mcp/server.json');
     expect([server.version, server.packages[0].version]).toEqual([mcp.version, mcp.version]);
@@ -178,7 +211,7 @@ describe('the 0.11.0 release versions', () => {
     const entry = [compatibility.release.prepared, compatibility.release.published].find(
       (e) => e?.version === mcp.version,
     );
-    // mcp 0.11.0 ships only on the SDK 0.11.0; its dependency is whatever the published pin is.
+    // mcp 0.11.1 ships only on the SDK 0.11.0; its dependency is whatever the published pin is.
     expect(entry.sessSdkVersion).toBe('0.11.0');
     expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(
@@ -273,8 +306,38 @@ describe('the 0.11.0 release versions', () => {
     expect(release.files.filter((f) => !f.startsWith('adapters/mcp/'))).toEqual([]);
     if (!release.released) return;
     expect(release.found).toEqual([]);
-    expect(text('adapters/mcp/README.md')).toContain(`Since ${release.version}.`);
-    expect(text('adapters/mcp/README.md')).not.toContain(`In ${release.version}, not yet published`);
+    // Changed expectation (the 0.11.1 patch): "Since <version>." was required of every release,
+    // which only a release adding a capability can carry. A minor or major release still must say
+    // it; a patch adds no capability, so it keeps its minor's line instead (readmeSinceProblems).
+    const readme = text('adapters/mcp/README.md');
+    if (release.version.endsWith('.0')) expect(readme).toContain(`Since ${release.version}.`);
+    expect(readme).not.toContain(`In ${release.version}, not yet published`);
+    expect(readmeSinceProblems(readme, release.version)).toEqual([]);
+  });
+
+  it('a released minor says "Since" its version; a patch keeps its minor’s line (controls)', () => {
+    // A minor without its own line fails; with it, it passes.
+    expect(readmeSinceProblems('Since 1.1.0. A tool.', '1.2.0')).toEqual([
+      'the README has no "Since 1.2.0." line',
+    ]);
+    expect(readmeSinceProblems('Since 1.1.0. A tool. Since 1.2.0. Another.', '1.2.0')).toEqual([]);
+    // A patch needs no line of its own, as long as its minor's line is still there.
+    expect(readmeSinceProblems('Since 1.1.0. A tool. Since 1.2.0. Another.', '1.2.1')).toEqual([]);
+    // A patch whose README lost its minor's line fails.
+    expect(readmeSinceProblems('Since 1.1.0. A tool.', '1.2.1')).toEqual([
+      'the README has no "Since 1.2.0." line',
+    ]);
+    // Any version with the unreleased mark fails, minor or patch.
+    expect(readmeSinceProblems('In 1.2.0, not yet published: another. Since 1.2.0. x', '1.2.0')).toEqual([
+      'the README still says "In 1.2.0, not yet published"',
+    ]);
+    expect(readmeSinceProblems('Since 1.2.0. x. In 1.2.1, not yet published: a fix.', '1.2.1')).toEqual([
+      'the README still says "In 1.2.1, not yet published"',
+    ]);
+    // A line naming a later version than the one released fails.
+    expect(readmeSinceProblems('Since 1.2.0. x. Since 1.3.0. y.', '1.2.1')).toEqual([
+      'the README says "Since 1.3.0.", after 1.2.1',
+    ]);
   });
 
   it('the split: a connector line is not refused at the SDK’s release, and is at the connector’s (controls)', () => {

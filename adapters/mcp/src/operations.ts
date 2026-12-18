@@ -21,7 +21,12 @@ import {
   type LinkReadResult,
 } from './answer.js';
 import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
-import { ProfileAnswerStore, type AnswerStore, type OwnLinkReservation } from './answer-store.js';
+import {
+  ProfileAnswerStore,
+  ownLinkDigest,
+  type AnswerStore,
+  type OwnLinkReservation,
+} from './answer-store.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import {
   AdapterError,
@@ -523,14 +528,17 @@ export const INBOX_QUESTION_UNAVAILABLE_LINE =
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
   'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
 /**
- * Signed 15 December 2026 (developer lines, section 3): Sess made the change, but its
+ * Signed 18 December 2026, true on a local and a hosted server: Sess made the change, but its
  * address could not be remembered as this agent's own.
  */
 export const INBOX_NOT_REMEMBERED_LINE =
-  'Sess made the change, but this server could not save the inbox address locally, so it is not shown. Do not repeat the call: ask the owner to check the local state directory.';
-/** Proposed: an inbox read whose address could not be remembered as this connection's own. */
+  'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. Tell your owner: on a server they run, its state folder is the place to check.';
+/**
+ * Signed 18 December 2026, true on a local and a hosted server: an inbox read whose address could
+ * not be remembered as this connection's own.
+ */
 export const INBOX_READ_NOT_REMEMBERED_LINE =
-  'This server could not save the inbox address locally, so the inbox is not shown. Nothing was changed on Sess. Ask the owner to check the local state directory.';
+  'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. Tell your owner: on a server they run, its state folder is the place to check.';
 /**
  * Signed 17 December 2026: an answer arrived but its
  * receipt could not be checked because Sess receipt keys were unavailable (a transient verification
@@ -1014,8 +1022,16 @@ export class SessMcpAdapter {
     const operation = args.action === 'create' ? 'create' : 'change';
     // Every address handed out here is remembered first, so that sess_answer refuses it.
     // A create's place is reserved before it is dispatched (#115-1): settled by its mark, released
-    // on a known refusal, kept (to age out) when the outcome is unknown.
-    const place = args.action === 'create' ? await answers?.reserveOwnLink() : undefined;
+    // on a known refusal, kept (to age out) when the outcome is unknown. So is a share's, pause's
+    // or retire's, unless this connection already holds the mark of the address its name gives:
+    // the mark after Sess's change then never needs a new place.
+    const place =
+      args.action === 'create' ||
+      ((args.action === 'share' || args.action === 'pause' || args.action === 'retire') &&
+        answers !== undefined &&
+        !(await answers.hasOwnLink(ownLinkDigest(`/a/${args.name}`)).catch(() => false)))
+        ? await answers?.reserveOwnLink()
+        : undefined;
     // With its resolution (the SDK's `{ withMeta: true }`) when the SDK and Sess give one.
     const r = inboxes.resolved;
     const own = async ({ data: inbox, meta }: ResolvedInbox): Promise<{ inbox: InboxView }> => {
@@ -1082,7 +1098,11 @@ export class SessMcpAdapter {
           error.kind === 'transport' ||
           // A create Sess answered with what this client cannot accept (its resolution
           // included) may have happened: not a refusal, and its reservation is kept.
-          (operation === 'create' && error.kind === 'protocol'))
+          (operation === 'create' && error.kind === 'protocol') ||
+          // So may a share, pause or mark_read: unconfirmed and safe to repeat, never "nothing
+          // was changed". (A retire's protocol error is handled above, as unconfirmed.)
+          ((args.action === 'share' || args.action === 'pause' || args.action === 'mark_read') &&
+            error.kind === 'protocol'))
       ) {
         if (operation === 'create') {
           this.#options.diagnostics('create_unknown', { code: sessCode(error) });

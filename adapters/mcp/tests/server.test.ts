@@ -262,7 +262,29 @@ describe('MCP server', () => {
     // sess_complete's title changed from "Finish the Sess interaction" to "Finish the Sess exchange"
     // and nothing else did. The hashes are taken with the title it had when they were pinned, so a
     // change to any schema, annotation or meta still breaks them; the new title is asserted below.
-    const PINNED_TITLES: Readonly<Record<string, string>> = { sess_complete: 'Finish the Sess interaction' };
+    // Likewise sess_response's title: "Read the person’s Sess answer" became "Read Sess answers and
+    // inboxes" and nothing else of it changed; the new title is asserted below.
+    const PINNED_TITLES: Readonly<Record<string, string>> = {
+      sess_complete: 'Finish the Sess interaction',
+      sess_response: 'Read the person’s Sess answer',
+    };
+    // And they stand for the description an inbox's `started` count gained (a signed developer line,
+    // in sess_response's and sess_inbox's results), which it did not have when they were pinned: the
+    // hashes are taken without it, and it is asserted just after.
+    const STARTED_DESCRIPTION = 'Exchanges started at this inbox: not people, respondents or answers.';
+    const withoutStartedDescription = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(withoutStartedDescription);
+      if (value === null || typeof value !== 'object') return value;
+      return Object.fromEntries(
+        Object.entries(value).map(([key, inner]) => {
+          if (key === 'started' && (inner as { description?: unknown }).description === STARTED_DESCRIPTION) {
+            const { description: _description, ...rest } = inner as Record<string, unknown>;
+            return [key, rest];
+          }
+          return [key, withoutStartedDescription(inner)];
+        }),
+      );
+    };
     // The pins stand, likewise, for the respondent sentence in sess_ask's `respondents` description
     // (a signed developer line): "A respondent is a browser, not a
     // person." became "A respondent is one start, not one person: one person can start more than
@@ -334,10 +356,18 @@ describe('MCP server', () => {
     expect(askRespondents.properties.respondent_expires_in.description).toBe(
       RESPONDENT_EXPIRES_IN_DESCRIPTION,
     );
+    const responseOutput = TOOLS.find((t) => t.name === 'sess_response')!.outputSchema as any;
+    const inboxOutput = TOOLS.find((t) => t.name === 'sess_inbox')!.outputSchema as any;
+    for (const started of [
+      responseOutput.properties.inboxes.items.properties.started,
+      responseOutput.properties.inbox.properties.started,
+      inboxOutput.properties.inbox.properties.started,
+    ])
+      expect(started).toEqual({ type: 'integer', minimum: 0, description: STARTED_DESCRIPTION });
     const hashes = (version: string) =>
       Object.fromEntries(
         TOOLS.map(({ name, description: _, ...pinned }) => {
-          const current = asPinned(name, pinned);
+          const current = withoutStartedDescription(asPinned(name, pinned)) as typeof pinned;
           const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
           const tool = { ...rest, _meta: { ...rest._meta, 'si.sess/toolSchema': version } };
           return [
@@ -386,8 +416,9 @@ describe('MCP server', () => {
       idempotentHint: false,
       openWorldHint: true,
     });
+    expect(TOOLS.find((t) => t.name === 'sess_response')!.title).toBe('Read Sess answers and inboxes');
     expect(TOOLS.find((t) => t.name === 'sess_response')!.annotations).toEqual({
-      title: 'Read the person’s Sess answer',
+      title: 'Read Sess answers and inboxes',
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,

@@ -30,7 +30,7 @@
     },
     {
       "name": "sess_response",
-      "title": "Read the person’s Sess answer",
+      "title": "Read Sess answers and inboxes",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
