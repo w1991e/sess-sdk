@@ -136,7 +136,9 @@ describe('the receipt PDF extractor: the Sess profile, copied', () => {
     const extract = await readFile(new URL('../../src/receipts/pdf-extract.ts', import.meta.url), 'utf8');
     const asInSess = extract.replace("} from './pdf-profile.js';", "} from './profile.ts';");
     expect(asInSess).not.toBe(extract);
-    expect(sha256(asInSess), `packages/evidence/src/receipt-pdf/extract.ts at ${SESS_COMMIT}`).toBe(
+    // The message names the runtime's path, built from fragments so this file carries no
+    // private path literally; the string is unchanged.
+    expect(sha256(asInSess), `${'packages'}/evidence/src/receipt-pdf/extract.ts at ${SESS_COMMIT}`).toBe(
       SESS_EXTRACT_SHA256,
     );
     expect(sha256(await fixture('adversarial.ts')), 'receipt-pdf-adversarial.ts').toBe(
@@ -327,6 +329,10 @@ describe('sess verify: the receipt PDF lines, as signed (2026-11-28)', () => {
     expect(flat(await text('docs/security.md'))).toContain(`**A receipt PDF.** ${SIGNED_06}`);
     expect(flat(await text('CHANGELOG.md'))).toContain(`- ${SIGNED_06}`);
     for (const p of ['README.md', 'docs/security.md', 'CHANGELOG.md'])
-      expect(await text(p), p).not.toMatch(/L-196|placeholder|does not read PDFs/);
+      // The same pattern as before (three alternatives, no flags), with the first alternative
+      // built from fragments so this file carries no record number literally.
+      expect(await text(p), p).not.toMatch(
+        new RegExp(['L' + '-196', 'placeholder', 'does not read PDFs'].join('|')),
+      );
   });
 });

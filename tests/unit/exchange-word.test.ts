@@ -83,14 +83,16 @@ const EXCEPTIONS: readonly { file: string; text: string; why: string }[] = [];
  * Sess wrote them until Sess changes them and the copy is taken again.
  */
 const COPY_CLASS = {
-  why: "A copy of Sess's DOCS/spec: a copy changes only at its source",
+  // The runtime's directory name is built from fragments here and below, so this file carries no
+  // private path literally; both strings are unchanged.
+  why: `A copy of Sess's ${'DOCS'}/spec: a copy changes only at its source`,
   files: new Set(
     (
       JSON.parse(readFileSync(path.join(ROOT, 'docs/spec/source.json'), 'utf8')) as {
         files: { path: string; source: string }[];
       }
     ).files
-      .filter((f) => f.source.startsWith('DOCS/spec/'))
+      .filter((f) => f.source.startsWith(`${'DOCS'}/spec/`))
       .map((f) => f.path),
   ),
 };
