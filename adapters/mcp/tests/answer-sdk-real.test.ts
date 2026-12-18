@@ -1,4 +1,4 @@
-// sess_answer's link operations over the SDK's real cryptographic check (Sess car e). The SDK is
+// sess_answer's link operations over the SDK's real cryptographic check. The SDK is
 // the repository root's source, whose `checkKeptAnswer` is what `answer` runs itself; the signed
 // file is built with the SDK's own test fixtures (tests/fixtures/kept.ts, the bundle corpus's
 // public test-only keys). Sess is a local fake: nothing leaves this process.
@@ -110,9 +110,9 @@ describe('sess_answer over the SDK’s real check', () => {
   });
 });
 
-// L-1030 over the SDK source (0.11.0's surface), the arrangement sess_answer's link operations use:
-// looked up at run time, so the pinned SDK's types need not have it.
-describe('L-1030 over the SDK source: the held address and the inbox resolution reach the connector', () => {
+// The held address over the SDK source (0.11.0's surface), the arrangement sess_answer's link
+// operations use: looked up at run time, so the pinned SDK's types need not have it.
+describe('over the SDK source: the held address and the inbox resolution reach the connector', () => {
   const name = 'chem-4b';
   const own = (path: string) =>
     `od_${createHash('sha256').update(`sess.own-link/v1\u0000${path}`, 'utf8').digest('base64url')}`;

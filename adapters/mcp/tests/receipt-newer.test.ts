@@ -12,7 +12,7 @@ import { VERSION } from '../src/version.js';
 import { ANSWER_1, FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 
 /**
- * A receipt newer than the installed packages can check (Sess founder 2026-11-17 16:02Z item 4b):
+ * A receipt newer than the installed packages can check (ruled 2026-11-17):
  * @sess.si/sdk 0.4.0 throws kind `receipt_newer`, code `RECEIPT_NEWER` for a later receipt `typ`
  * or a revision envelope above `sess_revision: 2`. The rule: a newer receipt releases no verified
  * data and is never reported as a verification failure.

@@ -1,4 +1,4 @@
-// Sess L-1038 (ASTRA #1957 §4 and §6): real, validating MCP clients over Streamable HTTP, in the
+// Real, validating MCP clients over Streamable HTTP, in the
 // three client and protocol configurations hosts use, five cases each. Every connection lists the
 // tools before it calls one, so the client validates each result's structuredContent against the
 // listed output schema, as a host does; a test that calls the handler directly cannot see a result
@@ -196,7 +196,7 @@ async function answerThrough(
 }
 
 for (const config of CONFIGURATIONS)
-  describe(`L-1038, ${config.label} (${config.protocol}): a validating client that lists the tools first`, () => {
+  describe(`${config.label} (${config.protocol}): a validating client that lists the tools first`, () => {
     it('1. creates, shows the link before waiting, verifies the signed answer and completes', async () => {
       const h = await hosted(new FakeLink(), [SCOPE, ANSWER_SCOPE]);
       const { client } = await connect(config, h.url);
@@ -281,7 +281,7 @@ for (const config of CONFIGURATIONS)
       });
   });
 
-describe('L-1038: the declaration admits the approved note and nothing else', () => {
+describe('the declaration admits the approved note and nothing else', () => {
   const validate = new Ajv({ strict: false }).compile(answerResultSchema);
   const read = (extra: Record<string, unknown> = {}) => ({
     link: { state: 'active', revision: 1, actions: [], note: 'n', ...extra },
@@ -308,7 +308,7 @@ describe('L-1038: the declaration admits the approved note and nothing else', ()
     expect(validate({ ...read(), start: PUBLIC_LINK_NOTE })).toBe(false);
   });
 
-  // Fable message 832 item 4: the read relays one member of the link's help, `what`; the schema
+  // As signed: the read relays one member of the link's help, `what`; the schema
   // declares it alone and admits no other.
   it('declares help with `what` alone', () => {
     expect(validate(read({ help: { what: 'A question for you.' } }))).toBe(true);

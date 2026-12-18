@@ -1,4 +1,4 @@
-// sess_complete's optional `result` (Sess Decision 0019 rule 6): the agent's one short result,
+// sess_complete's optional `result`: the agent's one short result,
 // shown to the person on the finished page. Its shape and limits are Sess's contract's
 // (CompleteSessionRequest); it is sent with the completion, replayed exactly, and a completion is
 // confirmed only when the completed Session carries that result.

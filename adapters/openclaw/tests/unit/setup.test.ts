@@ -106,7 +106,7 @@ describe('planSetup / applySetup', () => {
 
   it('explains shell versus Gateway environment and never prints a key value', () => {
     const text = formatPlan(planSetup({}, {}), { SESS_API_KEY: 'test-owner-credential' }, true);
-    // Founder 2026-10-27 06:05Z: the terminal line matches doctor's wording.
+    // Signed 2026-10-27: the terminal line matches doctor's wording.
     expect(text).toContain(
       '  SESS_API_KEY is set in this terminal; the running Gateway must also have it in its own environment.',
     );

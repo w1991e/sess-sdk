@@ -138,7 +138,7 @@ describe('sess_ask input', () => {
 });
 
 /**
- * Founder 2026-11-10 05:34Z: a form-rendering client (Glama's inspector) sends `options: []` on a
+ * Observed 2026-11-10: a form-rendering client (Glama's inspector) sends `options: []` on a
  * text field. In this adapter only, that empty list on a field that is not choice or multi_choice
  * is dropped before validation. Nothing else is loosened.
  */

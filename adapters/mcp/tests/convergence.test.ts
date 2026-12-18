@@ -43,7 +43,7 @@ async function failure(promise: Promise<unknown>): Promise<AdapterError> {
   throw new Error('expected an AdapterError');
 }
 const request = () => parseRequestArgs({ interaction: ROUND_1 });
-/** One person's answer, the lines as signed (Fable, 17 December 2026, message 841 item 1 b and c), written out. */
+/** One person's answer, the lines as signed (17 December 2026), written out. */
 const NOT_CONFIGURED_SIGNED =
   'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
 const RECEIPT_REFUSED_SIGNED =
@@ -70,7 +70,7 @@ describe('verification configuration errors', () => {
     expect(error.code).toBe('NOT_CONFIGURED');
     expect(error.retryable).toBe(false);
     expect(error.message).toContain('SESS_EXPECTED_WORKSPACE_ID');
-    // Signed by Fable, 17 December 2026 (message 841 item 1 b; Sess L-1064): nothing released,
+    // Signed 17 December 2026: nothing released,
     // nothing said about acceptance.
     expect(error.message).toBe(NOT_CONFIGURED_SIGNED);
     expect(ANSWER_NOT_CONFIGURED_LINE).toBe(NOT_CONFIGURED_SIGNED);
@@ -99,7 +99,7 @@ describe('verification configuration errors', () => {
     fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id, options);
     const error = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
     expect(error.code).toBe('VERIFICATION_FAILED');
-    // Signed by Fable, 17 December 2026 (message 841 item 1 c; Sess L-1064): not released, blocked.
+    // Signed 17 December 2026: not released, blocked.
     expect(error.message).toBe(RECEIPT_REFUSED_SIGNED);
     expect(ANSWER_RECEIPT_REFUSED_LINE).toBe(RECEIPT_REFUSED_SIGNED);
     expect(JSON.stringify({ ...error, message: error.message })).not.toContain(

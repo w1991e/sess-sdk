@@ -6,7 +6,7 @@ import { RECEIPT_CHECK_DEFERRED_LINE, type SessMcpAdapter } from '../src/operati
 import { parseRequestArgs } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, ROUND_2, acceptingVerifier, adapterWith, tempDir } from './helpers.js';
 
-/** The transient receipt-key line as signed (Fable, 17 December 2026, message 840 item 4), written out. */
+/** The transient receipt-key line as signed (17 December 2026), written out. */
 const DEFERRED_SIGNED =
   'An answer arrived, but Sess receipt keys were unavailable, so it is not verified and nothing was released or recorded. Call sess_response again shortly; the person does not need to answer again.';
 
@@ -347,7 +347,7 @@ describe('transient receipt-key failures', () => {
     const first = await failure(adapter.response({ handle, revision: 1, waitMs: 0 }));
     expect(first.code).toBe('SESS_UNAVAILABLE');
     expect(first.retryable).toBe(true);
-    // Signed by Fable, 17 December 2026 (message 840 item 4; Sess L-1062): it says nothing about
+    // Signed 17 December 2026: it says nothing about
     // whether Sess accepted the answer, and never asks the person to answer again.
     expect(first.message).toBe(DEFERRED_SIGNED);
     expect(RECEIPT_CHECK_DEFERRED_LINE).toBe(DEFERRED_SIGNED);
