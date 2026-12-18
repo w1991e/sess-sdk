@@ -12,10 +12,15 @@ import { gzipSync } from 'node:zlib';
 import {
   CONTENT_RULES,
   PATH_RULES,
+  PENDING_FILE,
+  PENDING_PREFIXES,
   PROCESS_RULES,
   TRACKED_EXCEPTIONS,
+  applyPending,
   checkTarball,
   formatFinding,
+  loadPending,
+  processRulesFor,
   readTarball,
   scanMessages,
   scanTracked,
@@ -211,6 +216,28 @@ test('every process rule is a packed content rule', () => {
   for (const rule of PROCESS_RULES) assert.ok(content.has(rule), `${rule.id} is not packed`);
 });
 
+test('a pinned package: the process table applies only to a version other than the published pin', () => {
+  assert.equal(processRulesFor('0.11.0', '0.11.0'), false);
+  assert.equal(processRulesFor('0.11.1', '0.11.0'), true);
+  assert.equal(processRulesFor('0.12.0-rc.1', '0.11.0'), true);
+  assert.throws(() => processRulesFor('0.11.0', undefined), /both versions are required/);
+  assert.throws(() => processRulesFor('', '0.11.0'), /both versions are required/);
+  // One file per fixture, so every content rule shows up once.
+  const files = { ...CLEAN };
+  for (const [rule, value] of Object.entries(SECRETS)) files[`dist/${rule}.js`] = `const v = '${value}';\n`;
+  for (const [rule, text] of Object.entries(INTERNAL)) files[`docs/${rule}.md`] = `${text}\n`;
+  const tarball = write(files);
+  const rulesOf = (options) => new Set(checkTarball(tarball, options).findings.map((f) => f.rule));
+  const processIds = new Set(PROCESS_RULES.map((r) => r.id));
+  const everyRule = CONTENT_RULES.map((r) => r.id);
+  // Same version as the pin: every rule but the process table still applies.
+  const off = rulesOf({ processRules: false });
+  for (const id of everyRule) assert.equal(off.has(id), !processIds.has(id), `${id} with the table off`);
+  // A different version, and the default: every rule applies.
+  for (const on of [rulesOf({ processRules: true }), rulesOf()])
+    for (const id of everyRule) assert.ok(on.has(id), `${id} with the table on`);
+});
+
 test('public names and plain words pass the process rules', () => {
   const { findings } = checkTarball(write({ ...CLEAN, 'README.md': PUBLIC_PROSE }));
   assert.deepEqual(findings, [], findings.map(formatFinding).join('\n'));
@@ -286,6 +313,126 @@ test('NOTICE is excepted by its exact name only', () => {
     ],
   );
   assert.deepEqual([...TRACKED_EXCEPTIONS], ['NOTICE']);
+});
+
+test('the pending list: a finding in an unlisted file fails, a listed file with no finding left fails', () => {
+  const word = INTERNAL['internal-row-id'];
+  const pendingOf = (entries) => JSON.stringify({ pending: entries });
+  const files = {
+    'docs/held.md': `${word}\n`,
+    'src/a.ts': `// ${word}\n`,
+    'src/deep/b.ts': `// ${word}\n// ${word}\n`,
+    'docs/clean.md': 'Plain words.\n',
+  };
+  const listed = [
+    { path: 'docs/held.md', reason: 'Held until its source changes.' },
+    { path: 'src/', reason: 'Held for the next version.' },
+  ];
+  // Every finding is in a listed file and every listed file has one: the check passes.
+  const passing = trackedRepo({ ...files, [PENDING_FILE]: pendingOf(listed) });
+  const held = applyPending(scanTracked(passing).findings, loadPending(passing));
+  assert.deepEqual(held.unlisted, []);
+  assert.deepEqual(held.cleared, []);
+  assert.deepEqual(
+    held.pending.map((e) => [e.path, e.findings]),
+    [
+      ['docs/held.md', 1],
+      ['src/', 3],
+    ],
+  );
+  const pass = tip(passing);
+  assert.equal(pass.status, 0, pass.stderr);
+  assert.match(
+    pass.stdout,
+    /public-source: PASS \(\d+ tracked files\)\npublic-source: 4 findings held in 2 pending entries/,
+  );
+  // (a) A finding in a file the list does not name fails, the listed ones still held.
+  const unlisted = trackedRepo({ ...files, 'docs/new.md': `${word}\n`, [PENDING_FILE]: pendingOf(listed) });
+  const a = applyPending(scanTracked(unlisted).findings, loadPending(unlisted));
+  assert.deepEqual(
+    a.unlisted.map((f) => [f.file, f.rule]),
+    [['docs/new.md', 'internal-row-id']],
+  );
+  assert.deepEqual(a.cleared, []);
+  const failA = tip(unlisted);
+  assert.equal(failA.status, 1);
+  assert.match(failA.stderr, /1 findings in unlisted files, 0 listed without findings/);
+  assert.match(failA.stderr, /docs\/new\.md:1 internal-row-id:/);
+  // (b) A listed file with no finding left fails, so the list is pruned as the work lands.
+  const stale = [...listed, { path: 'docs/clean.md', reason: 'Was held.' }];
+  const cleared = trackedRepo({ ...files, [PENDING_FILE]: pendingOf(stale) });
+  const b = applyPending(scanTracked(cleared).findings, loadPending(cleared));
+  assert.deepEqual(b.unlisted, []);
+  assert.deepEqual(
+    b.cleared.map((e) => e.path),
+    ['docs/clean.md'],
+  );
+  const failB = tip(cleared);
+  assert.equal(failB.status, 1);
+  assert.match(failB.stderr, /0 findings in unlisted files, 1 listed without findings/);
+  assert.match(
+    failB.stderr,
+    /docs\/clean\.md: listed in scripts\/public-source-pending\.json with no finding left/,
+  );
+  // A listed file that is gone has no finding either.
+  const gone = trackedRepo({
+    ...files,
+    [PENDING_FILE]: pendingOf([...listed, { path: 'docs/gone.md', reason: 'x' }]),
+  });
+  assert.equal(tip(gone).status, 1);
+  // No list: every finding fails.
+  const none = trackedRepo(files);
+  assert.deepEqual(loadPending(none), []);
+  assert.equal(applyPending(scanTracked(none).findings, []).unlisted.length, 4);
+  assert.equal(tip(none).status, 1);
+});
+
+test('the pending list holds exact paths with one-line reasons; src/ is the one directory', () => {
+  const load = (entries) =>
+    loadPending(trackedRepo({ [PENDING_FILE]: JSON.stringify({ pending: entries }) }));
+  assert.deepEqual([...PENDING_PREFIXES], ['src/']);
+  assert.throws(() => load([{ path: 'docs/', reason: 'r' }]), /is a directory; only src\/ may be listed so/);
+  for (const path of ['docs/*.md', '/abs.md', '../up.md', 'a/./b.md', '', 3])
+    assert.throws(() => load([{ path, reason: 'r' }]), /an entry needs an exact relative path/);
+  for (const reason of ['', '  ', 'two\nlines', undefined])
+    assert.throws(() => load([{ path: 'a.md', reason }]), /needs a one-line reason/);
+  assert.throws(
+    () => load([{ path: 'a.md', reason: 'r', until: 'never' }]),
+    /a field other than path and reason/,
+  );
+  assert.throws(
+    () =>
+      load([
+        { path: 'a.md', reason: 'r' },
+        { path: 'a.md', reason: 'r' },
+      ]),
+    /listed twice/,
+  );
+  assert.throws(
+    () => loadPending(trackedRepo({ [PENDING_FILE]: '{"pending":{}}' })),
+    /"pending" must be a list/,
+  );
+  // A directory entry covers its prefix only; an exact entry covers that path only.
+  const f = (file) => ({ file, line: 1, rule: 'r', reason: 'r' });
+  const { unlisted } = applyPending(
+    [f('src/a.ts'), f('srcx/a.ts'), f('a.md'), f('a.md.bak')],
+    [
+      { path: 'src/', reason: 'r' },
+      { path: 'a.md', reason: 'r' },
+    ],
+  );
+  assert.deepEqual(
+    unlisted.map((x) => x.file),
+    ['srcx/a.ts', 'a.md.bak'],
+  );
+});
+
+test('the repository pending list names exact tracked paths and passes the tip check itself', () => {
+  const root = join(dirname(guard), '..');
+  const list = loadPending(root);
+  assert.ok(list.length > 0);
+  const own = scanTracked(root).findings.filter((f) => f.file === PENDING_FILE);
+  assert.deepEqual(own, [], own.map(formatFinding).join('\n'));
 });
 
 test('the message check reads only the commits in base..head, and refuses a process reference there', () => {

@@ -9,9 +9,14 @@
 // The same module's process table (PROCESS_RULES) also checks every tracked file at the tip, so
 // private process references cannot come back into the public repository either:
 //
-//   node scripts/check-packed-hygiene.mjs --tracked     (npm run check:public-source)
+//   node scripts/check-packed-hygiene.mjs --tracked
 //
-// and the messages of a pull request's own commits (CI passes the pull request's base..head):
+// Files that still carry such references are listed, each with its reason, in
+// scripts/public-source-pending.json, the one exemption: the check fails on a finding in a file
+// not listed and on a listed file with no finding left, so the list can only shrink.
+//
+// The table also checks the messages of a pull request's own commits (CI passes the pull
+// request's base..head):
 //
 //   node scripts/check-packed-hygiene.mjs --messages <base>..<head>
 //
@@ -81,8 +86,8 @@ export const DENIED_HOSTS = [
  * Private process and private-repository references. sess-sdk and its packages are public; the
  * Sess runtime repository (its name, paths, workspace package names, pull requests and commits),
  * the names of the roles in its process and the numbers of its records are not. These rules run
- * on every packed file (CONTENT_RULES) and on every tracked file at the tip (scanTracked,
- * `npm run check:public-source`), where a file named NOTICE is the one exception.
+ * on every packed file (CONTENT_RULES; for the root SDK, see processRulesFor) and on every tracked
+ * file at the tip (scanTracked), where a file named NOTICE is the one exception.
  *
  * Each pattern is written so that its own source text does not match it (a one-letter class
  * such as [A], or an escaped slash), so this file passes the check it defines; comments here
@@ -343,6 +348,64 @@ export function scanTracked(root = process.cwd()) {
   return { files, findings };
 }
 
+/** The list of files that still carry process references, relative to the repository root. */
+export const PENDING_FILE = 'scripts/public-source-pending.json';
+/** The one directory entry the list may hold: the root SDK source, held for the SDK's next version. */
+export const PENDING_PREFIXES = new Set(['src/']);
+
+/**
+ * Reads and validates the pending list: { pending: [{ path, reason }] }, each path an exact
+ * tracked path (or one of PENDING_PREFIXES), each reason one non-empty line, no path twice. A
+ * missing file is an empty list.
+ */
+export function loadPending(root = process.cwd()) {
+  let text;
+  try {
+    text = readFileSync(join(root, PENDING_FILE), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const list = JSON.parse(text)?.pending;
+  if (!Array.isArray(list)) throw new Error(`${PENDING_FILE}: "pending" must be a list.`);
+  const seen = new Set();
+  for (const entry of list) {
+    const { path, reason } = entry ?? {};
+    if (typeof path !== 'string' || !path || /[*?\\]|^\/|(^|\/)\.\.?(\/|$)/.test(path))
+      throw new Error(`${PENDING_FILE}: an entry needs an exact relative path (${JSON.stringify(path)}).`);
+    if (path.endsWith('/') && !PENDING_PREFIXES.has(path))
+      throw new Error(
+        `${PENDING_FILE}: ${path} is a directory; only ${[...PENDING_PREFIXES]} may be listed so.`,
+      );
+    if (typeof reason !== 'string' || !reason.trim() || /[\r\n]/.test(reason))
+      throw new Error(`${PENDING_FILE}: ${path} needs a one-line reason.`);
+    if (Object.keys(entry).some((key) => key !== 'path' && key !== 'reason'))
+      throw new Error(`${PENDING_FILE}: ${path} carries a field other than path and reason.`);
+    if (seen.has(path)) throw new Error(`${PENDING_FILE}: ${path} is listed twice.`);
+    seen.add(path);
+  }
+  return list;
+}
+
+/**
+ * Holds tip findings against the pending list. Returns { unlisted, pending, cleared }: findings in
+ * no listed file (each a failure), each entry with its finding count, and the entries with no
+ * finding left (each a failure too, so the list is pruned as the work lands: it can only shrink).
+ */
+export function applyPending(findings, list) {
+  const covers = (entry, file) =>
+    entry.path.endsWith('/') ? file.startsWith(entry.path) : file === entry.path;
+  const counts = new Map(list.map((entry) => [entry, 0]));
+  const unlisted = [];
+  for (const finding of findings) {
+    const entry = list.find((e) => covers(e, finding.file));
+    if (entry) counts.set(entry, counts.get(entry) + 1);
+    else unlisted.push(finding);
+  }
+  const pending = list.map((entry) => ({ ...entry, findings: counts.get(entry) }));
+  return { unlisted, pending, cleared: pending.filter((entry) => entry.findings === 0) };
+}
+
 /**
  * The message check: PROCESS_RULES over the messages of the commits in `range` (`base..head`, the
  * pull request's own commits; a range is required, so merged history is never read). Findings name
@@ -375,7 +438,8 @@ export function scanMessages(range, root = process.cwd()) {
  * Scans packed entries ({ path, bytes }) and returns findings { file, line, rule, reason, match? }.
  * match is omitted for credential rules.
  */
-export function scanEntries(entries) {
+export function scanEntries(entries, { processRules = true } = {}) {
+  const rules = processRules ? CONTENT_RULES : CONTENT_RULES.filter((r) => !PROCESS_RULES.includes(r));
   const findings = [];
   for (const { path, bytes } of entries) {
     for (const rule of PATH_RULES)
@@ -385,7 +449,7 @@ export function scanEntries(entries) {
     const lines = bytes.toString('utf8').split(/\r?\n/);
     lines.forEach((text, index) => {
       const line = index + 1;
-      findings.push(...lineFindings(path, line, text, CONTENT_RULES));
+      findings.push(...lineFindings(path, line, text, rules));
       // Any userinfo is refused before a host is judged, and never echoed: it is where a URL
       // carries a password or token, whatever the host. Fail closed: an @ anywhere before the
       // path (even after a stray ? or #) counts.
@@ -452,10 +516,24 @@ export function readTarball(bytes) {
   return entries;
 }
 
-/** Scans one packed .tgz. Returns { files, findings }. */
-export function checkTarball(tgzPath) {
+/**
+ * Whether the process table applies to a package whose bytes are pinned to a published version.
+ * The published bytes of `pinnedVersion` stay as published, so they are not refused; any other
+ * version (the next one being prepared) is held to the table. Every other rule always applies.
+ */
+export function processRulesFor(version, pinnedVersion) {
+  if (typeof version !== 'string' || typeof pinnedVersion !== 'string' || !version || !pinnedVersion)
+    throw new Error('processRulesFor: both versions are required.');
+  return version !== pinnedVersion;
+}
+
+/** Scans one packed .tgz. Returns { files, findings }. options.processRules defaults to true. */
+export function checkTarball(tgzPath, options = {}) {
   const entries = readTarball(readFileSync(tgzPath));
-  const findings = scanEntries(entries.filter((e) => !e.type));
+  const findings = scanEntries(
+    entries.filter((e) => !e.type),
+    options,
+  );
   for (const e of entries.filter((x) => x.type))
     findings.push({ file: e.path, line: 0, rule: 'non-file-entry', reason: `tar entry type ${e.type}` });
   return { files: entries.length, findings };
@@ -466,8 +544,8 @@ export function formatFinding(f) {
 }
 
 /** Throws with every finding listed when the tarball is not clean; returns the file count. */
-export function assertPackedHygiene(tgzPath) {
-  const { files, findings } = checkTarball(tgzPath);
+export function assertPackedHygiene(tgzPath, options = {}) {
+  const { files, findings } = checkTarball(tgzPath, options);
   if (findings.length)
     throw new Error(
       `packed-hygiene: ${findings.length} finding(s) in ${tgzPath}:\n  ${findings.map(formatFinding).join('\n  ')}`,
@@ -479,12 +557,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const paths = process.argv.slice(2);
   if (paths.length === 1 && paths[0] === '--tracked') {
     const { files, findings } = scanTracked();
-    if (findings.length) {
-      console.error(`public-source: FAIL (${files} tracked files, ${findings.length} findings)`);
-      for (const f of findings) console.error(`  ${formatFinding(f)}`);
+    const { unlisted, pending, cleared } = applyPending(findings, loadPending());
+    const held = findings.length - unlisted.length;
+    if (unlisted.length || cleared.length) {
+      console.error(
+        `public-source: FAIL (${files} tracked files, ${unlisted.length} findings in unlisted files, ${cleared.length} listed without findings)`,
+      );
+      for (const f of unlisted) console.error(`  ${formatFinding(f)}`);
+      for (const e of cleared)
+        console.error(`  ${e.path}: listed in ${PENDING_FILE} with no finding left; remove it`);
       process.exit(1);
     }
     console.log(`public-source: PASS (${files} tracked files)`);
+    if (pending.length)
+      console.log(
+        `public-source: ${held} findings held in ${pending.length} pending entries (${PENDING_FILE})`,
+      );
     process.exit(0);
   }
   if (paths.length === 2 && paths[0] === '--messages') {
