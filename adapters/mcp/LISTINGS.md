@@ -290,7 +290,7 @@ Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/5` sc
 
 After any change to `listing.json`, run `npm run listing` and commit the result.
 
-`compatibility.json` in this repository records the published 0.11.0 and the listed entry (read
+`compatibility.json` in this repository records the published 0.11.1 and the listed entry (read
 2026-12-13). It ships in the package, so the copy inside each published tarball keeps the
 snapshot taken when that version was prepared.
 
