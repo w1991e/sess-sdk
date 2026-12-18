@@ -416,7 +416,7 @@ describe('listing.json artifacts', () => {
 
   it('the plugin README says what it runs, in the signed words, after the long and just before Connect', () => {
     const sentence =
-      'This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.';
+      'This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.';
     const i = inputs();
     expect(i.listing.copy.runsLine).toBe(sentence);
     const path = 'listings/plugin/README.md';
