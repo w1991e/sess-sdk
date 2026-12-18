@@ -5,7 +5,7 @@
     "version": "0.11.0",
     "toolSchema": "sess-mcp-tools/9"
   },
-  "status": "At this artifact's preparation (2026-12-18), 0.11.0 was prepared on @sess.si/sdk 0.11.0 for npm dist-tag latest, with tool schema sess-mcp-tools/9 (its SDK dependency, @sess.si/sdk 0.11.0, is on the npm registry since 2026-12-18; release.prepared). It was not yet published when this file was packed. 0.10.0 published on npm dist-tag latest on 2026-12-14 from the tag mcp-v0.10.0, on @sess.si/sdk 0.10.0, with tool schema sess-mcp-tools/8 (release.published, read back 2026-12-14). Before it, 0.9.0 (on @sess.si/sdk 0.9.0, with tool schema sess-mcp-tools/7, from 2026-12-04T23:09:03Z; not deprecated), 0.8.0 (on @sess.si/sdk 0.8.0, with tool schema sess-mcp-tools/6, from 2026-12-04T01:26:44Z; not deprecated), 0.7.0 (from 2026-11-29T21:23:26Z), 0.6.0 (from 2026-11-24T01:00:55Z), 0.5.0 (from 2026-11-22T01:26:29Z), 0.4.0 (from 2026-11-19T19:25:40Z), 0.3.0 (from 2026-11-10T22:12:00Z), 0.2.0 (from 2026-11-07T20:30:24Z) and 0.1.1 (from 2026-11-05) were latest (release.earlier); next is at 0.1.0-rc.4. Recorded 2026-12-14; the npm registry is the live record.",
+  "status": "0.11.0 published on npm dist-tag latest on 2026-12-18 from the tag mcp-v0.11.0, on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9 (release.published, read back 2026-12-18). Before it, 0.10.0 (on @sess.si/sdk 0.10.0, with tool schema sess-mcp-tools/8, from 2026-12-14T22:35:36Z; not deprecated), 0.9.0 (on @sess.si/sdk 0.9.0, with tool schema sess-mcp-tools/7, from 2026-12-04T23:09:03Z; not deprecated), 0.8.0 (on @sess.si/sdk 0.8.0, with tool schema sess-mcp-tools/6, from 2026-12-04T01:26:44Z; not deprecated), 0.7.0 (from 2026-11-29T21:23:26Z), 0.6.0 (from 2026-11-24T01:00:55Z), 0.5.0 (from 2026-11-22T01:26:29Z), 0.4.0 (from 2026-11-19T19:25:40Z), 0.3.0 (from 2026-11-10T22:12:00Z), 0.2.0 (from 2026-11-07T20:30:24Z) and 0.1.1 (from 2026-11-05) were latest (release.earlier); next is at 0.1.0-rc.4. Recorded 2026-12-18; the npm registry is the live record.",
   "recordedAt": "2026-11-07",
   "node": {
     "engines": ">=22.14.0 <25",
@@ -174,34 +174,40 @@
     "workflow": ".github/workflows/mcp-release.yml",
     "tag": "mcp-v<version>",
     "environment": "npm-mcp-release",
-    "status": "At this artifact's preparation (2026-12-18), 0.11.0 was prepared on @sess.si/sdk 0.11.0; the tag mcp-v0.11.0 stages it for npm dist-tag latest (release.prepared), now that @sess.si/sdk 0.11.0 is published (2026-12-18) and the dependency, the lock and sessSdk are on it. It was not yet published when this file was packed. @sess.si/mcp@0.10.0 published on npm dist-tag latest on 2026-12-14 from the tag mcp-v0.10.0, on @sess.si/sdk 0.10.0, with tool schema sess-mcp-tools/8 (staged by the release workflow, approved by a maintainer with npm 2FA; release.published). 0.9.0 (from the tag mcp-v0.9.0, 2026-12-04; not deprecated), 0.8.0 (from the tag mcp-v0.8.0, 2026-12-04; not deprecated), 0.7.0 (2026-11-29), 0.6.0 (2026-11-24), 0.5.0 (2026-11-22), 0.4.0 (2026-11-19), 0.3.0 (2026-11-10), 0.2.0 (2026-11-07) and 0.1.1 (2026-11-05) were latest before it (release.earlier). next is at 0.1.0-rc.4. The SDK dependency is in registry mode, on the published 0.11.0. Recorded 2026-12-14; the npm registry is the live record.",
-    "prepared": {
+    "status": "@sess.si/mcp@0.11.0 published on npm dist-tag latest on 2026-12-18 from the tag mcp-v0.11.0, on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9 (staged by the release workflow, approved by a maintainer with npm 2FA; release.published). 0.10.0 (from the tag mcp-v0.10.0, 2026-12-14; not deprecated), 0.9.0 (from the tag mcp-v0.9.0, 2026-12-04; not deprecated), 0.8.0 (from the tag mcp-v0.8.0, 2026-12-04; not deprecated), 0.7.0 (2026-11-29), 0.6.0 (2026-11-24), 0.5.0 (2026-11-22), 0.4.0 (2026-11-19), 0.3.0 (2026-11-10), 0.2.0 (2026-11-07) and 0.1.1 (2026-11-05) were latest before it (release.earlier). next is at 0.1.0-rc.4. No unpublished version is pending. The SDK dependency is in registry mode. Recorded 2026-12-18; the npm registry is the live record.",
+    "published": {
       "version": "0.11.0",
       "distTag": "latest",
-      "tag": "mcp-v0.11.0",
+      "publishedAt": "2026-12-18T04:05:07Z",
+      "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.11.0.tgz",
+      "sha256": "e4d63791a280c7d73c15657218e544c5fd4b73ceb6b8ffdff465317d53c4ffb1",
+      "integrity": "sha512-WbLbGKymZYYJQT9M/PsMhhhi0AA1LT9mtvbqX18GDPaPh0U75S2i4QJDu0m9XFBl9AeciwmFdGRNY7URjfKf4Q==",
+      "provenance": "SLSA provenance (https://slsa.dev/provenance/v1) attestation present in the registry metadata",
+      "sourceCommit": "51a3b6b4535ec480ea970f22487ac097142c56b5",
+      "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/50220830452",
       "toolSchema": "sess-mcp-tools/9",
-      "sessSdk": "0.11.0 (registry, dist-tag latest; published 2026-12-18T00:36:31Z by the SDK release run 50191028612 on tag v0.11.0, whose readback verified the registry integrity, the latest dist-tag and provenance; sha256 5ee56d86fef796849d4e07dba8b2ef29a46509dbafbc6dae3330608632b7bd99, integrity sha512-/y2prcoIfE1SQS2j7vKg2cKC1CcWehdAyTDLxVz0sF+8GlhCTOYRlCvwaUtFENKqphcfqMHkcAM0WTvtSoQ5VA==)",
+      "sessSdk": "0.11.0 (registry)",
       "sessSdkVersion": "0.11.0",
       "mcpName": "si.sess/sess",
-      "note": "At this artifact's preparation (2026-12-18), prepared. It was not yet published when this file was packed. The release guard derives latest for a version without -rc.N. @sess.si/mcp 0.11.0 must never ship on @sess.si/sdk 0.10.0: sess_answer needs the SDK's link answering (answerLink, keepLink, checkKeptAnswer). The release guard refuses to prepare it, and records the packed artifact as not releasable, unless package.json, package-lock.json and sessSdk all resolve sessSdkVersion; at this preparation all three resolve @sess.si/sdk 0.11.0 from the npm registry. Once the stage is approved and read back, the record update makes this entry release.published, and the published 0.10.0 moves to the front of release.earlier."
-    },
-    "published": {
-      "version": "0.10.0",
-      "distTag": "latest",
-      "publishedAt": "2026-12-14T22:35:36Z",
-      "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.10.0.tgz",
-      "sha256": "e7bad129dbb937ea9110e408e46133a5d0db946b3e1d50c12c6e910ce239d7b5",
-      "integrity": "sha512-15dJOnKgrPOFLa+DcmjlVLbBr6KhEBmXd6haI8hS1UuGtNsjRVfZdODMdPkHXH5CFByrifuKFrdLuLlpFmGZBg==",
-      "provenance": "SLSA provenance (https://slsa.dev/provenance/v1) attestation present in the registry metadata",
-      "sourceCommit": "7f082cd1041b5c924bc9bc5e68991f905b97afc1",
-      "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/49409126415",
-      "toolSchema": "sess-mcp-tools/8",
-      "sessSdk": "0.10.0 (registry)",
-      "sessSdkVersion": "0.10.0",
-      "mcpName": "si.sess/sess",
-      "readBack": "2026-12-14: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal release/v0.10.0-packet.md"
+      "readBack": "2026-12-18: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal release/v0.11.0-packet.md"
     },
     "earlier": [
+      {
+        "version": "0.10.0",
+        "distTag": "latest",
+        "publishedAt": "2026-12-14T22:35:36Z",
+        "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.10.0.tgz",
+        "sha256": "e7bad129dbb937ea9110e408e46133a5d0db946b3e1d50c12c6e910ce239d7b5",
+        "integrity": "sha512-15dJOnKgrPOFLa+DcmjlVLbBr6KhEBmXd6haI8hS1UuGtNsjRVfZdODMdPkHXH5CFByrifuKFrdLuLlpFmGZBg==",
+        "provenance": "SLSA provenance (https://slsa.dev/provenance/v1) attestation present in the registry metadata",
+        "sourceCommit": "7f082cd1041b5c924bc9bc5e68991f905b97afc1",
+        "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/49409126415",
+        "toolSchema": "sess-mcp-tools/8",
+        "sessSdk": "0.10.0 (registry)",
+        "sessSdkVersion": "0.10.0",
+        "mcpName": "si.sess/sess",
+        "readBack": "2026-12-14: the release job's readback (integrity, the latest dist-tag and provenance) and a registry read of version, dist.integrity, dependencies and dist-tags; the staged artifact's SHA-256 and the integrity equal release/v0.10.0-packet.md"
+      },
       {
         "version": "0.9.0",
         "distTag": "latest",
