@@ -14,9 +14,9 @@ without maintainer approval.
 
 The current release is `0.3.3` (npm `latest`, 2026-12-04, from the tag `create-agent-v0.3.3`;
 release run 47444453300; its template pins `@sess.si/sdk` 0.9.0; integrity equal to the registry
-tarball; its release record is kept by the maintainers, and its published facts are on npm and the
-GitHub release). It replaced `0.3.2` (npm `latest` from 2026-12-04T01:35:03Z; release run
-47243662402; its template pins `@sess.si/sdk` 0.8.0; integrity equal to the registry tarball),
+tarball; its release record is kept by the maintainers; its published facts are on npm, and its
+tag is in this repository). It replaced `0.3.2` (npm `latest` from 2026-12-04T01:35:03Z; release
+run 47243662402; its template pins `@sess.si/sdk` 0.8.0; integrity equal to the registry tarball),
 which replaced `0.3.1` (npm `latest` from 2026-11-29; release run 46311944896; its template pins
 `@sess.si/sdk` 0.7.0; integrity equal to the registry tarball), which replaced `0.3.0` (npm
 `latest` from 2026-11-22; release run 44971923768; its template pins `@sess.si/sdk` 0.5.0;

@@ -9,7 +9,7 @@ adapter and create-agent (owner decision 2026-10-31).
 
 The current release, `0.4.1`, is published on `latest` (tag `openclaw-v0.4.1`, on `@sess.si/sdk`
 0.10.0, since 2026-12-14T22:43:57Z; release run 49410904548; tarball below; its release record
-is kept by the maintainers, and its published facts are on npm and the GitHub release). It
+is kept by the maintainers; its published facts are on npm, and its tag is in this repository). It
 replaced `0.4.0` (on `@sess.si/sdk` 0.9.0, published 2026-12-04; release run 47445249316; not
 deprecated), which replaced `0.3.0` (on `@sess.si/sdk` 0.5.0, published 2026-11-22; release run
 44971548345; not deprecated), which replaced `0.2.0` (on `@sess.si/sdk` 0.4.0, published

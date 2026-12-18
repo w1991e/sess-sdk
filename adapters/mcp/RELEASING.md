@@ -10,8 +10,8 @@ until a maintainer approves the staged version with npm 2FA. Release candidates 
 The current release, `0.11.0`, is published on `latest` (tag `mcp-v0.11.0`, on `@sess.si/sdk`
 0.11.0, tool schemas `sess-mcp-tools/9`, since 2026-12-18T04:05:07Z; release run 50220830452),
 replacing `0.10.0`. Its contents are the `0.11.0` entry in [CHANGELOG.md](CHANGELOG.md); its
-release record is kept by the maintainers, and its published facts are on npm and the GitHub
-release. `0.10.0` (on `@sess.si/sdk` 0.10.0, tool schemas `sess-mcp-tools/8`, since
+release record is kept by the maintainers; its published facts are on npm, and its tag is in this
+repository. `0.10.0` (on `@sess.si/sdk` 0.10.0, tool schemas `sess-mcp-tools/8`, since
 2026-12-14T22:35:36Z; not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 `sess-mcp-tools/7`, since 2026-12-04T23:09:03Z; not deprecated), `0.8.0` (on `@sess.si/sdk`
 0.8.0, tool schemas `sess-mcp-tools/6`, since 2026-12-04T01:26:44Z; not deprecated), `0.7.0` (on
