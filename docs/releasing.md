@@ -56,7 +56,7 @@ at that tag and publishes only those bytes.
 
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
-published pin until the registry transition. No version is prepared now. The last published
+published pin until the registry transition. No SDK version is prepared now. The last published
 version's packet is [`release/v0.11.0-packet.md`](../release/v0.11.0-packet.md). Before it,
 `0.10.1` (2026-12-16), a patch of the 0.10.0 line for the webhook route member
 (`accepted_through`), was released from its own line, cut from the `v0.10.0` tag:
