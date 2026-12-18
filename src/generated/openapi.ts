@@ -6628,7 +6628,7 @@ export interface components {
               label: string | null;
               /** @description The ISO 4217 code, or null when the formatted amounts carry it already. */
               currency: string | null;
-              /** @description Where the amounts carry the ISO code set apart from the number by a space (@sess/core amountCodeAt): before it, after it, or null where they carry a symbol. */
+              /** @description Where the amounts carry the ISO code set apart from the number by a space (the Sess core amountCodeAt): before it, after it, or null where they carry a symbol. */
               amount_code: 'start' | 'end' | null;
               rows: {
                 name: string;
@@ -6649,7 +6649,7 @@ export interface components {
               totals: {
                 label: string;
                 amount: string;
-                /** @description The amount cut after each grouping separator (@sess/core formatMinorGroups): the only places the page lets a long amount break; an ISO code apart from the number is a piece of its own. The pieces join to the amount, the space beside such a code an ordinary one. */
+                /** @description The amount cut after each grouping separator (the Sess core formatMinorGroups): the only places the page lets a long amount break; an ISO code apart from the number is a piece of its own. The pieces join to the amount, the space beside such a code an ordinary one. */
                 amount_groups: string[];
                 /** @description The total, or without one the amount due. */
                 main: boolean;

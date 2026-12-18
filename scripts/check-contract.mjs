@@ -15,9 +15,13 @@ if (version !== lock.generator_version) throw new Error('Contract generator vers
 const config = await prettier.resolveConfig('src/generated/openapi.ts');
 // The snapshot's descriptions cite the runtime repository's internal document paths
 // (its spec directory's <name>.md). The generated JSDoc ships in the package's .d.ts, so it names the
-// specification instead (scripts/check-packed-hygiene.mjs refuses internal paths). Types are unchanged.
+// specification instead (scripts/check-packed-hygiene.mjs refuses internal paths). Likewise a
+// description naming a function of the runtime's internal core package names it as the Sess core's.
+// Types are unchanged.
 const publicDescriptions = (text) =>
-  text.replace(/DOCS\/spec\/([a-z0-9-]+)\.md/g, 'the Sess $1 specification');
+  text
+    .replace(/DOCS\/spec\/([a-z0-9-]+)\.md/g, 'the Sess $1 specification')
+    .replace(/@sess\/core (\w+)/g, 'the Sess core $1');
 // The snapshot's examples (`example`, `examples`) are documentation for the API reference, not
 // types. Generated as JSDoc @example blocks they would ship in the package's .d.ts with
 // placeholder hosts and synthetic credential-shaped values, which the packed-hygiene guard
