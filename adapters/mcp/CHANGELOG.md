@@ -273,7 +273,7 @@ The first stable release, for the `latest` dist-tag. Compared with 0.1.0-rc.4, w
 
 ## 0.1.0-rc.3 (published 2026-10-23, npm dist-tag `next`)
 
-Integrity `sha512-Gc/hUu0H…Ra+Cvw==`, SHA-256 `d6b5d3d7…6bc837`, as in `release/rc3-packet.md`.
+Integrity `sha512-Gc/hUu0H…Ra+Cvw==`, SHA-256 `d6b5d3d7…6bc837`, as in its release record.
 
 - Depends on `@sess.si/sdk` 0.1.0-rc.8 (was 0.1.0-rc.7), resolved from the registry (sha256
   `b533935b…4c95`). Form-2 receipts verify: rc.8 bundles the renderer identities

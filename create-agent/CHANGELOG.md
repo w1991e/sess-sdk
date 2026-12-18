@@ -52,4 +52,4 @@
 - The agent names itself to Sess as User-Agent `sess-create-agent/0.1.0`.
 - Otherwise the same as `0.1.0-rc.6`: the same files, prompts, link line and next steps.
 
-Earlier versions: the release packets in [release/](release/).
+Earlier versions were release candidates. Their release records are kept by the maintainers.
