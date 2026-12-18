@@ -9,33 +9,25 @@ until a maintainer approves the staged version with npm 2FA. Release candidates 
 
 The current release, `0.11.0`, is published on `latest` (tag `mcp-v0.11.0`, on `@sess.si/sdk`
 0.11.0, tool schemas `sess-mcp-tools/9`, since 2026-12-18T04:05:07Z; release run 50220830452),
-replacing `0.10.0`. Its contents are the `0.11.0` entry in [CHANGELOG.md](CHANGELOG.md), and
-[release/v0.11.0-packet.md](release/v0.11.0-packet.md) is its published record. `0.10.0`
-([release/v0.10.0-packet.md](release/v0.10.0-packet.md), on `@sess.si/sdk` 0.10.0, tool schemas
-`sess-mcp-tools/8`, since 2026-12-14T22:35:36Z; not deprecated), `0.9.0`
-([release/v0.9.0-packet.md](release/v0.9.0-packet.md), on `@sess.si/sdk` 0.9.0, tool schemas
-`sess-mcp-tools/7`, since 2026-12-04T23:09:03Z; not deprecated), `0.8.0`
-([release/v0.8.0-packet.md](release/v0.8.0-packet.md), on `@sess.si/sdk` 0.8.0, tool schemas
-`sess-mcp-tools/6`, since 2026-12-04T01:26:44Z; not deprecated), `0.7.0`
-([release/v0.7.0-packet.md](release/v0.7.0-packet.md), on `@sess.si/sdk` 0.7.0, since
-2026-11-29T21:23:26Z), `0.6.0` ([release/v0.6.0-packet.md](release/v0.6.0-packet.md), on
-`@sess.si/sdk` 0.6.0, since 2026-11-24T01:00:55Z), `0.5.0`
-([release/v0.5.0-packet.md](release/v0.5.0-packet.md), on `@sess.si/sdk` 0.5.0, since
-2026-11-22T01:26:29Z), `0.4.0` ([release/v0.4.0-packet.md](release/v0.4.0-packet.md), on
-`@sess.si/sdk` 0.4.0, since 2026-11-19T19:25:40Z), `0.3.0`
-([release/v0.3.0-packet.md](release/v0.3.0-packet.md), on `@sess.si/sdk` 0.3.0, since
-2026-11-10T22:12:00Z), `0.2.0` ([release/v0.2.0-packet.md](release/v0.2.0-packet.md)) and `0.1.1`
-([release/v0.1.1-packet.md](release/v0.1.1-packet.md)) were `latest` before it. `next` stays at
+replacing `0.10.0`. Its contents are the `0.11.0` entry in [CHANGELOG.md](CHANGELOG.md); its
+release record is kept by the maintainers, and its published facts are on npm and the GitHub
+release. `0.10.0` (on `@sess.si/sdk` 0.10.0, tool schemas `sess-mcp-tools/8`, since
+2026-12-14T22:35:36Z; not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
+`sess-mcp-tools/7`, since 2026-12-04T23:09:03Z; not deprecated), `0.8.0` (on `@sess.si/sdk`
+0.8.0, tool schemas `sess-mcp-tools/6`, since 2026-12-04T01:26:44Z; not deprecated), `0.7.0` (on
+`@sess.si/sdk` 0.7.0, since 2026-11-29T21:23:26Z), `0.6.0` (on `@sess.si/sdk` 0.6.0, since
+2026-11-24T01:00:55Z), `0.5.0` (on `@sess.si/sdk` 0.5.0, since 2026-11-22T01:26:29Z), `0.4.0` (on
+`@sess.si/sdk` 0.4.0, since 2026-11-19T19:25:40Z), `0.3.0` (on `@sess.si/sdk` 0.3.0, since
+2026-11-10T22:12:00Z), `0.2.0` and `0.1.1` were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
 2026-12-13). As read on 2026-12-18, Sess's hosted server runs 0.10.0 and answering on a hosted
 connection is disabled in Sess. Publishing this release changes neither. No version is prepared.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
-recorded in [release/rc4-packet.md](release/rc4-packet.md) and `compatibility.json`). `0.1.0-rc.3` ([release/rc3-packet.md](release/rc3-packet.md)), `0.1.0-rc.2`
-([release/rc2-packet.md](release/rc2-packet.md)) and `0.1.0-rc.1`
-([release/rc1-packet.md](release/rc1-packet.md)) are published as well. Those four packets'
-maintainer steps are historical: they were executed and are not re-run.
+recorded in its release record and `compatibility.json`). `0.1.0-rc.3`, `0.1.0-rc.2` and
+`0.1.0-rc.1` are published as well. Those four release records' maintainer steps are historical:
+they were executed and are not re-run.
 
 ## Prerequisites (owner actions)
 
@@ -91,9 +83,9 @@ maintainer steps are historical: they were executed and are not re-run.
    bootstrap stage before the first release is approved deletes the npm package and its trusted
    publisher.
 
-Each candidate gets a release packet, `release/rc<N>-packet.md`, recording its contents, the
+Each candidate gets a release record, kept by the maintainers, recording its contents, the
 expected tarball filename, SHA-256 and integrity from `npm run check` (`.artifacts/package-result.json`)
-and these steps; update it in the same PR as any packed change.
+and these steps; update it with any packed change.
 
 ## What the workflow verifies
 

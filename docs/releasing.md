@@ -43,7 +43,7 @@ consumer naming an unpublished version. After the prepared version is published,
 transition** is `npm run pin:update`: it refuses unless the root still packs exactly the prepared
 bytes, then repins `release/sdk-candidate.json` and every consumer and removes the prepared record.
 In the same PR, run `npm run sdk:switch-to-registry -- --apply` in `adapters/mcp` and update the
-OpenClaw `sdk.evidence`; a version's release packet lists the rest.
+OpenClaw `sdk.evidence`; a version's release record lists the rest.
 
 `pin:update` refuses if the SDK's runtime dependency set changed. That needs a real regeneration of
 the adapter lockfiles. Review the resulting diff like any other change.
@@ -57,11 +57,10 @@ at that tag and publishes only those bytes.
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
 published pin until the registry transition. No SDK version is prepared now. The last published
-version's packet is [`release/v0.11.0-packet.md`](../release/v0.11.0-packet.md). Before it,
-`0.10.1` (2026-12-16), a patch of the 0.10.0 line for the webhook route member
-(`accepted_through`), was released from its own line, cut from the `v0.10.0` tag:
-[`release/v0.10.1-packet.md`](../release/v0.10.1-packet.md); consumers moved from 0.10.0 straight
-to 0.11.0.
+version is `0.11.0`; each release's record is kept by the maintainers, and its published facts are
+on npm and the GitHub release. Before it, `0.10.1` (2026-12-16), a patch of the 0.10.0 line for
+the webhook route member (`accepted_through`), was released from its own line, cut from the
+`v0.10.0` tag; consumers moved from 0.10.0 straight to 0.11.0.
 
 ## Selected publishing mode
 
