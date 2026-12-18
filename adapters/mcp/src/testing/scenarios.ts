@@ -1,4 +1,4 @@
-// sess_answer's scenarios (the design's §3a and §5a lists), run against any answer store: the
+// sess_answer's scenarios, run against any answer store: the
 // local profile store and the hosted-style memory store here; the Sess runtime's hosted store with
 // the same function. Each scenario says what it shows.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
@@ -45,7 +45,7 @@ export interface AnswerHarness {
   dump(): Promise<string>;
   /**
    * Removes `binding`'s intent at `key` and nothing else, as Sess's purge of a public start's
-   * child Session does (L-1031): the read of the public link is kept, and so is the connection.
+   * child Session does: the read of the public link is kept, and so is the connection.
    * `andRead`: the read of `linkDigest` too (an expired or purged link, its read aged out).
    */
   purgeIntent(binding: Binding, key: string, andRead?: string): Promise<void>;
@@ -153,7 +153,7 @@ export function answerScenarios(
       }),
     );
 
-    // Fable message 832 item 4: of Sess's help the tool relays `what` alone. `answer`, `wait` and
+    // As signed: of Sess's help the tool relays `what` alone. `answer`, `wait` and
     // `keep` describe the requests an agent with no connector sends, and `guide` and `skill` are
     // addresses of instructions: a second procedure beside the tool's own.
     it(
@@ -714,7 +714,7 @@ export function answerScenarios(
       }),
     );
 
-    // The public start (Decision 0022 §15.3 to §15.5): an Ask's link and an inbox's address.
+    // The public start: an Ask's link and an inbox's address.
     const publicArgs = (link: FakePublicLink, data: Record<string, unknown> = { note: 'ok' }) => ({
       link: link.href,
       revision: 1,
@@ -995,8 +995,8 @@ export function answerScenarios(
         }),
       );
 
-    // L-1032 through the tool: a call whose lock was lost while it was alive, and the call that took
-    // over. Count effects: one accepted answer (one commitment), whatever the network attempts.
+    // Fenced decisions through the tool: a call whose lock was lost while it was alive, and the call
+    // that took over. Count effects: one accepted answer (one commitment), whatever the network attempts.
     for (const loss of ['acknowledged', 'lost after sending'] as const)
       it(
         `a takeover (${loss}): the call that lost its lock resumes the winner’s decision; one accepted effect`,
@@ -1050,8 +1050,8 @@ export function answerScenarios(
         }),
       );
 
-    // L-1031 through the tool, at a private link (the public link's cases are in the connector's
-    // own tests): a consumed read admits nothing once its intent is gone.
+    // One read, one admission, through the tool, at a private link (the public link's cases are in
+    // the connector's own tests): a consumed read admits nothing once its intent is gone.
     it(
       'a read admits one answer: after the intent is purged the identical call sends nothing, and a deliberate new read of the answered link takes none',
       withHarness(async (h) => {
@@ -1172,7 +1172,7 @@ export function answerScenarios(
           const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
           await h.purgeIntent(h.bindings.a, key);
           const starts = link.starts;
-          // Changed expectation (L-1031 reversed): NOT_ANSWERABLE, not retryable
+          // Changed expectation (the re-arm case reversed): NOT_ANSWERABLE, not retryable
           // (was INVALID_ARGUMENTS, "Read the link first"): no new read starts it again.
           const delayed = await failure(engine(store, link).answer(args));
           expect([delayed.code, delayed.retryable]).toEqual(['NOT_ANSWERABLE', false]);
@@ -1181,7 +1181,7 @@ export function answerScenarios(
         }),
       );
 
-    // L-1031, reversed ("reverse the re-arm test"): "The resolved entry answers
+    // Reversed ("reverse the re-arm test"): "The resolved entry answers
     // where, not whether to start again." After the child's purge, a new read of the public link,
     // made deliberately and after a restart, is served, and it admits no second start: neither the
     // delayed identical answer nor a changed one sends anything, and the refusal is not retryable.
@@ -1235,7 +1235,7 @@ export function answerScenarios(
       }),
     );
 
-    // L-1030 (the determination's §2 and §3): one home per inbox address. Sess reads every spelling of
+    // One home per inbox address. Sess reads every spelling of
     // the card's family (here: another letter case and hyphens, and the API origin) as its held
     // address; the connector keeps the read and the decision at the deployment's key for it, and
     // decides own addresses from its marks alone, before any request.
@@ -1275,7 +1275,7 @@ export function answerScenarios(
     });
 
     it(
-      'L-1030: every spelling of an inbox address reads and answers at one home: one start, another spelling resumes it, a different answer conflicts',
+      'every spelling of an inbox address reads and answers at one home: one start, another spelling resumes it, a different answer conflicts',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen, api } = spellings(card);
@@ -1302,7 +1302,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: a spelling never read finds no read and sends nothing (a miss is not proof); a lost reply is resolved only at the spelling it was sent to',
+      'a spelling never read finds no read and sends nothing (a miss is not proof); a lost reply is resolved only at the spelling it was sent to',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen, api } = spellings(card);
@@ -1328,7 +1328,7 @@ export function answerScenarios(
 
     for (const outcome of ['accepted', 'lost reply'] as const)
       it(
-        `L-1030: ${outcome}: across a purge, a fresh reread, a restart, expiry and revocation, no spelling starts the address again`,
+        `${outcome}: across a purge, a fresh reread, a restart, expiry and revocation, no spelling starts the address again`,
         withHarness(async (h) => {
           const card = new FakePublicLink('address');
           const { caseHyphen, api } = spellings(card);
@@ -1365,7 +1365,7 @@ export function answerScenarios(
       );
 
     it(
-      'L-1030: the original recovery holds with the address unavailable: the identical start and a follow-up go to the exchange without asking the address',
+      'the original recovery holds with the address unavailable: the identical start and a follow-up go to the exchange without asking the address',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen } = spellings(card);
@@ -1403,7 +1403,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: simultaneous spellings, with the lock lost, make one start; reads by two spellings at once share one home',
+      'simultaneous spellings, with the lock lost, make one start; reads by two spellings at once share one home',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen, api } = spellings(card);
@@ -1433,7 +1433,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: interrupted persistence: a call killed after its read and association were saved is resumed by the next; one killed at its claim sent nothing',
+      'interrupted persistence: a call killed after its read and association were saved is resumed by the next; one killed at its claim sent nothing',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen } = spellings(card);
@@ -1460,7 +1460,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: a spelling that now reads as another inbox is not associated anew and saves nothing; its first association keeps its recovery',
+      'a spelling that now reads as another inbox is not associated anew and saves nothing; its first association keeps its recovery',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen } = spellings(card);
@@ -1498,7 +1498,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: a read of an inbox address with no held address, or one of another family, is refused and saves nothing',
+      'a read of an inbox address with no held address, or one of another family, is refused and saves nothing',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const ops = card.operations();
@@ -1517,7 +1517,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: a start sent to one spelling and not resolved is not read or followed through another: refused, not retryable, nothing asked',
+      'a start sent to one spelling and not resolved is not read or followed through another: refused, not retryable, nothing asked',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const { caseHyphen, api } = spellings(card);
@@ -1647,12 +1647,12 @@ export function answerScenarios(
         }),
       );
 
-    // L-1030 §3, "one configured API/apex pair": a link that is not an inbox address has an exact
+    // "One configured API/apex pair": a link that is not an inbox address has an exact
     // path, so its home is known before any request: the deployment and the path, whichever origin
     // of the pair it is given on. Its secret goes only to the spelling it was made for.
     for (const kind of ['private', 'ask'] as const)
       it(
-        `L-1030: ${kind} link: either origin of the pair is one home: one read, one decision, one start; the other spelling sends nothing`,
+        `${kind} link: either origin of the pair is one home: one read, one decision, one start; the other spelling sends nothing`,
         withHarness(async (h) => {
           const store = await h.open(h.bindings.a);
           if (kind === 'private') {
@@ -1707,7 +1707,7 @@ export function answerScenarios(
         }),
       );
 
-    // L-1030 §2: own inbox addresses, decided before any request from this authority's marks.
+    // Own inbox addresses, decided before any request from this authority's marks.
     const address = (store: AnswerStore, path: string, resolution?: OwnAddressResolution) =>
       store.markOwnLink({
         schema: 1,
@@ -1721,7 +1721,7 @@ export function answerScenarios(
       });
 
     it(
-      'L-1030: own addresses: an exact own spelling and an unmatched spelling the own inbox wins are refused before any request; one another inbox holds exactly is read',
+      'own addresses: an exact own spelling and an unmatched spelling the own inbox wins are refused before any request; one another inbox holds exactly is read',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const held = new URL(card.href).pathname; // someone else's inbox: /a/chem-<hex>
@@ -1750,7 +1750,7 @@ export function answerScenarios(
     );
 
     it(
-      'L-1030: a digest-only address mark refuses, as uncertain, every inbox address it cannot exclude, before any request; private links, Asks and other authorities are not blocked, and a resolution lifts it',
+      'a digest-only address mark refuses, as uncertain, every inbox address it cannot exclude, before any request; private links, Asks and other authorities are not blocked, and a resolution lifts it',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const held = new URL(card.href).pathname;

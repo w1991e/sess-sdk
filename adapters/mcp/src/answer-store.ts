@@ -1,5 +1,5 @@
-// sess_answer's durable records (Sess Decision 0022 §4 A3, car e; the design's §3, §3a and §7 item
-// 4): the read served per authority and link, and one intent per authority, link and revision.
+// sess_answer's durable records: the read served per authority and link, and one intent per
+// authority, link and revision.
 //
 // The link is never stored. Records are keyed by the authority's binding, the link's digest and the
 // revision. An intent holds the round's fresh random secret (never derived from a grant or a key),
@@ -116,7 +116,7 @@ export interface AnswerIntentRecord {
    */
   privateLink?: string;
   /**
-   * L-1030: `linkDigest(origin, path)` of the link exactly as it was given when this decision was
+   * `linkDigest(origin, path)` of the link exactly as it was given when this decision was
    * claimed (its wire origin and spelling), where `linkDigest` is the resolved one (the deployment
    * and the held address). The secret and the request are sent only there: identity never moves a
    * secret. Absent on a record whose `linkDigest` is that literal itself.
@@ -144,7 +144,7 @@ export interface LinkReadRecord {
   /** `public`: a public link's card (its answer starts an exchange). Never on a private link's read. */
   door?: 'public';
   /**
-   * L-1031: set by the store, in the same step that admitted the intent made on this read
+   * Set by the store, in the same step that admitted the intent made on this read
    * (`claimIntent`). A consumed read admits nothing again: only a later read does. It is kept no
    * longer than any read (the retention, from `readAt`) and holds nothing of the answer.
    */
@@ -152,12 +152,12 @@ export interface LinkReadRecord {
 }
 
 /**
- * What a read observed of the stored read before it asked Sess (L-1031): its `readAt` and whether
+ * What a read observed of the stored read before it asked Sess: its `readAt` and whether
  * it was consumed, or null for none. `saveRead` takes it so that a read that began before an
  * answer was admitted cannot put the consumed read back (see `readSaveAllowed`).
  */
 export type ReadObservation = { readonly readAt: string; readonly consumed: boolean } | null | 'first';
-// `'first'` (L-1030): the read's key was not known before it asked Sess (an inbox address read by a
+// `'first'`: the read's key was not known before it asked Sess (an inbox address read by a
 // spelling this authority has no association for yet, whose held address only the read names), so
 // nothing of it was observed. Such a read is saved, but never over a consumption: it keeps a
 // consumed read consumed (`readSaveRecord`). It is never an observation made after the request.
@@ -168,7 +168,7 @@ export function observeRead(read: LinkReadRecord | undefined): Exclude<ReadObser
 }
 
 /**
- * L-1031, the one rule every store applies, inside the step that writes the read: a read may be
+ * The one rule every store applies, inside the step that writes the read: a read may be
  * saved over `stored` (this authority's live read of the link, or undefined) when it is later than
  * it, and, if `stored` is consumed, only when the read observed that same consumed read before it
  * asked Sess (a deliberate read made after the answer, not one that began before it). A read that
@@ -189,7 +189,7 @@ export function readSaveAllowed(
 
 /**
  * The record a store writes once `readSaveAllowed` holds: `record`, except that a `'first'` read over
- * a consumed read keeps it consumed (L-1030): a read whose key was unknown before it was made cannot
+ * a consumed read keeps it consumed: a read whose key was unknown before it was made cannot
  * show that it began after the admission, so it admits nothing the consumed read did not.
  */
 export function readSaveRecord(
@@ -201,15 +201,16 @@ export function readSaveRecord(
 }
 
 /**
- * L-1031 and L-1032, the one decision every store makes in `claimIntent`, inside its admission
+ * The one decision every store makes in `claimIntent`, inside its admission
  * step, given this authority's live intent at the key, its live read of the link and (a public
  * start's key) whether it holds that start's admission fact (`AnswerAdmissionRecord`):
  * - a live intent that is not refused is the decision: `recover` it (nothing is written, the read
  *   is not consumed, and the caller resumes it, never its own record);
  * - a public start whose admission fact is held with no intent at its key (the child's intent was
  *   purged or aged out) was started once already: the claim throws `AnswerStartSpent` and nothing
- *   is written, whatever read, commitment or answer it brings (the L-1031 determination: one initial public
- *   submission per authorized binding, entry and revision; a new read never authorizes another);
+ *   is written, whatever read, commitment or answer it brings (the public start rule: one initial
+ *   public submission per authorized binding, entry and revision; a new read never authorizes
+ *   another);
  * - otherwise `insert` the claimed record, which needs the matching unused read (the read the
  *   record was made on: same `readAt` and revision, not consumed) and, over a refused intent, a
  *   read later than the one the refused intent was made on. Without it the claim throws
@@ -256,7 +257,7 @@ export function checkClaimable(record: AnswerIntentRecord): void {
 }
 
 /**
- * L-1032, the one rule every store applies in `updateIntent`, inside the step that writes it: the
+ * The one rule every store applies in `updateIntent`, inside the step that writes it: the
  * update replaces `stored` (this authority's live intent at the key) only when it is the same
  * decision (the same commitment) at the version the writer last saw (`expectedUpdatedAt`), and the
  * update is later than it. A missing record (purged, aged out, another generation's) is never
@@ -277,7 +278,7 @@ export function updateAllowed(
 }
 
 /**
- * L-1031 (the L-1031 determination): the one fact a public start leaves at its parent, so that "a child,
+ * The public start rule: the one fact a public start leaves at its parent, so that "a child,
  * expiring read or prunable intent alone" is not what remembers it. Written by `claimIntent` in
  * the step that inserts a public start's intent, keyed by that intent's key (this authority and
  * generation, the public link's digest, revision 1). It holds nothing of the answer, the secret,
@@ -547,7 +548,7 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
 
-/** Version-checked decode of a saved admission fact (L-1031): exactly its members, nothing else. */
+/** Version-checked decode of a saved admission fact: exactly its members, nothing else. */
 export function decodeAdmission(raw: unknown, expectedKey: string): AnswerAdmissionRecord {
   const r = obj(raw);
   if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.answer-admission') corrupt();
@@ -602,7 +603,7 @@ export class AnswerLockBusy extends Error {
 }
 
 /**
- * Raised by `claimIntent` when the read the intent was made on is not there unused (L-1031): it
+ * Raised by `claimIntent` when the read the intent was made on is not there unused: it
  * was consumed by an earlier admission, replaced, aged out, or never saved. Nothing was written.
  */
 export class AnswerReadSpent extends Error {
@@ -614,7 +615,7 @@ export class AnswerReadSpent extends Error {
 
 /**
  * Raised by `claimIntent` when a public start's admission fact is held with no intent at its key
- * (L-1031): this authority started that public link once already, and nothing (a new read, a
+ *: this authority started that public link once already, and nothing (a new read, a
  * restart, another commitment) starts it again. Nothing was written.
  */
 export class AnswerStartSpent extends Error {
@@ -625,7 +626,7 @@ export class AnswerStartSpent extends Error {
 }
 
 /**
- * Raised by `saveRead` with an association (L-1030) that cannot be made without a second decision
+ * Raised by `saveRead` with an association that cannot be made without a second decision
  * or a rename: the digest to associate already holds a decision of its own, or is associated with
  * another key. Nothing was written.
  */
@@ -637,7 +638,7 @@ export class AnswerAliasConflict extends Error {
 }
 
 /**
- * L-1030: for one authority, an association of a link digest (`linkDigest` of an inbox address's
+ * For one authority, an association of a link digest (`linkDigest` of an inbox address's
  * origin and path as given, or of its resolved key) with `home`, the key its read and decision live
  * under: the deployment (the configured API/apex pair) and the held address, or an older key that
  * already held a decision there. Written only by `saveRead`, in the step that saves a verified read,
@@ -656,7 +657,7 @@ export interface AnswerAliasRecord {
 }
 
 /**
- * L-1030, the rule every store applies in `saveRead(record, context, observed, alias)` before it
+ * The rule every store applies in `saveRead(record, context, observed, alias)` before it
  * writes anything, in the same admission step, given the digest's existing association (if any)
  * and this authority's intent at the digest's own key for the read's revision: `write` the
  * association, `keep` the one already there, or throw `AnswerAliasConflict`. A digest that holds a
@@ -706,7 +707,7 @@ export function decodeAlias(raw: unknown, expectedKey: string): AnswerAliasRecor
 }
 
 /**
- * Raised by `updateIntent` and `saveRead` when the writer's view is stale (L-1031, L-1032): the
+ * Raised by `updateIntent` and `saveRead` when the writer's view is stale: the
  * record is gone or another decision, another call has moved it on, or (a read) an answer was
  * admitted after the read began. Nothing was written.
  */
@@ -736,14 +737,14 @@ export function isStoreError(
  *   record; a record of another authority under the same key is not disclosed.
  * - `claimIntent`/`updateIntent`/`saveRead` are durable before they return, whole or not at all; a
  *   failure is an AdapterError `STATE_STORE_ERROR`, and the caller sends nothing.
- * - One decision per key (L-1032): `claimIntent(record)` is one atomic step under the authority's
+ * - One decision per key: `claimIntent(record)` is one atomic step under the authority's
  *   admission: it returns the live intent already decided at `record.key` (not refused) unchanged,
  *   or inserts `record` and returns it (`claimDecision`). Two claims for one key, live or stale, end with
  *   one durable commitment, and both callers get it: from any number of processes for a store whose
  *   admission spans them (a hosted store's transaction); within one server process per profile for
  *   the local store, whose admission lock is that process's (the supported boundary). Nothing
  *   else creates an intent: an update never inserts.
- * - One read, one admission (L-1031): the claim that inserts consumes, in that same step, the read
+ * - One read, one admission: the claim that inserts consumes, in that same step, the read
  *   the record was made on (same `readAt` and revision, not yet consumed; over a refused intent, a
  *   later read than the refused one's), and refuses with `AnswerReadSpent`, writing nothing, when
  *   there is none. `saveRead(record, context, observed)` writes a read only by `readSaveAllowed`:
@@ -751,7 +752,7 @@ export function isStoreError(
  *   before it asked Sess) is that consumed read; otherwise it throws `AnswerIntentStale` and writes
  *   nothing. So a read that began before an admission never re-arms it, also after the intent was
  *   purged while the read was kept. A consumed read is kept no longer than any read.
- * - One public start (L-1031): the claim that inserts a public start (`door`
+ * - One public start: the claim that inserts a public start (`door`
  *   `public`) writes its `AnswerAdmissionRecord` in that same step, at the parent (a hosted store
  *   ends it with the Ask or inbox of `context.publicLink`, never with the child Session, and keeps
  *   it as long as that parent can be answered or the authority lives, whichever ends first). While
@@ -760,19 +761,19 @@ export function isStoreError(
  *   re-arms it. The `updateIntent` that saves the start as `refused` (a refusal Sess proved before
  *   acceptance) removes it in the same step (`admissionReleased`). A store that cannot keep it that
  *   long must refuse the start rather than let it lapse while the parent is still answerable.
- * - One home per inbox address (L-1030): `saveRead(record, context, observed, alias)` writes the
+ * - One home per inbox address: `saveRead(record, context, observed, alias)` writes the
  *   association of `alias` with `record.linkDigest` (`aliasOf`) and the read in one admission step,
  *   the association first, by `aliasDecision` checked inside that step (a digest holding an intent
  *   of its own, or associated elsewhere, throws `AnswerAliasConflict` and writes nothing).
  *   `loadAlias` finds it from then on, across restarts; it is never moved, replaced or removed
  *   while the store keeps the address's admission fact. A read saved `'first'` over a consumed read
  *   stays consumed (`readSaveRecord`).
- * - Own inbox addresses (L-1030): a mark of kind `address` may carry its `resolution` (the family,
+ * - Own inbox addresses: a mark of kind `address` may carry its `resolution` (the family,
  *   the other exact holders and the fallback, from Sess-Inbox-Resolution). `markOwnLink` over an
  *   existing mark keeps a resolution the new record lacks (`mergeOwnMark`), in one step; a new
  *   resolution replaces it. `ownAddresses(family)` returns this authority's marks of that family
  *   and whether any address mark has no resolution.
- * - Fenced updates (L-1032): `updateIntent(record, expectedUpdatedAt)` writes only by
+ * - Fenced updates: `updateIntent(record, expectedUpdatedAt)` writes only by
  *   `updateAllowed`: the live intent at the key has the same commitment and exactly
  *   `expectedUpdatedAt`, and `record.updatedAt` is later; otherwise `AnswerIntentStale`, nothing
  *   written. A purged, aged-out or other generation's record is not recreated, and a writer whose
@@ -813,7 +814,7 @@ export interface AnswerStore {
    * `context`: what the store may use to end the read with its Session (never part of the record).
    * `observed`: what the read saw of the stored read before it asked Sess (`observeRead`); absent
    * means null (none). Written only by `readSaveAllowed`, else `AnswerIntentStale`. Saved as
-   * `readSaveRecord` says. `alias` (L-1030): a digest to associate with `record.linkDigest` in the
+   * `readSaveRecord` says. `alias`: a digest to associate with `record.linkDigest` in the
    * same step, by `aliasDecision`, before the read is written; `AnswerAliasConflict` writes nothing.
    * A home is never itself associated: a read at a digest that holds an association (`loadAlias`)
    * throws `AnswerAliasConflict` in that same step and writes nothing (no chain), with no helper.
@@ -824,7 +825,7 @@ export interface AnswerStore {
     observed?: ReadObservation,
     alias?: string,
   ): Promise<void>;
-  /** L-1030: the association of `digest` (`aliasKey(binding, digest)`), or undefined. */
+  /** The association of `digest` (`aliasKey(binding, digest)`), or undefined. */
   loadAlias(digest: string): Promise<AnswerAliasRecord | undefined>;
   loadIntent(key: string): Promise<AnswerIntentRecord | undefined>;
   /**
@@ -858,7 +859,7 @@ export interface AnswerStore {
   markOwnLink(record: OwnLinkRecord, reservation?: OwnLinkReservation): Promise<void>;
   hasOwnLink(digest: string): Promise<boolean>;
   /**
-   * L-1030: this authority's inbox address marks whose resolution is of `family` (`ownLinkDigest` of
+   * This authority's inbox address marks whose resolution is of `family` (`ownLinkDigest` of
    * the family's path), and whether it holds any address mark with no resolution (a digest-only mark,
    * as 0.10 and a create with no `Sess-Inbox-Resolution` wrote it). Another authority's or
    * generation's marks are never counted.
@@ -910,7 +911,7 @@ export interface OwnLinkRecord {
   /** `link` (a private or Ask link, which ages out) or `address` (an inbox address, which does not). */
   kind: 'link' | 'address';
   /**
-   * L-1030, an address only: how Sess's resolver holds it, from a checked Sess-Inbox-Resolution of
+   * An address only: how Sess's resolver holds it, from a checked Sess-Inbox-Resolution of
    * an owner operation on this inbox (create, retrieve, share, pause, retire). Absent: a digest-only
    * mark, which tells nothing about the other spellings of its family.
    */
@@ -918,7 +919,7 @@ export interface OwnLinkRecord {
   createdAt: string;
 }
 
-/** An own address's resolution (L-1030): digests only, never a name. */
+/** An own address's resolution: digests only, never a name. */
 export interface OwnAddressResolution {
   /** `ownLinkDigest` of the family's path (`/a/` and the held name without hyphens). */
   family: string;
@@ -935,7 +936,7 @@ export interface OwnAddresses {
 }
 
 /**
- * L-1030, the selector every caller applies before any request to an inbox address whose own digest
+ * The selector every caller applies before any request to an inbox address whose own digest
  * is `digest` and whose family's own addresses are `own`, after `hasOwnLink(digest)` (an exact own
  * mark) found none: `own` when one of this authority's inboxes opens it (no exact holder of the
  * spelling is listed by a mark of the family, and that mark is the fallback winner); `uncertain`
@@ -1079,11 +1080,11 @@ export class ProfileAnswerStore implements AnswerStore {
   readonly #intents: string;
   readonly #reads: string;
   readonly #files: string;
-  /** Public starts' admission facts (L-1031), by intent key. */
+  /** Public starts' admission facts, by intent key. */
   readonly #admitted: string;
-  /** Inbox addresses' associations (L-1030), by `aliasKey`. */
+  /** Inbox addresses' associations, by `aliasKey`. */
   readonly #aliases: string;
-  /** Each authority's index of its inbox address marks (L-1030). */
+  /** Each authority's index of its inbox address marks. */
   readonly #addresses: string;
   readonly #lock = new KeyedLock();
   readonly #now: () => Date;
@@ -1135,7 +1136,7 @@ export class ProfileAnswerStore implements AnswerStore {
       } catch {
         existing = undefined; // an unreadable mark is replaced by this one, as before
       }
-      // L-1030: an address is listed in the authority's index before its mark is written, so the
+      // An address is listed in the authority's index before its mark is written, so the
       // index never lacks a mark (a listed digest with no mark is skipped when read).
       if (snapshot.kind === 'address') await this.#indexAddress(snapshot.linkDigest);
       await this.#write(this.#own, path, mergeOwnMark(existing, snapshot));
@@ -1143,7 +1144,7 @@ export class ProfileAnswerStore implements AnswerStore {
     });
   }
 
-  /** The authority's index of its address marks (L-1030): `addresses/oi_<authority>.json`. */
+  /** The authority's index of its address marks: `addresses/oi_<authority>.json`. */
   #indexPath(): string {
     return join(
       this.#addresses,
@@ -1187,7 +1188,8 @@ export class ProfileAnswerStore implements AnswerStore {
 
   /**
    * Inside the own admission step: the authority's address digests, from its index, or (none yet:
-   * marks written before L-1030) from one scan of the profile's marks, which then writes the index.
+   * marks written before the index existed) from one scan of the profile's marks, which then
+   * writes the index.
    * Mark files that cannot be read are listed by name and rechecked on every call (never a saved
    * flag): one that names another authority is dropped, one that becomes readable is counted, and
    * one still unreadable is reported (`STATE_STORE_ERROR`), not guessed at.
@@ -1421,8 +1423,8 @@ export class ProfileAnswerStore implements AnswerStore {
     const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
     assertBindingAccess(snapshot.binding, this.binding);
     if (alias !== undefined && !LINK_DIGEST.test(alias)) corrupt();
-    // In the admission step a claim consumes reads in, so the two never interleave (L-1031); the
-    // association (L-1030) is decided and written in the same step, before the read.
+    // In the admission step a claim consumes reads in, so the two never interleave; the
+    // association is decided and written in the same step, before the read.
     await this.#admit(this.#intents, async () => {
       // A home is never itself associated (no chain): a read there would make a second home.
       if ((await this.loadAlias(snapshot.linkDigest)) !== undefined) throw new AnswerAliasConflict();
@@ -1471,7 +1473,7 @@ export class ProfileAnswerStore implements AnswerStore {
   }
 
   /**
-   * One admission step per authority (#115-1, L-1031, L-1032): the decision at the key, the room,
+   * One admission step per authority: the decision at the key, the room,
    * the intent and its read's consumption. A file system has no transaction: the intent is written
    * first and put back as it was if the read cannot be consumed, so a failed claim leaves neither.
    * (A crash between the two leaves the intent with its read unconsumed: the intent is found first
@@ -1552,7 +1554,7 @@ export class ProfileAnswerStore implements AnswerStore {
         }
         if (unresolved(intent)) open++;
         else if (Date.parse(intent.updatedAt) < cutoff) {
-          // L-1031: a public start's intent ages out; the fact that it started does not. One saved
+          // A public start's intent ages out; the fact that it started does not. One saved
           // before the fact existed gets it now (its parent's kind unknown: kept as an address's,
           // the longer). A refused one was no start: its fact, if a crash left one, goes with it.
           if (intent.door === 'public') {

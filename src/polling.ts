@@ -31,7 +31,7 @@ function instant(value: unknown): number | undefined {
 /**
  * The link's state as read and the instant it ends for good as far as this read shows: its
  * horizon while the person can still extend it (an extension left), else its deadline
- * (`action_expires_at`). No state from a runtime before link timing (Decision 0009 Amendment 10).
+ * (`action_expires_at`). No state from a runtime before link timing.
  */
 function linkEnd(session: InteractiveSession): { state: string | undefined; endsAt: number | undefined } {
   const v = session as {
@@ -107,7 +107,7 @@ export async function waitForResponse(
         );
       if (session.revision > revision)
         throw ended('REVISION_SUPERSEDED', 'The requested unanswered revision was superseded.');
-      // The link's end (Decision 0009 Amendments 7 and 10): an answer accepted while the link
+      // The link's end (link timing): an answer accepted while the link
       // was live is in every later read. The runtime clock is the response's HTTP Date (at or
       // before the read), else this machine's. Nothing is completed here.
       // - live or lapsed: the Session is still open (a lapsed link takes no answer, but the

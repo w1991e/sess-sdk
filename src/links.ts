@@ -1,4 +1,4 @@
-// Sess Decision 0022 car d (Sess L-853; §3.1, §3.6, §3.7, §4 A3): reading and answering a person's
+// Reading and answering a person's
 // private Sess link as an agent, with no API key. Three requests, all to the link itself:
 //
 //   readLink    GET  LINK       Accept: application/json  the link's state and question
@@ -11,10 +11,10 @@
 // client event ID made once per decision (`newLinkGrant`) and reused on every retry, so a resend
 // returns the first send's acknowledgment, never a second answer. An uncertain outcome is
 // `unknown_outcome`, never success. Answer a link only when it was given to you to answer and your
-// user's instructions cover the answer (Decision 0022 §4 A4).
+// user's instructions cover the answer.
 //
 // Today only a private link (`/n/…` or `/s/…`) is read here; public links (an Ask's, an address)
-// come with Sess's car g. The read's `help` member arrives with Sess's car c: it is optional here
+// come later. The read's `help` member arrives with a later Sess runtime: it is optional here
 // until then.
 import { createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
@@ -41,7 +41,7 @@ export interface LinkOptions extends RequestOptions {
 export type LinkReadState = 'active' | 'waiting' | 'completed';
 
 /**
- * Sess's own short instructions for an agent, the same on every link (Sess car c). Never the
+ * Sess's own short instructions for an agent, the same on every link. Never the
  * sender's text. Optional until Sess serves it; each member is optional for the same reason.
  */
 export interface LinkHelp {
@@ -77,7 +77,7 @@ export interface LinkRead {
   response_schema?: Record<string, unknown>;
   /** Only while `waiting`: whether the sender can ask again on this link. */
   can_receive_next?: boolean;
-  /** Sess's own instructions (optional until Sess's car c serves them). */
+  /** Sess's own instructions (optional until Sess serves them). */
   help?: LinkHelp;
 }
 
@@ -362,7 +362,7 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
       retry: 'safe',
       parse: decodeLinkRead,
       pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
-      // L-1030: an inbox's address reads with the held address Sess read it by, required and
+      // An inbox's address reads with the held address Sess read it by, required and
       // checked (inbox-resolution.ts); a private link's or an Ask's read has none to require.
       ...(ADDRESS_PATH.test(path)
         ? {

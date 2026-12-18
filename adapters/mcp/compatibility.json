@@ -111,7 +111,7 @@
       "negotiatedProtocol": "2025-11-25",
       "tested": [
         "initialize and tools/list from the packed, installed bin",
-        "2026-10-14, current: sess_request, sess_response (waiting, needs_resume, verified answered), sess_publish (round-2, identical replay, differing replay refused) and sess_complete against an isolated local SESS runtime from a fresh clone of w1991e/sess at 405418ab252892d664dbab5d145acf19c79e0d73 (human form answered 303); opt-in runtime-round script",
+        "2026-10-14, current: sess_request, sess_response (waiting, needs_resume, verified answered), sess_publish (round-2, identical replay, differing replay refused) and sess_complete against an isolated local SESS runtime from a fresh clone of the Sess runtime at 405418ab252892d664dbab5d145acf19c79e0d73 (human form answered 303); opt-in runtime-round script",
         "older (superseded by the entry above): the same round against sess 821f97d (human form answered 200)",
         "request cancellation of sess_response",
         "sess_ask creates one Session through the request operation (unit test over the in-memory MCP transport)"

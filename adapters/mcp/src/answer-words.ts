@@ -1,22 +1,21 @@
-// sess_answer's words, in one place (Sess Decision 0022 car e; the design's §4, §5 and §6).
+// sess_answer's words, in one place.
 //
 // SIGNED, 14 December 2026, word for word: the scope's name, the tool's title, the Allow page's
 // line (since replaced by CA-06's, signed 15 December, below), the tool's description and A4's four
 // rules (rules 3 and 4 re-signed on 16 December, below);
 // and the developer lines: the arguments, the accepted summary and the refusals in ANSWER_MESSAGES.
-// SIGNED, 15 December 2026 (Fable's developer lines, section 2): PROPOSED_MESSAGES (still named for
-// how they came) and PUBLIC_LINK_NOTE, with her two changes. WORDS lists which is which, and a test
-// refuses an export that is in neither list. Change a word only here.
+// SIGNED, 15 December 2026 (the developer lines, section 2): PROPOSED_MESSAGES (still named for
+// how they came) and PUBLIC_LINK_NOTE, with the signer's two changes. WORDS lists which is which,
+// and a test refuses an export that is in neither list. Change a word only here.
 //
-// One rule for every message (#1920): "Nothing was sent" only where no request left the connector.
+// One rule for every message: "Nothing was sent" only where no request left the connector.
 
 /** The OAuth scope that lists and allows sess_answer on a hosted connection, beside `sess:interact`. */
 export const ANSWER_SCOPE = 'sess:answer';
 
 /**
  * The guide's four rules (A4), as signed: rules 1 and 2 as signed on 14 December; rules 3 and 4 as
- * signed on 16 December (rule 4's last sentence as re-signed later that day). Sess
- * Decision 0022 §4 quotes the earlier proposal and is being amended to these words. The skills take
+ * signed on 16 December (rule 4's last sentence as re-signed later that day). The skills take
  * the same words at their own releases. Change them only with a new signature.
  */
 export const A4_RULES = [
@@ -31,9 +30,8 @@ export const ANSWER_TITLE = 'Read or answer a Sess link you were given';
 
 /**
  * The Allow page's line for ANSWER_SCOPE (Sess shows it; written here so the two stay one). CA-06's
- * words, signed by the owner 2026-12-15 about 03:58Z item 5d, taken here by Fable message 845
- * item 2d. AX-01's wording ("It can also read and answer Sess links for you") is retired with this
- * change.
+ * words, signed 2026-12-15. AX-01's wording ("It can also read and answer Sess links for you") is
+ * retired with this change.
  */
 export const ANSWER_CONSENT_LINE = 'It can send answers on your behalf. Reading alone sends no answer.';
 
@@ -115,8 +113,8 @@ export const ANSWER_MESSAGES = {
 } as const;
 
 /**
- * The messages the code needs beyond the first signed lines, signed by Fable on 15 December 2026
- * (developer lines, section 2; `storeInconsistent` with her change). Where Sess refused a send, the
+ * The messages the code needs beyond the first signed lines, signed on 15 December 2026
+ * (developer lines, section 2; `storeInconsistent` with the signer's change). Where Sess refused a send, the
  * message says so and never "Nothing was sent".
  */
 export const PROPOSED_MESSAGES = {
@@ -138,23 +136,23 @@ export const PROPOSED_MESSAGES = {
 
 /**
  * The read's note at a public link (an Ask's link or an inbox's address), where the answer starts
- * the answerer's own exchange and this server continues in it. Signed by Fable on 15 December 2026,
- * with her change ("the public link" for "here"), then in her shorter form (message 829 item 1 h):
+ * the answerer's own exchange and this server continues in it. Signed on 15 December 2026,
+ * with one change ("the public link" for "here"), then in a shorter signed form:
  * it reads the exchange again and promises no follow-up.
  */
 export const PUBLIC_LINK_NOTE =
   'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.';
 
 /**
- * Proposed, not signed (L-1031, for Fable): lines the code needs that no signed line says truly.
+ * Proposed, not signed: lines the code needs that no signed line says truly.
  * Replace a line here once it is signed, and move it to a signed table.
  */
 export const UNSIGNED_MESSAGES = {
   /**
    * A read that crossed an answer's admission (its read is consumed): not kept. Changed again (the
    * audit after the review of 16 December): the consumed read may have been saved again by another read, so the
-   * line no longer says the answer was saved during this read. Changed (L-1031,
-   * the L-1031 determination): a new read is no new chance to answer the same revision, nor a public link
+   * line no longer says the answer was saved during this read. Changed (the
+   * public start rule): a new read is no new chance to answer the same revision, nor a public link
    * twice, so the line no longer says it is.
    */
   readCrossedAnswer:
@@ -166,26 +164,26 @@ export const UNSIGNED_MESSAGES = {
   readCrossedRead:
     'Other reads of this link were saved while this one was in progress, so it was not kept. No answer was sent; the same call can be repeated.',
   /**
-   * L-1031: a public link (an Ask's link or an inbox's address) whose one start this connection has
+   * A public link (an Ask's link or an inbox's address) whose one start this connection has
    * reserved (its admission fact), with that start's record gone: no new read starts another. The
    * fact proves a reservation, not a sent or accepted answer (the review of 16 December, its sentence).
    */
   publicStartSpent: 'This connection cannot start another exchange from this link. This call sent no answer.',
   /**
-   * L-1030: an inbox address this connection cannot tell from one of its own inboxes (it holds an
+   * An inbox address this connection cannot tell from one of its own inboxes (it holds an
    * inbox mark saved before it learned how Sess resolves addresses). Refused before any request.
    */
   ownAddressUncertain:
     'This address may open one of your own inboxes, and this server cannot tell yet, so it was not read. If it is not yours, open each of your inboxes once with sess_response, then call again. Nothing was read or sent.',
   /**
-   * L-1030: a spelling of an inbox address that cannot be tied to what this connection holds for it
+   * A spelling of an inbox address that cannot be tied to what this connection holds for it
    * (an earlier read or answer by this spelling now reads elsewhere, or it holds a decision of its
    * own). The read request was made; no answer was sent, and the read was not kept.
    */
   spellingConflict:
     'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept and no answer was sent. Use the address exactly as you first used it.',
   /**
-   * L-1030: an answer begun at one spelling of a link (an inbox address, or a private or Ask link on
+   * An answer begun at one spelling of a link (an inbox address, or a private or Ask link on
    * the other origin of the pair) is sent and resolved only at that spelling. Refused before any
    * request; it says nothing of whether the answer reached Sess.
    */

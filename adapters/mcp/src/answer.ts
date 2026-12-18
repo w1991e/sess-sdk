@@ -1,5 +1,5 @@
-// sess_answer (Sess Decision 0022 §4 A3, car e): reading a Sess link the agent was given, and
-// answering it with the saved intent of the design's §3a, resolved as its §5 and §5a say.
+// sess_answer: reading a Sess link the agent was given, and answering it with a saved intent,
+// resolved as below.
 //
 // Call 1, `{ link }`, reads: it sends nothing, makes no secret, and records the read it served for
 // this authority and link. Call 2, `{ link, revision, action, data }`, answers: under one lock per
@@ -64,7 +64,7 @@ export interface LinkReadView {
   /** `public`: a public link's card (an Ask's link or an inbox's address): its answer starts an exchange. */
   door?: 'public';
   /**
-   * An inbox address's read only (L-1030): the held address Sess read it by (the SDK's checked
+   * An inbox address's read only: the held address Sess read it by (the SDK's checked
    * `meta.heldAddressPath`), required there: `/a/` and the stored name. Never in a result.
    */
   heldPath?: string;
@@ -156,7 +156,7 @@ export const ANSWER_WAIT_MS = 30_000;
 /** The largest file a hosted result returns as data. */
 export const MAX_RETURNED_FILE_BYTES = 512 * 1024;
 /**
- * `help`'s members the tool relays: `what` alone (Fable message 832 item 4). The others are right
+ * `help`'s members the tool relays: `what` alone (as signed). The others are right
  * for an agent with no connector (`answer`, `wait` and `keep` describe requests to the link itself;
  * `guide` and `skill` are addresses of instructions), and in a tool's result would be a second
  * procedure beside the tool's own. Any other member is ignored.
@@ -214,14 +214,14 @@ export function parseAnswerLink(
   return { origin: url.origin, path: url.pathname, href: `${url.origin}${url.pathname}` };
 }
 
-/** A held address path (L-1030): `/a/` and a stored name (lower case, its own hyphens). */
+/** A held address path: `/a/` and a stored name (lower case, its own hyphens). */
 const HELD_PATH = /^\/a\/(?=[a-z0-9-]{1,40}$)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** An address name's case/hyphen family. */
 const familyOf = (name: string) => name.toLowerCase().replace(/-/g, '');
 
 /**
- * The deployment's one origin for resolved keys (L-1030): of the configured API/apex pair that
+ * The deployment's one origin for resolved keys: of the configured API/apex pair that
  * `parseAnswerLink` accepts, the apex (the API origin without its `api.`), or the API origin when it
  * has no `api.` host. Never a host from a link.
  */
@@ -236,7 +236,7 @@ const wireDigest = (href: string) => {
   return linkDigest(url.origin, url.pathname);
 };
 
-/** True when `href` is the spelling `intent`'s secret was made for (L-1030). */
+/** True when `href` is the spelling `intent`'s secret was made for. */
 const sameWire = (href: string, intent: AnswerIntentRecord) =>
   wireDigest(href) === (intent.wire ?? intent.linkDigest);
 
@@ -374,7 +374,7 @@ export async function rememberOwnLink(
   now: () => Date = () => new Date(),
   reservation?: OwnLinkReservation,
   /**
-   * L-1030, an address only: the SDK's checked Sess-Inbox-Resolution of the owner operation that
+   * An address only: the SDK's checked Sess-Inbox-Resolution of the owner operation that
    * returned it. Kept (as digests) only when its held path is this address's own and its family
    * that of the name; otherwise the mark is digest-only, as without one.
    */
@@ -452,7 +452,7 @@ export class LinkAnswering {
       this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'own_link' });
       throw new AdapterError('NOT_ANSWERABLE', M.ownLink);
     }
-    // L-1030: another spelling of an inbox address may open one of this authority's own inboxes.
+    // Another spelling of an inbox address may open one of this authority's own inboxes.
     // Decided from its marks alone (no request, no management call): the fallback winner's own
     // family, or a digest-only mark that nothing here can exclude (refused as uncertain).
     if (ADDRESS_PATH.test(link.path)) {
@@ -471,7 +471,7 @@ export class LinkAnswering {
   }
 
   /**
-   * Where this authority keeps a link's read and decision, before any request (L-1030): a private
+   * Where this authority keeps a link's read and decision, before any request: a private
    * link's or an Ask's by the link as given; an inbox address's by the decision found at the
    * literal (the address as given), else by the literal's association, else not known until a read
    * names the held address (`known` false: the literal for now).
@@ -514,13 +514,13 @@ export class LinkAnswering {
       } catch {
         next = undefined;
       }
-      // On its own origin, which `#started` checked was the start's (L-1030: the call may spell the
+      // On its own origin, which `#started` checked was the start's (the call may spell the
       // public link on the other origin of the pair; the exchange is still read where it is).
       if (next === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
       return { ...next, digest: linkDigest(deploymentOrigin(this.#o.apiOrigin), next.path), continued: true };
     }
     if (start.state === 'refused' || (start.state === 'pending' && !start.sendBegun)) return given;
-    // L-1030: sent to another spelling, it is resolved only there (as `#resume` refuses).
+    // Sent to another spelling, it is resolved only there (as `#resume` refuses).
     if (!sameWire(link.href, start)) {
       this.#o.diagnostics('answer_unknown', { stage: 'spelling' });
       throw new AdapterError('OUTCOME_UNKNOWN', U.otherSpelling, false);
@@ -533,7 +533,7 @@ export class LinkAnswering {
     const given = await this.#link(raw);
     const at = await this.#home(given);
     const link = await this.#route(given, at.home);
-    // L-1031: what this read saw of the stored read before asking Sess. Its save is bound to it, so
+    // What this read saw of the stored read before asking Sess. Its save is bound to it, so
     // a read that began before an answer was admitted cannot put the consumed read back.
     const early = observeRead(await this.#o.store.loadRead(link.digest));
     let view: LinkReadView;
@@ -571,7 +571,7 @@ export class LinkAnswering {
     // continuation is a private exchange's read, never a card.
     const card = !link.continued && (view.door === 'public' || ADDRESS_PATH.test(link.path));
     if (card && view.revision !== 1) throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
-    // L-1030: an inbox address's read names its held address; the read and any decision live at
+    // An inbox address's read names its held address; the read and any decision live at
     // the deployment's key for it, and the spelling given is associated with that key in the step
     // that saves the read, so every later call with it finds them before any request.
     let digest = link.digest;
@@ -644,7 +644,7 @@ export class LinkAnswering {
   }
 
   /**
-   * Saves a read bound to what it observed (L-1031). Reads of one link are saved with strictly
+   * Saves a read bound to what it observed. Reads of one link are saved with strictly
    * increasing readAt, so "a later read" is never a tie. A read that crossed another read is saved
    * again after it, once; one that crossed an answer's admission (the stored read is now consumed,
    * and was not when this read began) is not saved: the identical call reads again.
@@ -680,7 +680,7 @@ export class LinkAnswering {
       if (crossedAdmission) {
         // Not retryable: the store cannot tell a host's automatic re-read from the agent's
         // deliberate one. (No later read re-arms the answer: at a private link the revision moved
-        // on, and at a public link the start's admission fact stays at the parent, L-1031.)
+        // on, and at a public link the start's admission fact stays at the parent.)
         this.#o.diagnostics('answer_read_failed', { code: 'crossed_answer' });
         throw new AdapterError('NOT_ANSWERABLE', U.readCrossedAnswer, false);
       }
@@ -696,7 +696,7 @@ export class LinkAnswering {
   }
 
   /**
-   * L-1030: this spelling of an inbox address cannot be associated with where it reads now without
+   * This spelling of an inbox address cannot be associated with where it reads now without
    * a second decision or a move (it holds a decision of its own, or was associated with another
    * inbox). Nothing is saved, so it starts nothing; the spelling first used keeps its recovery.
    */
@@ -711,7 +711,7 @@ export class LinkAnswering {
     signal?: AbortSignal,
   ): Promise<LinkAnswerResult> {
     const given = await this.#link(args.link);
-    // L-1030: the literal's decision, else its association, before any request; a spelling with
+    // The literal's decision, else its association, before any request; a spelling with
     // neither finds no read, and nothing is sent (a miss is not proof that nothing was decided).
     const link = await this.#route(given, (await this.#home(given, args.revision)).home, args.revision);
     const digest = link.digest;
@@ -785,7 +785,7 @@ export class LinkAnswering {
       readAt: read.readAt,
       // At a public card the answer is the start of an exchange; its intent is saved before the start.
       ...(read.door === 'public' ? { door: 'public' as const } : {}),
-      // L-1030: the spelling its secret is sent to, when the decision lives under another key.
+      // The spelling its secret is sent to, when the decision lives under another key.
       ...(wireDigest(href) !== digest ? { wire: wireDigest(href) } : {}),
       state: 'pending',
       sendBegun: false,
@@ -800,7 +800,7 @@ export class LinkAnswering {
     try {
       decided = await store.claimIntent(fresh, this.#contexts.get(fresh));
     } catch (error) {
-      // L-1031 (the L-1031 determination): a public link whose one start this authority reserved (its
+      // The public start rule: a public link whose one start this authority reserved (its
       // admission fact; whether that start was sent or accepted is not known here). Its intent is
       // gone (purged or aged out), and neither a new read nor a restart authorizes another start:
       // nothing is sent, and the refusal is not retryable.
@@ -808,7 +808,7 @@ export class LinkAnswering {
         this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'public_start' });
         throw new AdapterError('NOT_ANSWERABLE', U.publicStartSpent, false);
       }
-      // L-1031: the read was consumed by an earlier admission (whose intent may since be gone), or
+      // The read was consumed by an earlier admission (whose intent may since be gone), or
       // replaced: it admits nothing again. (At a private link a deliberate new read does, for the
       // link's next revision; at a public link nothing does, above.)
       if (isStoreError(error, 'AnswerReadSpent')) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
@@ -817,7 +817,7 @@ export class LinkAnswering {
       throw error;
     }
     if (decided.clientEventId === fresh.clientEventId) return this.#send(href, fresh, signal);
-    // L-1032: another call decided this intent first (one whose lock this call's took over, or that
+    // Another call decided this intent first (one whose lock this call's took over, or that
     // took over this call's): that decision is the one, and this call only resumes it.
     this.#contexts.set(decided, context(decided.door));
     if (decided.requestDigest !== wanted) throw new AdapterError('ANSWER_CONFLICT', M.conflict);
@@ -826,7 +826,7 @@ export class LinkAnswering {
 
   async #resume(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
     if (intent.state === 'accepted') return this.#accepted(href, intent, signal);
-    // L-1030: a secret is sent only to the spelling it was made for, never moved to another.
+    // A secret is sent only to the spelling it was made for, never moved to another.
     if (!sameWire(href, intent)) {
       this.#o.diagnostics('answer_unknown', { stage: 'spelling' });
       throw new AdapterError('OUTCOME_UNKNOWN', U.otherSpelling, false);
@@ -840,7 +840,7 @@ export class LinkAnswering {
   }
 
   /**
-   * Saves a change, fenced (L-1032): only over the version this call last saved or loaded, of
+   * Saves a change, fenced: only over the version this call last saved or loaded, of
    * this same decision; a stale one (the record gone, or moved on by a call that took over) writes
    * nothing and is reported as a live call (M.busy). A failure is reported unless `quiet`, and
    * nothing is assumed about what is saved. `updatedAt` is strictly increasing, so a version is
@@ -934,12 +934,12 @@ export class LinkAnswering {
    * by the identical start, which returns the same exchange and never starts a second.
    */
   async #keepAt(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<string | undefined> {
-    // L-1030: Keep is asked with the secret only at the spelling it was made for.
+    // Keep is asked with the secret only at the spelling it was made for.
     if (intent.door !== 'public') return sameWire(href, intent) ? href : undefined;
     if (intent.privateLink !== undefined) return intent.privateLink;
-    if (!sameWire(href, intent)) return undefined; // L-1030: only the identical start, at its own spelling
+    if (!sameWire(href, intent)) return undefined; // only the identical start, at its own spelling
     try {
-      // L-1032: fenced before the resend, so a call that lost this decision sends nothing.
+      // Fenced before the resend, so a call that lost this decision sends nothing.
       await this.#update(intent, {});
       const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
@@ -963,7 +963,7 @@ export class LinkAnswering {
       await this.#update(intent, { state: 'accepted', acceptedBy: 'file' }, true);
       return this.#deliver(intent, file);
     }
-    // L-1032: fenced before the exact resend, so a call that lost this decision sends nothing (a
+    // Fenced before the exact resend, so a call that lost this decision sends nothing (a
     // stale one is a live call's: M.busy). Outside the catch below, which reads only Sess's reply.
     await this.#update(intent, {});
     try {

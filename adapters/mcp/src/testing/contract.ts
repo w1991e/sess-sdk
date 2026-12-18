@@ -101,7 +101,7 @@ export function claimable(intent: AnswerIntentRecord, readAt = intent.readAt ?? 
 }
 
 /**
- * Puts `final` in the store the only way an intent gets there (L-1031, L-1032): a read saved for
+ * Puts `final` in the store the only way an intent gets there: a read saved for
  * its link, the claim of the new decision on that read, then one fenced update to `final` (unless
  * `final` is the claimed record itself). `full` is the same decision with its secret and data, for
  * a `final` saved without them (settled).
@@ -242,7 +242,7 @@ export function answerStoreContract(
         const card: LinkReadRecord = { ...readFor(h.bindings.a), revision: 1, door: 'public' };
         await seedIntent(a, start, start, ask);
         await a.saveRead(card, address);
-        // Changed expectation (L-1032): an update is later than the version it replaces.
+        // Changed expectation (fenced updates): an update is later than the version it replaces.
         const unknown = { ...start, state: 'unknown' as const, sendBegun: true, updatedAt: later(start) };
         await a.updateIntent(unknown, start.updatedAt, ask);
         const again = await h.open(h.bindings.a);
@@ -281,7 +281,7 @@ export function answerStoreContract(
         await expect(a.updateIntent(bad, NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
         const unsent = { ...intentFor(h.bindings.a, 5, 'unknown'), sendBegun: false };
         await expect(a.updateIntent(unsent, NOW)).rejects.toMatchObject({ code: 'STATE_STORE_ERROR' });
-        // A claim is a new decision only: pending, nothing sent, made on a read (L-1032).
+        // A claim is a new decision only: pending, nothing sent, made on a read.
         const mine = intentFor(h.bindings.a, 6);
         await a.saveRead(readOf(mine));
         for (const notNew of [
@@ -304,7 +304,7 @@ export function answerStoreContract(
         const last = intentFor(h.bindings.a, 998, 'accepted'); // accepted, no file returned yet
         await seedIntent(a, last);
         // Full: a new unresolved intent is refused and nothing is saved, nor its read consumed
-        // (L-1031: the claim is whole or not at all).
+        // (the claim is whole or not at all).
         const over = intentFor(h.bindings.a, 997);
         await a.saveRead(readOf(over));
         await expect(a.claimIntent(claimable(over))).rejects.toMatchObject({ code: 'STATE_STORE_FULL' });
@@ -626,7 +626,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1032: one durable decision per key, whichever claim comes first.
+    // One durable decision per key, whichever claim comes first.
     it(
       'claims one decision per key: two claims with different commitments end with one, which both get, and the read consumed once',
       withHarness(async (h, a) => {
@@ -648,7 +648,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1031 at a private link: a read admits one decision; neither a purge of the intent nor a late
+    // At a private link: a read admits one decision; neither a purge of the intent nor a late
     // read re-arms it. (A private link's next decision is a new revision, which Sess orders; at a
     // public link the next case holds instead.)
     it(
@@ -696,7 +696,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1031, reversed ("reverse the re-arm test"): at a public link (an Ask's
+    // Reversed ("reverse the re-arm test"): at a public link (an Ask's
     // link or an inbox's address) the case above does not hold. "For now there is one initial public
     // submission per authorized binding/entry/revision": the claim keeps its admission fact at the
     // parent, which neither the child's purge, the read's age, a later read nor a restart removes;
@@ -798,7 +798,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1032: an update is fenced by the decision and the version its writer saw; never an insert.
+    // An update is fenced by the decision and the version its writer saw; never an insert.
     it(
       'updates only the same decision at the version its writer saw; a stale or purged update writes nothing and inserts nothing',
       withHarness(async (h, a) => {
@@ -847,7 +847,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1032, the takeover: the first holder's lock is lost while its callback is alive; the next
+    // The takeover: the first holder's lock is lost while its callback is alive; the next
     // holder proceeds; the first resumes. A store whose lock cannot be lost (the local one, the
     // memory one) runs the second holder outside the lock, which is what a lost lock amounts to; a
     // hosted store runs this with its real lock and a terminated connection as well.
@@ -906,7 +906,7 @@ export function answerStoreContract(
       }),
     );
 
-    // L-1030: one home per inbox address, associated in the step that saves its verified read.
+    // One home per inbox address, associated in the step that saves its verified read.
     const homeRead = (binding: Binding, home: string): LinkReadRecord => ({
       schema: 1,
       type: 'sess.answer-read',
@@ -923,7 +923,7 @@ export function answerStoreContract(
     const spelling = (path: string, origin = TEST_ORIGIN) => linkDigest(origin, path);
 
     it(
-      'L-1030: associates a spelling with its home in the step that saves the read: found after a reopen, never by another authority or generation, never re-pointed, never over a digest that holds a decision',
+      'associates a spelling with its home in the step that saves the read: found after a reopen, never by another authority or generation, never re-pointed, never over a digest that holds a decision',
       withHarness(async (h, a) => {
         const home = spelling('/a/chem-4b');
         const literal = spelling('/a/CHEM4B');
@@ -974,7 +974,7 @@ export function answerStoreContract(
     );
 
     it(
-      'L-1030: a home is never itself associated: a read at an associated digest is refused and writes nothing (no chain of associations)',
+      'a home is never itself associated: a read at an associated digest is refused and writes nothing (no chain of associations)',
       withHarness(async (h, a) => {
         const home = spelling('/a/chem-4b');
         const literal = spelling('/a/CHEM4B');
@@ -993,7 +993,7 @@ export function answerStoreContract(
     );
 
     it(
-      'L-1030: a read whose key was not known before it was made (`first`) is saved, and over a consumed read stays consumed',
+      'a read whose key was not known before it was made (`first`) is saved, and over a consumed read stays consumed',
       withHarness(async (h, a) => {
         const intent = claimable(intentFor(h.bindings.a, 66));
         await a.saveRead(readOf(intent));
@@ -1017,7 +1017,7 @@ export function answerStoreContract(
     );
 
     it(
-      'L-1030: an address mark carries its resolution; ownAddresses finds a family’s marks with the digest-only flag; a mark is never made less known; another authority’s are not counted',
+      'an address mark carries its resolution; ownAddresses finds a family’s marks with the digest-only flag; a mark is never made less known; another authority’s are not counted',
       withHarness(async (h, a) => {
         const family = ownLinkDigest('/a/chem4b');
         const held = ownLinkDigest('/a/chem-4b');

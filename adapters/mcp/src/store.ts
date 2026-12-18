@@ -346,7 +346,7 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
     )
       corrupt();
     if (p.operation === 'publish') obj(p.body);
-    // A complete carries no body, or one with only the agent's result (Sess Decision 0019 rule 6).
+    // A complete carries no body, or one with only the agent's result.
     else if (p.body !== undefined) {
       const body = obj(p.body);
       if (Object.keys(body).length !== 1 || !('result' in body)) corrupt();

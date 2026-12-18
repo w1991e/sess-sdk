@@ -1,4 +1,4 @@
-// sess_answer's link operations over the SDK (Sess Decision 0022 car d, @sess.si/sdk 0.11.0):
+// sess_answer's link operations over the SDK (@sess.si/sdk 0.11.0):
 // `readLink`, `answerLink`, `keepLink` and `linkGrant`, and `checkKeptAnswer`, the SDK's own check
 // that a kept file verifies and is this decision's (the check `answer` runs). They are looked up on
 // the SDK at run time: on an SDK without all of them (0.10.0 has none; the pinned 0.11.0 has all)
@@ -19,9 +19,9 @@ interface Grant {
   readonly clientEventId: string;
 }
 type Options = Record<string, unknown> & { signal?: AbortSignal };
-/** The part of the SDK this wiring uses, as car d shapes it. */
+/** The part of the SDK this wiring uses, as the SDK's link functions shape it. */
 export interface LinkSdk {
-  /** `meta.heldAddressPath`: an inbox address's held path, checked by the SDK (L-1030, 0.11.0). */
+  /** `meta.heldAddressPath`: an inbox address's held path, checked by the SDK (0.11.0). */
   readLink(
     link: string,
     options?: Options,
@@ -68,7 +68,7 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
         state: data.state as LinkReadView['state'],
         revision: data.surface_revision as number,
       };
-      // L-1030: the held address an inbox address was read by (sess_answer checks it again).
+      // The held address an inbox address was read by (sess_answer checks it again).
       if (typeof meta?.heldAddressPath === 'string') view.heldPath = meta.heldAddressPath;
       if (data.help && typeof data.help === 'object') {
         view.help = data.help as Record<string, string>;

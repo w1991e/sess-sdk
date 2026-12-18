@@ -45,7 +45,7 @@ export {
 } from './store.js';
 export { AdapterError, type AdapterErrorCode, type Diagnostics } from './errors.js';
 export type { SessClient } from './operations.js';
-// sess_answer (Sess Decision 0022 car e): what a hosted answer store implements and checks with.
+// sess_answer: what a hosted answer store implements and checks with.
 export {
   ANSWER_RECORD_SCHEMA,
   ANSWER_RETENTION_MS,
@@ -76,9 +76,9 @@ export {
   type AnswerStore,
   type LinkReadRecord,
   type OwnLinkRecord,
-  // L-1069 (one public start: its admission fact), L-1030 (one home per inbox address: its
-  // associations, `'first'` reads, own addresses' resolutions) and the store's errors by name: the
-  // rules a hosted store applies inside its own admission step, at the version it runs.
+  // One public start (its admission fact), one home per inbox address (its associations, `'first'`
+  // reads, own addresses' resolutions) and the store's errors by name: the rules a hosted store
+  // applies inside its own admission step, at the version it runs.
   admissionExpired,
   admissionOf,
   admissionReleased,
@@ -134,7 +134,7 @@ export interface SessMcpHttpHandlerOptions {
    */
   handleStore(binding: GrantBinding, principal: PrincipalContext): HandleStore | Promise<HandleStore>;
   /**
-   * Optional (sess_answer, Sess Decision 0022 car e): opens the answer store view bound to
+   * Optional (sess_answer): opens the answer store view bound to
    * `binding`, on every tool call of every grant, because it also remembers the links the grant
    * creates (sess_request, sess_ask, sess_inbox) so that sess_answer refuses them. sess_answer is
    * listed and callable only when this is given, the principal's scopes hold ANSWER_SCOPE, and the

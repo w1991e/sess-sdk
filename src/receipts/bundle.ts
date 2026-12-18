@@ -629,7 +629,7 @@ export async function verifyDecisionBundleWith(
   });
 
   // No history to be had: the key's window cannot be established, so nothing is checked and
-  // nothing is called altered (Amendment 16 §7, question 3).
+  // nothing is called altered (the key history's rule: a cutoff is never guessed).
   const history = historyLoader ? await loadKeyHistory(historyLoader, options.issuer, signal) : undefined;
   if (history?.status === 'unavailable') return invalid('key_trust_unavailable');
   const trustedKeys: ReceiptKeySet = history
@@ -666,7 +666,7 @@ export async function verifyDecisionBundleWith(
     // reported as unsupported_version, and nothing is released.
     if (e.code === 'newer') return invalid('unsupported_version');
     // A kid the history's keys do not hold may be the issuer's own, its material withdrawn: its
-    // own result, never the unknown-key one (Amendment 14, "material intentionally unavailable").
+    // own result, never the unknown-key one ("material intentionally unavailable").
     if (e.code === 'unknown_kid') {
       const kid = kidOf(b.receipt) ?? '';
       const withdrawn = unknownKidStanding(history, options.issuer, kid);

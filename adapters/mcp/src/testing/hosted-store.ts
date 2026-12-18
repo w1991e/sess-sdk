@@ -1,5 +1,5 @@
 // The hosted-style answer store of @sess.si/mcp/testing (re-exported by fakes.ts), built as a
-// hosted operator builds one (L-1069): every rule, decoder, key, limit and error comes from
+// hosted operator builds one: every rule, decoder, key, limit and error comes from
 // @sess.si/mcp/http, the entry such an operator imports, and nothing from the connector's
 // internals; its lock and its reservation IDs are its own, as a hosted store's are. The contract
 // suite and the scenarios run on it (tests/answer.test.ts, 'hosted-style store'), so they show that
@@ -97,11 +97,11 @@ export class MemoryAnswerBackend {
   readonly reads = new Map<string, string>();
   readonly own = new Map<string, string>();
   /**
-   * Public starts' admission facts (L-1031), by intent key: held at the parent (the Ask or inbox),
+   * Public starts' admission facts, by intent key: held at the parent (the Ask or inbox),
    * so a child's purge (`intents.delete`) leaves them. This test store models no retention.
    */
   readonly admitted = new Map<string, string>();
-  /** Inbox addresses' associations (L-1030), by `aliasKey`: kept across a child's purge. */
+  /** Inbox addresses' associations, by `aliasKey`: kept across a child's purge. */
   readonly aliases = new Map<string, string>();
   /** Reserved places for own links, by authority and reservation ID: when each was made. */
   readonly reservations = new Map<string, number>();

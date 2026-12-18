@@ -132,7 +132,7 @@ observation reports a conflict.
   `configuration`: not retryable until the package is updated; it records nothing, changes no state
   and releases no answer data; never `verification_failed` or `blocked`. Its message is "This receipt
   is newer than {package} {version}. Update {package} to check it. No answer data was returned."
-  (Sess founder 2026-11-17 16:02Z item 4b), with the adapter's own package name and version. The
+  (signed 2026-11-17), with the adapter's own package name and version. The
   same applies to the re-verification before publish or complete: nothing is sent.
 - **Currentness at release.** Receipt verification proves a retained historical answer, not
   that its revision is still current. After verification succeeds, and again before re-releasing a
