@@ -1,97 +1,1061 @@
 {
-  "$comment": "Files that still carry references the tip check refuses (node scripts/check-packed-hygiene.mjs --tracked). Exact paths; a directory only for the root SDK source. The check fails on a finding in a file not listed and on a listed file with no finding left, so this list can only shrink.",
-  "pending": [
-    {
-      "path": "src/",
-      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version."
-    },
+  "$comment": "Written by node scripts/check-packed-hygiene.mjs --write-pending; only reasons are written by hand. The findings still deferred, per exact file: rule, matched text and count. The tip check fails on any other finding, on more occurrences than recorded and on fewer (then rewrite it: the write mode only lowers or drops).",
+  "files": [
     {
       "path": "adapters/mcp/LISTINGS.md",
-      "reason": "Directory listing texts and their records; cleaned in their own change, with their signer."
+      "reason": "Directory listing texts and their records; cleaned in their own change, with their signer.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "Founder",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 58
+        },
+        {
+          "rule": "internal-execution",
+          "text": "EXECUTION/",
+          "count": 3
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 796",
+          "count": 4
+        },
+        {
+          "rule": "internal-review",
+          "text": "ASTRA",
+          "count": 2
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-817",
+          "count": 1
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-962",
+          "count": 1
+        },
+        {
+          "rule": "internal-signer",
+          "text": "Fable",
+          "count": 6
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 1
+        },
+        {
+          "rule": "private-repo",
+          "text": "w1991e/sess",
+          "count": 7
+        }
+      ]
     },
     {
       "path": "adapters/mcp/listing.json",
-      "reason": "Directory listing texts and their records; cleaned in their own change, with their signer."
+      "reason": "Directory listing texts and their records; cleaned in their own change, with their signer.",
+      "findings": [
+        {
+          "rule": "internal-decision-maker",
+          "text": "Founder",
+          "count": 4
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 43
+        },
+        {
+          "rule": "internal-execution",
+          "text": "EXECUTION/",
+          "count": 5
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 796",
+          "count": 3
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 821",
+          "count": 1
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 826",
+          "count": 1
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 829",
+          "count": 2
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 832",
+          "count": 1
+        },
+        {
+          "rule": "internal-review",
+          "text": "ASTRA",
+          "count": 2
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-934",
+          "count": 2
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-962",
+          "count": 1
+        },
+        {
+          "rule": "internal-signer",
+          "text": "Fable",
+          "count": 13
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 3
+        },
+        {
+          "rule": "private-repo",
+          "text": "w1991e/sess",
+          "count": 7
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "apps/api/",
+          "count": 3
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "apps/app/",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "apps/site/",
+          "count": 2
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "infra/digitalocean/",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "adapters/mcp/listings/awesome-punkpeye-awesome-mcp-servers.md",
-      "reason": "Generated directory listing text; cleaned with the listing source, with its signer."
+      "reason": "Generated directory listing text; cleaned with the listing source, with its signer.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 3
+        }
+      ]
     },
     {
       "path": "adapters/mcp/listings/awesome-punkpeye-awesome-remote-mcp-servers.md",
-      "reason": "Generated directory listing text; cleaned with the listing source, with its signer."
+      "reason": "Generated directory listing text; cleaned with the listing source, with its signer.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 5
+        }
+      ]
     },
     {
       "path": "adapters/mcp/listings/awesome-wong2-awesome-mcp-servers.md",
-      "reason": "Generated directory listing text; cleaned with the listing source, with its signer."
+      "reason": "Generated directory listing text; cleaned with the listing source, with its signer.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 2
+        }
+      ]
     },
     {
       "path": "adapters/mcp/listings/cline-issue.md",
-      "reason": "Generated directory listing text; cleaned with the listing source, with its signer."
+      "reason": "Generated directory listing text; cleaned with the listing source, with its signer.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "adapters/mcp/listings/mcpso-submission.md",
-      "reason": "Generated directory listing text; cleaned with the listing source, with its signer."
+      "reason": "Generated directory listing text; cleaned with the listing source, with its signer.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 4
+        }
+      ]
     },
     {
       "path": "adapters/mcp/scripts/listing.mjs",
-      "reason": "The directory listing generator and its signed texts; cleaned with the listing source."
+      "reason": "The directory listing generator and its signed texts; cleaned with the listing source.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 41
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 826",
+          "count": 1
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-962",
+          "count": 6
+        },
+        {
+          "rule": "internal-signer",
+          "text": "Fable",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "adapters/mcp/tests/listing.test.ts",
-      "reason": "Pins the directory listing texts word for word; cleaned with the listing source."
+      "reason": "Pins the directory listing texts word for word; cleaned with the listing source.",
+      "findings": [
+        {
+          "rule": "internal-agent-process",
+          "text": "orchestrator",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "Founder",
+          "count": 9
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 62
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 796",
+          "count": 1
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 826",
+          "count": 1
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 829",
+          "count": 1
+        },
+        {
+          "rule": "internal-review",
+          "text": "ASTRA",
+          "count": 2
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-139",
+          "count": 1
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-962",
+          "count": 5
+        },
+        {
+          "rule": "internal-signer",
+          "text": "Fable",
+          "count": 4
+        }
+      ]
     },
     {
       "path": "adapters/mcp/tests/plugin-skills.test.ts",
-      "reason": "Pins the signed skill and listing texts word for word; cleaned with the listing source."
-    },
-    {
-      "path": "contract/openapi.json",
-      "reason": "A verbatim copy of the Sess API contract; it changes only at its source, then is copied again."
+      "reason": "Pins the signed skill and listing texts word for word; cleaned with the listing source.",
+      "findings": [
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 15
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 796",
+          "count": 6
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 829",
+          "count": 1
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 832",
+          "count": 2
+        },
+        {
+          "rule": "internal-mailbox",
+          "text": "message 836",
+          "count": 1
+        },
+        {
+          "rule": "internal-review",
+          "text": "ASTRA",
+          "count": 3
+        },
+        {
+          "rule": "internal-signer",
+          "text": "Fable",
+          "count": 18
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "contract/contract-lock.json",
-      "reason": "Records the contract copy's source and digest; it changes when the contract is copied again."
+      "reason": "Records the contract copy's source and digest; it changes when the contract is copied again.",
+      "findings": [
+        {
+          "rule": "internal-row-id",
+          "text": "L-1030",
+          "count": 1
+        },
+        {
+          "rule": "private-pr",
+          "text": "sess #1889",
+          "count": 1
+        },
+        {
+          "rule": "private-pr",
+          "text": "sess #1969",
+          "count": 1
+        },
+        {
+          "rule": "private-pr",
+          "text": "sess #1981",
+          "count": 1
+        },
+        {
+          "rule": "private-pr",
+          "text": "sess #1984",
+          "count": 1
+        },
+        {
+          "rule": "private-repo",
+          "text": "w1991e/sess",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/spec/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "contract/openapi.json",
+      "reason": "A verbatim copy of the Sess API contract; it changes only at its source, then is copied again.",
+      "findings": [
+        {
+          "rule": "private-package",
+          "text": "@sess/core",
+          "count": 3
+        }
+      ]
     },
     {
       "path": "docs/spec/bundle-v2.md",
-      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again."
+      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again.",
+      "findings": [
+        {
+          "rule": "private-repo-path",
+          "text": "packages/security/",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "docs/spec/closing-receipt-v1.md",
-      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again."
+      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 10",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 7",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0011",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0016",
+          "count": 5
+        },
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 2
+        },
+        {
+          "rule": "internal-review",
+          "text": "ASTRA",
+          "count": 4
+        },
+        {
+          "rule": "private-package",
+          "text": "@sess/db",
+          "count": 1
+        },
+        {
+          "rule": "private-package",
+          "text": "@sess/evidence",
+          "count": 2
+        },
+        {
+          "rule": "private-package",
+          "text": "@sess/security",
+          "count": 3
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/security/",
+          "count": 2
+        }
+      ]
     },
     {
       "path": "docs/spec/receipt-v1.md",
-      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again."
+      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 13",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "docs/spec/receipt-v2.md",
-      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again."
+      "reason": "A verbatim copy of a Sess specification; it changes only at its source, then is copied again.",
+      "findings": [
+        {
+          "rule": "internal-decision-maker",
+          "text": "founder",
+          "count": 4
+        },
+        {
+          "rule": "internal-docs",
+          "text": "DOCS/",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "docs/spec/source.json",
-      "reason": "Records where each specification copy comes from; it changes when the copies are taken again."
+      "reason": "Records where each specification copy comes from; it changes when the copies are taken again.",
+      "findings": [
+        {
+          "rule": "internal-docs",
+          "text": "DOCS/",
+          "count": 5
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/security/",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "path": "src/cli/answer.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 1
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/cli/main.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 1
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/cli/verify.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 13",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/commerce/currency.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "private-repo-path",
+          "text": "packages/core/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/generated/openapi.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "private-package",
+          "text": "@sess/core",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "path": "src/inboxes.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-row-id",
+          "text": "L-1030",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "path": "src/internal/decode.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 10",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 5",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0012",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0016",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0019",
+          "count": 2
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/internal/inbox-resolution.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-row-id",
+          "text": "L-1030",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/link-answer.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 1
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "apps/api/",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/core/",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/db/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/links.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 2
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-1030",
+          "count": 1
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-853",
+          "count": 1
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 5
+        }
+      ]
+    },
+    {
+      "path": "src/polling.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 10",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Amendments 7",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "path": "src/qr/encoder.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "private-repo",
+          "text": "w1991e/sess",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/renderer/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/authenticity.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 14",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0016",
+          "count": 1
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-1062",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/bundle.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 14",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 16",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/envelope.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "private-repo-path",
+          "text": "packages/security/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/key-history.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 14",
+          "count": 4
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 16",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 3
+        },
+        {
+          "rule": "internal-train",
+          "text": "car",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/pdf-profile.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "private-repo-path",
+          "text": "packages/evidence/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/renderers.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 13",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/resource.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 13",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/shared-title.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "private-repo-path",
+          "text": "packages/security/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/receipts/verify.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 13",
+          "count": 3
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 3
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-1062",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/transport.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-row-id",
+          "text": "L-1030",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/types.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 10",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Amendment 5",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0009",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0011",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0012",
+          "count": 1
+        },
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 1
+        },
+        {
+          "rule": "internal-row-id",
+          "text": "L-1030",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/spec/",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "path": "src/webhooks/index.ts",
+      "reason": "The SDK's source and generated declarations ship in the published 0.11.0 bytes; they are cleaned in the SDK's next version.",
+      "findings": [
+        {
+          "rule": "internal-decision",
+          "text": "Decision 0022",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "tests/fixtures/bundle/bundle-v1-corpus.json",
-      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source."
+      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source.",
+      "findings": [
+        {
+          "rule": "internal-docs",
+          "text": "DOCS/",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "tests/fixtures/bundle/bundle-v2-corpus.json",
-      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source."
+      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source.",
+      "findings": [
+        {
+          "rule": "internal-docs",
+          "text": "DOCS/",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "tests/fixtures/bundle/closing-receipt-v1-corpus.json",
-      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source."
+      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source.",
+      "findings": [
+        {
+          "rule": "internal-docs",
+          "text": "DOCS/",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "tests/fixtures/receipt-pdf/adversarial.ts",
-      "reason": "A frozen fixture copied from the Sess runtime and held to its digest; it changes only at its source."
+      "reason": "A frozen fixture copied from the Sess runtime and held to its digest; it changes only at its source.",
+      "findings": [
+        {
+          "rule": "internal-review",
+          "text": "ASTRA",
+          "count": 1
+        }
+      ]
     },
     {
       "path": "tests/fixtures/runtime-items-contract.json",
-      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source."
+      "reason": "A frozen fixture copied from the Sess runtime; it changes only at its source.",
+      "findings": [
+        {
+          "rule": "private-repo",
+          "text": "w1991e/sess",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/core/",
+          "count": 1
+        },
+        {
+          "rule": "private-repo-path",
+          "text": "packages/spec/",
+          "count": 1
+        }
+      ]
     }
   ]
 }

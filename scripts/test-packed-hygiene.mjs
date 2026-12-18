@@ -13,13 +13,12 @@ import {
   CONTENT_RULES,
   PATH_RULES,
   PENDING_FILE,
-  PENDING_PREFIXES,
   PROCESS_RULES,
   TRACKED_EXCEPTIONS,
-  applyPending,
   checkTarball,
+  compareBaseline,
   formatFinding,
-  loadPending,
+  loadBaseline,
   processRulesFor,
   readTarball,
   scanMessages,
@@ -315,124 +314,206 @@ test('NOTICE is excepted by its exact name only', () => {
   assert.deepEqual([...TRACKED_EXCEPTIONS], ['NOTICE']);
 });
 
-test('the pending list: a finding in an unlisted file fails, a listed file with no finding left fails', () => {
-  const word = INTERNAL['internal-row-id'];
-  const pendingOf = (entries) => JSON.stringify({ pending: entries });
-  const files = {
-    'docs/held.md': `${word}\n`,
-    'src/a.ts': `// ${word}\n`,
-    'src/deep/b.ts': `// ${word}\n// ${word}\n`,
+// Baseline fixtures: record numbers built from fragments, so this file carries none literally.
+const ROW = (n) => j('L', `-${n}`);
+const writePending = (root, ...args) =>
+  spawnSync(process.execPath, [guard, '--write-pending', ...args], { cwd: root, encoding: 'utf8' });
+const readPending = (root) => readFileSync(join(root, PENDING_FILE), 'utf8');
+/** A repository whose two deferred findings are recorded by the write mode: a passing baseline. */
+function baselineRepo(extra = {}) {
+  const root = trackedRepo({
+    'docs/held.md': `Moved in ${ROW(11)}.\nPlain words.\n`,
+    'src/a.ts': `// As in ${ROW(12)}.\nexport const a = 1;\n`,
     'docs/clean.md': 'Plain words.\n',
-  };
-  const listed = [
-    { path: 'docs/held.md', reason: 'Held until its source changes.' },
-    { path: 'src/', reason: 'Held for the next version.' },
-  ];
-  // Every finding is in a listed file and every listed file has one: the check passes.
-  const passing = trackedRepo({ ...files, [PENDING_FILE]: pendingOf(listed) });
-  const held = applyPending(scanTracked(passing).findings, loadPending(passing));
-  assert.deepEqual(held.unlisted, []);
-  assert.deepEqual(held.cleared, []);
-  assert.deepEqual(
-    held.pending.map((e) => [e.path, e.findings]),
-    [
-      ['docs/held.md', 1],
-      ['src/', 3],
-    ],
-  );
-  const pass = tip(passing);
+    ...extra,
+  });
+  const out = writePending(root, '--add', 'docs/held.md', '--add', 'src/a.ts', '--reason', 'Held.');
+  assert.equal(out.status, 0, out.stderr);
+  return root;
+}
+const edit = (root, path, content) => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), content);
+  execFileSync('git', ['add', '--', path], { cwd: root, stdio: 'pipe' });
+};
+
+test('the baseline: a passing tip records each deferred finding by file, rule, text and count', () => {
+  const root = baselineRepo();
+  assert.deepEqual(loadBaseline(root), [
+    {
+      path: 'docs/held.md',
+      reason: 'Held.',
+      findings: [{ rule: 'internal-row-id', text: ROW(11), count: 1 }],
+    },
+    { path: 'src/a.ts', reason: 'Held.', findings: [{ rule: 'internal-row-id', text: ROW(12), count: 1 }] },
+  ]);
+  const { findings } = scanTracked(root);
+  assert.deepEqual(compareBaseline(root, findings, loadBaseline(root)), {
+    unlisted: [],
+    grown: [],
+    shrunk: [],
+    held: 2,
+  });
+  const pass = tip(root);
   assert.equal(pass.status, 0, pass.stderr);
   assert.match(
     pass.stdout,
-    /public-source: PASS \(\d+ tracked files\)\npublic-source: 4 findings held in 2 pending entries/,
+    /public-source: PASS \(\d+ tracked files\)\npublic-source: 2 occurrences held in 2 baseline files/,
   );
-  // (a) A finding in a file the list does not name fails, the listed ones still held.
-  const unlisted = trackedRepo({ ...files, 'docs/new.md': `${word}\n`, [PENDING_FILE]: pendingOf(listed) });
-  const a = applyPending(scanTracked(unlisted).findings, loadPending(unlisted));
-  assert.deepEqual(
-    a.unlisted.map((f) => [f.file, f.rule]),
-    [['docs/new.md', 'internal-row-id']],
-  );
-  assert.deepEqual(a.cleared, []);
-  const failA = tip(unlisted);
-  assert.equal(failA.status, 1);
-  assert.match(failA.stderr, /1 findings in unlisted files, 0 listed without findings/);
-  assert.match(failA.stderr, /docs\/new\.md:1 internal-row-id:/);
-  // (b) A listed file with no finding left fails, so the list is pruned as the work lands.
-  const stale = [...listed, { path: 'docs/clean.md', reason: 'Was held.' }];
-  const cleared = trackedRepo({ ...files, [PENDING_FILE]: pendingOf(stale) });
-  const b = applyPending(scanTracked(cleared).findings, loadPending(cleared));
-  assert.deepEqual(b.unlisted, []);
-  assert.deepEqual(
-    b.cleared.map((e) => e.path),
-    ['docs/clean.md'],
-  );
-  const failB = tip(cleared);
-  assert.equal(failB.status, 1);
-  assert.match(failB.stderr, /0 findings in unlisted files, 1 listed without findings/);
-  assert.match(
-    failB.stderr,
-    /docs\/clean\.md: listed in scripts\/public-source-pending\.json with no finding left/,
-  );
-  // A listed file that is gone has no finding either.
-  const gone = trackedRepo({
-    ...files,
-    [PENDING_FILE]: pendingOf([...listed, { path: 'docs/gone.md', reason: 'x' }]),
-  });
-  assert.equal(tip(gone).status, 1);
-  // No list: every finding fails.
-  const none = trackedRepo(files);
-  assert.deepEqual(loadPending(none), []);
-  assert.equal(applyPending(scanTracked(none).findings, []).unlisted.length, 4);
-  assert.equal(tip(none).status, 1);
 });
 
-test('the pending list holds exact paths with one-line reasons; src/ is the one directory', () => {
-  const load = (entries) =>
-    loadPending(trackedRepo({ [PENDING_FILE]: JSON.stringify({ pending: entries }) }));
-  assert.deepEqual([...PENDING_PREFIXES], ['src/']);
-  assert.throws(() => load([{ path: 'docs/', reason: 'r' }]), /is a directory; only src\/ may be listed so/);
-  for (const path of ['docs/*.md', '/abs.md', '../up.md', 'a/./b.md', '', 3])
-    assert.throws(() => load([{ path, reason: 'r' }]), /an entry needs an exact relative path/);
-  for (const reason of ['', '  ', 'two\nlines', undefined])
-    assert.throws(() => load([{ path: 'a.md', reason }]), /needs a one-line reason/);
-  assert.throws(
-    () => load([{ path: 'a.md', reason: 'r', until: 'never' }]),
-    /a field other than path and reason/,
+test('the baseline refuses growth: one more reference in a deferred file, on a new line or the same one', () => {
+  const root = baselineRepo();
+  edit(root, 'docs/held.md', `Moved in ${ROW(11)}.\nAlso ${ROW(13)}.\n`);
+  const out = tip(root);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /0 findings in files not in the baseline, 1 grown and 0 shrunk/);
+  assert.ok(
+    out.stderr.includes(`docs/held.md internal-row-id [${ROW(13)}]: 1 found, 0 recorded`),
+    out.stderr,
   );
-  assert.throws(
-    () =>
-      load([
-        { path: 'a.md', reason: 'r' },
-        { path: 'a.md', reason: 'r' },
-      ]),
-    /listed twice/,
+  // The same text once more, even on a line that already has it, is growth too.
+  edit(root, 'docs/held.md', `Moved in ${ROW(11)} and ${ROW(11)}.\n`);
+  const again = tip(root);
+  assert.equal(again.status, 1);
+  assert.ok(
+    again.stderr.includes(`docs/held.md internal-row-id [${ROW(11)}]: 2 found, 1 recorded`),
+    again.stderr,
   );
-  assert.throws(
-    () => loadPending(trackedRepo({ [PENDING_FILE]: '{"pending":{}}' })),
-    /"pending" must be a list/,
-  );
-  // A directory entry covers its prefix only; an exact entry covers that path only.
-  const f = (file) => ({ file, line: 1, rule: 'r', reason: 'r' });
-  const { unlisted } = applyPending(
-    [f('src/a.ts'), f('srcx/a.ts'), f('a.md'), f('a.md.bak')],
+});
+
+test('the baseline exempts no directory: a new file under src/ with a reference fails', () => {
+  const root = baselineRepo();
+  edit(root, 'src/new-note.md', `See ${ROW(14)}.\n`);
+  const out = tip(root);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /1 findings in files not in the baseline, 0 grown and 0 shrunk/);
+  assert.match(out.stderr, /src\/new-note\.md:1 internal-row-id:/);
+  // A path the baseline holds is held by exact path: a sibling with the same words is not.
+  edit(root, 'src/a.ts.bak', `// As in ${ROW(12)}.\n`);
+  assert.match(tip(root).stderr, /src\/a\.ts\.bak:1 internal-row-id:/);
+});
+
+test('the baseline refuses a changed reference text in a deferred file', () => {
+  const root = baselineRepo();
+  edit(root, 'src/a.ts', `// As in ${ROW(15)}.\nexport const a = 1;\n`);
+  const out = tip(root);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /1 grown and 1 shrunk/);
+  assert.ok(out.stderr.includes(`src/a.ts internal-row-id [${ROW(15)}]: 1 found, 0 recorded`), out.stderr);
+  // The write mode does not take the new text in either.
+  const before = readPending(root);
+  const write = writePending(root);
+  assert.equal(write.status, 1);
+  assert.match(write.stderr, /the write mode only lowers or drops; refused/);
+  assert.equal(readPending(root), before);
+});
+
+test('removal: fewer than recorded fails with the instruction, and the write mode lowers and drops', () => {
+  const root = baselineRepo({ 'docs/two.md': `${ROW(16)} and ${ROW(16)}; ${ROW(17)}.\n` });
+  assert.equal(writePending(root, '--add', 'docs/two.md', '--reason', 'Held too.').status, 0);
+  edit(root, 'docs/two.md', `${ROW(16)}.\n`);
+  edit(root, 'src/a.ts', 'export const a = 1;\n');
+  const out = tip(root);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /0 grown and 3 shrunk/);
+  assert.ok(out.stderr.includes('run node scripts/check-packed-hygiene.mjs --write-pending'), out.stderr);
+  const write = writePending(root);
+  assert.equal(write.status, 0, write.stderr);
+  assert.match(write.stdout, /wrote scripts\/public-source-pending\.json \(2 files, 2 occurrences\)/);
+  assert.deepEqual(
+    loadBaseline(root).map((e) => [e.path, e.findings.map((f) => [f.text, f.count])]),
     [
-      { path: 'src/', reason: 'r' },
-      { path: 'a.md', reason: 'r' },
+      ['docs/held.md', [[ROW(11), 1]]],
+      ['docs/two.md', [[ROW(16), 1]]],
     ],
   );
-  assert.deepEqual(
-    unlisted.map((x) => x.file),
-    ['srcx/a.ts', 'a.md.bak'],
-  );
+  assert.equal(tip(root).status, 0);
 });
 
-test('the repository pending list names exact tracked paths and passes the tip check itself', () => {
+test('the write mode never adds: growth, unlisted files and listed files are refused or left out', () => {
+  const root = baselineRepo();
+  edit(root, 'docs/held.md', `Moved in ${ROW(11)}.\nAlso ${ROW(13)}.\n`);
+  const before = readPending(root);
+  const grown = writePending(root);
+  assert.equal(grown.status, 1);
+  assert.ok(
+    grown.stderr.includes(`docs/held.md internal-row-id [${ROW(13)}]: 1 found, 0 recorded`),
+    grown.stderr,
+  );
+  assert.equal(readPending(root), before);
+  // A new file is not taken in without --add; the tip check still refuses it.
+  edit(root, 'docs/held.md', `Moved in ${ROW(11)}.\n`);
+  edit(root, 'docs/new.md', `${ROW(18)}\n`);
+  assert.equal(writePending(root).status, 0);
+  assert.equal(readPending(root), before);
+  assert.equal(tip(root).status, 1);
+  // --add is explicit: it needs a reason, admits only files not listed, and only with findings.
+  assert.equal(writePending(root, '--add', 'docs/new.md').status, 1);
+  assert.match(writePending(root, '--add', 'docs/held.md', '--reason', 'r').stderr, /already listed/);
+  assert.match(writePending(root, '--add', 'docs/clean.md', '--reason', 'r').stderr, /no finding to add/);
+  assert.equal(writePending(root, '--reason', 'r').status, 2);
+  assert.equal(readPending(root), before);
+  assert.equal(writePending(root, '--add', 'docs/new.md', '--reason', 'Held.').status, 0);
+  assert.equal(tip(root).status, 0);
+});
+
+test('the baseline is validated strictly and is the one path the tip check skips besides NOTICE', () => {
+  const root = baselineRepo();
+  const good = JSON.parse(readPending(root));
+  // Each case changes one thing in the written baseline, kept in the written layout.
+  const first = (v) => v.files[0];
+  const finding = (v) => v.files[0].findings[0];
+  const cases = [
+    ...['docs/', 'docs/*.md', '/abs.md', '../up.md', 'a/./b.md', ''].map((path) => [
+      (v) => (first(v).path = path),
+      /an exact relative file path/,
+    ]),
+    [(v) => (first(v).path = PENDING_FILE), /cannot list itself/],
+    [(v) => (first(v).until = 'never'), /exactly the fields path, reason, findings/],
+    [(v) => (finding(v).line = 1), /exactly the fields rule, text, count/],
+    [(v) => (v.extra = 1), /exactly the fields \$comment, files/],
+    [(v) => (v.$comment = 'Edited.'), /not the written one/],
+    [(v) => (first(v).reason = 'two\nlines'), /one-line reason/],
+    [(v) => (first(v).reason = `Held, see ${ROW(19)}.`), /reason carries a reference/],
+    [(v) => (finding(v).rule = 'no-such-rule'), /is not a process rule/],
+    [(v) => (finding(v).text = 'plain words'), /is not a match of internal-row-id/],
+    [(v) => (finding(v).count = 0), /at least 1/],
+    [(v) => (first(v).findings = []), /at least one finding/],
+    [(v) => v.files.reverse(), /not in canonical form/],
+    [(v) => v.files.push(structuredClone(v.files[1])), /listed twice/],
+    [(v) => first(v).findings.push(structuredClone(finding(v))), /lists a finding twice/],
+  ];
+  for (const [mutate, error] of cases) {
+    const value = structuredClone(good);
+    mutate(value);
+    writeFileSync(join(root, PENDING_FILE), `${JSON.stringify(value, null, 2)}\n`);
+    assert.throws(() => loadBaseline(root), error, String(mutate));
+  }
+  writeFileSync(join(root, PENDING_FILE), JSON.stringify(good));
+  assert.throws(() => loadBaseline(root), /not in canonical form/);
+  // The baseline itself is not read by the tip check (it lists the refused words); the same name
+  // anywhere else is.
+  edit(root, PENDING_FILE, `${JSON.stringify(good, null, 2)}\n`);
+  edit(root, 'docs/public-source-pending.json', `"${ROW(11)}"\n`);
+  assert.deepEqual(
+    scanTracked(root).findings.map((f) => f.file),
+    ['docs/held.md', 'docs/public-source-pending.json', 'src/a.ts'],
+  );
+  assert.deepEqual([...TRACKED_EXCEPTIONS], ['NOTICE']);
+});
+
+test('the repository baseline is valid, lists exact files only and is in no package', () => {
   const root = join(dirname(guard), '..');
-  const list = loadPending(root);
-  assert.ok(list.length > 0);
-  const own = scanTracked(root).findings.filter((f) => f.file === PENDING_FILE);
-  assert.deepEqual(own, [], own.map(formatFinding).join('\n'));
+  const files = loadBaseline(root);
+  assert.ok(files.length > 0);
+  for (const { path } of files) assert.ok(!path.endsWith('/'), path);
+  // No package's files list can include the baseline: none packs scripts/.
+  for (const dir of ['.', 'adapters/mcp', 'adapters/openclaw', 'create-agent']) {
+    const manifest = JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8'));
+    assert.ok(Array.isArray(manifest.files), `${dir} has a files list`);
+    for (const entry of manifest.files) assert.ok(!/^\.?\/?scripts/.test(entry), `${dir} packs ${entry}`);
+  }
 });
 
 test('the message check reads only the commits in base..head, and refuses a process reference there', () => {

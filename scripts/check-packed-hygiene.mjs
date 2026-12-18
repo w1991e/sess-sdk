@@ -11,9 +11,19 @@
 //
 //   node scripts/check-packed-hygiene.mjs --tracked
 //
-// Files that still carry such references are listed, each with its reason, in
-// scripts/public-source-pending.json, the one exemption: the check fails on a finding in a file
-// not listed and on a listed file with no finding left, so the list can only shrink.
+// The references still deferred are a baseline, scripts/public-source-pending.json: per exact file,
+// its reason and each finding held there (rule, matched text, count). No directory is exempt. The
+// check fails on a finding in a file not in the baseline, on a finding a baseline file does not
+// record or more occurrences of one than recorded, and on fewer than recorded (then regenerate
+// it in the same change; the write mode only lowers or drops, so the baseline only shrinks):
+//
+//   node scripts/check-packed-hygiene.mjs --write-pending
+//   node scripts/check-packed-hygiene.mjs --write-pending --add <file> [...] --reason <text>
+//
+// --add admits named files not yet in the baseline, explicitly and visibly in review. The
+// baseline lists the very words the check refuses, so it is the one tracked path the tip check
+// does not read besides NOTICE; it is strictly validated instead (every recorded text must match
+// its rule and be found in its file, every reason must pass the table) and is never packed.
 //
 // The table also checks the messages of a pull request's own commits (CI passes the pull
 // request's base..head):
@@ -23,8 +33,8 @@
 // Findings name file:line, the rule and its reason. A credential-shaped match is never echoed.
 // Self-test: node --test scripts/test-packed-hygiene.mjs
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { lstatSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
@@ -87,7 +97,8 @@ export const DENIED_HOSTS = [
  * Sess runtime repository (its name, paths, workspace package names, pull requests and commits),
  * the names of the roles in its process and the numbers of its records are not. These rules run
  * on every packed file (CONTENT_RULES; for the root SDK, see processRulesFor) and on every tracked
- * file at the tip (scanTracked), where a file named NOTICE is the one exception.
+ * file at the tip (scanTracked), where a file named NOTICE and the baseline (PENDING_FILE) are the
+ * exceptions.
  *
  * Each pattern is written so that its own source text does not match it (a one-letter class
  * such as [A], or an escaped slash), so this file passes the check it defines; comments here
@@ -309,7 +320,10 @@ function lineFindings(file, line, text, rules) {
   return findings;
 }
 
-/** Tracked files the tip check does not read, by file name: NOTICE is the one named exception. */
+/**
+ * Tracked files the tip check does not read, by file name: NOTICE. The baseline (PENDING_FILE) is
+ * the one other, by exact path: it records the deferred words and is validated instead.
+ */
 export const TRACKED_EXCEPTIONS = new Set(['NOTICE']);
 
 /**
@@ -317,27 +331,15 @@ export const TRACKED_EXCEPTIONS = new Set(['NOTICE']);
  * bytes; a symbolic link is checked as its target text). Returns { files, findings }.
  */
 export function scanTracked(root = process.cwd()) {
-  const listed = execFileSync('git', ['ls-files', '-z'], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  const paths = listed.split('\0').filter(Boolean);
+  const paths = trackedPaths(root);
   if (!paths.length) throw new Error('public-source: no tracked files; the check cannot pass.');
   const findings = [];
   let files = 0;
   for (const path of paths) {
-    if (TRACKED_EXCEPTIONS.has(basename(path))) continue;
-    const absolute = join(root, path);
-    let bytes;
-    try {
-      const info = lstatSync(absolute);
-      bytes = info.isSymbolicLink() ? Buffer.from(readlinkSync(absolute)) : readFileSync(absolute);
-    } catch (error) {
-      // A tracked file deleted in the working tree is not public text at this tip.
-      if (error.code === 'ENOENT') continue;
-      throw error;
-    }
+    if (TRACKED_EXCEPTIONS.has(basename(path)) || path === PENDING_FILE) continue;
+    const bytes = trackedBytes(root, path);
+    // A tracked file deleted in the working tree is not public text at this tip.
+    if (!bytes) continue;
     files += 1;
     if (bytes.subarray(0, 8192).includes(0)) continue;
     bytes
@@ -348,17 +350,82 @@ export function scanTracked(root = process.cwd()) {
   return { files, findings };
 }
 
-/** The list of files that still carry process references, relative to the repository root. */
+function trackedPaths(root) {
+  const listed = execFileSync('git', ['ls-files', '-z'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return listed.split('\0').filter(Boolean);
+}
+
+/** A tracked file's working-tree bytes (a symbolic link as its target text), or null if gone. */
+function trackedBytes(root, path) {
+  const absolute = join(root, path);
+  try {
+    const info = lstatSync(absolute);
+    return info.isSymbolicLink() ? Buffer.from(readlinkSync(absolute)) : readFileSync(absolute);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/** The baseline of deferred findings, relative to the repository root; never packed. */
 export const PENDING_FILE = 'scripts/public-source-pending.json';
-/** The one directory entry the list may hold: the root SDK source, held for the SDK's next version. */
-export const PENDING_PREFIXES = new Set(['src/']);
+const PENDING_COMMENT =
+  'Written by node scripts/check-packed-hygiene.mjs --write-pending; only reasons are written by hand. The findings still deferred, per exact file: rule, matched text and count. The tip check fails on any other finding, on more occurrences than recorded and on fewer (then rewrite it: the write mode only lowers or drops).';
+
+const keyOf = (rule, text) => `${rule}\0${text}`;
+const byKey = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * Reads and validates the pending list: { pending: [{ path, reason }] }, each path an exact
- * tracked path (or one of PENDING_PREFIXES), each reason one non-empty line, no path twice. A
- * missing file is an empty list.
+ * Every occurrence of a process reference in one tracked file, counted by rule and matched text
+ * (every match on a line, not only the first). Returns a Map of keyOf(rule, text) to count; an
+ * empty Map for a file that is gone, untracked or binary.
  */
-export function loadPending(root = process.cwd()) {
+export function fileOccurrences(root, path, tracked = new Set(trackedPaths(root))) {
+  const counts = new Map();
+  if (!tracked.has(path)) return counts;
+  const bytes = trackedBytes(root, path);
+  if (!bytes || bytes.subarray(0, 8192).includes(0)) return counts;
+  for (const line of bytes.toString('utf8').split(/\r?\n/))
+    for (const rule of PROCESS_RULES) {
+      const global = new RegExp(rule.pattern.source, `${rule.pattern.flags.replace('g', '')}g`);
+      for (const [text] of line.matchAll(global)) {
+        if (!text) continue;
+        const key = keyOf(rule.id, text);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+  return counts;
+}
+
+function baselineError(message) {
+  return new Error(`${PENDING_FILE}: ${message}`);
+}
+
+/** The canonical text of a baseline: files by path, findings by rule then text. */
+export function serializeBaseline(files) {
+  const sorted = [...files]
+    .sort((a, b) => byKey(a.path, b.path))
+    .map(({ path, reason, findings }) => ({
+      path,
+      reason,
+      findings: [...findings]
+        .sort((a, b) => byKey(keyOf(a.rule, a.text), keyOf(b.rule, b.text)))
+        .map(({ rule, text, count }) => ({ rule, text, count })),
+    }));
+  return `${JSON.stringify({ $comment: PENDING_COMMENT, files: sorted }, null, 2)}\n`;
+}
+
+/**
+ * Reads and strictly validates the baseline: exact relative paths (no globs, no directories),
+ * one-line reasons that pass the process table, findings whose text matches their rule, counts
+ * of at least 1, no extra fields, no duplicates, in canonical order and form. A missing file is
+ * an empty baseline.
+ */
+export function loadBaseline(root = process.cwd()) {
   let text;
   try {
     text = readFileSync(join(root, PENDING_FILE), 'utf8');
@@ -366,44 +433,130 @@ export function loadPending(root = process.cwd()) {
     if (error.code === 'ENOENT') return [];
     throw error;
   }
-  const list = JSON.parse(text)?.pending;
-  if (!Array.isArray(list)) throw new Error(`${PENDING_FILE}: "pending" must be a list.`);
-  const seen = new Set();
-  for (const entry of list) {
-    const { path, reason } = entry ?? {};
-    if (typeof path !== 'string' || !path || /[*?\\]|^\/|(^|\/)\.\.?(\/|$)/.test(path))
-      throw new Error(`${PENDING_FILE}: an entry needs an exact relative path (${JSON.stringify(path)}).`);
-    if (path.endsWith('/') && !PENDING_PREFIXES.has(path))
-      throw new Error(
-        `${PENDING_FILE}: ${path} is a directory; only ${[...PENDING_PREFIXES]} may be listed so.`,
-      );
+  const parsed = JSON.parse(text);
+  const exactKeys = (value, keys, where) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw baselineError(`${where} must be an object.`);
+    const found = Object.keys(value);
+    if (found.length !== keys.length || found.some((key, i) => key !== keys[i]))
+      throw baselineError(`${where} must have exactly the fields ${keys.join(', ')}, in that order.`);
+  };
+  exactKeys(parsed, ['$comment', 'files'], 'the baseline');
+  if (parsed.$comment !== PENDING_COMMENT) throw baselineError('$comment is not the written one.');
+  if (!Array.isArray(parsed.files)) throw baselineError('"files" must be a list.');
+  const rules = new Map(PROCESS_RULES.map((rule) => [rule.id, rule]));
+  for (const [index, entry] of parsed.files.entries()) {
+    exactKeys(entry, ['path', 'reason', 'findings'], `files[${index}]`);
+    const { path, reason, findings } = entry;
+    if (typeof path !== 'string' || !path || /[*?\\]|^\/|\/$|(^|\/)\.\.?(\/|$)/.test(path))
+      throw baselineError(`an entry needs an exact relative file path (${JSON.stringify(path)}).`);
+    if (path === PENDING_FILE) throw baselineError('the baseline cannot list itself.');
     if (typeof reason !== 'string' || !reason.trim() || /[\r\n]/.test(reason))
-      throw new Error(`${PENDING_FILE}: ${path} needs a one-line reason.`);
-    if (Object.keys(entry).some((key) => key !== 'path' && key !== 'reason'))
-      throw new Error(`${PENDING_FILE}: ${path} carries a field other than path and reason.`);
-    if (seen.has(path)) throw new Error(`${PENDING_FILE}: ${path} is listed twice.`);
-    seen.add(path);
+      throw baselineError(`${path} needs a one-line reason.`);
+    if (lineFindings(PENDING_FILE, 0, reason, PROCESS_RULES).length)
+      throw baselineError(`${path}'s reason carries a reference the table refuses.`);
+    if (!Array.isArray(findings) || !findings.length)
+      throw baselineError(`${path} needs at least one finding.`);
+    for (const [i, finding] of findings.entries()) {
+      exactKeys(finding, ['rule', 'text', 'count'], `${path} findings[${i}]`);
+      const rule = rules.get(finding.rule);
+      if (!rule) throw baselineError(`${path}: ${JSON.stringify(finding.rule)} is not a process rule.`);
+      if (typeof finding.text !== 'string' || !finding.text || /[\r\n]/.test(finding.text))
+        throw baselineError(`${path}: a finding needs its one-line matched text.`);
+      const whole = finding.text.match(rule.pattern);
+      if (!whole || whole[0] !== finding.text)
+        throw baselineError(`${path}: ${JSON.stringify(finding.text)} is not a match of ${rule.id}.`);
+      if (!Number.isInteger(finding.count) || finding.count < 1)
+        throw baselineError(`${path}: ${finding.rule} count must be a whole number of at least 1.`);
+    }
   }
-  return list;
+  if (serializeBaseline(parsed.files) !== text)
+    throw baselineError(
+      'not in canonical form (sorted, no duplicates, as written); rewrite it with --write-pending.',
+    );
+  const paths = parsed.files.map((entry) => entry.path);
+  if (new Set(paths).size !== paths.length) throw baselineError('a path is listed twice.');
+  for (const { path, findings } of parsed.files) {
+    const keys = findings.map((f) => keyOf(f.rule, f.text));
+    if (new Set(keys).size !== keys.length) throw baselineError(`${path} lists a finding twice.`);
+  }
+  return parsed.files;
 }
 
 /**
- * Holds tip findings against the pending list. Returns { unlisted, pending, cleared }: findings in
- * no listed file (each a failure), each entry with its finding count, and the entries with no
- * finding left (each a failure too, so the list is pruned as the work lands: it can only shrink).
+ * Holds the tip against the baseline. Returns { unlisted, grown, shrunk, held }: findings in files
+ * the baseline does not name; per baseline file, every rule and text found more often than
+ * recorded (or not recorded at all); every one found less often (or not at all); and the count
+ * of occurrences held. unlisted and grown fail as references that came back; shrunk fails until
+ * the baseline is rewritten with --write-pending in the same change.
  */
-export function applyPending(findings, list) {
-  const covers = (entry, file) =>
-    entry.path.endsWith('/') ? file.startsWith(entry.path) : file === entry.path;
-  const counts = new Map(list.map((entry) => [entry, 0]));
-  const unlisted = [];
-  for (const finding of findings) {
-    const entry = list.find((e) => covers(e, finding.file));
-    if (entry) counts.set(entry, counts.get(entry) + 1);
-    else unlisted.push(finding);
+export function compareBaseline(root, findings, files) {
+  const listed = new Set(files.map((entry) => entry.path));
+  const unlisted = findings.filter((f) => !listed.has(f.file));
+  const tracked = new Set(trackedPaths(root));
+  const grown = [];
+  const shrunk = [];
+  let held = 0;
+  for (const { path, findings: recorded } of files) {
+    const found = fileOccurrences(root, path, tracked);
+    const expected = new Map(recorded.map((f) => [keyOf(f.rule, f.text), f.count]));
+    for (const [key, count] of found) {
+      const [rule, text] = key.split('\0');
+      const was = expected.get(key) ?? 0;
+      if (count > was) grown.push({ path, rule, text, recorded: was, found: count });
+      held += Math.min(count, was);
+    }
+    for (const [key, was] of expected) {
+      const count = found.get(key) ?? 0;
+      const [rule, text] = key.split('\0');
+      if (count < was) shrunk.push({ path, rule, text, recorded: was, found: count });
+    }
   }
-  const pending = list.map((entry) => ({ ...entry, findings: counts.get(entry) }));
-  return { unlisted, pending, cleared: pending.filter((entry) => entry.findings === 0) };
+  return { unlisted, grown, shrunk, held };
+}
+
+/**
+ * The write mode. Rewrites the baseline from the tip, lowering counts and dropping findings and
+ * files no longer found. It never adds: it refuses when a listed file holds a finding it does not
+ * record or more of one, and it leaves out findings in files it does not list (the tip check still
+ * refuses them), except the files named in `add`: each not yet listed, with its findings today,
+ * under `reason`. Returns the new files.
+ */
+export function rewriteBaseline(root = process.cwd(), { add = [], reason } = {}) {
+  const files = loadBaseline(root);
+  const listed = new Set(files.map((entry) => entry.path));
+  for (const path of add)
+    if (listed.has(path)) throw baselineError(`${path} is already listed; a listed file only shrinks.`);
+  if (add.length && (typeof reason !== 'string' || !reason.trim()))
+    throw baselineError('--add needs --reason <text>.');
+  const { findings } = scanTracked(root);
+  const { grown } = compareBaseline(root, findings, files);
+  const refused = grown.map(
+    (g) => `${g.path} ${g.rule} [${g.text}]: ${g.found} found, ${g.recorded} recorded`,
+  );
+  if (refused.length)
+    throw baselineError(`the write mode only lowers or drops; refused:\n  ${refused.join('\n  ')}`);
+  const tracked = new Set(trackedPaths(root));
+  const entryOf = (path, why) => ({
+    path,
+    reason: why,
+    findings: [...fileOccurrences(root, path, tracked)].map(([key, count]) => {
+      const [rule, text] = key.split('\0');
+      return { rule, text, count };
+    }),
+  });
+  const next = [
+    ...files.map((entry) => entryOf(entry.path, entry.reason)),
+    ...add.map((path) => entryOf(path, reason)),
+  ];
+  for (const entry of next)
+    if (add.includes(entry.path) && !entry.findings.length)
+      throw baselineError(`${entry.path} has no finding to add.`);
+  const kept = next.filter((entry) => entry.findings.length);
+  mkdirSync(dirname(join(root, PENDING_FILE)), { recursive: true });
+  writeFileSync(join(root, PENDING_FILE), serializeBaseline(kept));
+  // Read back through the validator, so the write mode never leaves a baseline the check refuses.
+  return loadBaseline(root);
 }
 
 /**
@@ -557,23 +710,64 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const paths = process.argv.slice(2);
   if (paths.length === 1 && paths[0] === '--tracked') {
     const { files, findings } = scanTracked();
-    const { unlisted, pending, cleared } = applyPending(findings, loadPending());
-    const held = findings.length - unlisted.length;
-    if (unlisted.length || cleared.length) {
+    const baseline = loadBaseline();
+    const { unlisted, grown, shrunk, held } = compareBaseline(process.cwd(), findings, baseline);
+    if (unlisted.length || grown.length || shrunk.length) {
       console.error(
-        `public-source: FAIL (${files} tracked files, ${unlisted.length} findings in unlisted files, ${cleared.length} listed without findings)`,
+        `public-source: FAIL (${files} tracked files, ${unlisted.length} findings in files not in the baseline, ${grown.length} grown and ${shrunk.length} shrunk baseline findings)`,
       );
       for (const f of unlisted) console.error(`  ${formatFinding(f)}`);
-      for (const e of cleared)
-        console.error(`  ${e.path}: listed in ${PENDING_FILE} with no finding left; remove it`);
+      for (const g of grown)
+        console.error(
+          `  ${g.path} ${g.rule} [${g.text}]: ${g.found} found, ${g.recorded} recorded in ${PENDING_FILE}; a deferred reference cannot grow`,
+        );
+      for (const s of shrunk)
+        console.error(`  ${s.path} ${s.rule} [${s.text}]: ${s.found} found, ${s.recorded} recorded`);
+      if (shrunk.length)
+        console.error(
+          `  Deferred references were removed: run node scripts/check-packed-hygiene.mjs --write-pending and commit ${PENDING_FILE} in the same change.`,
+        );
       process.exit(1);
     }
     console.log(`public-source: PASS (${files} tracked files)`);
-    if (pending.length)
+    if (baseline.length)
       console.log(
-        `public-source: ${held} findings held in ${pending.length} pending entries (${PENDING_FILE})`,
+        `public-source: ${held} occurrences held in ${baseline.length} baseline files (${PENDING_FILE})`,
       );
     process.exit(0);
+  }
+  if (paths[0] === '--write-pending') {
+    const add = [];
+    let reason;
+    for (let i = 1; i < paths.length; i += 2) {
+      if (paths[i] === '--add' && paths[i + 1]) add.push(paths[i + 1]);
+      else if (paths[i] === '--reason' && paths[i + 1] !== undefined && reason === undefined)
+        reason = paths[i + 1];
+      else {
+        console.error(
+          'usage: node scripts/check-packed-hygiene.mjs --write-pending [--add <file> ... --reason <text>]',
+        );
+        process.exit(2);
+      }
+    }
+    if (reason !== undefined && !add.length) {
+      console.error('public-source: --reason is only for --add.');
+      process.exit(2);
+    }
+    try {
+      const written = rewriteBaseline(process.cwd(), { add, reason });
+      const occurrences = written.reduce(
+        (sum, entry) => sum + entry.findings.reduce((n, f) => n + f.count, 0),
+        0,
+      );
+      console.log(
+        `public-source: wrote ${PENDING_FILE} (${written.length} files, ${occurrences} occurrences)`,
+      );
+      process.exit(0);
+    } catch (error) {
+      console.error(`public-source: ${error.message}`);
+      process.exit(1);
+    }
   }
   if (paths.length === 2 && paths[0] === '--messages') {
     const { commits, findings } = scanMessages(paths[1]);
@@ -587,7 +781,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
   if (!paths.length || paths.includes('--tracked') || paths.includes('--messages')) {
     console.error(
-      'usage: node scripts/check-packed-hygiene.mjs <package.tgz> [...] | --tracked | --messages <base>..<head>',
+      'usage: node scripts/check-packed-hygiene.mjs <package.tgz> [...] | --tracked | --write-pending [--add <file> ... --reason <text>] | --messages <base>..<head>',
     );
     process.exit(2);
   }
