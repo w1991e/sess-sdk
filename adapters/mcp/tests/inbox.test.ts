@@ -10,7 +10,9 @@ import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import { grantBinding, type ProfileBinding } from '../src/store.js';
 import { MemoryAnswerBackend } from '../src/testing/hosted-store.js';
 import {
+  INBOX_NOT_REMEMBERED_LINE,
   INBOX_PERMISSION_LINE,
+  INBOX_READ_NOT_REMEMBERED_LINE,
   INBOX_RETIRED_LINE,
   INBOX_QUESTION_UNAVAILABLE_LINE,
   INBOX_RECEIPT_CHECK_DEFERRED_LINE,
@@ -1143,6 +1145,35 @@ describe('sess_inbox reserves a place before a change to an address it has not m
           expect((await failed(answers.reserveOwnLink()))?.code).toBe('STATE_STORE_FULL');
         },
       );
+
+      it('an address that cannot be saved says so in the signed lines, true on a local and a hosted server', async () => {
+        const answers = await open(2);
+        const failing = new Proxy(answers, {
+          get: (target, key) => {
+            if (key === 'markOwnLink')
+              return async () => {
+                throw new AdapterError('STATE_STORE_ERROR', 'synthetic');
+              };
+            const value = Reflect.get(target, key, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+        const changed =
+          'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. Tell your owner: on a server they run, its state folder is the place to check.';
+        const read =
+          'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. Tell your owner: on a server they run, its state folder is the place to check.';
+        expect(INBOX_NOT_REMEMBERED_LINE).toBe(changed);
+        expect(INBOX_READ_NOT_REMEMBERED_LINE).toBe(read);
+        const { adapter } = harness(failing);
+        expect(await failed(adapter.inbox(parseInboxArgs({ action: 'share', name: NAME })))).toMatchObject({
+          code: 'STATE_STORE_ERROR',
+          message: changed,
+        });
+        expect(await failed(adapter.inboxQuery(parseResponseQuery({ inbox: NAME }) as never))).toMatchObject({
+          code: 'STATE_STORE_ERROR',
+          message: read,
+        });
+      });
 
       it('a create reserves and settles as before; mark_read reserves nothing', async () => {
         const answers = await open(2);

@@ -528,14 +528,17 @@ export const INBOX_QUESTION_UNAVAILABLE_LINE =
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
   'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
 /**
- * Signed 15 December 2026 (developer lines, section 3): Sess made the change, but its
+ * Signed 18 December 2026, true on a local and a hosted server: Sess made the change, but its
  * address could not be remembered as this agent's own.
  */
 export const INBOX_NOT_REMEMBERED_LINE =
-  'Sess made the change, but this server could not save the inbox address locally, so it is not shown. Do not repeat the call: ask the owner to check the local state directory.';
-/** Proposed: an inbox read whose address could not be remembered as this connection's own. */
+  'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. Tell your owner: on a server they run, its state folder is the place to check.';
+/**
+ * Signed 18 December 2026, true on a local and a hosted server: an inbox read whose address could
+ * not be remembered as this connection's own.
+ */
 export const INBOX_READ_NOT_REMEMBERED_LINE =
-  'This server could not save the inbox address locally, so the inbox is not shown. Nothing was changed on Sess. Ask the owner to check the local state directory.';
+  'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. Tell your owner: on a server they run, its state folder is the place to check.';
 /**
  * Signed 17 December 2026: an answer arrived but its
  * receipt could not be checked because Sess receipt keys were unavailable (a transient verification

@@ -298,7 +298,7 @@ export class MemoryAnswerBackend {
       }
       await tick();
       if (kept >= ownCap)
-        throw new AdapterError('STATE_STORE_FULL', 'Too many own links. Nothing was created.');
+        throw new AdapterError('STATE_STORE_FULL', 'Too many own links. Nothing was created or changed.');
     }
   }
 }

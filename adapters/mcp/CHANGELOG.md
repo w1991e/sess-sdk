@@ -10,7 +10,8 @@ Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.1
 - When Sess answers an inbox share, pause or mark_read with a response this server cannot accept, `sess_inbox` now reports `OUTCOME_UNKNOWN` and says the call is safe to repeat. Before, it reported `SESS_PROTOCOL_ERROR` and said nothing was changed, which it cannot know.
 - A share, pause or retire of an inbox whose address this server has not yet remembered now takes a place in its store before Sess is asked. When the store is full, `sess_inbox` refuses with `STATE_STORE_FULL` and Sess changes nothing. Before, Sess made the change, and `sess_inbox` then reported `STATE_STORE_ERROR`: the change was made, but the address could not be saved.
 - `sess_response`'s title is now "Read Sess answers and inboxes". It was "Read the person's Sess answer", which did not fit reading an inbox, listing inboxes or checking names. The tool, its inputs and its results are unchanged.
-- The inbox list's `started` now has a description: exchanges started at this inbox, not people, respondents or answers.
+- An inbox's `started` now has a description, wherever an inbox is returned: exchanges started at this inbox, not people, respondents or answers.
+- When this server's store is full, its refusal now says nothing was created or changed, since a share, pause or retire can now meet it too. When an inbox address cannot be saved, `sess_inbox` and `sess_response` no longer send the owner to a local state directory, which a hosted server does not have: they say where to look on a server the owner runs.
 
 ## 0.11.0
 
