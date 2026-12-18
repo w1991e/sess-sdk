@@ -85,8 +85,7 @@ The plugin `README.md` carries, besides the long description:
   answers for your agent, even while it is not running. Each answer is its own exchange, with its own
   signed receipt." It is the README's own: the long stays three paragraphs everywhere else.
 - its fourth paragraph (`copy.answerParagraph`, also OpenAI's long description's third).
-- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools send
-  your questions to Sess at mcp.sess.si and read back the answers."
+- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say."
 - after Connect and before Tools, the "Try it" prompts (`copy.tryIt`), four of them. The word scan
   sets aside "free" in exactly two phrases about a name, "a free name" and "name is not free"
   (`NAME_IS_FREE`); any other "free" still fails as pricing text.
