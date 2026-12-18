@@ -17,6 +17,7 @@ import {
   checkTarball,
   formatFinding,
   readTarball,
+  scanMessages,
   scanTracked,
 } from './check-packed-hygiene.mjs';
 
@@ -285,6 +286,39 @@ test('NOTICE is excepted by its exact name only', () => {
     ],
   );
   assert.deepEqual([...TRACKED_EXCEPTIONS], ['NOTICE']);
+});
+
+test('the message check reads only the commits in base..head, and refuses a process reference there', () => {
+  const root = mkdtempSync(join(work, 'messages-'));
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }).trim();
+  git('init', '--quiet');
+  // Merged history carrying a reference: outside the range, so never read.
+  git('commit', '--quiet', '--allow-empty', '-m', `old: ${INTERNAL['internal-signer']}`);
+  const base = git('rev-parse', 'HEAD');
+  git('commit', '--quiet', '--allow-empty', '-m', 'docs: say the change\n\nPlain body.');
+  const clean = git('rev-parse', 'HEAD');
+  assert.deepEqual(scanMessages(`${base}..${clean}`, root), { commits: 1, findings: [] });
+  git('commit', '--quiet', '--allow-empty', '-m', `fix: the change\n\nAs in ${INTERNAL['internal-row-id']}`);
+  const head = git('rev-parse', 'HEAD');
+  const { commits, findings } = scanMessages(`${base}..${head}`, root);
+  assert.equal(commits, 2);
+  assert.deepEqual(
+    findings.map((f) => [f.file, f.line, f.rule]),
+    [[`commit ${git('rev-parse', '--short', head)}`, 3, 'internal-row-id']],
+  );
+  const run = (...args) => spawnSync(process.execPath, [guard, ...args], { cwd: root, encoding: 'utf8' });
+  assert.equal(run('--messages', `${base}..${clean}`).status, 0);
+  const failed = run('--messages', `${base}..${head}`);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /public-source: FAIL \(2 commit messages, 1 findings\)/);
+  // No range, no read of the whole history.
+  assert.throws(() => scanMessages(head, root), /a commit range base\.\.head is required/);
+  assert.equal(run('--messages').status, 2);
 });
 
 test('the check and this self-test pass the tip check they define', () => {

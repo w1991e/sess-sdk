@@ -11,6 +11,10 @@
 //
 //   node scripts/check-packed-hygiene.mjs --tracked     (npm run check:public-source)
 //
+// and the messages of a pull request's own commits (CI passes the pull request's base..head):
+//
+//   node scripts/check-packed-hygiene.mjs --messages <base>..<head>
+//
 // Findings name file:line, the rule and its reason. A credential-shaped match is never echoed.
 // Self-test: node --test scripts/test-packed-hygiene.mjs
 import { execFileSync } from 'node:child_process';
@@ -340,6 +344,34 @@ export function scanTracked(root = process.cwd()) {
 }
 
 /**
+ * The message check: PROCESS_RULES over the messages of the commits in `range` (`base..head`, the
+ * pull request's own commits; a range is required, so merged history is never read). Findings name
+ * the commit's short hash and the message line. Returns { commits, findings }.
+ */
+export function scanMessages(range, root = process.cwd()) {
+  if (!/^[^\s.][^\s]*\.\.[^\s.][^\s]*$/.test(range))
+    throw new Error(`public-source: a commit range base..head is required, not ${JSON.stringify(range)}`);
+  const log = execFileSync('git', ['log', '--format=%h%x00%B%x1e', range, '--'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const findings = [];
+  let commits = 0;
+  for (const record of log.split('\x1e')) {
+    const [hash, message] = record.replace(/^\n/, '').split('\0');
+    if (!hash || message === undefined) continue;
+    commits += 1;
+    message
+      .split(/\r?\n/)
+      .forEach((text, index) =>
+        findings.push(...lineFindings(`commit ${hash}`, index + 1, text, PROCESS_RULES)),
+      );
+  }
+  return { commits, findings };
+}
+
+/**
  * Scans packed entries ({ path, bytes }) and returns findings { file, line, rule, reason, match? }.
  * match is omitted for credential rules.
  */
@@ -455,8 +487,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log(`public-source: PASS (${files} tracked files)`);
     process.exit(0);
   }
-  if (!paths.length || paths.includes('--tracked')) {
-    console.error('usage: node scripts/check-packed-hygiene.mjs <package.tgz> [...] | --tracked');
+  if (paths.length === 2 && paths[0] === '--messages') {
+    const { commits, findings } = scanMessages(paths[1]);
+    if (findings.length) {
+      console.error(`public-source: FAIL (${commits} commit messages, ${findings.length} findings)`);
+      for (const f of findings) console.error(`  ${formatFinding(f)}`);
+      process.exit(1);
+    }
+    console.log(`public-source: PASS (${commits} commit messages)`);
+    process.exit(0);
+  }
+  if (!paths.length || paths.includes('--tracked') || paths.includes('--messages')) {
+    console.error(
+      'usage: node scripts/check-packed-hygiene.mjs <package.tgz> [...] | --tracked | --messages <base>..<head>',
+    );
     process.exit(2);
   }
   let failed = false;
