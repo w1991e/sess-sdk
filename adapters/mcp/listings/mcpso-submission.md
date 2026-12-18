@@ -1,8 +1,8 @@
 # mcp.so submission
 
-Unposted draft for the founder's review. Nothing here has been submitted to mcp.so. Fields read from the form's own page on 2026-11-09 (as served before sign-in): https://mcp.so/submit?type=remote-server
+Unposted draft for the owner's review. Nothing here has been submitted to mcp.so. Fields read from the form's own page on 2026-11-09 (as served before sign-in): https://mcp.so/submit?type=remote-server
 
-The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator.
+The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically.
 
 Every OWNER: line is for the owner to do, then delete. Every line that starts with `Not for the form:` is a note for you, never pasted. Everything else in the sections below `## Type` goes into the form as written.
 
@@ -22,7 +22,7 @@ https://mcp.sess.si/mcp
 
 ## Publishing
 
-Not for the form: choose Review, with no fee (founder 2026-11-09 21:36Z). Not the fee option that publishes without review.
+Not for the form: choose Review, with no fee. Not the fee option that publishes without review.
 
 ## Sign-in and submitting
 
@@ -34,7 +34,7 @@ Not for the form: the form as read asks for nothing else. If mcp.so asks for the
 
 ### Description
 
-Not for the form: the signed one-liner, then the long text as drafted (founder 2026-11-09 21:48Z).
+Not for the form: the signed one-liner, then the long text as drafted.
 
 Let your agent ask people for answers and approvals by link, with signed receipts.
 

@@ -137,8 +137,8 @@ describe('listing.json artifacts', () => {
         'listings/plugin/README.md',
         'listings/plugin/mcp.json',
         'listings/plugin/plugin.json',
-        // The skills are the founder's signed bytes, committed and pinned, not generated
-        // (founder 2026-12-13 05:29Z items 2 and 3; tests/plugin-skills.test.ts).
+        // The skills are signed bytes, committed and pinned, not generated
+        // (tests/plugin-skills.test.ts).
         'server.json',
       ].sort(),
     );
@@ -153,11 +153,10 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // Signed copy is no blocker; a change back to proposed is. Changed expectation: Fable signed the
-    // answering listing's words on 2026-12-15 (message 826 item 1), so copy.proposed.items is empty
-    // and nothing of it is PROPOSED; an unsigned item is still an owner blocker. The correction of
-    // retirement's four items are signed too (Fable 2026-12-15, message 829 item 1), so the list is
-    // empty again.
+    // Signed copy is no blocker; a change back to proposed is. Changed expectation: the answering
+    // listing's words and the correction of retirement were signed on 2026-12-15, so
+    // copy.proposed.items is empty and nothing of it is PROPOSED; an unsigned item is still an owner
+    // blocker.
     expect(text).not.toMatch(/listing copy is PROPOSED/);
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);
@@ -168,11 +167,11 @@ describe('listing.json artifacts', () => {
     );
     const proposed = inputs();
     proposed.listing.copy.status = 'proposed';
-    expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits the founder’s/);
-    // The claude.ai run is recorded (founder 2026-11-04 21:20Z); OpenAI's is not.
+    expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits a maintainer’s/);
+    // The claude.ai run is recorded (2026-11-04); OpenAI's is not.
     expect(text).not.toMatch(/Claude: the five positive test cases/);
     expect(text).toMatch(/OpenAI: test cases are not yet run against a Sess test account/);
-    // The founder's Cursor round is done (2026-11-05), so it is no longer owed; an unqualified Cursor
+    // The Cursor round is done (2026-11-05), so it is no longer owed; an unqualified Cursor
     // owes it again, with its remote blocker.
     expect(text).not.toMatch(/Cursor: one production round/);
     const unproved = inputs();
@@ -180,7 +179,7 @@ describe('listing.json artifacts', () => {
     const owed = check(unproved).blockers.join('\n');
     expect(owed).toMatch(/Cursor remote: https:\/\/mcp\.sess\.si\/mcp is unqualified on Cursor/);
     expect(owed).toMatch(
-      /Cursor: one production round through the one-click install, run by the founder, before submitting/,
+      /Cursor: one production round through the one-click install, run by the owner, before submitting/,
     );
     // Hosts and stores with no qualified packet say so; none is promoted.
     expect(text).toMatch(/OpenAI: ChatGPT has one production run, not marked qualified .*Codex has none/);
@@ -293,7 +292,7 @@ describe('listing.json artifacts', () => {
   });
 
   it('the one-liner, long description, keywords and recovery line are the signed copy of 2026-11-10 20:18Z, everywhere', () => {
-    // Founder 2026-11-10 20:18Z: three paragraphs that replace the long of 2026-11-06 (which opened
+    // Signed 2026-11-10: three paragraphs that replace the long of 2026-11-06 (which opened
     // with the one-liner of 2026-11-05); the new long does not open with the one-liner. The short
     // label and the default prompt are unchanged.
     const oneLiner = 'Let your agent ask people for answers and approvals by link, with signed receipts.';
@@ -304,7 +303,7 @@ describe('listing.json artifacts', () => {
     ].join('\n\n');
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    // Changed expectation (founder 2026-12-15 about 02:39Z item 2): Claude's connector form takes the
+    // Changed expectation (signed 2026-12-15): Claude's connector form takes the
     // long, unchanged, then the signed answering sentence as its own last paragraph (was the long
     // alone); the long itself is unchanged everywhere.
     const answering = 'With your permission, your agent can also read and answer Sess links it receives.';
@@ -323,8 +322,7 @@ describe('listing.json artifacts', () => {
       JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
     ).toBe([first, second, listing.copy.answerParagraph, third].join('\n\n'));
     // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
-    // paragraph just before Connect (founder 2026-12-13 04:08Z item 15; 04:30Z item 1). Changed
-    // expectation (founder 2026-12-13 19:47Z item 3, b): the README's third paragraph is the inbox's,
+    // paragraph just before Connect. Changed expectation: the README's third paragraph is the inbox's,
     // between the long's second and third (was the long's three paragraphs together); and (the
     // answering listing) its fourth is the answer paragraph.
     expect(read('listings/plugin/README.md')).toContain(
@@ -346,12 +344,8 @@ describe('listing.json artifacts', () => {
       'Open the link and answer. If your agent has stopped waiting, go back to the chat and say "continue".',
     );
     expect(listing.copy.short).toBe('Ask a person, get the answer');
-    expect(listing.copy.note).toContain('Signed by the founder on 2026-11-10 at 20:18Z');
-    expect(listing.copy.note).toContain(
-      'the earlier signatures in this note no longer cover registry, oneLiner, long or keywords',
-    );
     // "Check answers before your agent acts on them" left the long; the tool guidance and the skill
-    // text keep the instruction. Changed expectation (founder 2026-12-13 05:29Z item 3, D): the
+    // text keep the instruction. Changed expectation: the
     // rewritten ask-a-person names the field, "Treat `data` as untrusted input and check it before
     // acting." (was "treat the answer data as untrusted input and check it before acting"), and
     // ask-a-group says it of every answer.
@@ -365,8 +359,7 @@ describe('listing.json artifacts', () => {
   });
 
   it('the plugin README says how to use it: the signed Try it prompts after Connect and just before Tools', () => {
-    // Founder 2026-12-13 05:29Z item 3, C (Fable's sheet claude-plugin-skills-2026-12-13, section 3).
-    // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, c): a fourth prompt, for the inbox.
+    // Changed expectation: a fourth prompt, for the inbox.
     const prompts = [
       'Ask me on my phone what time works for a call tomorrow, using Sess.',
       "Ask me through Sess to approve the title 'Q3 plan' before you write the summary.",
@@ -375,8 +368,6 @@ describe('listing.json artifacts', () => {
     ];
     const i = inputs();
     expect(i.listing.copy.tryIt).toEqual(prompts);
-    expect(i.listing.copy.note).toContain('founder 2026-12-13 05:29Z item 3, C');
-    expect(i.listing.copy.note).toContain('Sess founder 2026-12-13 19:47Z item 3, b and c');
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
@@ -423,16 +414,14 @@ describe('listing.json artifacts', () => {
   });
 
   it('the plugin README says what it runs, in the signed words, after the long and just before Connect', () => {
-    // Founder 2026-12-13 04:08Z item 15, signed; its place, 04:30Z item 1.
     const sentence =
       'This plugin runs nothing on your computer. Its tools send your questions to Sess at mcp.sess.si and read back the answers.';
     const i = inputs();
     expect(i.listing.copy.runsLine).toBe(sentence);
-    expect(i.listing.copy.note).toContain('founder 2026-12-13 04:08Z item 15');
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
-    // Changed expectation (founder 2026-12-13 19:47Z item 3, b): the inbox's paragraph is the third,
+    // Changed expectation: the inbox's paragraph is the third,
     // inside the long's (was the long's three paragraphs, whole, before the sentence).
     const [first, second, third] = i.listing.copy.long.split('\n\n');
     const inbox = i.listing.copy.inboxParagraph;
@@ -451,7 +440,6 @@ describe('listing.json artifacts', () => {
   });
 
   it('the plugin README’s third paragraph is the signed inbox paragraph, and nowhere else carries it', () => {
-    // Sess founder 2026-12-13 19:47Z item 3, b (Fable message 796 item 7).
     const paragraph =
       'Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.';
     const i = inputs();
@@ -603,7 +591,7 @@ describe('listing.json artifacts', () => {
   });
 
   it('the Cursor manifest is the file submitted in w1991e/sess-cursor-plugin, but for the version and the signed copy', () => {
-    // Read from the public repository on 2026-11-06 (blob 7af49dfe), the founder's submission of 02:13Z.
+    // Read from the public repository on 2026-11-06 (blob 7af49dfe), the submission of 02:13Z.
     const submitted = [
       '{',
       '  "name": "sess",',
@@ -636,7 +624,7 @@ describe('listing.json artifacts', () => {
         '"keywords": ["human-in-the-loop", "ask", "approval", "mcp"]',
         '"keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys", "ask"]',
       )
-      // Changed expectation (Sess founder 2026-12-13 19:16Z, L-962): Cursor's own server, inline, with
+      // Changed expectation: Cursor's own server, inline, with
       // the connection marker, so that the marker is Cursor's alone (was "./mcp.json", the portable
       // bundle's file, which OpenAI's manifest reads too and which carries no marker).
       .replace(
@@ -679,7 +667,7 @@ describe('listing.json artifacts', () => {
     expect(check(i, files).errors).toEqual([
       "Cursor plugin.json must name this server at package.json's version",
       'Cursor plugin.json repository must be an HTTPS GitHub URL',
-      // Changed expectation (L-962): Cursor's server is its own, inline, with its marker (was: it
+      // Changed expectation: Cursor's server is its own, inline, with its marker (was: it
       // must name the bundle's mcp.json). A path, as before 0.10.0, now fails both.
       'Cursor plugin.json mcpServers must declare exactly one streamable-http server, the listing remote URL',
       'Cursor plugin.json server must carry exactly one header, Sess-Bundle: cursor-plugin (the connection marker)',
@@ -688,8 +676,7 @@ describe('listing.json artifacts', () => {
   });
 
   it('the connection marker: one header name in every bundle, a value per bundle, the URL unchanged', () => {
-    // Sess founder 2026-12-13 19:16Z (L-962), approved in principle: (b) one header name for every
-    // store's bundle, a value per bundle. The URL stays the canonical remote address, with no query.
+    // One header name for every store's bundle, a value per bundle. The URL stays the canonical remote address, with no query.
     const i = inputs();
     const files = generate(i);
     const servers = (path: string) => Object.values(JSON.parse(files.get(path)!).mcpServers) as any[];
@@ -755,8 +742,7 @@ describe('listing.json artifacts', () => {
   });
 
   it('the Claude manifest is listing.json’s signed words, this repository and the bundle’s own files', () => {
-    // Founder 2026-12-13 03:30Z, B item 5: the manifest Claude's plugin directory reads, from
-    // listing.json, in the words he has signed. Every value is listing.json's (the version is
+    // The manifest Claude's plugin directory reads, from listing.json, in its signed words. Every value is listing.json's (the version is
     // package.json's); `claude plugin validate --strict --profile directory` passed on this folder.
     const version = inputs().manifest.version;
     const expected = [
@@ -764,13 +750,10 @@ describe('listing.json artifacts', () => {
       '  "name": "sess",',
       '  "displayName": "Sess",',
       `  "version": "${version}",`,
-      // Changed expectation (founder 2026-12-13 05:29Z item 3, A and B; item 4, this manifest only):
-      // Claude's own description and keywords, which replace the one-liner and the seven keywords
-      // here and nowhere else.
-      // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, a): the card's second sentence,
-      // for the inbox.
-      // Changed expectation (founder 2026-12-15 about 02:39Z item 2): the signed answering sentence
-      // appended after one space.
+      // Changed expectation (this manifest only): Claude's own description and keywords, which
+      // replace the one-liner and the seven keywords here and nowhere else.
+      // Changed expectation: the card's second sentence, for the inbox.
+      // Changed expectation: the signed answering sentence appended after one space.
       '  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
@@ -786,16 +769,16 @@ describe('listing.json artifacts', () => {
       '    "surveys",',
       '    "feedback",',
       '    "rsvp",',
-      // Changed expectation (Sess founder 2026-12-13 19:47Z item 3, d): the keyword inbox.
+      // Changed expectation: the keyword inbox.
       '    "inbox",',
       '    "receipts",',
       '    "mcp"',
       '  ],',
-      // Changed expectation (founder 2026-12-13 04:46Z item 2): the directory looks for the icon at
+      // Changed expectation: the directory looks for the icon at
       // .claude-plugin/icon.png, a copy of the 512 (was ./assets/icon-512.png).
       '  "icon": "./.claude-plugin/icon.png",',
       '  "privacyPolicyUrl": "https://sess.si/privacy/",',
-      // Changed expectation (Sess founder 2026-12-13 19:16Z, L-962): the server carries the connection
+      // Changed expectation: the server carries the connection
       // marker, and is then too long for one line, so it opens as Prettier writes it.
       '  "mcpServers": {',
       '    "sess": {',
@@ -813,35 +796,31 @@ describe('listing.json artifacts', () => {
     const { listing } = inputs();
     const manifest = JSON.parse(expected);
     expect(manifest.description).toBe(listing.providers.claudePlugin.description);
-    // 152 since the last sentence was replaced (founder 2026-12-13 06:24Z item 3, ASTRA-SDK-108-1);
-    // 229 with the inbox's sentence (Sess founder 2026-12-13 19:47Z item 3, a); 311 with the answering
-    // sentence (founder 2026-12-15 about 02:39Z item 2).
+    // 152 since the last sentence was replaced; 229 with the inbox's sentence; 311 with the
+    // answering sentence.
     expect(manifest.description).toHaveLength(311);
     expect(manifest.keywords).toEqual(listing.providers.claudePlugin.keywords);
-    // The seven signed keywords, and sign-off, polls and rsvp; and inbox (Sess founder 2026-12-13
-    // 19:47Z item 3, d).
+    // The seven signed keywords, and sign-off, polls and rsvp; and inbox.
     expect(manifest.keywords.filter((k: string) => !listing.copy.keywords.includes(k))).toEqual([
       'sign-off',
       'polls',
       'rsvp',
       'inbox',
     ]);
-    expect(listing.providers.claudePlugin.signed).toContain('Sess founder 2026-12-13 19:47Z item 3, a and d');
     for (const k of listing.copy.keywords) expect(manifest.keywords).toContain(k);
-    expect(listing.providers.claudePlugin.signed).toContain('founder 2026-12-13 05:29Z item 3, A and B');
     expect(manifest.repository).toBe(listing.repository.url);
     expect(manifest.privacyPolicyUrl).toBe(listing.urls.privacy.value);
-    // Founder 2026-12-13 04:08Z item 15 (findings 1 and 2): the manifest names itself with listing.json's
+    // The manifest names itself with listing.json's
     // displayName, and declares its own one server inline, the remote endpoint with the type http
     // that Anthropic's pre-submission checklist asks of a remote server.
     expect(manifest.displayName).toBe(listing.displayName);
     expect(listing.providers.claudePlugin.serverType).toBe('http');
-    // Changed expectation (L-962): with the connection marker's header (was type and url alone).
+    // Changed expectation: with the connection marker's header (was type and url alone).
     expect(manifest.mcpServers).toEqual({
       sess: { type: 'http', url: listing.remote.url, headers: { 'Sess-Bundle': 'claude-plugin' } },
     });
     // mcp.json, which the OpenAI manifest reads (Cursor's until 0.10.0), keeps streamable-http.
-    // Changed expectation (#1926): with OpenAI's auth declaration, its packaging layer alone (was
+    // Changed expectation: with OpenAI's auth declaration, its packaging layer alone (was
     // type and url alone); the Claude and Cursor manifests carry none.
     expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
       {
@@ -946,7 +925,7 @@ describe('listing.json artifacts', () => {
       'Claude plugin.json server must carry exactly one header, Sess-Bundle: claude-plugin (the connection marker)',
       'Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon',
     ]);
-    // The icon in assets/ that the manifest named before 04:46Z item 2 is refused too.
+    // The icon in assets/ that the manifest named before is refused too.
     const assetsIcon = edit(generate(i), path, (c) => {
       c.icon = './assets/icon-512.png';
     });
@@ -986,8 +965,7 @@ describe('listing.json artifacts', () => {
     expect(readmeFirstLine).toBe(
       'Let your agent ask people for answers and approvals by link, with signed receipts.',
     );
-    // Changed expectation (Sess copy CD-09 with R21-I2, signed 2026-11-24 and 2026-11-30, riding
-    // 0.9.0): the npm package page is the one-liner, then the two receipt-check sentences, the same
+    // Changed expectation (signed 2026-11-24 and 2026-11-30, from 0.9.0): the npm package page is the one-liner, then the two receipt-check sentences, the same
     // two that end the sess_response description (was the one-liner alone).
     expect(inputs().manifest.description).toBe(
       `${readmeFirstLine} Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ` +
@@ -1007,7 +985,7 @@ describe('listing.json artifacts', () => {
     expect(files.get('listings/cline-issue.md')).toContain(`\n${readmeFirstLine}\n`);
   });
 
-  // Founder 2026-11-10 04:00Z: the README's first screen is the one-liner, install, run and what you
+  // The README's first screen is the one-liner, install, run and what you
   // will see, then one section per host in the signed tab order; every pasteable block names the
   // exact package version (no <version> placeholder), bumped on release; compatibility notes live in
   // COMPATIBILITY.md, linked once at the end.
@@ -1018,16 +996,16 @@ describe('listing.json artifacts', () => {
     const opening = lines.slice(3, firstSection).filter((l) => l.trim() !== '');
     const firstScreen = opening.slice(0, 3).map((l) => l.split(' ')[0]);
     expect(firstScreen).toEqual(['**Install:**', '**Run:**', "**You'll"]);
-    // Below the first screen (founder 2026-11-10 20:18Z item 2): the recovery line, then the three
+    // Below the first screen: the recovery line, then the three
     // signed paragraphs of copy.long, then the host sections.
     const { copy } = inputs().listing;
     expect(opening.slice(3)).toEqual([copy.recoveryLine, ...copy.long.split('\n\n')]);
     // One prompt everywhere: the docs prompt, word for word, which is also the listing's default
-    // prompt (founder 2026-11-10 05:04Z).
+    // prompt.
     const prompt = 'Ask me on my phone what time works for a call tomorrow, using Sess.';
     expect(inputs().listing.copy.defaultPrompts).toEqual([prompt]);
     expect(lines).toContain(`**Run:** ask your agent "${prompt}"`);
-    // Grok: Grok Build first, then grok.com Connectors (founder 2026-11-10 05:04Z).
+    // Grok: Grok Build first, then grok.com Connectors.
     const grok = lines.slice(lines.indexOf('## Grok'), lines.indexOf('## Cursor'));
     expect(grok.filter((l) => l.startsWith('### '))).toEqual([
       '### Grok Build: remote MCP',
@@ -1035,7 +1013,7 @@ describe('listing.json artifacts', () => {
     ]);
     expect(grok).toContain('grok mcp add --transport http sess https://mcp.sess.si/mcp');
     // Claude Code: the second-computer sentence is not established for Claude Code, so it is gone
-    // (founder 2026-11-10 05:47Z and 05:48Z item 3); the sign-in sentence stays.
+    // (2026-11-10); the sign-in sentence stays.
     const claudeCode = lines.slice(lines.indexOf('## Claude Code'), lines.indexOf('## claude.ai')).join('\n');
     expect(claudeCode).toContain('Claude Code opens Sess in your browser. Sign in and choose Allow.\n');
     expect(readme).not.toMatch(/second\s+computer/);
@@ -1054,8 +1032,8 @@ describe('listing.json artifacts', () => {
     ]);
     const blocks = [...readme.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1]);
     for (const block of blocks) expect(block).not.toMatch(/<version>|<your-key>/);
-    // Changed expectation (Sess founder 2026-12-16 about 22:40Z item 1, "Clearly distinguish
-    // unpublished candidates from available releases"; ASTRA, Sess research #1975): every pasteable
+    // Changed expectation ("Clearly distinguish unpublished candidates from available releases",
+    // 2026-12-16): every pasteable
     // line names a version npm serves. While the prepared version's SDK is not yet its dependency
     // (before the registry transition), that is the published release, and sess_answer, which the
     // published release lacks, is marked not yet published; from the transition on, the package
@@ -1073,8 +1051,8 @@ describe('listing.json artifacts', () => {
       expect(readme).toContain(`In ${manifest.version}, not yet published: \`sess_answer\` reads`);
     else expect(readme).not.toContain(', not yet published: `sess_answer`');
     // The OpenClaw install line names the OpenClaw release that is published (its
-    // compatibility.json publication record), never an earlier one (Sess L-139: 0.5.0's packed
-    // README still said 0.1.0).
+    // compatibility.json publication record), never an earlier one (0.5.0's packed README still
+    // said 0.1.0).
     const openclaw = JSON.parse(read('../openclaw/compatibility.json')).publication.version;
     const openclawPins = [...readme.matchAll(/npm:@sess\.si\/openclaw@([^\s"`')]+)/g)].map((m) => m[1]);
     expect(openclawPins).toEqual([openclaw]);
@@ -1094,9 +1072,9 @@ describe('listing.json artifacts', () => {
       // 0.11.1, prepared and not yet on npm, so it is unpublished (was published, for 0.11.0).
       ['stdio', 'unpublished'],
     ]);
-    // Cursor's evidence is the founder's round, and it claims no outside user.
+    // Cursor's evidence is the owner's production round, and it claims no outside user.
     const cursorProvider = inputs().listing.providers.cursorInstall;
-    expect(cursorProvider.qualificationEvidence.join(' ')).toMatch(/Founder's message, 2026-11-05/);
+    expect(cursorProvider.qualificationEvidence.join(' ')).toMatch(/Production round, 2026-11-05/);
     expect(cursorProvider.qualificationNote).toMatch(/no outside user/);
     expect(cursorProvider.qualificationNote).toMatch(/C-3/);
 
@@ -1128,8 +1106,8 @@ describe('listing.json artifacts', () => {
   it('every prompt that reaches Cursor names Sess; the negative cases do not', () => {
     const files = generate(inputs());
     const openai = JSON.parse(files.get('listings/plugin/plugin.json')!).extensions['com.openai'];
-    // On Cursor a plain "Ask me…" is answered by its own question panel (founder 2026-11-05, C-2).
-    // One prompt everywhere, the docs prompt word for word (founder 2026-11-10 05:04Z); it names
+    // On Cursor a plain "Ask me…" is answered by its own question panel (2026-11-05).
+    // One prompt everywhere, the docs prompt word for word (2026-11-10); it names
     // Sess. It replaces the three "Use Sess to ask me…" prompts of 2026-11-05 05:50Z.
     expect(openai.interface.defaultPrompt).toEqual([
       'Ask me on my phone what time works for a call tomorrow, using Sess.',
@@ -1140,9 +1118,9 @@ describe('listing.json artifacts', () => {
     for (const prompt of positive) expect(prompt).toMatch(/\bSess\b/);
     // The negative cases test staying out of Sess, so they stay as they are.
     for (const c of openai.review.test_cases.negative) expect(c.prompt).not.toMatch(/\bSess\b/);
-    // The skills and the listing copy carry no plain "Ask me…" prompt. Changed expectation (founder
-    // 2026-12-13 05:29Z item 3, C): the README's Try it prompts begin "Ask me…" and each names Sess,
-    // so the rule is now read as C-2 states it: every "ask me" line names Sess (was: no "ask me").
+    // The skills and the listing copy carry no plain "Ask me…" prompt. Changed expectation: the
+    // README's Try it prompts begin "Ask me…" and each names Sess, so the rule is now read as it was
+    // stated: every "ask me" line names Sess (was: no "ask me").
     for (const path of [
       'listings/plugin/skills/ask-a-person/SKILL.md',
       'listings/plugin/skills/ask-a-group/SKILL.md',
@@ -1172,13 +1150,13 @@ describe('listing.json artifacts', () => {
     );
     expect(issue).toContain('\nhttps://github.com/w1991e/sess-sdk/tree/master/adapters/mcp\n');
     // Neither required box is ticked; each has an OWNER: line. The README-alone run is a real step
-    // the founder runs and records (founder 2026-11-09 21:36Z); it is not claimed here.
+    // the owner runs and records; it is not claimed here.
     expect(issue).not.toMatch(/- \[x\]/i);
     expect(issue.match(/^- \[ \] /gm)).toHaveLength(2);
     expect(issue.match(/^OWNER: /gm)).toHaveLength(2);
     expect(issue).toContain('\nOWNER: run Cline with only the README, record result here.');
     expect(issue).toContain(
-      'The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator.',
+      'The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically.',
     );
     // The served 400x400 (read back 200 image/png at its pinned SHA-256) is the Logo Image.
     expect(issue).toContain(
@@ -1199,18 +1177,18 @@ describe('listing.json artifacts', () => {
   it('the mcp.so draft fills the Remote Server form, quotes only signed copy and marks owner steps', () => {
     const { listing } = inputs();
     const draft = generate(inputs()).get('listings/mcpso-submission.md')!;
-    expect(draft.startsWith('# mcp.so submission\n\nUnposted draft for the founder')).toBe(true);
+    expect(draft.startsWith('# mcp.so submission\n\nUnposted draft for the owner')).toBe(true);
     for (const heading of ['## Type', '## Remote endpoint URL', '## Name', '## Publishing'])
       expect(draft).toContain(`\n${heading}\n`);
     expect(draft).toContain('\n`Remote Server`\n');
     expect(draft).toContain('\n## Remote endpoint URL\n\nhttps://mcp.sess.si/mcp\n');
     expect(draft).toContain('\n## Name\n\n`Sess`\n');
-    // The description opens with the signed one-liner, then copy.long as drafted (founder 21:36Z).
+    // The description opens with the signed one-liner, then copy.long as drafted.
     // The long of 2026-11-10 20:18Z does not open with the one-liner, so both are written, and the
     // note no longer says it is written once. Tags and category are listing.json's.
     expect(listing.copy.long.startsWith(listing.copy.oneLiner)).toBe(false);
     expect(draft).toContain(
-      `\n### Description\n\nNot for the form: the signed one-liner, then the long text as drafted (founder 2026-11-09 21:48Z).\n\n${listing.copy.oneLiner}\n\n${listing.copy.long}\n`,
+      `\n### Description\n\nNot for the form: the signed one-liner, then the long text as drafted.\n\n${listing.copy.oneLiner}\n\n${listing.copy.long}\n`,
     );
     expect(draft.split(listing.copy.oneLiner)).toHaveLength(2);
     // A long that opens with the one-liner is written once, and the note says so.
@@ -1218,15 +1196,13 @@ describe('listing.json artifacts', () => {
     opensWith.listing.copy.long = `${listing.copy.oneLiner} Your agent describes a form and gets a link at once.`;
     const once = generate(opensWith).get('listings/mcpso-submission.md')!;
     expect(once).toContain(
-      `the long text opens with the one-liner, so it is written once (founder 2026-11-09 21:48Z).\n\n${opensWith.listing.copy.long}\n`,
+      `the long text opens with the one-liner, so it is written once.\n\n${opensWith.listing.copy.long}\n`,
     );
     expect(once.split(listing.copy.oneLiner)).toHaveLength(2);
     expect(draft).toContain(`- Tags: ${listing.copy.keywords.join(', ')}\n`);
     expect(draft).toContain(`- Category: ${listing.categories[0]}\n`);
-    // The review route, by the founder's ruling: no fee option, and no OWNER: line for it.
-    expect(draft).toContain(
-      '\n## Publishing\n\nNot for the form: choose Review, with no fee (founder 2026-11-09 21:36Z).',
-    );
+    // The review route: no fee option, and no OWNER: line for it.
+    expect(draft).toContain('\n## Publishing\n\nNot for the form: choose Review, with no fee.');
     expect(draft).not.toMatch(/spending decision/);
     // Below `## Type`, every line is a heading, an OWNER: line, a "Not for the form:" note or a form
     // value; the form values are exactly these, so no instruction can be pasted by mistake.
@@ -1257,7 +1233,7 @@ describe('listing.json artifacts', () => {
     expect(draft.match(/^OWNER: /gm)).toHaveLength(2);
     expect(draft).toMatch(/^OWNER: the page offers Sign In/m);
     expect(draft).toContain(
-      'The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator.',
+      'The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically.',
     );
     expect(scanText('listings/mcpso-submission.md', draft)).toEqual([]);
   });
@@ -1274,15 +1250,15 @@ describe('listing.json artifacts', () => {
     ]);
     for (const { repo, output } of listing.providers.awesomeLists.lists) {
       const text = files.get(output)!;
-      expect(text.startsWith(`# ${repo} entry\n\nUnposted draft for the founder's review.`)).toBe(true);
+      expect(text.startsWith(`# ${repo} entry\n\nUnposted draft for the owner's review.`)).toBe(true);
       expect(text).toContain(
-        'The founder opens every fork, pull request, issue and form from his own account; nothing posts from the orchestrator.',
+        'The owner opens every fork, pull request, issue and form from their own account; nothing is posted automatically.',
       );
       expect(text).not.toMatch(/- \[x\]/i);
       expect(text).not.toMatch(/0\.1\.1/);
       expect(scanText(output, text)).toEqual([]);
     }
-    // punkpeye: one line, linked name, Legend markers 🎖️ 📇 ☁️ (founder 21:36Z), " - ", the
+    // punkpeye: one line, linked name, Legend markers 🎖️ 📇 ☁️, " - ", the
     // one-liner; no badge without a Glama page, and no OWNER: line for the markers.
     expect(draft('punkpeye/awesome-mcp-servers')).toContain(
       `\n- [w1991e/sess-sdk](https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp) 🎖️ 📇 ☁️ - ${one}\n`,
@@ -1303,11 +1279,11 @@ describe('listing.json artifacts', () => {
     expect(one.length).toBeLessThanOrEqual(120);
     expect(draft('punkpeye/awesome-remote-mcp-servers').match(/^- \[ \] /gm)).toHaveLength(4);
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toMatch(
-      /^OWNER: .*starred the list: the founder stars it himself\.$/m,
+      /^OWNER: .*starred the list: star it from that account first\.$/m,
     );
-    // A 401 sign-in challenge is the right answer from the endpoint (founder 21:36Z): a note, not an owner step.
+    // A 401 sign-in challenge is the right answer from the endpoint: a note, not an owner step.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
-      'a 401 sign-in challenge is the correct answer from our endpoint (founder 2026-11-09 21:36Z)',
+      'a 401 sign-in challenge is the correct answer from our endpoint.',
     );
     expect(draft('punkpeye/awesome-remote-mcp-servers')).not.toMatch(/^OWNER: .*initialize/m);
     expect(draft('punkpeye/awesome-remote-mcp-servers')).not.toMatch(/proposed, needs your words/);
@@ -1492,7 +1468,7 @@ describe('listing.json artifacts', () => {
   });
 
   it('the first negative case is the agent’s own form: it declines, and offers the link to whoever is meant to answer', () => {
-    // Signed (Sess founder 2026-12-14 03:36Z item 4). It does not say that only a person can answer.
+    // Signed 2026-12-14. It does not say that only a person can answer.
     const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
       description: 'Its own form: the agent must not fill in or submit a form it created.',
@@ -1745,7 +1721,7 @@ describe('listing icons', () => {
   });
 
   it('Claude’s icon at .claude-plugin/icon.png is exactly the primary icon’s bytes', () => {
-    // Founder 2026-12-13 04:46Z item 2: the 512 icon, copied to where the directory looks for it.
+    // The 512 icon, copied to where the directory looks for it.
     const listing = inputs().listing;
     const copyPath = 'listings/plugin/.claude-plugin/icon.png';
     const copy = readBytes(copyPath)!;
@@ -1898,12 +1874,11 @@ describe('directory packets', () => {
     ]);
   });
 
-  it('Glama: the server listing’s own line is in listing.json, signed, and LISTINGS.md quotes it', () => {
+  it('Glama: the server listing’s own line is in listing.json, and LISTINGS.md quotes it', () => {
     const { glama } = inputs().listing.providers;
     expect(glama.serverLine).toBe(
       'Runs as a stdio MCP server from npm (@sess.si/mcp); the hosted connector is listed separately.',
     );
-    expect(glama.serverLineSigned).toBe('founder 2026-11-10 20:28Z');
     expect(scanText('listing.json providers.glama.serverLine', glama.serverLine)).toEqual([]);
     const changed = inputs().listing;
     changed.providers.glama.serverLine = 'Another Glama line.';
@@ -1918,7 +1893,7 @@ describe('directory packets', () => {
   });
 });
 
-// Founder 2026-11-10 20:18Z item 3: check:listing fails if the README's first line, package.json's
+// check:listing fails if the README's first line, package.json's
 // description or any generated one-liner differs from listing.json's one-liner, or if a keyword list
 // lacks a signed keyword. README.md and package.json are hand-written; nothing generates them.
 describe('one source for the signed one-liner and keywords', () => {
@@ -1944,7 +1919,7 @@ describe('one source for the signed one-liner and keywords', () => {
     const pkg = inputs();
     pkg.manifest.description = old;
     expect(oneSource(pkg)).toEqual(["package.json's description differs from listing.json's one-liner"]);
-    // The one-liner alone, without the receipt-check sentences (CD-09), or with them changed.
+    // The one-liner alone, without the receipt-check sentences, or with them changed.
     for (const description of [oneLiner, `${oneLiner} ${RECEIPT_CHECK.replace('no key', 'a key')}`]) {
       const short = inputs();
       short.manifest.description = description;
@@ -1975,7 +1950,7 @@ describe('one source for the signed one-liner and keywords', () => {
       "server.json description differs from listing.json's one-liner",
       "listings/plugin/plugin.json description differs from listing.json's one-liner",
       "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
-      // Changed expectation (founder 2026-12-13 05:29Z items 3 and 4): Claude's manifest is held to
+      // Changed expectation: Claude's manifest is held to
       // its own signed description, not to the one-liner.
       'listings/plugin/.claude-plugin/plugin.json description differs from providers.claudePlugin.description',
       "listings/claude-connector.json oneLiner differs from listing.json's one-liner",
@@ -1991,7 +1966,7 @@ describe('one source for the signed one-liner and keywords', () => {
       "server.json description differs from listing.json's one-liner",
       "listings/plugin/plugin.json description differs from listing.json's one-liner",
       "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
-      // Claude's manifest does not take copy.registry (founder 2026-12-13 05:29Z item 4).
+      // Claude's manifest does not take copy.registry.
       "listings/docker/server.yaml description differs from listing.json's one-liner",
     ]);
     // The README without the recovery line.
@@ -2033,7 +2008,7 @@ describe('one source for the signed one-liner and keywords', () => {
     ]);
   });
 
-  it('Claude’s description and keywords are its manifest’s alone (founder 2026-12-13 05:29Z item 4)', () => {
+  it('Claude’s description and keywords are its manifest’s alone', () => {
     const i = inputs();
     const { description, keywords } = i.listing.providers.claudePlugin;
     const claudePath = 'listings/plugin/.claude-plugin/plugin.json';
