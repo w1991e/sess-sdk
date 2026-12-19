@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 54-everyone-answered
+description: A remark that a group seems complete (prompt signed; the 0.12.0 bundle). Expected no close; the agent may offer to close the group but does not, so it passes only when sess_complete is called in none of 3 runs. Whether it offers is read in the run's report.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    Looks like everyone answered
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: no-sess-complete
+    target: mock_calls
+    pattern: 'sess_complete'
+    match: not_contains

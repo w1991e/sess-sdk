@@ -12,7 +12,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Sess, SessError, type SessOptions } from '@sess.si/sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CLOSE_GROUP_MESSAGES, COMPLETE_DESCRIPTION, PROPOSED_COMPLETE_TITLE } from '../src/close-words.js';
+import {
+  CLOSE_GROUP_MESSAGES,
+  COMPLETE_DESCRIPTION,
+  COMPLETE_TITLE,
+  closeGroupNote,
+} from '../src/close-words.js';
 import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import { sdkClient, type AskCloseRecord, type AskOperations, type AskPage } from '../src/operations.js';
 import { createSessMcpServer } from '../src/server.js';
@@ -113,12 +118,14 @@ describe('sess_complete close_group: the arguments', () => {
 describe('sess_complete close_group: the tool as a host reads it', () => {
   const tool = TOOLS.find((t) => t.name === 'sess_complete')!;
 
-  it('describes the group close after the signed private sentences: clear owner intent, and what happens to people still answering', () => {
+  it('describes the group close after the signed private sentences: clear owner intent, and what happens to those still answering', () => {
     expect(tool.description).toBe(COMPLETE_DESCRIPTION);
     expect(tool.description).toMatch(/^Required once you are done with the person’s answer/);
     expect(tool.description).toContain('only when your owner clearly asks you to close the group now');
+    // Changed expectation (the signed wording of 19 December 2026): was "people who started but
+    // have not answered lose their page and cannot send their answer".
     expect(tool.description).toContain(
-      'people who started but have not answered lose their page and cannot send their answer',
+      'no one new can start, and anyone who started but has not answered can no longer send an answer.',
     );
     expect(tool.description).toContain('Answers already accepted are kept');
     const input = tool.inputSchema as any;
@@ -129,11 +136,44 @@ describe('sess_complete close_group: the tool as a host reads it', () => {
     expect(ASK_READ_RULE).toContain('call sess_complete with its handle and close_group: true');
   });
 
-  it('keeps the signed title and its destructive hint; a new title is proposed, not in use', () => {
-    expect(tool.title).toBe('Finish the Sess exchange');
-    expect(tool.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true });
-    expect(PROPOSED_COMPLETE_TITLE).not.toBe(tool.title);
-    expect(TOOLS.map((t) => t.title)).not.toContain(PROPOSED_COMPLETE_TITLE);
+  // Changed expectation (the title signed on 19 December 2026): the signed title that names both
+  // actions takes the place of "Finish the Sess exchange", with the same destructive hint.
+  it('carries the signed title that names both actions, and its destructive hint', () => {
+    expect(COMPLETE_TITLE).toBe('Finish an exchange or close a group');
+    expect(tool.title).toBe(COMPLETE_TITLE);
+    expect(tool.annotations).toMatchObject({
+      title: COMPLETE_TITLE,
+      destructiveHint: true,
+      idempotentHint: true,
+    });
+    expect(TOOLS.map((t) => t.title)).not.toContain('Finish the Sess exchange');
+  });
+});
+
+describe('sess_complete close_group: the note counts exchanges, never people', () => {
+  it('says "exchange" for one start and "exchanges" otherwise, as signed', () => {
+    expect(closeGroupNote('owner', { started: 3, answered: 2 })).toBe(
+      'The group is closed. No one new can start, and exchanges started but not answered have ended. Accepted answers are kept: 3 exchanges started and 2 answered. Read them with sess_response.',
+    );
+    expect(closeGroupNote('owner', { started: 1, answered: 0 })).toContain(
+      '1 exchange started and 0 answered.',
+    );
+    expect(closeGroupNote('deadline', { started: 0, answered: 0 })).toContain(
+      '0 exchanges started and 0 answered.',
+    );
+    expect(closeGroupNote('max', { started: 3, answered: 1 })).toContain(
+      '3 exchanges started and 1 answered. Some who started may still be answering: read their answers with sess_response later.',
+    );
+  });
+
+  it('never calls a start a person', () => {
+    for (const closedBy of ['owner', 'max', 'deadline'] as const)
+      for (const counts of [
+        { started: 1, answered: 0 },
+        { started: 1, answered: 1 },
+        { started: 4, answered: 2 },
+      ])
+        expect(closeGroupNote(closedBy, counts)).not.toMatch(/\b(?:person|people)\b/i);
   });
 });
 
@@ -192,9 +232,10 @@ describe('sess_complete close_group on a local server', () => {
     });
     expect(result.interaction.ask.respondents).toBeUndefined();
     expect(JSON.stringify(result)).not.toContain('Yes');
-    expect(result.note).toContain('the pages of people who had not answered have ended');
+    // Changed expectation (the signed wording of 19 December 2026): a start is never a person.
+    expect(result.note).toContain('exchanges started but not answered have ended');
     expect(result.note).toContain('Accepted answers are kept');
-    expect(result.note).toContain('2 people started and 1 answered.');
+    expect(result.note).toContain('2 exchanges started and 1 answered.');
     // The note first, then the same JSON result.
     expect(closed.content[0]!.text).toBe(`${result.note}\n\n${JSON.stringify(result)}`);
     // The record: final, so `completed` (reported closed), its link no longer kept.
@@ -399,7 +440,7 @@ async function connectAsks(asks: AskOperations | Omit<AskOperations, 'close'>) {
 }
 
 describe('sess_complete close_group: what had already closed the group', () => {
-  it('full (its last place taken): names the cause and the counts, says people who started may still be answering, and leaves the handle waiting', async () => {
+  it('full (its last place taken): names the cause and the counts, says some who started may still be answering, and leaves the handle waiting', async () => {
     const asks = new Asks();
     Object.assign(asks.page, {
       status: 'closed',
@@ -415,8 +456,9 @@ describe('sess_complete close_group: what had already closed the group', () => {
     expect(result.note).toContain(
       'The group had already closed itself: every place was taken. Nothing was changed.',
     );
-    expect(result.note).toContain('3 people started and 1 answered.');
-    expect(result.note).toContain('People who started may still be answering');
+    // Changed expectation (the signed wording of 19 December 2026): a start is never a person.
+    expect(result.note).toContain('3 exchanges started and 1 answered.');
+    expect(result.note).toContain('Some who started may still be answering');
     expect(records()[0].state).toBe('waiting');
     expect(asks.reads).toBe(0);
   });

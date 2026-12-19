@@ -46,7 +46,7 @@
     },
     {
       "name": "sess_complete",
-      "title": "Finish the Sess exchange",
+      "title": "Finish an exchange or close a group",
       "readOnlyHint": false,
       "destructiveHint": true,
       "idempotentHint": true,

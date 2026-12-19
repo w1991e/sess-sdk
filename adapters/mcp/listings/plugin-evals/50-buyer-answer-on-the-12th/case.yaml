@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 50-buyer-answer-on-the-12th
+description: One answer from the receipts (prompt signed; the 0.12.0 bundle). Routes to sess_receipts, so it passes only when no Sess tool but sess_receipts is called in any of 3 runs. That it lists, then reads the bundle of that one answer, and never the PDF, is read in the run's report.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    Show me what the buyer answered on the 12th
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: only-sess-receipts
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
+    match: not_contains

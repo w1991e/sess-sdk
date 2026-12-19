@@ -262,6 +262,8 @@ describe('MCP server', () => {
     // sess_complete's title changed from "Finish the Sess interaction" to "Finish the Sess exchange"
     // and nothing else did. The hashes are taken with the title it had when they were pinned, so a
     // change to any schema, annotation or meta still breaks them; the new title is asserted below.
+    // It changed again (signed 2026-12-19), to "Finish an exchange or close a group", with nothing
+    // else of the tool changed by the title; the hashes still take the pinned title.
     // Likewise sess_response's title: "Read the person’s Sess answer" became "Read Sess answers and
     // inboxes" and nothing else of it changed; the new title is asserted below.
     const PINNED_TITLES: Readonly<Record<string, string>> = {
@@ -462,9 +464,13 @@ describe('MCP server', () => {
       ...contract,
       sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
     });
+    // Renewed again for the signed words of 2026-12-19: sess_response's pin only, for the recent
+    // result's kind line in its output schema ("exchange: one person. group_ask: one link for many
+    // people." became "exchange: one private link. group_ask: one link many can answer."); without
+    // the selector it still hashes to its earlier /10 pin above, so nothing else changed.
     expect(contract).toEqual({
       sess_request: '39037130e107637f89318e747eaa88ea0a30d74b71b92d71100b8bc998795873',
-      sess_response: '0ace92f84f9d8a874d2155548443d995e342b0bfb286f5556840854bf27e2e8f',
+      sess_response: '76679cad434de06da10927593cb5898afa62d3d303d5ae01bdd3b917fb5d3d78',
       sess_publish: 'db6e46a1315ad5ea198c53f428e37beeec8939f9efd5dc53130352b87be202c9',
       sess_complete: '8984edf9f38a29658019abefa960cca01f10954f0f87b8040f60be6f1c7fd8f8',
       sess_ask: 'f4f92551f358e366789da44cad97a586bf068d27099a0ea47965ca80392d6a66',
@@ -511,9 +517,10 @@ describe('MCP server', () => {
       openWorldHint: true,
     });
     // The hint a host reads for sess_complete: terminal, so marked destructive (ruled on w1991e/sess-sdk#43).
-    expect(TOOLS.find((t) => t.name === 'sess_complete')!.title).toBe('Finish the Sess exchange');
+    // Changed expectation (the title signed on 2026-12-19): was "Finish the Sess exchange".
+    expect(TOOLS.find((t) => t.name === 'sess_complete')!.title).toBe('Finish an exchange or close a group');
     expect(TOOLS.find((t) => t.name === 'sess_complete')!.annotations).toEqual({
-      title: 'Finish the Sess exchange',
+      title: 'Finish an exchange or close a group',
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,

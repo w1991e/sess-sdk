@@ -30,7 +30,7 @@ This plugin runs nothing on your computer. Its tools connect your agent to Sess 
 - `sess_request`: Ask a person through Sess (writes)
 - `sess_response`: Read Sess answers and inboxes (read-only, safe to repeat)
 - `sess_publish`: Show the next Sess step (writes, safe to repeat)
-- `sess_complete`: Finish the Sess exchange (writes, cannot be undone, safe to repeat)
+- `sess_complete`: Finish an exchange or close a group (writes, cannot be undone, safe to repeat)
 - `sess_inbox`: Manage your Sess inboxes (writes, cannot be undone)
 - `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)
 - `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)

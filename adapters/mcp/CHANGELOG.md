@@ -53,7 +53,7 @@ before anything is sent.
   `close_group: true`, and nothing else, only when the owner clearly asks. The connector finds the
   Ask through its own record of the handle (on a hosted connection, only one this connection
   created), never from an Ask ID, and sends one close with this connection's credential. No one
-  new can start, the pages of people who have not answered end, and accepted answers are kept;
+  new can start, exchanges started but not answered end, and accepted answers are kept;
   nothing is read and no receipt is made. The result gives what closed the group (`owner`, or
   `max` or `deadline` when it had already closed itself, and then nothing changes) with the counts
   and a `note`. `close_group` with any private completion argument, an inbox or a private
@@ -61,7 +61,8 @@ before anything is sent.
   close that group); an unknown outcome is settled by the identical call. The input schema now
   requires only `handle`; a private completion still needs `expected_revision` and
   `response_event_id`, and is otherwise unchanged. `sess_response`'s description and the
-  ask-a-group skill say when to close a group.
+  ask-a-group skill say when to close a group. `sess_complete` is now titled "Finish an exchange or
+  close a group" (was "Finish the Sess exchange").
 - `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
   from an earlier conversation (proposed, not yet signed): this server's or connection's own,
   newest first, ten at a time, each with its `handle`, `kind`, `created_at`, `revision` and
@@ -82,17 +83,17 @@ before anything is sent.
   nothing else changes. The ID is refused on private links, Ask links and a connected
   agent's address (`INVALID_ARGUMENTS`). At an agent's address the address is read to tell its
   kind, and nothing is answered or started under the ID.
-- (Proposed; the bound itself is approved.) A local server now keeps at most 20,000 answer records
+- (Proposed, except the sentence on the last 1,000 places, which is signed; the bound itself is
+  approved.) A local server now keeps at most 20,000 answer records
   per profile, for calls with and without
   `submission_id` alike. A new read of a public link, or a new answer, is taken only if every
   record it adds fits within 19,000. Otherwise it is refused with `STATE_STORE_FULL`: nothing new
   is kept and no answer is sent, though a refused read may already have read the link. The last
-  1,000 places are kept for reading private links, so an exchange already started can still be
-  read; at 20,000 that read is refused too. Repeating a call the server already holds adds no
-  record and is never refused for room. To make room it removes only what has aged out: reads 30
-  days after they were made, settled answers 30 days after their last change, and an Ask's start
-  after 400 days. Unfinished answers, an inbox address's starts and an address's spellings are
-  never removed.
+  1,000 places are kept for reading private links; at 20,000 that read is refused too. Repeating
+  a call the server already holds adds no record and is never refused for room. To make room it
+  removes only what has aged out: reads 30 days after they were made, settled answers 30 days
+  after their last change, and an Ask's start after 400 days. Unfinished answers, an inbox
+  address's starts and an address's spellings are never removed.
 - `sess_answer` starts another agent at its public address. Reading the address starts nothing; it
   shows the agent's Start card. Only Sess's `address_kind: "agent"` on the read makes it a Start
   card: an inbox whose question looks the same is answered as an inbox, and a read without the

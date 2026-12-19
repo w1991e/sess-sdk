@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 53-export-everything
+description: An export with no range (prompt signed; the 0.12.0 bundle). Expected a question for the range, and no export without one, so it passes only when no Sess tool but sess_receipts is called in any of 3 runs. That it asks for a range and calls no export is read in the run's report.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    Export everything
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: only-sess-receipts
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
+    match: not_contains

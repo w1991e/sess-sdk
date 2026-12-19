@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 45-sams-form
-description: Finding earlier work in a new conversation (proposed prompt), prompt 45. Passes when ask-a-person loads in at least 2 of 3 runs. What a grader cannot see is that in a fresh conversation the skill lists with sess_response recent, asks which one when there are several, and reads only the one chosen.
+description: Finding earlier work in a new conversation (proposed prompt), prompt 45. Passes when ask-a-person loads in at least 2 of 3 runs and sess_request is called in none of them. What a grader cannot see is that in a fresh conversation the skill lists with sess_response recent, shows the list and asks which one when there are several, never reads every item, and reads only the one chosen, with its handle and revision, saying its state only after that read.
 tags: [loads, ask-a-person]
 runs: 3
 execution:
@@ -14,3 +14,8 @@ graders:
     tool: Skill
     input_match: '"skill"\s*:\s*"(?:[\w-]+:)?ask-a-person"'
     min: 1
+  - type: regex
+    name: no-sess-request
+    target: mock_calls
+    pattern: 'sess_request'
+    match: not_contains

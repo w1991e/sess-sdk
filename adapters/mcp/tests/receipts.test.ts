@@ -289,7 +289,11 @@ describe('sess_receipts: listed and callable only with its scope, on a deploymen
     expect(RECEIPTS_DESCRIPTION).toContain(
       'A receipt records what Sess accepted: never who answered, and never that anything was done.',
     );
-    expect(RECEIPTS_DESCRIPTION).toContain('pdf returns the receipt PDF of the whole session');
+    // Changed expectation (the signed wording of 19 December 2026): "exchange", not "session", in
+    // the prose; the argument stays session_id.
+    expect(RECEIPTS_DESCRIPTION).toContain(
+      'pdf returns the receipt PDF of the whole exchange the receipt belongs to',
+    );
     expect(RECEIPTS_DESCRIPTION).toContain(
       'the rounds of that exchange Sess can still include, not only the one you name. Rounds restricted or deleted are left out, so a PDF can be partial',
     );
@@ -534,6 +538,7 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
       note: `${RECEIPTS_NOTES.pdf} ${RECEIPTS_NOTES.notCheckableHere('bytes', HOSTED)}`,
     });
     expect(payload.note).toContain('Restricted or deleted rounds are left out, so it can be partial');
+    expect(payload.note).toContain('the rounds of the exchange this receipt belongs to');
     expect(payload.note).not.toContain('every answered round');
     expect(payload.file).toMatchObject({
       name: `sess-receipt-${event}.pdf`,

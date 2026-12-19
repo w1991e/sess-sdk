@@ -206,6 +206,15 @@ describe('the SDK it checks with', () => {
 
 // ---- Arguments --------------------------------------------------------------------------------
 
+describe('the signed rounds note', () => {
+  it('says "exchange", the one word (signed 2026-12-19)', () => {
+    // Changed expectation: was "... every answer of the conversation is not known."
+    expect(VERIFY_NOTES.roundsNotEstablished).toBe(
+      'The file has no closing receipt, so whether it holds every answer of the exchange is not known.',
+    );
+  });
+});
+
 describe('what it takes', () => {
   const refused = (raw: unknown) => {
     try {
