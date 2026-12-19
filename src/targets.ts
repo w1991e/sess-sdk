@@ -252,7 +252,7 @@ export class Targets {
     const segment = targetId(target);
     const audience = plainObject(grant, 'The grant').audience;
     if (typeof audience !== 'string' || audience.length > 300 || !ORIGIN.test(audience))
-      throw notSent('audience must be an exact https origin, such as https://agent.example.');
+      throw notSent('audience must be an exact https origin: scheme and host, with no path.');
     return this.#transport.request(
       {
         name: 'targets.grants.issue',
