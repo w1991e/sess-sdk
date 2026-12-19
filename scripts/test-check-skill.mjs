@@ -20,7 +20,7 @@ const sender = bytesOf(SENDER);
 const receiver = bytesOf(RECEIVER);
 const urlOf = (name) => `${ORIGIN}${skillPath(name)}`;
 
-/** Both skills expected on production, each with its copy: the set once production publishes the receiver. */
+/** Both skills expected on production, each with its copy: the set production publishes. */
 const both = {
   origin: ORIGIN,
   skills: [
@@ -87,7 +87,7 @@ function fake(routes, calls = []) {
 const run = (routes, set = both, calls) =>
   checkSkills({ origin: set.origin, skills: set.skills, locals: set.locals, fetch: fake(routes, calls) });
 
-test('the copy in the repository is the generated file', async () => {
+test('each copy in the repository is the generated file', async () => {
   const listing = JSON.parse(await readFile(LISTING_PATH, 'utf8'));
   const { skills } = expectedSkills(listing, 'production');
   const bytes = await readFile(skills[0].copy);
@@ -101,26 +101,34 @@ test('the copy in the repository is the generated file', async () => {
   // Changed (Sess production deploy 48, 19 Dec 2026): the served file's verify command
   // names @sess.si/sdk@0.11.0 where it named 0.10.1; one line, nothing else. The copy is that file again.
   assert.equal(digestOf(bytes), 'sha256:84dd353181df780722095df6842c22c588cff258a88b223549135442af177643');
+  // Added (Sess production deploy 49, 19 Dec 2026): production serves the receiver too, and its
+  // discovery index lists this digest.
+  const answer = await readFile(skills[1].copy);
+  assert.match(answer.toString('utf8'), /^---\nname: answer-a-link-with-sess\ndescription: "/);
+  assert.equal(digestOf(answer), 'sha256:1b17c95636fac0390eeb49c9cb80dc55f8009479400dbb898b233c7f71c24e46');
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {
   const listing = JSON.parse(await readFile(LISTING_PATH, 'utf8'));
-  // Today: both deployments publish the sender only; only production's bytes are copied.
+  // Changed (Sess production deploy 49, 19 Dec 2026): both deployments publish both skills, where
+  // they published the sender only; only production's bytes are copied.
   assert.deepEqual(expectedSkills(listing, 'production'), {
     origin: 'https://sess.si',
-    skills: [{ name: SENDER, url: urlOf(SENDER), copy: `skills/${SENDER}/SKILL.md` }],
+    skills: [
+      { name: SENDER, url: urlOf(SENDER), copy: `skills/${SENDER}/SKILL.md` },
+      { name: RECEIVER, url: urlOf(RECEIVER), copy: `skills/${RECEIVER}/SKILL.md` },
+    ],
   });
   assert.deepEqual(expectedSkills(listing, 'preview').skills, [
     { name: SENDER, url: `https://preview.sess.si${skillPath(SENDER)}`, copy: undefined },
+    { name: RECEIVER, url: `https://preview.sess.si${skillPath(RECEIVER)}`, copy: undefined },
   ]);
-  // The flip: when production publishes the receiver, its `on` and its copy join, and the
-  // same check expects both.
+  // The flip: with preview out of the receiver's `on`, the same check expects it on production only.
   const after = structuredClone(listing);
   const answer = after.providers.agentPlugin.skills.files.find((f) => f.name === 'answer-a-link');
   assert.equal(answer.published.name, RECEIVER);
-  assert.deepEqual(answer.published.on, []);
+  assert.deepEqual(answer.published.on, ['production', 'preview']);
   answer.published.on = ['production'];
-  answer.published.copies = { production: `skills/${RECEIVER}/SKILL.md` };
   assert.deepEqual(
     expectedSkills(after, 'production').skills.map((s) => s.name),
     [SENDER, RECEIVER],
