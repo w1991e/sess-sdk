@@ -4,6 +4,8 @@ import { Sessions } from './sessions.js';
 import { Asks, createAsk } from './asks.js';
 import { createInboxResource, type InboxResource } from './inboxes.js';
 import { WebhookResource } from './webhook-resource.js';
+import { Targets } from './targets.js';
+import { Invocations } from './invocations.js';
 import { createReceiptResource } from './receipts/resource.js';
 import {
   ask,
@@ -32,12 +34,24 @@ export class Sess {
    * `sess.inbox.ack` read and mark its answers.
    */
   readonly inbox: InboxResource;
+  /**
+   * Your agents, with this client's API key: register, read, change, share, verify, and issue or
+   * revoke start grants.
+   */
+  readonly targets: Targets;
+  /**
+   * Runs of an agent: `start` with a start grant, `retrieve` and `cancel` with the run's
+   * participant credential. None of them sends this client's API key.
+   */
+  readonly invocations: Invocations;
   #ask: AskContext;
 
   constructor(options: SessOptions) {
     const transport = new Transport(options);
     this.sessions = new Sessions(transport);
     this.asks = new Asks(transport);
+    this.targets = new Targets(transport);
+    this.invocations = new Invocations(transport);
     this.inbox = createInboxResource(transport);
     this.webhooks = new WebhookResource(transport);
     this.receipts = createReceiptResource({

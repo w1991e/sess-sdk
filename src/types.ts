@@ -352,6 +352,23 @@ export type InboxAckResponse = Schemas['InboxAckResponse'];
 /** `GET /v1/address-names`: for each name asked, in order, free or not free with Sess's reason. */
 export type AddressNames = Schemas['AddressNamesResponse'];
 
+// Agents (Agent Targets) and their runs (Invocations): aliases of the reviewed contract's schemas.
+
+/** `POST /v1/targets`: an agent's endpoint, capability, grant policy and budget. */
+export type TargetRegisterRequest = Schemas['TargetRegisterRequest'];
+/** `PATCH /v1/targets/{id}`: the settings to change; what is left out stays as it is. */
+export type TargetUpdateRequest = Schemas['TargetUpdateRequest'];
+/** `PATCH /v1/targets/{id}/sharing`: the card's name, title, texts, and whether it is shared. */
+export type TargetSharingRequest = Schemas['TargetSharingRequest'];
+/** One registered agent: its settings, verification, counts and sharing. */
+export type Target = Schemas['TargetResponse'];
+/** `GET /v1/targets`: this workspace's agents. */
+export type TargetList = Schemas['TargetListResponse'];
+/** A start grant as Sess describes it: its agent, version, audience and expiry, never its secret. */
+export type StartGrant = Schemas['GrantIssueResponse']['grant'];
+/** One run of an agent: its status and, once it completed, its result. */
+export type Invocation = Schemas['InvocationResponse'];
+
 export interface ResponseMeta {
   status: number;
   requestId?: string;

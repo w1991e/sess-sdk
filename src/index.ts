@@ -21,6 +21,14 @@ export type {
   WithMeta,
 } from './inboxes.js';
 export * from './types.js';
+export type {
+  IssuedStartGrant,
+  TargetRegisterInput,
+  TargetRegisterOptions,
+  TargetSharingSettings,
+  Targets,
+} from './targets.js';
+export type { InvocationStart, InvocationStartInput, Invocations } from './invocations.js';
 export { answerLink, keepLink, linkGrant, linkStatus, newLinkGrant, readLink, waitLink } from './links.js';
 export type {
   LinkAnswerAcknowledgment,

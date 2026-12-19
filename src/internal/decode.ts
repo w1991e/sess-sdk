@@ -22,6 +22,10 @@ import type {
   WebhookVerifyResponse,
   RedeliverResponse,
   ExportedDecisionBundle,
+  Invocation,
+  StartGrant,
+  Target,
+  TargetList,
 } from '../types.js';
 
 export const ulid = '[0-9A-HJKMNP-TV-Z]{26}';
@@ -667,4 +671,123 @@ export function decodeExportedBundle(value: unknown): ExportedDecisionBundle {
     if (key.use !== undefined && key.use !== 'sig') protocol();
   }
   return value as ExportedDecisionBundle;
+}
+
+// Agents and their runs. A secret is checked only for its kind and never echoed.
+
+export const targetPattern = new RegExp(`^tgt_${ulid}$`);
+export const grantPattern = new RegExp(`^tgr_${ulid}$`);
+export const invocationPattern = new RegExp(`^inv_${ulid}$`);
+/** A start grant's secret and a run's participant credential (Sess target-credentials). */
+export const startGrantSecretPattern = /^sess_gr_[A-Za-z0-9_-]{43}$/;
+export const participantCredentialPattern = /^sess_pc_[A-Za-z0-9_-]{43}$/;
+const MISSING = ['verified', 'enabled', 'accepts_empty_input', 'sess_site_audience'];
+const INVOCATION_STATUSES = [
+  'admitted',
+  'dispatching',
+  'dispatched',
+  'unknown',
+  'completed',
+  'failed',
+  'cancelled',
+  'expired',
+];
+function boolean(value: unknown): void {
+  if (typeof value !== 'boolean') protocol();
+}
+function nullableText(value: unknown, max: number): void {
+  if (value !== null) string(value, undefined, max);
+}
+function capabilityName(value: unknown): void {
+  const c = object(value);
+  string(c.name, undefined, 64);
+  string(c.version, undefined, 32);
+}
+/** One agent; with `expectedId`, the agent asked for. */
+export function decodeTarget(value: unknown, expectedId?: string): Target {
+  const v = object(value);
+  const id = string(v.id, targetPattern);
+  if (expectedId !== undefined && id !== expectedId) protocol();
+  if (v.type !== 'http') protocol();
+  string(v.endpoint, undefined, 2048);
+  integer(v.version);
+  capabilityName(v.capability);
+  object(object(v.capability).input_schema);
+  const grant = object(v.grant);
+  for (const audience of array(grant.audiences)) string(audience, undefined, 300);
+  integer(grant.lifetime_seconds);
+  const budget = object(v.budget);
+  integer(budget.max_concurrent);
+  integer(budget.max_starts_per_day);
+  boolean(v.enabled);
+  const verification = object(v.verification);
+  oneOf(verification.status, ['pending', 'verified']);
+  string(verification.token, undefined, 256);
+  string(verification.well_known_url, undefined, 2048);
+  nullableDate(verification.verified_at);
+  nullableDate(verification.expires_at);
+  const counts = object(v.counts);
+  integer(counts.started, 0);
+  integer(counts.completed, 0);
+  const sharing = object(v.sharing);
+  nullableText(sharing.name, 64);
+  boolean(sharing.shared);
+  nullableText(sharing.title, 60);
+  nullableText(sharing.description, 500);
+  nullableText(sharing.attribution, 200);
+  boolean(sharing.ask_again);
+  boolean(sharing.can_start);
+  const missing = array(sharing.missing);
+  for (const item of missing) oneOf(item, MISSING);
+  // Can start only when it is shared and nothing is missing.
+  if (sharing.can_start !== (sharing.shared === true && missing.length === 0)) protocol();
+  if (v.default_expires_in !== null) integer(v.default_expires_in);
+  date(v.created_at);
+  return value as Target;
+}
+/** `GET /v1/targets`: each agent once. */
+export function decodeTargetList(value: unknown): TargetList {
+  const v = object(value);
+  const seen = new Set<string>();
+  for (const item of array(v.targets)) {
+    const id = decodeTarget(item).id;
+    if (seen.has(id)) protocol();
+    seen.add(id);
+  }
+  return value as TargetList;
+}
+/** A start grant's description (never its secret), bound to the agent, grant and audience asked for. */
+export function decodeStartGrant(
+  value: unknown,
+  expected: { targetId: string; grantId?: string; audience?: string },
+): StartGrant {
+  const g = object(value);
+  const id = string(g.id, grantPattern);
+  if (expected.grantId !== undefined && id !== expected.grantId) protocol();
+  if (string(g.target_id, targetPattern) !== expected.targetId) protocol();
+  integer(g.target_version);
+  capabilityName(g.capability);
+  const audience = string(g.audience, undefined, 300);
+  if (expected.audience !== undefined && audience !== expected.audience) protocol();
+  date(g.expires_at);
+  nullableDate(g.revoked_at);
+  if ('secret' in g) protocol();
+  return value as StartGrant;
+}
+/** One run; with `expectedId`, the run asked for; with `requestId`, the start that made it. */
+export function decodeInvocation(value: unknown, expectedId?: string, requestId?: string): Invocation {
+  const v = object(value);
+  const id = string(v.id, invocationPattern);
+  if (expectedId !== undefined && id !== expectedId) protocol();
+  oneOf(v.status, INVOCATION_STATUSES);
+  if (v.reason !== null) string(v.reason, /^[a-z_]{1,40}$/, 40);
+  const sent = string(v.request_id, undefined, 64);
+  if (requestId !== undefined && sent !== requestId) protocol();
+  integer(v.target_version);
+  capabilityName(v.capability);
+  date(v.created_at);
+  date(v.expires_at);
+  nullableDate(v.finished_at);
+  if (v.result !== null) object(v.result);
+  return value as Invocation;
 }
