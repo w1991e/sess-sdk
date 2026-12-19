@@ -1861,16 +1861,16 @@ export class ProfileAnswerStore implements AnswerStore {
           if (intent.door === 'public') {
             const admission = this.#admissionPath(intent.key);
             const parent = parentAdmissionOf(intent);
-            // Replacing the intent by two facts it lacks (a crash left neither) adds a record:
-            // never past the bound. Then the intent is kept, as it is, until there is room.
-            if (
-              intent.state !== 'refused' &&
-              !existsSync(admission) &&
-              parent !== undefined &&
-              !existsSync(this.#admissionPath(parent.key)) &&
-              (await this.#records()) >= this.#maxRecords
-            )
-              continue;
+            // The facts it lacks (a crash left one or both) are written before the intent goes, so
+            // for a moment the profile holds them and the intent together: never past the bound,
+            // even if a crash stops it there. Without that room the intent is kept, as it is,
+            // until there is room.
+            if (intent.state !== 'refused') {
+              const missing =
+                (existsSync(admission) ? 0 : 1) +
+                (parent !== undefined && !existsSync(this.#admissionPath(parent.key)) ? 1 : 0);
+              if (missing > 0 && (await this.#records()) + missing > this.#maxRecords) continue;
+            }
             if (intent.state === 'refused') await rm(admission, { force: true });
             else if (!existsSync(admission)) {
               await atomicWrite(admission, this.#admitted, JSON.stringify(admissionOf(intent)));
