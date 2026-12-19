@@ -18,7 +18,7 @@ with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its s
 before anything is sent.
 
 - `sess_verify` (proposed, not yet signed) checks a receipt you give it, as text or base64 (up to
-  2 MiB on a local server; up to 180 KB as base64 or 40,960 characters as text on a hosted
+  2 MiB on a local server; up to 180 KiB as base64 or 40,960 characters as text on a hosted
   connection, so that its request always fits): a decision bundle, a kept file, a receipt PDF from
   Sess, a closing receipt or a receipt record. It reports separately whether the record was genuine
   when signed (under the issuer's receipt key history, so a key since retired still counts),
@@ -45,7 +45,7 @@ before anything is sent.
   unavailable states are returned as Sess gives them. A file is returned in the result up to
   512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
   Each returned file says whether `sess_verify` on the same connection can check it as returned
-  (`verifiable_here`). On a hosted connection that is a PDF up to 180 KB or a bundle up to 40,960
+  (`verifiable_here`). On a hosted connection that is a PDF up to 180 KiB or a bundle up to 40,960
   characters; an export never. For a file it cannot check, the note says so and points to Verify
   (https://sess.si/verify) or `npx @sess.si/sdk verify <file>` on your own computer, as
   `sess_verify`'s own refusal of a file too large now does.
