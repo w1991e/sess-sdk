@@ -4,7 +4,8 @@
 // connector binds each through its read, answer, continuation, Keep and retry, and never infers a
 // new one from a timeout, a changed answer, elapsed time, a restart or a lost reply.
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
-import { LinkAnswering, type LinkAnswerResult, type LinkOperations } from '../answer.js';
+import { LinkAnswering, type LinkAnswerResult, type LinkOperations, type LinkReadResult } from '../answer.js';
+import type { JsonObject } from '../validate.js';
 import { UNSIGNED_MESSAGES } from '../answer-words.js';
 import {
   answerKey,
@@ -19,8 +20,21 @@ import { API_ORIGIN, FakeLink, FakePublicLink, TEST_ORIGIN, checkFile } from './
 import type { TestApi } from './contract.js';
 import type { AnswerHarness } from './scenarios.js';
 
-function engine(store: AnswerStore, link: { operations(): LinkOperations }, waitMs = 2_000): LinkAnswering {
-  return new LinkAnswering({
+/**
+ * sess_answer at an inbox address (every scenario here): a read's result is a read, an answer's an
+ * answer. A connected agent's address, whose results are a start and its run's, has its own
+ * scenarios (connected.ts).
+ */
+interface Answering {
+  read(raw: string, signal?: AbortSignal, submissionId?: string): Promise<LinkReadResult>;
+  answer(
+    args: { link: string; revision: number; action: string; data: JsonObject; submissionId?: string },
+    signal?: AbortSignal,
+  ): Promise<LinkAnswerResult>;
+}
+
+function engine(store: AnswerStore, link: { operations(): LinkOperations }, waitMs = 2_000): Answering {
+  const answering = new LinkAnswering({
     store,
     links: link.operations(),
     apiOrigin: API_ORIGIN,
@@ -28,6 +42,18 @@ function engine(store: AnswerStore, link: { operations(): LinkOperations }, wait
     diagnostics: () => {},
     waitMs,
   });
+  return {
+    read: async (raw, signal, submissionId) => {
+      const result = await answering.read(raw, signal, submissionId);
+      if (!('link' in result)) throw new Error('expected a read');
+      return result;
+    },
+    answer: async (args, signal) => {
+      const result = await answering.answer(args, signal);
+      if (!('answer' in result)) throw new Error('expected an answer');
+      return result;
+    },
+  };
 }
 
 async function failure(promise: Promise<unknown>): Promise<AdapterError> {

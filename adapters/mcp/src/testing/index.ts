@@ -9,6 +9,7 @@ export * from './scenarios.js';
 // sess_invoke's records on a HandleStore (sess-mcp-tools/10), for the hosted handle store too.
 export * from './start-contract.js';
 export * from './submissions.js';
+export * from './connected.js';
 export {
   newOwnLinkReservation,
   ownLinkDigest,

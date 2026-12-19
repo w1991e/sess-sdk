@@ -17,8 +17,10 @@ import {
   LinkAnswering,
   rememberOwnLink,
   type LinkAnswerResult,
+  type LinkExchangeResult,
   type LinkOperations,
   type LinkReadResult,
+  type LinkStartResult,
 } from './answer.js';
 import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
 import {
@@ -795,7 +797,10 @@ export class SessMcpAdapter {
    * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
    * through the one saved intent for that revision (src/answer.ts).
    */
-  async answerLink(args: AnswerArgs, signal?: AbortSignal): Promise<LinkReadResult | LinkAnswerResult> {
+  async answerLink(
+    args: AnswerArgs,
+    signal?: AbortSignal,
+  ): Promise<LinkReadResult | LinkAnswerResult | LinkExchangeResult | LinkStartResult> {
     const ctx = await this.#ctx();
     if (!ctx.answers || !ctx.links) throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
     // The answer store must be the same authority's as the handle store, whatever the composition.

@@ -3,7 +3,16 @@
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LinkAnswering, parseAnswerLink, type LinkOperations } from '../src/answer.js';
+import {
+  LinkAnswering,
+  parseAnswerLink,
+  type LinkExchangeResult,
+  type LinkOperations,
+  type LinkReadResult,
+} from '../src/answer.js';
+
+/** A read's state: a link's, or (a connected agent's address after its start) its run's. */
+const stateOf = (r: LinkReadResult | LinkExchangeResult) => ('link' in r ? r.link.state : r.exchange.state);
 import {
   ANSWER_RETENTION_MS,
   OWN_LINK_RETENTION_MS,
@@ -21,6 +30,7 @@ import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js
 import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
+import { connectedScenarios } from '../src/testing/connected.js';
 import { tempDir } from './helpers.js';
 
 const profile = (name: string, generation: string): ProfileBinding => ({
@@ -105,6 +115,8 @@ answerStoreContract('local profile store', localHarness, vitest);
 answerStoreContract('hosted-style store', hostedHarness, vitest);
 answerScenarios('local profile store', localHarness, vitest);
 answerScenarios('hosted-style store', hostedHarness, vitest);
+connectedScenarios('local profile store', localHarness, vitest);
+connectedScenarios('hosted-style store', hostedHarness, vitest);
 
 describe('the local answer store’s refusal of an inconsistent record', () => {
   it('says the signed storeInconsistent message, from its one source', async () => {
@@ -249,7 +261,7 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
           await expect(open().answer(submit())).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
         } else {
           const first = await open().answer(submit());
-          expect(first.answer.outcome).toBe('accepted');
+          expect('answer' in first && first.answer.outcome).toBe('accepted');
         }
         expect(link.children.size).toBe(1);
         expect(store.intents.size).toBe(1);
@@ -319,7 +331,7 @@ describe('the local store keeps a public start past the answer records’ retent
       await age(ANSWER_RETENTION_MS + DAY);
       const left = await readdir(join(answers, 'intents'));
       expect(left).toHaveLength(1); // only the other link's: the public start's intent aged out
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
         code: 'NOT_ANSWERABLE',
         retryable: false,
@@ -449,7 +461,7 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       await rm(join(own, `${mark.key}.json`));
       expect(await store.hasOwnLink(digest)).toBe(false);
       expect(await store.ownAddresses(family)).toEqual({ marks: [], digestOnly: false });
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       // The owner operation is repeated: the mark is written and found.
       await store.markOwnLink(mark);
       expect(await store.hasOwnLink(digest)).toBe(true);
@@ -469,7 +481,7 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       const key = await legacyMark(other, '/a/someone');
       const text = await readFile(join(own, `${key}.json`), 'utf8');
       await writeFile(join(own, `${key}.json`), text.replace('"kind":"address"', '"kind":"broken"'));
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       // A file no authority can be read from, found when the index is built (as at an upgrade):
       // reported, never silently "uncertain" for ever.
       await rm(join(dir.path, 'profiles', 'default', 'answers', 'addresses'), { recursive: true });
@@ -482,7 +494,7 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       });
       // The owner removes it: rechecked on the next call, nothing stays set.
       await rm(join(own, stray));
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       expect(binding).not.toEqual(other);
     } finally {
       dir.cleanup();

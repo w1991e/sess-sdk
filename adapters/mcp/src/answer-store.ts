@@ -116,9 +116,24 @@ export interface AnswerIntentRecord {
   readAt?: string;
   /**
    * `public`: the intent answers a public link (an Ask's link or an inbox's address), so its answer
-   * is the start of the answerer's own exchange. Revision 1 only.
+   * is the start of the answerer's own exchange. Revision 1 only, but for `agent`.
    */
   door?: 'public';
+  /**
+   * With `door`: the public link is a connected agent's address, whose Start
+   * card holds no question, and this intent is its start: action `start`, empty data, at the card's
+   * revision (the agent's binding version, which may be past 1). Its acknowledgment carries a run
+   * (`run`), never a private link; a start keeps no signed file.
+   */
+  agent?: true;
+  /**
+   * With `agent`, once Sess acknowledged the start: the run it admitted and its participant
+   * credential, which reads the run until the agent's first question is ready (then `privateLink`
+   * holds that question's private link). The credential is a secret like `secret`: a hosted store
+   * seals it at rest; it is never shown, logged or returned, and never leaves the store except to
+   * Sess's run read.
+   */
+  run?: AgentRun;
   /**
    * With `door`, once Sess acknowledged the start: the started exchange's private link, the
    * continuation every later read and answer on the public link goes to. A secret like `secret`:
@@ -143,6 +158,34 @@ export interface AnswerIntentRecord {
   occurrence?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A connected agent's run, as its start's acknowledgment gave it. */
+export interface AgentRun {
+  /** The run's ID (`inv_…`). */
+  invocationId: string;
+  /** Its participant credential (`sess_pc_…`): a secret. */
+  credential: string;
+}
+
+/** The forms of `AgentRun`'s members (Sess targets.ts InvocationId; the start's reply). */
+export const INVOCATION_ID = /^inv_[0-9A-HJKMNP-TV-Z]{26}$/;
+export const PARTICIPANT_CREDENTIAL = /^sess_pc_[A-Za-z0-9_-]{43}$/;
+
+/** True for a read of a connected agent's Start card: a public card whose one action is `start`, with no fields. */
+export function agentCard(read: Pick<LinkReadRecord, 'door' | 'state' | 'actions' | 'fields'>): boolean {
+  const properties = read.fields?.properties;
+  return (
+    read.door === 'public' &&
+    read.state === 'active' &&
+    read.actions.length === 1 &&
+    read.actions[0] === 'start' &&
+    (properties === undefined ||
+      (typeof properties === 'object' &&
+        properties !== null &&
+        !Array.isArray(properties) &&
+        Object.keys(properties).length === 0))
+  );
 }
 
 export type LinkReadState = 'active' | 'waiting' | 'completed';
@@ -281,7 +324,8 @@ export function checkClaimable(record: AnswerIntentRecord): void {
     record.refusal !== undefined ||
     record.file !== undefined ||
     record.fileReturnedAt !== undefined ||
-    record.privateLink !== undefined
+    record.privateLink !== undefined ||
+    record.run !== undefined
   )
     corrupt();
 }
@@ -320,11 +364,14 @@ export function updateAllowed(
 export interface AnswerAdmissionRecord {
   schema: typeof ANSWER_RECORD_SCHEMA;
   type: 'sess.answer-admission';
-  /** The public start's intent key: `answerKey(binding, linkDigest, 1)`. */
+  /**
+   * The public start's intent key: `answerKey(binding, linkDigest, revision)`, at revision 1 but for
+   * a connected agent's start, which is at its Start card's revision.
+   */
   key: string;
   binding: Binding;
   linkDigest: string;
-  revision: 1;
+  revision: number;
   /** What its parent is (`PublicLinkIdentity.kind`), which sets how long the fact is kept. */
   entry: 'address' | 'ask';
   createdAt: string;
@@ -341,7 +388,7 @@ export function admissionOf(record: AnswerIntentRecord, context?: AnswerSaveCont
     key: record.key,
     binding: record.binding,
     linkDigest: record.linkDigest,
-    revision: 1,
+    revision: record.revision,
     entry: context?.publicLink?.kind === 'ask' ? 'ask' : 'address',
     createdAt: record.createdAt,
   };
@@ -519,13 +566,20 @@ export function occurrenceDigest(inbox: string, occurrence: string): string {
   return `ld_${b64(sha(`sess.answer-occurrence/v1\u0000${inbox}\u0000${occurrence}`))}`;
 }
 
-/** Checks a record's `inbox` and `occurrence`: both or neither, on a public card's record only. */
+/**
+ * Checks a record's `inbox` and `occurrence`: both or neither, on a public card's record only, and
+ * never a connected agent's (a named submission is an inbox's only): not an agent's start, and not
+ * a read of its Start card.
+ */
 function checkOccurrence(r: Record<string, unknown>): void {
   if (r.inbox === undefined && r.occurrence === undefined) return;
   if (
     !str(r.inbox, LINK_DIGEST) ||
     !str(r.occurrence, OCCURRENCE) ||
     r.door !== 'public' ||
+    r.agent !== undefined ||
+    (r.type === 'sess.answer-read' &&
+      agentCard(r as unknown as Pick<LinkReadRecord, 'door' | 'state' | 'actions' | 'fields'>)) ||
     r.linkDigest !== occurrenceDigest(r.inbox, r.occurrence)
   )
     corrupt();
@@ -617,11 +671,38 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
   if (r.fileReturnedAt !== undefined && (r.file === undefined || !str(r.fileReturnedAt, INSTANT))) corrupt();
   if (r.readAt !== undefined && !str(r.readAt, INSTANT)) corrupt();
   if (r.wire !== undefined && (!str(r.wire, LINK_DIGEST) || r.wire === r.linkDigest)) corrupt();
-  if (r.door !== undefined && (r.door !== 'public' || r.revision !== 1)) corrupt();
-  // A continuation only on a public door's accepted start, and only a private link (never a public one).
+  if (r.door !== undefined && (r.door !== 'public' || (r.revision !== 1 && r.agent !== true))) corrupt();
+  // A connected agent's start: a public door's, its one action `start` and no data (none kept once
+  // settled); no file, ever.
+  if (
+    r.agent !== undefined &&
+    (r.agent !== true ||
+      r.door !== 'public' ||
+      q.action_id !== 'start' ||
+      (q.data !== undefined && Object.keys(q.data as object).length !== 0) ||
+      r.file !== undefined)
+  )
+    corrupt();
+  // Its run only once it is accepted, in its exact forms.
+  if (r.run !== undefined) {
+    const run = obj(r.run);
+    if (
+      r.agent !== true ||
+      state !== 'accepted' ||
+      Object.keys(run).length !== 2 ||
+      !str(run.invocationId, INVOCATION_ID) ||
+      !str(run.credential, PARTICIPANT_CREDENTIAL)
+    )
+      corrupt();
+  }
+  // A continuation only on a public door's accepted start (an agent's only with its run), and only
+  // a private link (never a public one).
   if (
     r.privateLink !== undefined &&
-    (r.door !== 'public' || state !== 'accepted' || !str(r.privateLink, PRIVATE_LINK))
+    (r.door !== 'public' ||
+      state !== 'accepted' ||
+      !str(r.privateLink, PRIVATE_LINK) ||
+      (r.agent === true && r.run === undefined))
   )
     corrupt();
   checkOccurrence(r);
@@ -653,8 +734,8 @@ export function decodeAdmission(raw: unknown, expectedKey: string): AnswerAdmiss
   if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.answer-admission') corrupt();
   if (r.key !== expectedKey || !str(r.key, ANSWER_KEY)) corrupt();
   checkBinding(r.binding);
-  if (!str(r.linkDigest, LINK_DIGEST) || r.revision !== 1) corrupt();
-  if (r.key !== answerKey(r.binding as Binding, r.linkDigest, 1)) corrupt();
+  if (!str(r.linkDigest, LINK_DIGEST) || !revisionOk(r.revision)) corrupt();
+  if (r.key !== answerKey(r.binding as Binding, r.linkDigest, r.revision)) corrupt();
   if (r.entry !== 'address' && r.entry !== 'ask') corrupt();
   if (!str(r.createdAt, INSTANT)) corrupt();
   if (Object.keys(r).length !== 8) corrupt();
@@ -684,8 +765,15 @@ export function settled(
   );
 }
 
-/** True for an intent that counts toward the bounded capacity. */
-export function unresolved(intent: Pick<AnswerIntentRecord, 'state' | 'fileReturnedAt'>): boolean {
+/**
+ * True for an intent that counts toward the bounded capacity. A connected agent's accepted start
+ * has no file: it is resolved once its run is saved with it.
+ */
+export function unresolved(
+  intent: Pick<AnswerIntentRecord, 'state' | 'fileReturnedAt'> &
+    Partial<Pick<AnswerIntentRecord, 'agent' | 'run'>>,
+): boolean {
+  if (intent.state === 'accepted' && intent.agent === true) return intent.run === undefined;
   return (
     intent.state === 'pending' ||
     intent.state === 'unknown' ||

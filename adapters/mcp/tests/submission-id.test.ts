@@ -27,8 +27,8 @@ describe('the local store bounds the answer records it keeps, named submissions 
       let t = Date.parse('2026-12-14T12:00:00.000Z');
       const now = () => new Date(t);
       const card = new FakePublicLink('address');
-      const engine = async () =>
-        new LinkAnswering({
+      const engine = async () => {
+        const answering = new LinkAnswering({
           store: await ProfileAnswerStore.open(dir.path, 'default', binding, now, undefined, {
             max: 10,
             headroom: 2,
@@ -39,6 +39,20 @@ describe('the local store bounds the answer records it keeps, named submissions 
           diagnostics: () => {},
           now,
         });
+        // An inbox address: a read is a read and an answer an answer (never an agent's start or run).
+        return {
+          read: async (raw: string, signal: AbortSignal | undefined, id: string) => {
+            const result = await answering.read(raw, signal, id);
+            if (!('link' in result)) throw new Error('expected a read');
+            return result;
+          },
+          answer: async (a: ReturnType<typeof args>) => {
+            const result = await answering.answer(a);
+            if (!('answer' in result)) throw new Error('expected an answer');
+            return result;
+          },
+        };
+      };
       const args = (id: string) => ({
         link: card.href,
         revision: 1,

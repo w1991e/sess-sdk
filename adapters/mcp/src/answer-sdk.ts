@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import * as sdk from '@sess.si/sdk';
 import type { AdapterConfig } from './config.js';
-import type { ExpectedDecision, LinkOperations, LinkReadView } from './answer.js';
+import type { ExchangeView, ExpectedDecision, LinkOperations, LinkReadView } from './answer.js';
 import { canonicalJson } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import type { JsonObject } from './validate.js';
@@ -17,6 +17,23 @@ export const CHECK_EXPORT = 'checkKeptAnswer';
 interface Grant {
   readonly secret: string;
   readonly clientEventId: string;
+}
+interface Run {
+  readonly invocationId: string;
+  readonly credential: string;
+}
+
+/**
+ * The SDK exports a connected agent's start needs: reading its run. On an SDK
+ * without them (0.11.0) a connected agent's address is read but never started: sess_answer refuses
+ * the start before anything is sent, since that SDK cannot take the start's reply.
+ */
+export const RUN_EXPORTS = ['readLinkRun', 'linkRun'] as const;
+
+/** True when `ns` (the SDK by default) can start a connected agent and read its run. */
+export function runsAvailable(ns: unknown = sdk): boolean {
+  const s = ns as Partial<Record<string, unknown>>;
+  return RUN_EXPORTS.every((name) => typeof s[name] === 'function');
 }
 type Options = Record<string, unknown> & { signal?: AbortSignal };
 /** The part of the SDK this wiring uses, as the SDK's link functions shape it. */
@@ -30,7 +47,14 @@ export interface LinkSdk {
     link: string,
     answer: { surface_revision: number; action_id: string; data: JsonObject; grant: Grant },
     options?: Options,
-  ): Promise<{ data: { surface_revision: number; link?: string } }>;
+  ): Promise<{ data: { surface_revision: number; link?: string; run?: Run } }>;
+  /** A connected agent's run (an SDK with `RUN_EXPORTS`). */
+  linkRun?(invocationId: string, credential: string): Run;
+  readLinkRun?(
+    link: string,
+    run: Run,
+    options?: Options & { apiOrigin?: string },
+  ): Promise<{ data: { exchange: { state: string; link?: string; surface_revision?: number } } }>;
   keepLink(link: string, grant: Grant, options?: Options): Promise<{ data: { text: string } }>;
   linkGrant(secret: string): Grant;
   /** Verifies a kept file against the issuer's keys and finds this decision's round. */
@@ -96,8 +120,28 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
       return {
         revision: data.surface_revision,
         ...(typeof data.link === 'string' ? { link: data.link } : {}),
+        // A connected agent's start: its run, read explicitly (its credential is not enumerable).
+        ...(data.run !== undefined
+          ? { run: { invocationId: data.run.invocationId, credential: data.run.credential } }
+          : {}),
       };
     },
+    ...(runsAvailable(ns)
+      ? {
+          async exchange(link: string, run: Run, apiOrigin: string, signal?: AbortSignal) {
+            const { data } = await api.readLinkRun!(link, api.linkRun!(run.invocationId, run.credential), {
+              ...base(signal),
+              apiOrigin,
+            });
+            const { state, link: ready, surface_revision: revision } = data.exchange;
+            return {
+              state: state as ExchangeView['state'],
+              ...(typeof ready === 'string' ? { link: ready } : {}),
+              ...(typeof revision === 'number' ? { revision } : {}),
+            };
+          },
+        }
+      : {}),
     async keep(link, secret, signal) {
       return (await api.keepLink(link, api.linkGrant(secret), base(signal))).data.text;
     },
