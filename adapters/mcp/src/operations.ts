@@ -53,13 +53,16 @@ import {
 } from './errors.js';
 import {
   ProfileHandleStore,
+  RECENT_PAGE_SIZE,
   RECORD_SCHEMA,
   assertBindingAccess,
   sameBinding,
   type HandleRecord,
   type HandleStore,
   type PendingMutation,
+  type RecentPage,
 } from './store.js';
+import { RECENT_MESSAGES } from './recent-words.js';
 import { bodyDigest, canonicalJson, classifyVerification } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import {
@@ -71,8 +74,13 @@ import {
   type InboxQueryArgs,
   type JsonObject,
   type PublishArgs,
+  type RecentQueryArgs,
   type RequestArgs,
   type ResponseArgs,
+  HANDLE_PATTERN,
+  encodeRecentCursor,
+  isRecentPosition,
+  recentTimeKey,
 } from './validate.js';
 
 /** The SDK surface this adapter uses. Tests substitute a fake; production uses `Sess`. */
@@ -749,6 +757,65 @@ export type InboxQueryResult =
   | { inbox: InboxView; view: 'unread' | 'all'; answers: InboxAnswerView[]; next_cursor: string | null }
   | { inboxes: InboxView[]; next_cursor: string | null }
   | { names: { name: string; free: boolean; reason?: string }[] };
+/**
+ * One item of sess_response's `recent` list: identifying metadata only. `cached_state` is the
+ * store's record as last saved, at `cached_at`; only the read of the selected item is current.
+ */
+export interface RecentItemView {
+  handle: string;
+  kind: 'exchange' | 'group_ask';
+  created_at: string;
+  revision: number;
+  cached_state: CachedState;
+  cached_at: string;
+}
+export type CachedState =
+  'waiting' | 'answered' | 'change_pending' | 'completed' | 'expired' | 'needs_review' | 'open' | 'closed';
+/** sess_response with `recent`. */
+export interface RecentResult {
+  recent: RecentItemView[];
+  next_cursor: string | null;
+}
+
+/**
+ * The one mapping of a recorded state to what the list shows, or undefined for a state a listing
+ * never shows (the item is left out).
+ */
+export function cachedState(
+  kind: 'exchange' | 'group_ask',
+  state: string,
+  linkExpired: boolean,
+): CachedState | undefined {
+  if (kind === 'group_ask')
+    return state === 'waiting' ? 'open' : state === 'completed' ? 'closed' : undefined;
+  switch (state) {
+    case 'waiting':
+    case 'needs_resume':
+      return 'waiting';
+    case 'answered':
+      return 'answered';
+    case 'publish_pending':
+    case 'complete_pending':
+      return 'change_pending';
+    case 'completed':
+      return 'completed';
+    case 'blocked':
+      return linkExpired ? 'expired' : 'needs_review';
+    default:
+      return undefined;
+  }
+}
+
+/** A store's listing failure as the selector's refusal; never the store's own words. */
+function recentRefusal(error: unknown): AdapterError {
+  const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+  if (code === 'WORKSPACE_SUSPENDED')
+    return new AdapterError('WORKSPACE_SUSPENDED', RECENT_MESSAGES.suspended);
+  if (code === 'INVALID_ARGUMENTS') return new AdapterError('INVALID_ARGUMENTS', RECENT_MESSAGES.badCursor);
+  const retryable = error instanceof AdapterError ? error.retryable : true;
+  return new AdapterError('STATE_STORE_ERROR', RECENT_MESSAGES.unavailable, retryable);
+}
+
 /** sess_inbox. */
 export type InboxResult =
   { inbox: InboxView } | { marked: { eventId: string; readAt: string }[]; unavailable: string[] };
@@ -937,6 +1004,52 @@ export class SessMcpAdapter {
         },
       },
     };
+  }
+
+  /**
+   * sess_response with `recent`: this authority's exchanges and group Asks, newest first, from the
+   * handle store's own records (HandleStore.list), as metadata only. It never uses the client: no
+   * Sess request, no credential, no lock and no write. A store without `list` (an older hosted
+   * runtime) refuses NOT_CONFIGURED. What the store returns is checked again here, item by item;
+   * an item that does not hold is left out.
+   */
+  async recent(args: RecentQueryArgs): Promise<RecentResult> {
+    const { store } = await this.#ctx();
+    if (typeof store.list !== 'function')
+      throw new AdapterError('NOT_CONFIGURED', RECENT_MESSAGES.notConfigured);
+    let page: RecentPage;
+    try {
+      page = await store.list(args.before !== undefined ? { before: args.before } : {});
+    } catch (error) {
+      throw recentRefusal(error);
+    }
+    if (!page || typeof page !== 'object' || !Array.isArray(page.items))
+      throw new AdapterError('STATE_STORE_ERROR', RECENT_MESSAGES.unavailable, true);
+    const recent: RecentItemView[] = [];
+    const seen = new Set<string>();
+    for (const item of page.items.slice(0, RECENT_PAGE_SIZE)) {
+      if (!item || typeof item !== 'object') continue;
+      const { handle, kind, createdAt, revision, state, linkExpired, updatedAt } = item;
+      if (typeof handle !== 'string' || !HANDLE_PATTERN.test(handle) || seen.has(handle)) continue;
+      if (kind !== 'exchange' && kind !== 'group_ask') continue;
+      if (!Number.isSafeInteger(revision) || revision < 1) continue;
+      if (recentTimeKey(createdAt) === undefined || recentTimeKey(updatedAt) === undefined) continue;
+      const cached = cachedState(kind, String(state), linkExpired === true);
+      if (cached === undefined) continue;
+      seen.add(handle);
+      recent.push({
+        handle,
+        kind,
+        created_at: createdAt,
+        revision,
+        cached_state: cached,
+        cached_at: updatedAt,
+      });
+    }
+    const next = page.next;
+    if (next !== null && next !== undefined && !isRecentPosition(next))
+      throw new AdapterError('STATE_STORE_ERROR', RECENT_MESSAGES.unavailable, true);
+    return { recent, next_cursor: next ? encodeRecentCursor(next) : null };
   }
 
   /** The inbox operations of this call's client, or a refusal before anything is sent. */

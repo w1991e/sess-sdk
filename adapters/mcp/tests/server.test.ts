@@ -385,11 +385,42 @@ describe('MCP server', () => {
         outputSchema: resultSchema,
       } as T;
     };
-    const hashes = (version: string, closeGroup = false) =>
+    // sess_response's `recent` selector (in the unreleased sess-mcp-tools/10): its argument, the
+    // shared cursor line that now names it, and its result. The earlier versions' pins are taken
+    // without them, so that they prove nothing else of sess_response changed.
+    const PINNED_CURSOR_DESCRIPTION =
+      'With inbox or list_inboxes: next_cursor from the page before, to read the next page.';
+    const withoutRecent = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_response') return tool;
+      const current = tool as Record<string, any>;
+      const { recent: _recent, ...inputs } = current.inputSchema.properties;
+      const { recent: _out, ...outputs } = current.outputSchema.properties;
+      return {
+        ...current,
+        inputSchema: {
+          ...current.inputSchema,
+          properties: { ...inputs, cursor: { ...inputs.cursor, description: PINNED_CURSOR_DESCRIPTION } },
+        },
+        outputSchema: {
+          ...current.outputSchema,
+          properties: outputs,
+          anyOf: current.outputSchema.anyOf.filter(
+            (a: { required: string[] }) => !a.required.includes('recent'),
+          ),
+        },
+      } as T;
+    };
+    // Each selector is taken out unless asked for: close_group by default at every version (its
+    // renewed /10 pin is checked on its own below), recent at every version before the current one.
+    const hashes = (
+      version: string,
+      { closeGroup = false, recent = version === TOOL_SCHEMA_VERSION }: { closeGroup?: boolean; recent?: boolean } = {},
+    ) =>
       Object.fromEntries(
-        TOOLS.map(({ name, description: _, ...pinned }) => {
-          const shaped = closeGroup ? pinned : beforeCloseGroup(name, pinned);
-          const current = withoutStartedDescription(asPinned(name, shaped)) as typeof pinned;
+        TOOLS.map(({ name, description: _, ...listed }) => {
+          const withRecent = recent ? listed : withoutRecent(name, listed);
+          const pinned = closeGroup ? withRecent : beforeCloseGroup(name, withRecent);
+          const current = withoutStartedDescription(asPinned(name, pinned)) as typeof pinned;
           const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
           const tool = { ...rest, _meta: { ...rest._meta, 'si.sess/toolSchema': version } };
           return [
@@ -410,15 +441,27 @@ describe('MCP server', () => {
     // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
     // Renewed within the unreleased sess-mcp-tools/10 for sess_complete's close_group: only
     // sess_complete changes (before it, the pins below, unchanged, still hold for every tool).
-    expect(hashes(TOOL_SCHEMA_VERSION, true)).toEqual({
+    expect(hashes(TOOL_SCHEMA_VERSION, { closeGroup: true })).toEqual({
       ...hashes(TOOL_SCHEMA_VERSION),
       sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
     });
+    // Changed expectation (sess_response's `recent`, in the same unreleased version): sess_response's
+    // pin is renewed; without the selector it hashes to its earlier /10 pin, so nothing else changed.
     const contract = hashes(TOOL_SCHEMA_VERSION);
     expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
+    expect(hashes(TOOL_SCHEMA_VERSION, { recent: false })).toEqual({
+      ...contract,
+      sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
+    });
+    // The tools as listed, with both selectors: exactly the two renewed pins, each independent of
+    // the other selector.
+    expect(hashes(TOOL_SCHEMA_VERSION, { closeGroup: true, recent: true })).toEqual({
+      ...contract,
+      sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
+    });
     expect(contract).toEqual({
       sess_request: '39037130e107637f89318e747eaa88ea0a30d74b71b92d71100b8bc998795873',
-      sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
+      sess_response: '0ace92f84f9d8a874d2155548443d995e342b0bfb286f5556840854bf27e2e8f',
       sess_publish: 'db6e46a1315ad5ea198c53f428e37beeec8939f9efd5dc53130352b87be202c9',
       sess_complete: '8984edf9f38a29658019abefa960cca01f10954f0f87b8040f60be6f1c7fd8f8',
       sess_ask: 'f4f92551f358e366789da44cad97a586bf068d27099a0ea47965ca80392d6a66',

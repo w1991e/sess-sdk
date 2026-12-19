@@ -294,6 +294,8 @@ describe('the inbox tools: schemas', () => {
       'view',
       'cursor',
       'check_names',
+      // Changed expectation (sess_response's `recent`): one more selector, last.
+      'recent',
     ]);
     expect(s.properties.check_names).toMatchObject({ minItems: 1, maxItems: 5 });
     expect(s.properties.view.enum).toEqual(['unread', 'all']);

@@ -42,6 +42,8 @@ const HTTP_EXPORTS = [
   'MAX_OWN_LINKS',
   'MAX_UNRESOLVED_ANSWERS',
   'OWN_LINK_RETENTION_MS',
+  // Changed expectation (sess_response's `recent`): the page size a store's optional `list` keeps.
+  'RECENT_PAGE_SIZE',
   'RECORD_SCHEMA',
   'SUBMISSION_ID',
   'WORKSPACE_ID_PATTERN',

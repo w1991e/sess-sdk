@@ -11,9 +11,9 @@ eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted c
 holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
 listed wherever the `@sess.si/sdk` has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
 `sess_receipts` is listed only on a hosted connection that holds `sess:receipts`, where its host
-has turned reading receipts on. `sess_answer` and `sess_complete` change as below, and
-`sess_response`'s description says when to close a group; the other five tools change only by the
-version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
+has turned reading receipts on. `sess_answer`, `sess_complete` and `sess_response` change as below
+(`sess_response`'s description also says when to close a group); the other four tools change only
+by the version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
 with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
 before anything is sent.
 
@@ -62,6 +62,14 @@ before anything is sent.
   requires only `handle`; a private completion still needs `expected_revision` and
   `response_event_id`, and is otherwise unchanged. `sess_response`'s description and the
   ask-a-group skill say when to close a group.
+- `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
+  from an earlier conversation (proposed, not yet signed): this server's or connection's own,
+  newest first, ten at a time, each with its `handle`, `kind`, `created_at`, `revision` and
+  `cached_state` (what this server last saw, at `cached_at`), and `next_cursor`. It sends nothing
+  to Sess and changes nothing; the read of the chosen one, by `handle` and `revision`, is the
+  current one. A hosted connection lists only its own authorization's work. A store without
+  listing refuses `NOT_CONFIGURED`; a switched-off workspace, `WORKSPACE_SUSPENDED`. A hosted
+  handle store may implement the new optional `HandleStore.list`.
 - `sess_answer` on a hosted connection: when the answer is accepted and its signed file verified
   but larger than a result returns (512 KiB), the file's status is `too_large`, with its size and
   the bound, instead of `pending`. A repeat fetches the same file, so the result no longer asks

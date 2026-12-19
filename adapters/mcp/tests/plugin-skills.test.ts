@@ -37,7 +37,10 @@ const SIGNED = {
   // replaced before the claude-plugin tag moves, "Give the link only to whoever is meant to answer.
   // Never open, fetch or submit a link you created." (was c8aeabec…, "Only the person answers. Never
   // open, fetch or submit the link yourself.").
-  'ask-a-person': '1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60',
+  // Changed expectation (sess_response's `recent`, the 0.12.0 bundle): a paragraph under step 3 on
+  // finding an exchange again in a new conversation, and one sentence added to the last rule.
+  // PROPOSED, not signed (copy.proposed.items); the signed bytes were 1674497b….
+  'ask-a-person': '2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24',
   // ask-a-group v4: one rule added, the closing time as a length of time; then one sentence added
   // to its description, pointing to keep-an-inbox.
   // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
@@ -45,10 +48,13 @@ const SIGNED = {
   // Changed expectation: the final bytes, signed 2026-12-17 (respondents counted as exchanges
   // started; was e44483a9…). Its header is unchanged.
   // Changed expectation (the 0.12.0 bundle, sess_complete's close_group): step 7 added, closing the
-  // group early only on the user's clear request, and the rule on sess_complete pointing to it.
+  // group early only on the user's clear request, and the rule on sess_complete pointing to it
+  // (alone, 3363a903…).
+  // Changed expectation (sess_response's `recent`, the 0.12.0 bundle): sentences added to step 5
+  // on finding a group question again in a new conversation (alone, e4a044fe…). Both together:
   // PROPOSED, not signed (copy.proposed.items); the signed bytes were 05232bf4…. Its header is
   // unchanged.
-  'ask-a-group': '3363a9032934cce23f7139c734d7863bf29553ea92afc52b1468d42780667a29',
+  'ask-a-group': 'c792ee05ffac2c4b3591ac3469e8aaecd22c1291c4e934459631ec38c0c98e6f',
   // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed 2026-12-15.
@@ -68,7 +74,7 @@ const SIGNED = {
   'connect-and-run-an-agent': '4f9bf8d9823af1293ad5eaace691779aa76aca6e4acac233879adb574483f2b8',
 } as const;
 /** The pinned skills whose words are not signed yet: each is named in copy.proposed.items. */
-const PROPOSED = ['keep-an-inbox', 'connect-and-run-an-agent'] as const;
+const PROPOSED = ['ask-a-person', 'ask-a-group', 'keep-an-inbox', 'connect-and-run-an-agent'] as const;
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
@@ -381,7 +387,7 @@ describe('the plugin skills', () => {
     expect(() => parseAskArgs({ ...example, question: question.slice(0, 60) })).not.toThrow();
   });
 
-  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 44 prompts', () => {
+  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 46 prompts', () => {
     // Nothing of it ships in the bundle; scripts/plugin-evals.sh
     // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle): a mock for
     // every tool of the catalog, sess_answer included (was the six base tools).
@@ -425,7 +431,10 @@ describe('the plugin skills', () => {
     // (tag asks). What a grader cannot see is in each case's description.
     // Changed expectation (the 0.12.0 bundle, sess_complete's close_group; prompt proposed, not
     // signed): 44 closes a group early and loads ask-a-group.
-    expect(cases).toHaveLength(44);
+    // Changed expectation (sess_response's `recent`; prompts proposed, not signed): 45 and 46 find
+    // earlier work from a new conversation. A form sent to one person loads ask-a-person; a poll's
+    // tally loads ask-a-group. What a grader cannot see is in each case's description.
+    expect(cases).toHaveLength(46);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
       expect(c.runs).toBe('3');
@@ -452,6 +461,8 @@ describe('the plugin skills', () => {
       ...Array(2).fill('connect-and-run-an-agent'),
       'asks',
       'ask-a-group',
+      'ask-a-person',
+      'ask-a-group',
     ]);
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
@@ -472,6 +483,8 @@ describe('the plugin skills', () => {
       ...Array(3).fill('loads, answer-a-link'),
       ...Array(2).fill('loads, connect-and-run-an-agent'),
       'asks',
+      'loads, ask-a-group',
+      'loads, ask-a-person',
       'loads, ask-a-group',
     ]);
     // The one loads case with a tool grader: the question for another party's agent never calls
@@ -494,9 +507,11 @@ describe('the plugin skills', () => {
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
     // The signed prompts of 35 to 43, word for word; 38 and 40 carry an address of the reserved
     // example kind after the signed sentence.
-    // The proposed prompt of 44, word for word.
+    // The proposed prompts of 44 to 46, word for word.
     expect(cases.slice(43).map((c) => prompt(c.folder))).toEqual([
       'We have enough answers to the team lunch poll I sent through Sess. Close it now so nobody else can answer.',
+      'What happened to the Sess form I sent Sam yesterday?',
+      'Did everyone answer the Sess poll I sent my team last week?',
     ]);
     expect(cases.slice(34, 43).map((c) => prompt(c.folder))).toEqual([
       'Which of my agents are connected to Sess?',
@@ -563,7 +578,21 @@ describe('the plugin skills', () => {
       'names',
       'answers,inbox,next_cursor,view',
       'inboxes,next_cursor',
+      // Changed expectation (sess_response's `recent`): the list it returns in a new conversation.
+      'next_cursor,recent',
     ]);
+    // Each listed item is the result schema's, and its handle is one sess_response takes.
+    for (const item of response[4].recent) {
+      expect(Object.keys(item).sort()).toEqual([
+        'cached_at',
+        'cached_state',
+        'created_at',
+        'handle',
+        'kind',
+        'revision',
+      ]);
+      expect(refusal(parseResponseQuery, { handle: item.handle, revision: item.revision })).toBeUndefined();
+    }
     const page = response[2];
     expect(page.answers).toHaveLength(2);
     for (const answer of page.answers) {

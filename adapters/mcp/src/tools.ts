@@ -50,6 +50,8 @@ import {
 } from './receipt-words.js';
 import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, UTC_INSTANT } from './receipts.js';
 import { CLOSE_GROUP_FIELD_LINES as CG, COMPLETE_DESCRIPTION } from './close-words.js';
+import { CURSOR_ARGUMENT, RECENT_ARGUMENT, RECENT_RESULT, RECENT_RULE } from './recent-words.js';
+import { RECENT_PAGE_SIZE } from './store.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -101,6 +103,9 @@ const RATING_LINE = [
  * (`required` is now only `handle`; parseCompleteToolArgs keeps the private completion's three
  * arguments required and refuses every mix), and its result (`completeResultSchema`: the Ask's
  * state, cause and counts, and a `note`). A private completion is unchanged.
+ * Also in it: sess_response's `recent` selector (with `cursor`) and its `recent` result, this
+ * connection's exchanges and group Asks from its own handle store, metadata only, each with its
+ * `cached_state`; sess_response stays read-only and idempotent.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
 export const TOOL_NAMES = [
@@ -800,9 +805,37 @@ const inboxAnswerSchema = {
   },
 };
 
+/** One item of sess_response's `recent` list: metadata only, its state as last seen here. */
+const recentItemSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['handle', 'kind', 'created_at', 'revision', 'cached_state', 'cached_at'],
+  properties: {
+    handle: { type: 'string', pattern: handle.pattern },
+    kind: { enum: ['exchange', 'group_ask'], description: RECENT_RESULT.kind },
+    created_at: { type: 'string', description: RECENT_RESULT.createdAt },
+    revision: { type: 'integer', minimum: 1, description: RECENT_RESULT.revision },
+    cached_state: {
+      enum: [
+        'waiting',
+        'answered',
+        'change_pending',
+        'completed',
+        'expired',
+        'needs_review',
+        'open',
+        'closed',
+      ],
+      description: RECENT_RESULT.cachedState,
+    },
+    cached_at: { type: 'string', description: RECENT_RESULT.cachedAt },
+  },
+};
+
 /**
  * sess_response's result: an interaction (a handle and revision, as before), or with the inbox
- * selector one inbox's answers, the workspace's inboxes, or the names checked.
+ * selector one inbox's answers, the workspace's inboxes, or the names checked; or with `recent`,
+ * this connection's recent exchanges and group questions.
  */
 export const responseResultSchema = {
   type: 'object',
@@ -835,6 +868,12 @@ export const responseResultSchema = {
         },
       },
     },
+    recent: {
+      type: 'array',
+      maxItems: RECENT_PAGE_SIZE,
+      items: recentItemSchema,
+      description: RECENT_RESULT.list,
+    },
     next_cursor: nextCursor,
   },
   anyOf: [
@@ -842,6 +881,7 @@ export const responseResultSchema = {
     { required: ['inbox', 'view', 'answers', 'next_cursor'] },
     { required: ['inboxes', 'next_cursor'] },
     { required: ['names'] },
+    { required: ['recent', 'next_cursor'] },
   ],
 };
 
@@ -908,9 +948,10 @@ export const TOOLS = [
       `${COMPLETE_RULE} ` +
       `${ASK_READ_RULE} ` +
       `${INBOX_READ_RULE} ` +
+      `${RECENT_RULE} ` +
       RECEIPT_CHECK,
-    // No `required`: a call passes handle and revision, or exactly one of inbox, list_inboxes and
-    // check_names (parseResponseQuery refuses anything else before any network call). A top-level
+    // No `required`: a call passes handle and revision, or exactly one of inbox, list_inboxes,
+    // check_names and recent (parseResponseQuery refuses anything else before any network call). A top-level
     // oneOf is left out on purpose: several hosts refuse it in a tool's input schema.
     inputSchema: {
       type: 'object',
@@ -938,7 +979,7 @@ export const TOOLS = [
           type: 'string',
           minLength: 1,
           maxLength: 200,
-          description: 'With inbox or list_inboxes: next_cursor from the page before, to read the next page.',
+          description: CURSOR_ARGUMENT,
         },
         check_names: {
           type: 'array',
@@ -948,6 +989,7 @@ export const TOOLS = [
           description:
             "One to five names to check before you create an inbox. Use it instead of handle and revision. For each you get free or not free, and Sess's reason when it has one. It claims nothing and never says who holds a name.",
         },
+        recent: { const: true, description: RECENT_ARGUMENT },
       },
     },
     outputSchema: responseResultSchema,

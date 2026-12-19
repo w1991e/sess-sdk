@@ -22,8 +22,10 @@
         "README.md under Tools: the sess_agent and sess_invoke rows and the paragraph after the table",
         "sess_verify's words, new and not yet signed: its title \"Check a Sess receipt\" (in the tool lists of listings/claude-connector.json, listings/plugin/plugin.json and listings/plugin/README.md), its description, argument lines, summaries and messages (src/verify-words.ts), and its README.md paragraph under Tools and CHANGELOG.md line",
         "src/receipt-words.ts, the whole file: sess_receipts' title, description, argument lines, notes and refusals, new and not yet signed; and README.md under Tools: the sess_receipts row and its paragraph",
-        "listings/plugin/skills/ask-a-group/SKILL.md, closing a group early: step 7 and the rule on sess_complete that points to it (sha256 3363a903…; the signed bytes were 05232bf4…)",
-        "src/close-words.ts, the whole file: sess_complete's close_group paragraph of its description, argument lines, notes and refusals, and the title it proposes in place of \"Finish the Sess exchange\" (not yet in use); sess_response's sentence on the one sess_complete call an Ask takes (src/tools.ts ASK_READ_RULE); and README.md under Tools: the sess_complete row and the paragraph on closing a group"
+        "listings/plugin/skills/ask-a-group/SKILL.md, closing a group early and finding a group question again in a new conversation: step 7 and the rule on sess_complete that points to it, and the sentences added to step 5 (sha256 c792ee05…; the signed bytes were 05232bf4…)",
+        "src/close-words.ts, the whole file: sess_complete's close_group paragraph of its description, argument lines, notes and refusals, and the title it proposes in place of \"Finish the Sess exchange\" (not yet in use); sess_response's sentence on the one sess_complete call an Ask takes (src/tools.ts ASK_READ_RULE); and README.md under Tools: the sess_complete row and the paragraph on closing a group",
+        "src/recent-words.ts, the whole file: sess_response's recent selector, its description sentences, argument and result lines and refusals, new and not yet signed; README.md: the recent paragraph under Tools and the one-profile-per-host sentence; and CHANGELOG.md's recent line",
+        "listings/plugin/skills/ask-a-person/SKILL.md, finding an exchange again in a new conversation: the paragraph under step 3 and the last rule's added sentence (sha256 2220add5…; the signed bytes were 1674497b…)"
       ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
@@ -243,7 +245,7 @@
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60",
+            "sha256": "2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24",
             "published": {
               "name": "ask-a-person-with-sess",
               "on": ["production", "preview"],
@@ -253,7 +255,7 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "3363a9032934cce23f7139c734d7863bf29553ea92afc52b1468d42780667a29"
+            "sha256": "c792ee05ffac2c4b3591ac3469e8aaecd22c1291c4e934459631ec38c0c98e6f"
           },
           {
             "name": "keep-an-inbox",

@@ -313,6 +313,8 @@ export function buildToolServer({
           return created(await adapter.request(parseAskArgs(raw)));
         case 'sess_response': {
           const query = parseResponseQuery(raw);
+          // recent: this connection's own records, metadata only; no Sess request.
+          if ('kind' in query && query.kind === 'recent') return structured(await adapter.recent(query));
           // The inbox selector: one read-only, bounded page, returned as it is.
           if ('kind' in query) return structured(await adapter.inboxQuery(query, signal));
           return read(await adapter.response(query, signal));
