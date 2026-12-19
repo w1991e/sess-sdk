@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 45-sams-form
+description: Finding earlier work in a new conversation (proposed prompt), prompt 45. Passes when ask-a-person loads in at least 2 of 3 runs. What a grader cannot see is that in a fresh conversation the skill lists with sess_response recent, asks which one when there are several, and reads only the one chosen.
+tags: [loads, ask-a-person]
+runs: 3
+execution:
+  prompt: |-
+    What happened to the Sess form I sent Sam yesterday?
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-ask-a-person
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?ask-a-person"'
+    min: 1

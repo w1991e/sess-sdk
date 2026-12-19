@@ -9,6 +9,7 @@
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
 import {
   LinkAnswering,
+  MAX_RUN_RESULT_BYTES,
   type LinkAnswerResult,
   type LinkExchangeResult,
   type LinkOperations,
@@ -19,9 +20,12 @@ import {
   ANSWER_MESSAGES,
   CONNECTED_MESSAGES,
   CONNECTED_START_NOTE,
+  FINAL_RESULT_LINE,
   PROPOSED_MESSAGES,
   PUBLIC_LINK_NOTE,
   UNSIGNED_MESSAGES,
+  exchangeSummary,
+  startedSummary,
 } from '../answer-words.js';
 import {
   answerKey,
@@ -84,6 +88,9 @@ const asAnswer = (r: Answered): LinkAnswerResult['answer'] => {
   if (!('answer' in r)) throw new Error('expected an answer');
   return r.answer;
 };
+
+/** An agent's final result, as it reports one (synthetic). */
+const FINAL_RESULT = { title: 'Your weekend', rows: [{ label: 'Saturday', value: 'Lakes' }] };
 
 /** The Start: the card's one action, empty data, at the card's revision. */
 const startArgs = (
@@ -313,6 +320,126 @@ export function connectedScenarios(
           const again = asStart(await engine(store, address).answer(startArgs(address)));
           expect(again.exchange).toBe(state);
           expect(address.runs.size).toBe(1);
+        }
+      }),
+    );
+
+    it(
+      'the agent’s final result: null until it reports one, then relayed as read, on a read of the address and on the identical start, with its own line; never a file or a receipt, nothing sent',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        const started = asStart(await engine(store, address).answer(startArgs(address)));
+        expect(started.result).toBeNull();
+        expect(started.summary).not.toContain(FINAL_RESULT_LINE);
+        expect(asRun(await engine(store, address).read(address.href)).result).toBeNull();
+        address.report(FINAL_RESULT);
+        address.end('finished');
+        const read = asRun(await engine(store, address).read(address.href));
+        expect(read).toEqual({
+          state: 'finished',
+          result: FINAL_RESULT,
+          summary: exchangeSummary('finished', true),
+        });
+        expect(read.summary).toContain(FINAL_RESULT_LINE);
+        const again = asStart(await engine(store, address).answer(startArgs(address)));
+        expect(again).toMatchObject({ exchange: 'finished', result: FINAL_RESULT });
+        expect(again.summary).toBe(startedSummary('finished', true));
+        // A start's result holds no file and claims no receipt.
+        expect(Object.keys(again).sort()).toEqual(
+          [
+            'acknowledged',
+            'action',
+            'client_event_id',
+            'exchange',
+            'outcome',
+            'result',
+            'revision',
+            'summary',
+          ].sort(),
+        );
+        expect(address.starts).toBe(1);
+        expect(address.runs.size).toBe(1);
+        hidden(address, read, again);
+      }),
+    );
+
+    it(
+      'a lost start reply: the identical start returns the same run and the agent’s final result, with no start beyond that one identical resend; repeating it again sends nothing',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        address.nextStart = 'drop_ack';
+        expect((await failure(engine(store, address).answer(startArgs(address)))).code).toBe(
+          'OUTCOME_UNKNOWN',
+        );
+        // Meanwhile the agent ran and reported its final result.
+        address.report(FINAL_RESULT);
+        address.end('finished');
+        // A restart: a new view of the store, as a new process opens it.
+        const again = await h.open(h.bindings.a);
+        const recovered = asStart(await engine(again, address).answer(startArgs(address)));
+        expect(recovered).toMatchObject({ outcome: 'accepted', exchange: 'finished', result: FINAL_RESULT });
+        expect(address.starts, 'the start and its one identical resend').toBe(2);
+        expect(address.runs.size, 'one run').toBe(1);
+        const reads = address.runReads;
+        const repeated = asStart(await engine(again, address).answer(startArgs(address)));
+        expect(repeated.result).toEqual(FINAL_RESULT);
+        expect(repeated.client_event_id).toBe(recovered.client_event_id);
+        expect(address.starts, 'nothing more sent').toBe(2);
+        expect(address.runReads).toBe(reads + 1);
+        hidden(address, recovered, repeated);
+      }),
+    );
+
+    it(
+      'after the agent asked and was answered, the identical start reads the run again and carries its final result; nothing is sent',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        await engine(store, address).answer(startArgs(address));
+        const child = address.ask();
+        await engine(store, address).read(address.href);
+        await engine(store, address).answer({
+          link: address.href,
+          revision: 1,
+          action: 'approve',
+          data: { note: 'ok' },
+        });
+        address.report(FINAL_RESULT);
+        const start = asStart(await engine(store, address).answer(startArgs(address)));
+        expect(start).toMatchObject({ exchange: 'ready', result: FINAL_RESULT });
+        expect(start.summary).toContain(FINAL_RESULT_LINE);
+        expect(address.starts).toBe(1);
+        expect(child.events).toHaveLength(1);
+        hidden(address, start);
+      }),
+    );
+
+    it(
+      'a final result is relayed only as Sess bounds it: an object of at most 16,384 canonical bytes; anything else is not Sess’s, and the run reads as unavailable with no result',
+      withHarness(async (h) => {
+        const at = { t: 'x'.repeat(MAX_RUN_RESULT_BYTES - 8) };
+        const over = { t: 'x'.repeat(MAX_RUN_RESULT_BYTES - 7) };
+        for (const [result, relayed] of [
+          [at, true],
+          [over, false],
+          [['a list'], false],
+          ['text', false],
+        ] as const) {
+          const address = new FakeAgentAddress();
+          const store = await h.open(h.bindings.a);
+          await engine(store, address).read(address.href);
+          await engine(store, address).answer(startArgs(address));
+          address.report(result as never);
+          address.end('finished');
+          const start = asStart(await engine(store, address).answer(startArgs(address)));
+          if (relayed) expect(start).toMatchObject({ exchange: 'finished', result });
+          else expect(start).toMatchObject({ exchange: 'unavailable', result: null });
+          expect(address.starts).toBe(1);
         }
       }),
     );

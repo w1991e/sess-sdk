@@ -204,6 +204,10 @@ export const DIAGNOSTIC_EVENTS = [
   'receipts_read',
   'receipts_refused',
   'receipts_file_too_large',
+  // sess_complete's close_group: what closed the group, or the code; never the Ask's ID.
+  'group_closed',
+  'group_close_refused',
+  'group_close_unknown',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 

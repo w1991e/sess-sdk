@@ -1,4 +1,5 @@
 import { AdapterError, fallbackLabelMessage, lengthMessage } from './errors.js';
+import { RECENT_MESSAGES } from './recent-words.js';
 
 /**
  * Adapter policy limits. They are at or below the runtime's published contract limits and are
@@ -629,19 +630,90 @@ export type InboxQueryArgs =
 const CURSOR_PATTERN = /^[\x21-\x7e]{1,200}$/;
 
 /**
- * sess_response's arguments: a handle and revision (as before), or exactly one inbox selector:
- * `inbox` (with `view` and `cursor`), `list_inboxes` (with `cursor`) or `check_names`. Never both.
+ * A position in a store's recent-work order: a record's creation time, ISO 8601 in UTC with up to
+ * microseconds (a hosted row's own precision), and its handle. It carries no authority: a store
+ * applies its own binding to every page, so a position only places the page within the caller's
+ * own records.
  */
-export function parseResponseQuery(raw: unknown): ResponseArgs | InboxQueryArgs {
+export interface RecentPosition {
+  createdAt: string;
+  handle: string;
+}
+/** ISO 8601 UTC with up to microseconds, as a recent-work listing gives creation times. */
+export const RECENT_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/;
+
+/**
+ * The sort key of a recent-work time: the time with its fraction padded to microseconds, so that
+ * text order is time order; undefined when it is not such a time (or not a real instant).
+ */
+export function recentTimeKey(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 40) return undefined;
+  const m = RECENT_TIME.exec(value);
+  if (!m) return undefined;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 19) !== m[1]) return undefined;
+  return `${m[1]}.${(m[2] ?? '').padEnd(6, '0')}`;
+}
+
+/** True when `value` is a well-formed recent-work position. */
+export function isRecentPosition(value: unknown): value is RecentPosition {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const p = value as Record<string, unknown>;
+  return (
+    Object.keys(p).length === 2 &&
+    recentTimeKey(p.createdAt) !== undefined &&
+    typeof p.handle === 'string' &&
+    HANDLE_PATTERN.test(p.handle)
+  );
+}
+
+const RECENT_CURSOR_PREFIX = 'r1.';
+/** The opaque cursor a recent-work page returns: a version, then the position, base64url. */
+export function encodeRecentCursor(position: RecentPosition): string {
+  const body = JSON.stringify({ t: position.createdAt, h: position.handle });
+  return `${RECENT_CURSOR_PREFIX}${Buffer.from(body, 'utf8').toString('base64url')}`;
+}
+/** The position in a cursor from encodeRecentCursor, or undefined for anything else. */
+export function decodeRecentCursor(cursor: string): RecentPosition | undefined {
+  if (!cursor.startsWith(RECENT_CURSOR_PREFIX)) return undefined;
+  const body = cursor.slice(RECENT_CURSOR_PREFIX.length);
+  if (!/^[A-Za-z0-9_-]+$/.test(body)) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const { t, h, ...rest } = parsed as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return undefined;
+  const position = { createdAt: t, handle: h };
+  if (!isRecentPosition(position)) return undefined;
+  // One spelling per position: a re-encoded cursor is the same text.
+  return encodeRecentCursor(position) === cursor ? position : undefined;
+}
+
+/** sess_response's `recent` selector: the first page, or the page after a returned cursor. */
+export interface RecentQueryArgs {
+  kind: 'recent';
+  before?: RecentPosition;
+}
+
+/**
+ * sess_response's arguments: a handle and revision (as before), or exactly one selector: `inbox`
+ * (with `view` and `cursor`), `list_inboxes` (with `cursor`), `check_names` or `recent` (with
+ * `cursor`). Never both.
+ */
+export function parseResponseQuery(raw: unknown): ResponseArgs | InboxQueryArgs | RecentQueryArgs {
   const a = args(
     raw,
-    ['handle', 'revision', 'wait_ms', 'inbox', 'list_inboxes', 'view', 'cursor', 'check_names'],
+    ['handle', 'revision', 'wait_ms', 'inbox', 'list_inboxes', 'view', 'cursor', 'check_names', 'recent'],
     [],
   );
-  const selectors = ['inbox', 'list_inboxes', 'check_names'].filter((k) => a[k] !== undefined);
+  const selectors = ['inbox', 'list_inboxes', 'check_names', 'recent'].filter((k) => a[k] !== undefined);
   if (selectors.length === 0) {
     if (a.view !== undefined || a.cursor !== undefined)
-      invalid('arguments', 'view and cursor go with inbox or list_inboxes');
+      invalid('arguments', 'view and cursor go with inbox, list_inboxes or recent');
     return parseResponseArgs(a);
   }
   if (selectors.length > 1) invalid('arguments', `pass one of ${selectors.join(', ')}, not both`);
@@ -659,11 +731,18 @@ export function parseResponseQuery(raw: unknown): ResponseArgs | InboxQueryArgs 
     };
   }
   if (a.view !== undefined) invalid('view', 'goes with inbox');
+  if (a.recent !== undefined) {
+    if (a.recent !== true) invalid('recent', 'must be true');
+    if (a.cursor === undefined) return { kind: 'recent' };
+    const before = decodeRecentCursor(cursor.cursor!);
+    if (!before) throw new AdapterError('INVALID_ARGUMENTS', RECENT_MESSAGES.badCursor);
+    return { kind: 'recent', before };
+  }
   if (a.list_inboxes !== undefined) {
     if (a.list_inboxes !== true) invalid('list_inboxes', 'must be true');
     return { kind: 'list', ...cursor };
   }
-  if (a.cursor !== undefined) invalid('cursor', 'goes with inbox or list_inboxes');
+  if (a.cursor !== undefined) invalid('cursor', 'goes with inbox, list_inboxes or recent');
   const names = a.check_names;
   if (!Array.isArray(names) || names.length < 1 || names.length > INBOX_LIMITS.checkNames)
     invalid('check_names', `must hold 1 to ${INBOX_LIMITS.checkNames} names`);
@@ -745,6 +824,40 @@ export function parsePublishArgs(raw: unknown): PublishArgs {
     interaction: validateInteraction(a.interaction),
   };
 }
+/**
+ * sess_complete with `close_group`: the whole group of an Ask (sess_ask with respondents) closed
+ * early, by its handle only. The handle is resolved to its Ask through this connection's own store;
+ * a raw Ask ID is never taken.
+ */
+export interface CloseGroupArgs {
+  kind: 'close_group';
+  handle: string;
+}
+
+/** The private exchange's arguments, which close_group never goes with. */
+const PRIVATE_COMPLETE_KEYS = ['expected_revision', 'response_event_id', 'result'] as const;
+
+/**
+ * sess_complete: the private exchange's completion, exactly as before, or with `close_group: true`
+ * the explicit early close of a group Ask by its handle. The two are never mixed.
+ */
+export function parseCompleteToolArgs(raw: unknown): CompleteArgs | CloseGroupArgs {
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'close_group')) {
+    const given = raw as Record<string, unknown>;
+    for (const key of PRIVATE_COMPLETE_KEYS)
+      if (given[key] !== undefined)
+        invalid(
+          key,
+          'does not go with close_group: closing a group takes only its handle. To finish one person’s exchange, leave out close_group',
+        );
+    const a = args(raw, ['handle', 'close_group'], ['handle', 'close_group']);
+    if (a.close_group !== true) invalid('close_group', 'must be true');
+    return { kind: 'close_group', handle: pattern(a.handle, 'handle', HANDLE_PATTERN) };
+  }
+  return parseCompleteArgs(raw);
+}
+
+/** The private exchange's completion, unchanged: its three arguments required, the optional result. */
 export function parseCompleteArgs(raw: unknown): CompleteArgs {
   const a = args(
     raw,

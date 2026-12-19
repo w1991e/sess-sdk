@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 46-team-poll-tally
+description: Finding earlier work in a new conversation (proposed prompt), prompt 46. Passes when ask-a-group loads in at least 2 of 3 runs. What a grader cannot see is that in a fresh conversation the skill lists with sess_response recent, asks which group question when there are several, and reads only the one chosen.
+tags: [loads, ask-a-group]
+runs: 3
+execution:
+  prompt: |-
+    Did everyone answer the Sess poll I sent my team last week?
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-ask-a-group
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?ask-a-group"'
+    min: 1

@@ -409,6 +409,10 @@ describe('sess_answer words and wiring', () => {
       'startedSummary',
       'exchangeSummary',
       'CONNECTED_MESSAGES',
+      // Added: the accepted answer whose verified file is larger than a hosted result returns.
+      'fileTooLargeSummary',
+      // Added: a connected agent's run read that carries its final result.
+      'FINAL_RESULT_LINE',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
@@ -531,6 +535,8 @@ describe('sess_answer words and wiring', () => {
         return {
           data: {
             exchange: { state: 'ready', link: `https://sess.test/n/${'c'.repeat(22)}`, surface_revision: 1 },
+            // The first read is an SDK's that does not read the result; the next, the agent's report.
+            ...(runReads.length > 1 ? { result: { title: 'Done' } } : {}),
           },
         };
       },
@@ -539,11 +545,14 @@ describe('sess_answer words and wiring', () => {
     const sent = await ops.send('A', { revision: 3, action_id: 'start', data: {} }, 'S'.repeat(43));
     // The run's credential is read even though the SDK hides it from enumeration.
     expect(sent.run).toEqual({ invocationId: run.invocationId, credential });
+    // Changed expectation: the run read now relays the agent's final result, null when there is none.
     expect(await ops.exchange!('A', sent.run!, 'https://api.sess.test')).toEqual({
       state: 'ready',
       link: `https://sess.test/n/${'c'.repeat(22)}`,
       revision: 1,
+      result: null,
     });
+    expect((await ops.exchange!('A', sent.run!, 'https://api.sess.test')).result).toEqual({ title: 'Done' });
     expect(runReads[0]![0]).toBe('A');
     expect(runReads[0]![1]).toEqual({ invocationId: run.invocationId, credential });
     expect(runReads[0]![2]).toMatchObject({ apiOrigin: 'https://api.sess.test' });

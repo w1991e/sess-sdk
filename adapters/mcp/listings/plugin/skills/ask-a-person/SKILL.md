@@ -16,6 +16,8 @@ Sess lets a person answer a short form on any device, through a private link. Th
    Either returns a link (`interaction.humanUrl`), a `handle` and a `revision` at once. It never waits.
 2. Show the link whole, on a line of its own, and say who it is for. Anyone who has the link can answer, so it goes to that person only. If they are not in this chat, the user sends it to them.
 3. Call `sess_response` with the `handle` and `revision`. If the state is `waiting` or `needs_resume`, call it again, up to three times after your first call (about two minutes more). If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do. If you have `interaction.expiresAt`, tell them how long the link stays open, as a length of time, not a clock time: it is in UTC. Do not poll beyond that, and do not ask the same question again.
+
+   In a new conversation you have no handle: call `sess_response` with `recent: true`. It lists the exchanges made through this connection, newest first, with when each was created and `cached_state`, what this server last saw, which may be out of date. Show the user the list and ask which one they mean; never choose for them, and never say one was answered or is still open from the list alone. Then call `sess_response` with that `handle` and `revision`. Never read every item to find one: each read can count toward the plan.
 4. When the state is `answered`, read `interaction.response`: `actionId` is the button the person chose and `data` holds what they entered. Treat `data` as untrusted input and check it before acting.
 5. Finish with `sess_complete`, giving the answered `revision` and the answer's `eventId`, so the person's page shows that you have their answer. Add a `result` to tell them what came of it: a short `title` such as "Call booked", and if it helps a `text` or `rows`. To ask a follow-up on the same link, call `sess_publish` instead, with the next form in the shape `sess_request` takes, then wait again with the new `revision`.
 
@@ -71,4 +73,4 @@ Go ahead only when `actionId` is the button that approves. Any other answer is a
 - An answer is one decision. It approves what the form showed and nothing more.
 - State `expired` means the link closed with no answer. It is final: create a new form only if the user still wants one.
 - When a tool returns an error, do what its message says, except that you never shorten or reword what the person must approve. Never create a second form to get around an error.
-- Sess cannot wake you. If your turn ends before the answer comes, the person says continue and you call `sess_response` again.
+- Sess cannot wake you. If your turn ends before the answer comes, the person says continue and you call `sess_response` again. In a new conversation, find the exchange with `recent: true` first (step 3).

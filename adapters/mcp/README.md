@@ -271,7 +271,7 @@ line breaks are kept in multiline fields.
 | `sess_request`  | `interaction`, optional `expires_in`                                                                                                                                                                             | `waiting`, with `humanUrl` and `expiresAt`                                                      |
 | `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                                                                                                                               | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
 | `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                                                                                                                                | `waiting` at the next revision                                                                  |
-| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                                                                                                                            | `completed`                                                                                     |
+| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`; or, to close a group early, an Ask's `handle` and `close_group: true`                                                                     | `completed`; after `close_group`, `closed` or `waiting`, with `ask` and a `note`                |
 | `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                            | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
 | `sess_agent`    | `action`: `list`, `status`, `register` (with `endpoint`, `capability`, `grant`, `budget`), `verify`, `update`, `share` (with optional `name`, `title`) or `unshare`; `agent` except for `list` and `register`    | No `interaction`: `agents`, or one `agent` with its verification and the date it lapses         |
 | `sess_invoke`   | `action`: `list`, `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`), `run` or `cancel` (with `start_id`)                                                         | No `interaction`: `agents`, the permission made or ended, or the `run`                          |
@@ -304,7 +304,10 @@ with an API key. A receipt records what Sess accepted, not who answered. `list` 
 `bundle` is one decision; `pdf` is the PDF of the whole session, the rounds Sess can still include (restricted or deleted ones are left out, so it can be partial);
 `export` needs a range (`accepted_from` and `accepted_to`, or `from_sequence` and
 `to_sequence`) and returns 100 records or fewer. A file over 512 KiB is not returned
-(`state: "too_large"`), and nothing is kept for later.
+(`state: "too_large"`), and nothing is kept for later. Each returned file says whether `sess_verify`
+on the same connection can check it as returned (`verifiable_here`); on a hosted connection a larger
+bundle or PDF is checked on [Verify](https://sess.si/verify) or with `npx @sess.si/sdk verify <file>`
+on your own computer, and an export is not a file these checks read.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
@@ -315,6 +318,16 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `unread` or `all`, and `cursor`) returns one page of `answers`, each verified before it is released;
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
 free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
+
+In 0.12.0, not yet published (proposed words, not yet signed): to find an exchange or a group
+question from an earlier conversation, `sess_response` takes `recent: true` (optional `cursor`)
+instead of a handle. It returns `recent`, the ones made through this server or connection, newest
+first and ten at a time, each with its `handle`, `kind` (`exchange` or `group_ask`), `created_at`,
+`revision` and `cached_state`, what this server last saw at `cached_at`; and `next_cursor`. It is
+read from this server's own records: no link, question or answer, no request to Sess, and nothing
+changes. Only the read of the one the person chooses, with its `handle` and `revision`, is current.
+A hosted connection lists only its own work: never another user's, workspace's, agent host's or an
+earlier authorization's. A local server lists its profile's, for the same API origin and key.
 
 Since 0.11.0. `sess_answer` reads or answers a Sess link your agent was given: a
 private link, an Ask's link or an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,
@@ -370,7 +383,19 @@ deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; ea
 completes when their answer is accepted. The result carries `interaction.ask.id`. `sess_response`
 on that handle reads once, without waiting, and returns `interaction.ask`: whether it is open, the
 counts, and each person's verified answer so far. Its state is `waiting` while answers may still
-come and `closed` once none can. `sess_publish` and `sess_complete` refuse an Ask's handle.
+come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
+`sess_complete` with a private completion's arguments.
+
+In 0.12.0, not yet published (proposed words, not yet signed): to close a group early, call
+`sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
+owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
+only a group this connection created; it never takes an Ask ID. No one new can start, and the pages
+of people who started but have not answered end; accepted answers are kept. Closing reads no answer
+and makes no receipt. The result is `interaction.ask` with what closed it (`closedBy`) and the
+counts, and a `note`. If the group had already closed itself, full or past its deadline, nothing
+changes and the result names that cause; a full group's people may still be answering, so its state
+stays `waiting` until `sess_response` finds none can. An unknown outcome is settled by the identical
+call. `NOT_FOUND` means this connection cannot close that group: do not repeat it.
 
 Input schemas are closed: unknown properties, unsafe keys (`__proto__`, `constructor`,
 `prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5
@@ -508,7 +533,9 @@ blocks like a definitive rejection.
   server does not invent one. Anyone who can call its tools acts for the configured key. Run it only
   for your own private client. Handles are bound to the profile, API origin and a credential
   generation (a keyed digest stored per profile; the key itself is never written). A handle from
-  another profile, origin or key is rejected.
+  another profile, origin or key is rejected. Two agent hosts configured with the same profile and
+  key share its exchanges, and each can list the other's with `recent`: to keep hosts apart, give
+  each its own `SESS_MCP_PROFILE` or key.
 - **The Sess link is a bearer capability.** It is returned only by `sess_request` (or its shortcut `sess_ask`), to your private
   client. It is never written to stderr diagnostics, which carry only fixed event names and codes.
   Anyone with the link can answer as `link_holder`.

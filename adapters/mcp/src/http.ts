@@ -32,6 +32,7 @@ import { VERSION } from './version.js';
 export {
   AUTHORITY_ID_PATTERN,
   MAX_ACTIVE_RECORDS,
+  RECENT_PAGE_SIZE,
   RECORD_SCHEMA,
   WORKSPACE_ID_PATTERN,
   assertBindingAccess,
@@ -47,6 +48,11 @@ export {
   type PendingMutation,
   type PendingStart,
   type ProcessedTransition,
+  // sess_response's `recent`: what a store's optional `list` takes and returns.
+  type RecentPage,
+  type RecentPosition,
+  type RecentQuery,
+  type RecentWork,
   type RecoveryState,
   type VerifiedAnswer,
 } from './store.js';

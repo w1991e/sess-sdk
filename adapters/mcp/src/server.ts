@@ -37,7 +37,7 @@ import { parseReceiptsArgs } from './receipts.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
-  parseCompleteArgs,
+  parseCompleteToolArgs,
   parseInboxArgs,
   parsePublishArgs,
   parseRequestArgs,
@@ -100,6 +100,14 @@ function created(result: AdapterResult): CallToolResult {
   const lines = result.interaction.ask ? shareAskLinkLines(link) : shareLinkLines(link);
   return {
     content: [{ type: 'text', text: `${lines}\n\n${JSON.stringify(result)}` }],
+    structuredContent: result as unknown as Record<string, unknown>,
+  };
+}
+
+/** A result with a note (sess_complete's close_group): the note first, then the same JSON result. */
+function noted(result: AdapterResult & { note: string }): CallToolResult {
+  return {
+    content: [{ type: 'text', text: `${result.note}\n\n${JSON.stringify(result)}` }],
     structuredContent: result as unknown as Record<string, unknown>,
   };
 }
@@ -267,7 +275,10 @@ export function buildToolServer({
         return failure(new AdapterError('NOT_ALLOWED', RECEIPT_MESSAGES.notAllowed));
       }
       try {
-        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal));
+        // Each returned file says whether this server's sess_verify takes it (its own sizes), and
+        // none can be where sess_verify is not offered.
+        const verify = verifier && (await verifying()) ? verifier.bounds : undefined;
+        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal, verify));
       } catch (error) {
         return toolFailure(name, error);
       }
@@ -302,6 +313,8 @@ export function buildToolServer({
           return created(await adapter.request(parseAskArgs(raw)));
         case 'sess_response': {
           const query = parseResponseQuery(raw);
+          // recent: this connection's own records, metadata only; no Sess request.
+          if ('kind' in query && query.kind === 'recent') return structured(await adapter.recent(query));
           // The inbox selector: one read-only, bounded page, returned as it is.
           if ('kind' in query) return structured(await adapter.inboxQuery(query, signal));
           return read(await adapter.response(query, signal));
@@ -310,8 +323,12 @@ export function buildToolServer({
           return structured(await adapter.inbox(parseInboxArgs(raw)));
         case 'sess_publish':
           return success(await adapter.publish(parsePublishArgs(raw)));
-        case 'sess_complete':
-          return success(await adapter.complete(parseCompleteArgs(raw)));
+        case 'sess_complete': {
+          const parsed = parseCompleteToolArgs(raw);
+          // close_group: the group's early close, its note first, then the same JSON result.
+          if ('kind' in parsed) return noted(await adapter.closeGroup(parsed));
+          return success(await adapter.complete(parsed));
+        }
       }
     } catch (error) {
       return toolFailure(name, error);

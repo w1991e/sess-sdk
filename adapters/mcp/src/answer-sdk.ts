@@ -56,7 +56,13 @@ export interface LinkSdk {
     link: string,
     run: Run,
     options?: Options & { apiOrigin?: string },
-  ): Promise<{ data: { exchange: { state: string; link?: string; surface_revision?: number } } }>;
+  ): Promise<{
+    data: {
+      exchange: { state: string; link?: string; surface_revision?: number };
+      /** The agent's final result, null until reported (absent from an SDK that does not read it). */
+      result?: Record<string, unknown> | null;
+    };
+  }>;
   keepLink(link: string, grant: Grant, options?: Options): Promise<{ data: { text: string } }>;
   linkGrant(secret: string): Grant;
   /** Verifies a kept file against the issuer's keys and finds this decision's round. */
@@ -145,6 +151,8 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
               state: state as ExchangeView['state'],
               ...(typeof ready === 'string' ? { link: ready } : {}),
               ...(typeof revision === 'number' ? { revision } : {}),
+              // As the SDK read it; sess_answer checks it (an object within Sess's bound) again.
+              result: data.result ?? null,
             };
           },
         }

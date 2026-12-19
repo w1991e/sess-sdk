@@ -16,7 +16,10 @@ Proposed; not yet signed.
 - `readLinkRun(address, run)` reads where the run stands: `pending` until the agent asks its first
   question, then `ready` with that question's private link; or `finished`, `failed`, `cancelled`,
   `expired` or `revoked`. It reads the run with the run's own credential, which is never shown or
-  serialized; `linkRun` rebuilds a run from a saved ID and credential.
+  serialized; `linkRun` rebuilds a run from a saved ID and credential. The same read returns
+  `result`: the agent's final result once it reports one, null before. It is the agent's own
+  report, not a signed receipt and not proof of what was done. A start whose reply was lost is
+  repeated identically, which returns the same run, and that run is read the same way.
 - `sess.targets` manages your workspace's agents with your API key: `register`, `list`,
   `retrieve`, `update`, `share`, `unshare`, `verify`, `issueGrant` and `revokeGrant`. A register
   sends one `Idempotency-Key` on every attempt; an update, a verification and a grant are sent

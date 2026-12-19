@@ -117,9 +117,12 @@ export function parseVerifyArgs(raw: unknown, bounds: VerifyBounds = LOCAL_VERIF
   if (a.content !== undefined) {
     if (typeof a.content !== 'string' || a.content.length === 0)
       invalid('content: must be a non-empty string');
+    // Over the text size: as base64 only when that would fit, never a second refusal for size.
     if (a.content.length > bounds.maxContentChars)
       invalid(
-        bounds.maxContentChars < bounds.maxBytes ? verifyTextTooLong(bounds.maxContentChars) : tooLarge,
+        bounds.maxContentChars < bounds.maxBytes && Buffer.byteLength(a.content, 'utf8') <= bounds.maxBytes
+          ? verifyTextTooLong(bounds.maxContentChars)
+          : tooLarge,
       );
     // A string's UTF-8 length is at most three bytes a code unit: count only when it may be over.
     if (a.content.length * 3 > bounds.maxBytes && Buffer.byteLength(a.content, 'utf8') > bounds.maxBytes)

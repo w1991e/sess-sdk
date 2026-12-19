@@ -11,8 +11,9 @@ eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted c
 holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
 listed wherever the `@sess.si/sdk` has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
 `sess_receipts` is listed only on a hosted connection that holds `sess:receipts`, where its host
-has turned reading receipts on. `sess_answer` changes as below; the other six tools change only by
-the version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
+has turned reading receipts on. `sess_answer`, `sess_complete` and `sess_response` change as below
+(`sess_response`'s description also says when to close a group); the other four tools change only
+by the version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
 with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
 before anything is sent.
 
@@ -43,6 +44,36 @@ before anything is sent.
   explicit range, at most 100 records). Sess's limits, range labels and restricted, deleted or
   unavailable states are returned as Sess gives them. A file is returned in the result up to
   512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
+  Each returned file says whether `sess_verify` on the same connection can check it as returned
+  (`verifiable_here`). On a hosted connection that is a PDF up to 180 KB or a bundle up to 40,960
+  characters; an export never. For a file it cannot check, the note says so and points to Verify
+  (https://sess.si/verify) or `npx @sess.si/sdk verify <file>` on your own computer, as
+  `sess_verify`'s own refusal of a file too large now does.
+- `sess_complete` closes a group early (proposed, not yet signed): pass an Ask's `handle` and
+  `close_group: true`, and nothing else, only when the owner clearly asks. The connector finds the
+  Ask through its own record of the handle (on a hosted connection, only one this connection
+  created), never from an Ask ID, and sends one close with this connection's credential. No one
+  new can start, the pages of people who have not answered end, and accepted answers are kept;
+  nothing is read and no receipt is made. The result gives what closed the group (`owner`, or
+  `max` or `deadline` when it had already closed itself, and then nothing changes) with the counts
+  and a `note`. `close_group` with any private completion argument, an inbox or a private
+  exchange's handle is `INVALID_ARGUMENTS`; Sess's `NOT_FOUND` is final (this connection cannot
+  close that group); an unknown outcome is settled by the identical call. The input schema now
+  requires only `handle`; a private completion still needs `expected_revision` and
+  `response_event_id`, and is otherwise unchanged. `sess_response`'s description and the
+  ask-a-group skill say when to close a group.
+- `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
+  from an earlier conversation (proposed, not yet signed): this server's or connection's own,
+  newest first, ten at a time, each with its `handle`, `kind`, `created_at`, `revision` and
+  `cached_state` (what this server last saw, at `cached_at`), and `next_cursor`. It sends nothing
+  to Sess and changes nothing; the read of the chosen one, by `handle` and `revision`, is the
+  current one. A hosted connection lists only its own authorization's work. A store without
+  listing refuses `NOT_CONFIGURED`; a switched-off workspace, `WORKSPACE_SUSPENDED`. A hosted
+  handle store may implement the new optional `HandleStore.list`.
+- `sess_answer` on a hosted connection: when the answer is accepted and its signed file verified
+  but larger than a result returns (512 KiB), the file's status is `too_large`, with its size and
+  the bound, instead of `pending`. A repeat fetches the same file, so the result no longer asks
+  for one.
 - `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
   nothing there (`NOT_ANSWERABLE`).
 - `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission
@@ -71,7 +102,11 @@ before anything is sent.
   `failed`, `cancelled`, `expired`, `revoked` or `unavailable`. Once the agent asks its first
   question, the same address reads and answers it as any question. When the start's outcome is not
   known, only the identical call is repeated, and it never starts the agent twice; after its record
-  is purged, this connection cannot start that agent again from that address.
+  is purged, this connection cannot start that agent again from that address. `start` and
+  `exchange` carry `result`, the agent's final result as the run read gave it (null until it
+  reports one, at most 16,384 bytes); the identical start repeated later reads the run again and
+  sends nothing. A final result is the agent's own report, not a signed receipt and not proof of
+  what was done.
 - `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
   `start` note has a second value, for an agent's address. Its only new input is `submission_id`,
   above; a start needs none.
