@@ -45,8 +45,8 @@ cat <<EOF
 Assembled a scratch copy (not the bundle) at:
   $scratch/sess
   the bundle at $rev, with the suite as evals/:
-  $cases cases, and mocks for sess_ask, sess_request, sess_response, sess_publish, sess_complete and
-  sess_inbox.
+  $cases cases, and mocks for every Sess tool: sess_ask, sess_request, sess_response, sess_publish,
+  sess_complete, sess_inbox, sess_answer, sess_agent, sess_invoke, sess_verify and sess_receipts.
 
 Run these yourself; each case is three real model calls on your account (Claude Code $need or later):
 

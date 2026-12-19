@@ -8,6 +8,7 @@ import { A4_RULES } from '../src/answer-words.js';
 import { AdapterError } from '../src/errors.js';
 import { AGENT_TOOL_NAME, INVOKE_TOOL_NAME } from '../src/agent-words.js';
 import { VERIFY_TOOL_NAME } from '../src/verify-words.js';
+import { RECEIPTS_TOOL_NAME } from '../src/receipt-words.js';
 import { parseInvokeArgs } from '../src/agents.js';
 import {
   ANSWER_TOOL_NAME,
@@ -167,13 +168,14 @@ describe('the plugin skills', () => {
     for (const name of Object.keys(SIGNED))
       expect(readdirSync(join(base, SKILLS_DIR, name))).toEqual(['SKILL.md']);
     // Changed expectation (sess-mcp-tools/10): the catalog ends with sess_agent and sess_invoke,
-    // and then sess_verify.
+    // and then sess_verify and sess_receipts.
     expect(SKILL_TOOLS).toEqual([
       ...TOOL_NAMES,
       ANSWER_TOOL_NAME,
       AGENT_TOOL_NAME,
       INVOKE_TOOL_NAME,
       VERIFY_TOOL_NAME,
+      RECEIPTS_TOOL_NAME,
     ]);
     expect(checkSkillFiles(listing, SKILL_TOOLS, readBytes)).toEqual([]);
     // A check given only the six base tools refuses the receiving skill and the agent skill: the
@@ -471,10 +473,10 @@ describe('the plugin skills', () => {
     ]);
     // A none case refuses a call to any tool of the catalog, and so does the asks case. Changed
     // expectation: sess_answer joins the pattern (was the six base tools); and (sess-mcp-tools/10)
-    // sess_agent and sess_invoke; and sess_verify.
+    // sess_agent and sess_invoke; and sess_verify and sess_receipts.
     for (const c of cases.filter((c) => c.none || c.tags === 'asks')) {
       expect(c.pattern, c.folder).toBe(
-        'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)',
+        'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify|receipts)',
       );
       for (const name of SKILL_TOOLS)
         expect(new RegExp(c.pattern!).test(name), `${c.folder} ${name}`).toBe(true);

@@ -10,7 +10,7 @@
   "authentication": {
     "type": "oauth",
     "authorizationServer": "https://mcp.sess.si",
-    "scopes": ["sess:interact", "sess:inboxes", "sess:answer", "sess:agents", "sess:invoke"],
+    "scopes": ["sess:interact", "sess:inboxes", "sess:answer", "sess:agents", "sess:invoke", "sess:receipts"],
     "clientRegistration": ["client-id-metadata-document", "dynamic-client-registration"]
   },
   "websiteUrl": "https://sess.si",
@@ -95,6 +95,14 @@
     {
       "name": "sess_verify",
       "title": "Check a Sess receipt",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    {
+      "name": "sess_receipts",
+      "title": "Read and export your receipts",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,

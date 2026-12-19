@@ -18,6 +18,8 @@ import type { AnswerStore } from './answer-store.js';
 import { ANSWER_SCOPE } from './answer-words.js';
 import { AGENTS_SCOPE, INVOKE_SCOPE } from './agent-words.js';
 import { runnableReader } from './agent-sdk.js';
+import { RECEIPTS_SCOPE } from './receipt-words.js';
+import { evidenceReads } from './receipts.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { UNSAFE_KEY_MESSAGE, isUnsafeToolCall } from './guard.js';
 import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } from './operations.js';
@@ -112,6 +114,8 @@ export {
 export { ANSWER_CONSENT_LINE, ANSWER_SCOPE } from './answer-words.js';
 // sess_agent and sess_invoke: the scopes they are listed under, for a host to offer them by.
 export { AGENTS_SCOPE, INVOKE_SCOPE } from './agent-words.js';
+// sess_receipts: the scope it is listed under.
+export { RECEIPTS_SCOPE } from './receipt-words.js';
 
 /**
  * The authority of one HTTP request, resolved server-side by the composer's `authenticate` hook
@@ -175,6 +179,13 @@ export interface SessMcpHttpHandlerOptions {
    * refused NOT_ALLOWED. An agent starts from it only if its owner listed it among its audiences.
    */
   startOrigin?: string;
+  /**
+   * Optional (sess_receipts): true only where this deployment has turned reading receipts on.
+   * sess_receipts is listed and callable only when this is true and the principal's scopes hold
+   * RECEIPTS_SCOPE; otherwise it is not listed and a call is refused NOT_ALLOWED before anything is
+   * sent. Its reads use the principal's credential only. Default false.
+   */
+  receipts?: boolean;
   /** Scopes every request must hold; a principal without one gets 403 insufficient_scope. */
   requiredScopes: readonly string[];
   /** Allowed `Host` hostnames (port-agnostic; IPv6 in brackets). Required, never empty. */
@@ -321,7 +332,8 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
   };
   const createClient =
     options.createClient ??
-    ((sessOptions: SessOptions) => sdkClient(new Sess(sessOptions), runnableReader(sessOptions)));
+    ((sessOptions: SessOptions) =>
+      sdkClient(new Sess(sessOptions), runnableReader(sessOptions), evidenceReads(sessOptions)));
   const requestScope = new AsyncLocalStorage<RequestScope>();
   // sess_answer: the link operations, once; the tool only for a grant holding ANSWER_SCOPE.
   const links = options.createLinks
@@ -367,6 +379,11 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
     agentOperations && principal.scopes.includes(AGENTS_SCOPE);
   const invokingFor = (principal: PrincipalContext): boolean =>
     runOperations && startOrigin !== undefined && principal.scopes.includes(INVOKE_SCOPE);
+  // sess_receipts: only where the deployment turned it on, with the evidence reads, for a grant
+  // holding its scope.
+  const evidenceOperations = probed?.evidence !== undefined;
+  const receiptsFor = (principal: PrincipalContext): boolean =>
+    options.receipts === true && evidenceOperations && principal.scopes.includes(RECEIPTS_SCOPE);
 
   const openContext = async (scope: RequestScope): Promise<OperationContext> => {
     const store = await options.handleStore(scope.binding, scope.principal);
@@ -401,6 +418,7 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
       context.allowInsecureLocalhost = options.allowInsecureLocalhost === true;
     }
     if (invokingFor(scope.principal)) context.startOrigin = startOrigin!;
+    if (receiptsFor(scope.principal)) context.receipts = true;
     return context;
   };
 
@@ -422,6 +440,7 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
         agents: agentsFor(scope.principal),
         invoking: invokingFor(scope.principal),
         ...(verifier ? { verifier } : {}),
+        receipts: receiptsFor(scope.principal),
       });
     },
     {

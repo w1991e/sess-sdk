@@ -266,15 +266,16 @@ line breaks are kept in multiline fields.
 
 ## Tools (`sess-mcp-tools/10`)
 
-| Tool            | Input                                                                                                                                                                                                         | Result `interaction.state`                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `sess_request`  | `interaction`, optional `expires_in`                                                                                                                                                                          | `waiting`, with `humanUrl` and `expiresAt`                                                      |
-| `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                                                                                                                            | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
-| `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                                                                                                                             | `waiting` at the next revision                                                                  |
-| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                                                                                                                         | `completed`                                                                                     |
-| `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                         | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
-| `sess_agent`    | `action`: `list`, `status`, `register` (with `endpoint`, `capability`, `grant`, `budget`), `verify`, `update`, `share` (with optional `name`, `title`) or `unshare`; `agent` except for `list` and `register` | No `interaction`: `agents`, or one `agent` with its verification and the date it lapses         |
-| `sess_invoke`   | `action`: `list`, `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`), `run` or `cancel` (with `start_id`)                                                      | No `interaction`: `agents`, the permission made or ended, or the `run`                          |
+| Tool            | Input                                                                                                                                                                                                            | Result `interaction.state`                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `sess_request`  | `interaction`, optional `expires_in`                                                                                                                                                                             | `waiting`, with `humanUrl` and `expiresAt`                                                      |
+| `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                                                                                                                               | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
+| `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                                                                                                                                | `waiting` at the next revision                                                                  |
+| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                                                                                                                            | `completed`                                                                                     |
+| `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                            | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
+| `sess_agent`    | `action`: `list`, `status`, `register` (with `endpoint`, `capability`, `grant`, `budget`), `verify`, `update`, `share` (with optional `name`, `title`) or `unshare`; `agent` except for `list` and `register`    | No `interaction`: `agents`, or one `agent` with its verification and the date it lapses         |
+| `sess_invoke`   | `action`: `list`, `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`), `run` or `cancel` (with `start_id`)                                                         | No `interaction`: `agents`, the permission made or ended, or the `run`                          |
+| `sess_receipts` | `operation`: `list` (optional `custody`, `target_id`, `accepted_from`, `accepted_to`, `limit`, `cursor`), `status` or `pdf` (with `event_id`), `bundle` (with `session_id`, `event_id`), `export` (with a range) | No `interaction`: `records` and `next_cursor`, one `record`'s state, or a `file` up to 512 KiB  |
 
 In 0.12.0, not yet published: `sess_agent` (Manage your connected agents) and `sess_invoke` (Run
 agents in your workspace) are listed only on a hosted connection that holds `sess:agents` or
@@ -295,6 +296,15 @@ credential: it fetches the issuer's published receipt keys and their history, an
 record (which holds no question or answer) to the issuer's public check. It is read-only and needs
 no permission beyond `sess:interact`. A receipt shows what Sess accepted from someone holding the link, not who answered
 or that anything was done afterwards.
+
+Also in 0.12.0, not yet published: `sess_receipts` (Read and export your receipts) is read-only and
+listed only on a hosted connection that holds `sess:receipts`, where its host has turned reading
+receipts on; a local server never lists it. It reads with the connection's own permission and never
+with an API key. A receipt records what Sess accepted, not who answered. `list` is metadata only;
+`bundle` is one decision; `pdf` is the PDF of the whole session, every answered round of it;
+`export` needs a range (`accepted_from` and `accepted_to`, or `from_sequence` and
+`to_sequence`) and returns at most 100 records. A file over 512 KiB is not returned
+(`state: "too_large"`), and nothing is kept for later.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`

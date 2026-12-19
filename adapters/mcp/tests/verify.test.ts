@@ -1040,7 +1040,7 @@ describe('sess_verify on a server', () => {
 });
 
 describe('the catalog', () => {
-  it('is the nine tools and sess_verify; sess_verify needs no scope of its own and reads only', () => {
+  it('is the nine tools, sess_verify and sess_receipts; sess_verify needs no scope of its own and reads only', () => {
     const names = TOOL_CATALOG.map((e) => e.tool.name);
     expect(names).toEqual([
       'sess_request',
@@ -1053,8 +1053,10 @@ describe('the catalog', () => {
       'sess_agent',
       'sess_invoke',
       'sess_verify',
+      // Changed expectation (sess_receipts): it follows sess_verify, so sess_verify is found by name.
+      'sess_receipts',
     ]);
-    const entry = TOOL_CATALOG.at(-1)!;
+    const entry = TOOL_CATALOG.find((e) => e.tool.name === 'sess_verify')!;
     expect(entry.scopes).toEqual(['sess:interact']);
     expect(entry.listedWith).toBeUndefined();
     expect(VERIFY_TOOL.annotations).toEqual({
@@ -1070,9 +1072,11 @@ describe('the catalog', () => {
       'expected',
     ]);
     // Listed with the verifiers, whatever else the connection may do; never without them.
-    const all = { answering: true, agents: true, invoking: true };
+    // Changed expectation (sess_receipts): every option on lists all eleven; without the verifiers,
+    // every one but sess_verify.
+    const all = { answering: true, agents: true, invoking: true, receipts: true };
     expect(listedTools({ ...all, verifying: true }).map((t) => t.name)).toEqual(names);
-    expect(listedTools(all).map((t) => t.name)).toEqual(names.slice(0, -1));
+    expect(listedTools(all).map((t) => t.name)).toEqual(names.filter((n) => n !== 'sess_verify'));
     expect(listedTools({ answering: false, verifying: true }).map((t) => t.name)).toEqual([
       ...names.slice(0, 6),
       'sess_verify',

@@ -497,8 +497,10 @@ describe('sess_agent and sess_invoke: listing', () => {
   });
 
   it('the catalog lists each tool only with its own scope, and the local server lists neither by default', async () => {
-    // Changed expectation (sess_verify): the catalog now ends with sess_verify, after these two.
-    expect(TOOL_CATALOG.slice(-3, -1).map((e) => [e.tool.name, e.scopes, e.listedWith])).toEqual([
+    // Changed expectation (sess_verify and sess_receipts follow them in the catalog): the two entries
+    // by name, not as the catalog's last two.
+    const agentEntries = TOOL_CATALOG.filter((e) => ['sess_agent', 'sess_invoke'].includes(e.tool.name));
+    expect(agentEntries.map((e) => [e.tool.name, e.scopes, e.listedWith])).toEqual([
       ['sess_agent', ['sess:interact', 'sess:agents'], 'sess:agents'],
       ['sess_invoke', ['sess:interact', 'sess:invoke'], 'sess:invoke'],
     ]);

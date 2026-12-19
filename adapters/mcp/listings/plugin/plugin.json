@@ -28,7 +28,8 @@
           "Read or answer a Sess link you were given",
           "Manage your connected agents",
           "Run agents in your workspace",
-          "Check a Sess receipt"
+          "Check a Sess receipt",
+          "Read and export your receipts"
         ],
         "websiteURL": "https://sess.si",
         "supportURL": "https://docs.sess.si/support/",

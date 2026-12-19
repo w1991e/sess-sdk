@@ -6,14 +6,15 @@ Prepared, not yet published.
 
 Proposed; not yet signed.
 
-Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are an eighth and a ninth
-tool, `sess_agent` and `sess_invoke`, each listed only on a hosted connection that holds its scope
-(a local server lists neither);
-`sess_answer` changes as below; the other six tools change only by the version their meta names.
-Starting a connected agent at its address needs an `@sess.si/sdk` with `readLinkRun` and
-`linkRun`; on 0.11.0 an agent's address is read but its start is refused before anything is sent.
-A tenth tool, `sess_verify`, needs no scope of its own and is listed wherever the `@sess.si/sdk`
-has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
+Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are four new tools,
+eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted connection that
+holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
+listed wherever the `@sess.si/sdk` has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
+`sess_receipts` is listed only on a hosted connection that holds `sess:receipts`, where its host
+has turned reading receipts on. `sess_answer` changes as below; the other six tools change only by
+the version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
+with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
+before anything is sent.
 
 - `sess_verify` (proposed, not yet signed) checks a receipt you give it, as text or base64 (up to
   2 MiB on a local server; up to 180 KB as base64 or 40,960 characters as text on a hosted
@@ -34,6 +35,14 @@ has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
   `START_CONFLICT`. A start Sess did not confirm is `START_UNCERTAIN` and is never sent again with a
   new grant. New refusals: `NOT_READY`, `AGENT_VERIFICATION_FAILED`, `VERSION_CONFLICT`,
   `START_CONFLICT`, `START_UNRESOLVED`, `START_UNCERTAIN` and `START_NOT_MADE`.
+- `sess_receipts` reads the workspace's receipts with this connection's own permission, read-only
+  and listed only where the connection allows `sess:receipts` and its host turned reading receipts
+  on (`receipts: true` on `createSessMcpHttpHandler`); a local server never lists it, and a refusal
+  is never retried with another key. `list` (metadata only, paged), `status` (no decision),
+  `bundle` (one decision), `pdf` (the whole session's PDF, every answered round) and `export` (an
+  explicit range, at most 100 records). Sess's limits, range labels and restricted, deleted or
+  unavailable states are returned as Sess gives them. A file is returned in the result up to
+  512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
 - `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
   nothing there (`NOT_ANSWERABLE`).
 - `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission
