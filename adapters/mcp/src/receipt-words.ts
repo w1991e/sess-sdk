@@ -4,6 +4,9 @@
 // prose of the description and the pdf note): the title, the description, the argument lines, the
 // notes and every message in RECEIPT_MESSAGES. Change a word only here, and only with a new
 // signature; the tool, its refusals and the tests read them from this file.
+// SIGNED again, later on 19 December 2026, with the signer's change ("exchange", not "session"):
+// the operation line's "pdf (the whole exchange)" and the three forms of the no-PDF note ("This
+// exchange has no PDF"). The session_id argument and its "session ID" line stay as they were.
 //
 // Two rules for every line: a receipt records what Sess accepted, never who answered or that
 // anything was done; and "Nothing was sent" only where no request left the connector.
@@ -39,7 +42,7 @@ export const RECEIPTS_DESCRIPTION = [
 /** Signed. The lines of the arguments. */
 export const RECEIPTS_FIELD_LINES = {
   operation:
-    'What to read: list, status, bundle (one decision), pdf (the whole session) or export (a range). Nothing changes.',
+    'What to read: list, status, bundle (one decision), pdf (the whole exchange) or export (a range). Nothing changes.',
   eventId: "With status, bundle or pdf: the receipt's event ID (evt_…), as list returned it.",
   sessionId: "With bundle: the receipt's session ID (ses_…), as list returned it.",
   custody: 'With list or export: archival (the default), or exception for receipts Sess keeps unverified.',
@@ -71,10 +74,10 @@ export const RECEIPTS_NOTES = {
   deleted: 'This receipt was deleted. Sess keeps only a record that it existed.',
   pdfUnavailable: (reason: string | undefined) =>
     reason === 'writing_system'
-      ? 'This session has no PDF: the PDF cannot print most of its words. Use bundle for each answer instead.'
+      ? 'This exchange has no PDF: the PDF cannot print most of its words. Use bundle for each answer instead.'
       : reason === 'too_long'
-        ? 'This session has no PDF: it is too long for one. Use bundle for each answer instead.'
-        : 'This session has no PDF. Use bundle for each answer instead.',
+        ? 'This exchange has no PDF: it is too long for one. Use bundle for each answer instead.'
+        : 'This exchange has no PDF. Use bundle for each answer instead.',
   /**
    * A returned bundle or PDF that this connection's sess_verify does not take as returned: why,
    * and the supported checks elsewhere. `bounds` is absent where sess_verify is not offered.

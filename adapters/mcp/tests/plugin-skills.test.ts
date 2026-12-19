@@ -54,7 +54,10 @@ const SIGNED = {
   // on finding a group question again in a new conversation (alone, e4a044fe…). Both together:
   // PROPOSED, not signed (copy.proposed.items); the signed bytes were 05232bf4…. Its header is
   // unchanged.
-  'ask-a-group': 'c792ee05ffac2c4b3591ac3469e8aaecd22c1291c4e934459631ec38c0c98e6f',
+  // Changed expectation (signed wording, 19 December 2026): step 7's "people who started but have
+  // not answered lose their page" became "anyone who started but has not answered can no longer
+  // send an answer" (was c792ee05…). The rest of step 7 and step 5's sentences stay proposed.
+  'ask-a-group': '9fc665205103240e85ea9d5a7dfb72d8884ba8985e5a77ba4673e64b098a32ce',
   // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed 2026-12-15.

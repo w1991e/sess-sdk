@@ -22,11 +22,11 @@
         "README.md under Tools: the sess_agent and sess_invoke rows and the paragraph after the table",
         "sess_verify, beyond src/verify-words.ts (whose words, the title included, are signed): its README.md paragraph under Tools and its CHANGELOG.md line",
         "sess_receipts, beyond src/receipt-words.ts (whose words are signed): its README.md row and paragraph under Tools",
-        "listings/plugin/skills/ask-a-group/SKILL.md, closing a group early and finding a group question again in a new conversation: step 7 and the rule on sess_complete that points to it, and the sentences added to step 5 (sha256 c792ee05…; the signed bytes were 05232bf4…)",
+        "listings/plugin/skills/ask-a-group/SKILL.md, closing a group early and finding a group question again in a new conversation: step 7 (apart from its clause on anyone who started but has not answered, which is signed) and the rule on sess_complete that points to it, and the sentences added to step 5 (sha256 9fc66520…; the signed bytes were 05232bf4…)",
         "sess_complete's close_group, beyond src/close-words.ts (whose words and title are signed): sess_response's sentence on the one sess_complete call an Ask takes (src/tools.ts ASK_READ_RULE); README.md under Tools: the sess_complete row and the paragraph on closing a group; and CHANGELOG.md's close_group line",
         "sess_response's recent selector, beyond src/recent-words.ts (whose words are signed): README.md's recent paragraph under Tools and the one-profile-per-host sentence; and CHANGELOG.md's recent line",
         "listings/plugin/skills/ask-a-person/SKILL.md, finding an exchange again in a new conversation: the paragraph under step 3 and the last rule's added sentence (sha256 2220add5…; the signed bytes were 1674497b…)",
-        "listings/plugin/skills/answer-a-link/SKILL.md, a finished link's agent_result: the sentences added to step 1 (sha256 67628697…; the signed bytes were 3ca54475…); and sess_answer's agent_result words, its notes and its schema line (src/answer-words.ts AGENT_RESULT_NOTES and AGENT_RESULT_LINE), with its README.md paragraph under Tools and CHANGELOG.md line"
+        "listings/plugin/skills/answer-a-link/SKILL.md, a finished link's agent_result: the sentences added to step 1 (sha256 67628697…; the signed bytes were 3ca54475…); and sess_answer's agent_result, beyond src/answer-words.ts (whose AGENT_RESULT_NOTES and AGENT_RESULT_LINE are signed): its README.md paragraph under Tools and CHANGELOG.md line"
       ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
@@ -256,7 +256,7 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "c792ee05ffac2c4b3591ac3469e8aaecd22c1291c4e934459631ec38c0c98e6f"
+            "sha256": "9fc665205103240e85ea9d5a7dfb72d8884ba8985e5a77ba4673e64b098a32ce"
           },
           {
             "name": "keep-an-inbox",
