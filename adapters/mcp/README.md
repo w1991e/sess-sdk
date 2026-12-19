@@ -304,7 +304,10 @@ with an API key. A receipt records what Sess accepted, not who answered. `list` 
 `bundle` is one decision; `pdf` is the PDF of the whole session, the rounds Sess can still include (restricted or deleted ones are left out, so it can be partial);
 `export` needs a range (`accepted_from` and `accepted_to`, or `from_sequence` and
 `to_sequence`) and returns 100 records or fewer. A file over 512 KiB is not returned
-(`state: "too_large"`), and nothing is kept for later.
+(`state: "too_large"`), and nothing is kept for later. Each returned file says whether `sess_verify`
+on the same connection can check it as returned (`verifiable_here`); on a hosted connection a larger
+bundle or PDF is checked on [Verify](https://sess.si/verify) or with `npx @sess.si/sdk verify <file>`
+on your own computer, and an export is not a file these checks read.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`

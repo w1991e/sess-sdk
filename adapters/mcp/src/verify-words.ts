@@ -92,7 +92,8 @@ export const VERIFY_NOTES = {
     'The file has no closing receipt, so whether it holds every answer of the conversation is not known.',
   roundsMismatch: 'The closing receipt does not cover exactly the answers in this file.',
   newer: 'It is newer than this version of the tool checks. Update @sess.si/mcp to check it.',
-  tooLargeForTool: 'Check a file this large on your own computer with `npx @sess.si/sdk verify`.',
+  tooLargeForTool:
+    'It cannot be checked in this chat. To check it, save it, then open it on Verify (https://sess.si/verify) or run `npx @sess.si/sdk verify <file>` on your own computer.',
 } as const;
 
 /** Proposed. The refusal of a file over this server's size. */

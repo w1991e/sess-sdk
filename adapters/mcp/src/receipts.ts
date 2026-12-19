@@ -14,12 +14,18 @@
 // only up to MAX_RETURNED_FILE_BYTES, the bound sess_answer returns a signed file under; above it
 // the result says so and returns no file. Nothing is written to disk or kept for a later fetch, and
 // no file content, ID or cursor reaches a diagnostic.
+//
+// A returned file can be larger than this connection's sess_verify takes (a hosted connection's
+// is bounded by its request body, VerifyBounds), so each says whether it can be checked here as
+// returned (verifiable_here), and one that cannot says where it can be: on Verify or with
+// `npx @sess.si/sdk verify`. An export is not a file sess_verify reads, so it never can.
 import { createHash } from 'node:crypto';
 import { SessError, type SessOptions } from '@sess.si/sdk';
 import { MAX_RETURNED_FILE_BYTES } from './answer.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { RECEIPT_MESSAGES as M, RECEIPTS_NOTES as N } from './receipt-words.js';
 import { EVENT_ID_PATTERN, plainJson, type JsonObject, type JsonValue } from './validate.js';
+import type { VerifyBounds } from './verify.js';
 
 export const RECEIPT_OPERATIONS = ['list', 'status', 'bundle', 'pdf', 'export'] as const;
 export type ReceiptOperation = (typeof RECEIPT_OPERATIONS)[number];
@@ -290,6 +296,12 @@ export interface ReturnedFile {
   bytes: number;
   sha256: string;
   content: string;
+  /**
+   * Whether this connection's sess_verify takes this file exactly as returned: a PDF as
+   * content_base64, a bundle as content. False for an export, which sess_verify does not read, and
+   * where sess_verify is not offered.
+   */
+  verifiable_here: boolean;
 }
 
 export interface ReceiptsResult {
@@ -379,6 +391,8 @@ const safe = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? 
 export interface ReceiptsContext {
   /** Present only where the connection may read receipts (hosted, with the scope and the feature on). */
   reads?: EvidenceReads;
+  /** The sizes this connection's sess_verify takes, when it offers sess_verify; else absent. */
+  verify?: VerifyBounds;
   diagnostics: Diagnostics;
 }
 
@@ -496,12 +510,13 @@ export class ReceiptTools {
         if (reply.over || reply.body.byteLength > RECEIPT_LIMITS.returnedFileBytes)
           return this.#tooLarge('bundle', reply, 'one_decision');
         if (!isObject(jsonOf(reply))) throw protocolFault();
+        const file = fileOf(`sess-decision-${args.eventId}.json`, 'application/json', reply.body);
         return {
           operation: 'bundle',
           state: 'ok',
-          note: N.bundle,
+          note: this.#checkNote(N.bundle, file),
           coverage: 'one_decision',
-          file: fileOf(`sess-decision-${args.eventId}.json`, 'application/json', reply.body),
+          file,
         };
       }
       case 'pdf': {
@@ -512,12 +527,13 @@ export class ReceiptTools {
           throw protocolFault();
         if (reply.over || reply.body.byteLength > RECEIPT_LIMITS.returnedFileBytes)
           return this.#tooLarge('pdf', reply, 'whole_session');
+        const file = fileOf(`sess-receipt-${args.eventId}.pdf`, 'application/pdf', reply.body);
         return {
           operation: 'pdf',
           state: 'ok',
-          note: N.pdf,
+          note: this.#checkNote(N.pdf, file),
           coverage: 'whole_session',
-          file: fileOf(`sess-receipt-${args.eventId}.pdf`, 'application/pdf', reply.body),
+          file,
         };
       }
       case 'export': {
@@ -560,6 +576,17 @@ export class ReceiptTools {
     }
   }
 
+  /**
+   * A bundle or a PDF: whether this connection's sess_verify takes it as returned, and, when it
+   * does not, the note says where it can be checked.
+   */
+  #checkNote(note: string, file: ReturnedFile): string {
+    const bounds = this.#c.verify;
+    file.verifiable_here = verifiableHere(file, bounds);
+    if (file.verifiable_here) return note;
+    return `${note} ${N.notCheckableHere(file.encoding === 'utf8' ? 'text' : 'bytes', bounds)}`;
+  }
+
   #tooLarge(
     what: 'bundle' | 'pdf' | 'export',
     reply: EvidenceReply,
@@ -589,7 +616,24 @@ function fileOf(name: string, mediaType: ReturnedFile['media_type'], body: Buffe
     bytes: body.byteLength,
     sha256: sha256(body),
     content: text ? body.toString('utf8') : body.toString('base64'),
+    // Set for a bundle or a PDF by #checkNote; an export is not a file sess_verify reads.
+    verifiable_here: false,
   };
+}
+
+/**
+ * Whether sess_verify, with these bounds, takes a returned file exactly as returned: base64 as
+ * content_base64, text as content, by the limits its argument check applies (parseVerifyArgs).
+ * False without bounds: sess_verify is not offered on this connection.
+ */
+export function verifiableHere(
+  file: Pick<ReturnedFile, 'encoding' | 'bytes' | 'content'>,
+  bounds: VerifyBounds | undefined,
+): boolean {
+  if (!bounds || file.bytes > bounds.maxBytes) return false;
+  return file.encoding === 'base64'
+    ? file.content.length <= bounds.maxBase64Chars
+    : file.content.length <= bounds.maxContentChars;
 }
 
 /** The one request each operation makes, to its own path, from checked IDs only. */

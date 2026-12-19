@@ -34,6 +34,7 @@ import {
 } from './agents.js';
 import { runnableReader, sdkAgentOperations, sdkRunOperations } from './agent-sdk.js';
 import { ReceiptTools, type EvidenceReads, type ReceiptsArgs, type ReceiptsResult } from './receipts.js';
+import type { VerifyBounds } from './verify.js';
 import {
   ProfileAnswerStore,
   ownLinkDigest,
@@ -843,11 +844,16 @@ export class SessMcpAdapter {
     return (await this.#agentTools()).invoke(args, signal);
   }
 
-  /** sess_receipts (sess-mcp-tools/10): the workspace's receipts, with this connection's credential. */
-  async receipts(args: ReceiptsArgs, signal?: AbortSignal): Promise<ReceiptsResult> {
+  /**
+   * sess_receipts (sess-mcp-tools/10): the workspace's receipts, with this connection's credential.
+   * `verify`: the sizes this connection's sess_verify takes, where it offers sess_verify, so each
+   * returned file says whether it can be checked here.
+   */
+  async receipts(args: ReceiptsArgs, signal?: AbortSignal, verify?: VerifyBounds): Promise<ReceiptsResult> {
     const ctx = await this.#ctx();
     return new ReceiptTools({
       ...(ctx.receipts === true && ctx.client.evidence ? { reads: ctx.client.evidence } : {}),
+      ...(verify ? { verify } : {}),
       diagnostics: this.#options.diagnostics,
     }).receipts(args, signal);
   }

@@ -55,6 +55,7 @@ import {
   RULE_3_REMINDER,
   UNSIGNED_MESSAGES as U,
   acceptedSummary,
+  fileTooLargeSummary,
 } from './answer-words.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { answerData, type JsonObject } from './validate.js';
@@ -185,7 +186,14 @@ export interface LinkReadResult {
 }
 
 export type AnswerFile =
-  { status: 'saved'; path: string } | { status: 'returned'; content: string } | { status: 'pending' };
+  | { status: 'saved'; path: string }
+  | { status: 'returned'; content: string }
+  | { status: 'pending' }
+  /**
+   * Hosted: the verified file is larger than a result returns. Permanent for this answer: a repeat
+   * fetches the same file, so the result never asks for one.
+   */
+  | { status: 'too_large'; size_bytes: number; limit_bytes: number };
 
 export interface LinkAnswerResult {
   answer: {
@@ -1457,9 +1465,14 @@ export class LinkAnswering {
       );
       return this.#result(intent, { status: 'saved', path }, true);
     }
-    if (Buffer.byteLength(file.text, 'utf8') > (this.#o.maxReturnedFileBytes ?? MAX_RETURNED_FILE_BYTES)) {
+    // Larger than a result returns: the answer stands and its file verified, but Keep serves the
+    // same file to every repeat, so this is reported as permanent and never as pending (a repeat
+    // would only fetch it again).
+    const size = Buffer.byteLength(file.text, 'utf8');
+    const limit = this.#o.maxReturnedFileBytes ?? MAX_RETURNED_FILE_BYTES;
+    if (size > limit) {
       await this.#update(intent, { file: { sha256: file.sha256, receipt: file.receipt } }, true);
-      return this.#result(intent, { status: 'pending' }, true);
+      return this.#result(intent, { status: 'too_large', size_bytes: size, limit_bytes: limit }, true);
     }
     await this.#update(
       intent,
@@ -1484,7 +1497,15 @@ export class LinkAnswering {
         file_saved: file.status === 'saved',
         file_returned: file.status === 'returned',
         file,
-        summary: acceptedSummary(intent.request.action_id, intent.revision, file.status),
+        summary:
+          file.status === 'too_large'
+            ? fileTooLargeSummary(
+                intent.request.action_id,
+                intent.revision,
+                file.size_bytes,
+                file.limit_bytes,
+              )
+            : acceptedSummary(intent.request.action_id, intent.revision, file.status),
       },
     };
   }
