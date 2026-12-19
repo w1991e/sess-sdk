@@ -198,14 +198,13 @@ describe('listing.json artifacts', () => {
     expect(text).toMatch(/Docker: OAuth through Docker's Toolkit is untested/);
     // Production serves the icon URLs, so that is no blocker. Cline's 400x400 is served at a
     // read-back URL, so it is no blocker either.
-    // Changed expectation (0.11.1 published 2026-12-18 from the tag mcp-v0.11.1, read back the
-    // same day; as at 0.11.0's publication): package.json's version is on npm latest, and the
-    // listing's npm readback names it, so neither npm blocker stands (the unpublished blocker keeps
-    // its own test below, with stdio.status forced back). The Registry's own latest (0.9.0, read
-    // 2026-12-13) is the owner's submission.
+    // Changed expectation (0.12.0 prep, as at the 0.11.1 prep): package.json's version, 0.12.0, is
+    // prepared and not on npm yet, and the listing's npm readback is 0.11.1's (published
+    // 2026-12-18, mcpName si.sess/sess), so both npm blockers stand until 0.12.0 is published and
+    // read back. The Registry's own latest (0.9.0, read 2026-12-13) is the owner's submission.
     expect(text).not.toMatch(/icon URLs/);
-    expect(text).not.toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
-    expect(text).not.toMatch(/MCP Registry: @sess\.si\/mcp@[0-9.]+ on npm declares mcpName/);
+    expect(text).toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
+    expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.11\.1 on npm declares mcpName si\.sess\/sess;/);
     expect(text).not.toMatch(/MCP Registry npm package:/);
     expect(text).not.toMatch(/Cline: needs a 400x400 PNG/);
     const unserved = inputs();
@@ -1071,9 +1070,13 @@ describe('listing.json artifacts', () => {
     const pins = [...readme.matchAll(/@sess\.si\/mcp@([^\s"`')]+)/g)].map((m) => m[1]);
     expect(pins.length).toBeGreaterThanOrEqual(4);
     for (const pin of pins) expect(pin).toBe(version);
+    // Changed expectation (the 0.12.0 prep): the mark is on `sess_agent` and `sess_invoke`, which
+    // the published 0.11.1 lacks (was on `sess_answer`, which 0.11.0 published).
     if (beforeTransition)
-      expect(readme).toContain(`In ${manifest.version}, not yet published: \`sess_answer\` reads`);
-    else expect(readme).not.toContain(', not yet published: `sess_answer`');
+      expect(readme.replace(/\s+/g, ' ')).toContain(
+        `In ${manifest.version}, not yet published: \`sess_agent\` (Manage your connected agents) and \`sess_invoke\``,
+      );
+    else expect(readme).not.toMatch(/, not yet published: `sess_(?:answer|agent)`/);
     // The OpenClaw install line names the OpenClaw release that is published (its
     // compatibility.json publication record), never an earlier one (0.5.0's packed README still
     // said 0.1.0).
@@ -1092,9 +1095,9 @@ describe('listing.json artifacts', () => {
     expect(claude().status).toBe('qualified');
     expect(cursor().entries.map((e: any) => [e.transport, e.status])).toEqual([
       ['streamable-http', 'qualified'],
-      // The round used the remote link. Changed expectation (0.11.1 published 2026-12-18): the
-      // stdio link names 0.11.1, now on npm latest, so it is published.
-      ['stdio', 'published'],
+      // The round used the remote link. Changed expectation (0.12.0 prep): the stdio link names
+      // 0.12.0, prepared and not yet on npm, so it is unpublished (was published, for 0.11.1).
+      ['stdio', 'unpublished'],
     ]);
     // Cursor's evidence is the owner's production round, and it claims no outside user.
     const cursorProvider = inputs().listing.providers.cursorInstall;
@@ -1193,9 +1196,9 @@ describe('listing.json artifacts', () => {
     expect(issue).toContain('https://mcp.sess.si/mcp');
     expect(issue).toContain('https://sess.si');
     expect(issue).toContain('https://www.npmjs.com/package/@sess.si/mcp');
-    // package.json's version. 0.11.1 is on npm latest (published 2026-12-18 from the tag
-    // mcp-v0.11.1; was 0.11.0); the issue is a draft.
-    expect(issue).toContain('/@sess.si/mcp, version 0.11.1 (stdio;');
+    // package.json's version. 0.12.0 prep: 0.12.0 is prepared, not yet on npm (0.11.1 stays on
+    // latest); the issue is a draft, filed only after 0.12.0 is published (was 0.11.1).
+    expect(issue).toContain('/@sess.si/mcp, version 0.12.0 (stdio;');
   });
 
   it('the mcp.so draft fills the Remote Server form, quotes only signed copy and marks owner steps', () => {
@@ -1289,9 +1292,9 @@ describe('listing.json artifacts', () => {
     );
     expect(draft('punkpeye/awesome-mcp-servers')).not.toContain('badges/score.svg');
     expect(draft('punkpeye/awesome-mcp-servers')).not.toMatch(/^OWNER: .*(markers|🎖️)/m);
-    // The draft names package.json's version (was 0.11.0); "on npm" holds: 0.11.1 is on npm latest
-    // (published 2026-12-18 from the tag mcp-v0.11.1).
-    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.11.1 on npm');
+    // 0.12.0 prep: the draft names package.json's version (was 0.11.1); "on npm" holds only once
+    // 0.12.0 is published, before the draft is posted.
+    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.12.0 on npm');
     // The remote list: three lines, homepage link, endpoint, connector badge, OAuth marker.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
       [

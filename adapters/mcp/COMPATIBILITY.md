@@ -7,6 +7,12 @@ version.
 
 ## This release
 
+- `@sess.si/mcp@0.12.0`, tool schema `sess-mcp-tools/10` (an eighth and a ninth tool, `sess_agent`
+  and `sess_invoke`), on `@sess.si/sdk@0.12.0`, is prepared and not yet published. It ships only on
+  `@sess.si/sdk@0.12.0`, which is prepared and not yet published; until the SDK's registry
+  transition its dependency stays on `@sess.si/sdk@0.11.0` and the release guard holds it
+  (`release.prepared` in `compatibility.json`, dated 2026-12-19). Until it is published, npm
+  `latest` is `0.11.1`.
 - `@sess.si/mcp@0.11.1`, tool schema `sess-mcp-tools/9` (unchanged), on `@sess.si/sdk@0.11.0`, is
   on npm `latest` since 2026-12-18 (tag `mcp-v0.11.1`, release run 50366036724, read back from the
   registry). It depends exactly on `@sess.si/sdk@0.11.0`, from the registry. It replaced `0.11.0`
@@ -21,8 +27,7 @@ version.
   `@sess.si/sdk@0.6.0`, `latest` since 2026-11-24T01:00:55Z), which replaced `0.5.0` (on
   `@sess.si/sdk@0.5.0`, `latest` since 2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema
   `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at
-  `0.1.0-rc.4`. No version is prepared. `npm view @sess.si/mcp dist-tags` shows what the registry
-  serves now.
+  `0.1.0-rc.4`. `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
 - As read on 2026-12-18, Sess's hosted server runs 0.10.0 and answering on a hosted connection is
   disabled in Sess. Publishing this release changes neither.
 - The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the owner submitted it on
@@ -32,8 +37,11 @@ version.
   (`release.published`, with 0.11.0, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0, 0.3.0, 0.2.0
   and 0.1.1 in `release.earlier`). The copy packed in the 0.11.1 tarball is the snapshot dated at
   the artifact's preparation (2026-12-18), which records 0.11.1 as prepared and not yet published;
-  it stays true of that moment.
-- The README names `@sess.si/mcp@0.11.1` in every install line; the line is bumped on each release.
+  it stays true of that moment. It now records 0.12.0 as prepared and not yet published
+  (`release.prepared`), as a snapshot dated at the artifact's preparation (2026-12-19).
+- The README names the published `@sess.si/mcp@0.11.1` in every install line, and marks `sess_agent`
+  and `sess_invoke` as not yet published. When the package depends on the SDK 0.12.0 it ships on
+  (the registry transition), the line moves to 0.12.0 and the mark goes.
 
 ## Node
 

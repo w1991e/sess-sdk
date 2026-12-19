@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+Prepared, not yet published.
 
 Proposed; not yet signed.
 
