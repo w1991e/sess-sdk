@@ -1053,7 +1053,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
     }
     const { keys, source } = trusted;
 
-    // Decision 0009 Amendment 13: the issuer's signed renderer list, trusted only through its
+    // The issuer's signed renderer list, trusted only through its
     // signature under the keys above.
     let listed: readonly string[] | undefined;
     if (parsed.renderersPath !== undefined) {

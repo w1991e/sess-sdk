@@ -16,8 +16,13 @@ const config = await prettier.resolveConfig('src/generated/openapi.ts');
 // The snapshot's descriptions cite the runtime repository's internal document paths
 // (its spec directory's <name>.md). The generated JSDoc ships in the package's .d.ts, so it names the
 // specification instead (scripts/check-packed-hygiene.mjs refuses internal paths). Types are unchanged.
+// Some descriptions also name, in parentheses, the runtime's private workspace package and the
+// function there that computes the value (a scope, a slash, a package name, then an identifier).
+// That is the runtime's implementation, not the wire contract, so the parenthesis is left out.
 const publicDescriptions = (text) =>
-  text.replace(/DOCS\/spec\/([a-z0-9-]+)\.md/g, 'the Sess $1 specification');
+  text
+    .replace(/DOCS\/spec\/([a-z0-9-]+)\.md/g, 'the Sess $1 specification')
+    .replace(/ \(@sess\/(?!sdk\b)[a-z][\w-]* [A-Za-z_$][\w$]*\)/g, '');
 // The snapshot's examples (`example`, `examples`) are documentation for the API reference, not
 // types. Generated as JSDoc @example blocks they would ship in the package's .d.ts with
 // placeholder hosts and synthetic credential-shaped values, which the packed-hygiene guard

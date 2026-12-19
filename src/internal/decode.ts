@@ -128,7 +128,7 @@ function interaction(value: unknown, mode: 'display' | 'interactive'): void {
 }
 
 /**
- * Sess Decision 0022 A1: the route an accepted answer was accepted through, `form` or `json`, where
+ * The route an accepted answer was accepted through, `form` or `json`, where
  * Sess recorded one. One rule for the reads and the webhook verifier. Older accepted answers lack
  * the route. Never infer one from its absence.
  */
@@ -242,7 +242,7 @@ export function decodeAsk(value: unknown, expectedId: string): AskResponse {
   return value as AskResponse;
 }
 
-// The inbox (Sess Decision 0012 Amendment 5).
+// The inbox: a permanent address that asks one question.
 export const inboxPattern = new RegExp(`^tgt_${ulid}$`);
 const inboxNamePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** What two spellings of one address share (Sess N-2): capitals and hyphens make no difference. */
@@ -380,7 +380,7 @@ export function decodeAddressNames(value: unknown, asked: readonly string[]): Ad
 export function isLoopback(host: string): boolean {
   return host === 'localhost' || host === '[::1]' || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(host);
 }
-/** One accepted extension of the Sess link (Decision 0009 Amendment 10), numbered in order. */
+/** One accepted extension of the Sess link's answer window, numbered in order. */
 function linkExtension(value: unknown, number: number): void {
   const v = object(value);
   if (integer(v.number) !== number) protocol();
@@ -396,7 +396,7 @@ function linkExtensions(value: unknown): void {
   items.forEach((item, i) => linkExtension(item, i + 1));
 }
 /**
- * A Session read's link timing (Decision 0009 Amendment 10), checked when present. A runtime
+ * A Session read's link timing, checked when present. A runtime
  * before link timing omits it; the wait then keeps its earlier rule (the deadline is final).
  */
 function linkTiming(v: Record<string, unknown>): void {
@@ -466,7 +466,7 @@ export function decodeSession(value: unknown, expectedId: string): Session {
   }
   if (v.status === 'responded' && !revisions.has(rev)) protocol();
   if (v.status === 'active' && revisions.has(rev)) protocol();
-  // Decision 0019: the agent's result, given with the completion, only on a completed Session.
+  // The agent's result, given with the completion, only on a completed Session.
   if (v.result !== undefined) {
     if (v.status !== 'completed') protocol();
     agentResult(v.result);
@@ -509,16 +509,16 @@ export function decodeEvents(value: unknown, expectedId: string): SessionEvents 
       revisionEnvelope(e);
     } else if (actor !== 'owner' || e.revision_envelope !== undefined || Object.hasOwn(e, 'accepted_through'))
       protocol();
-    // Decision 0019: the agent's result, on the session.completed Event only.
+    // The agent's result, on the session.completed Event only.
     if (e.result !== undefined) {
       if (e.type !== 'session.completed') protocol();
       agentResult(e.result);
     }
   }
-  // Decision 0009 Amendment 10: the link's extensions are listed beside the Events (never as an
+  // The link's extensions are listed beside the Events (never as an
   // Event type), only where the deployment enables them.
   if (v.link_extensions !== undefined) linkExtensions(v.link_extensions);
-  // Decision 0016: the closing receipt is its own typed member beside the Events, never an Event
+  // The closing receipt is its own typed member beside the Events, never an Event
   // and never a round's receipt. Only its shape is checked here; verifying it is verifyClosing's.
   if (v.closing !== undefined) closing(v.closing, v.events as Record<string, unknown>[]);
   return value as SessionEvents;

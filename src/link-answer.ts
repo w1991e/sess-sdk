@@ -1,9 +1,8 @@
-// Sess Decision 0022 §4 A3 (car d): `answer`, the optional function that does a link's three
-// requests in one call. It reads the link as JSON, makes the answer's grant and stores its secret
-// in a file only its owner can read before anything is sent, posts the answer, fetches the signed
-// file with native Keep, checks that it is this answer's, saves it, and returns only once it is
-// saved. `readLink`, `answerLink` and `keepLink` stay usable on their own; the raw three requests
-// stay the contract.
+// `answer`, the optional function that does a link's three requests in one call. It reads the link
+// as JSON, makes the answer's grant and stores its secret in a file only its owner can read before
+// anything is sent, posts the answer, fetches the signed file with native Keep, checks that it is
+// this answer's, saves it, and returns only once it is saved. `readLink`, `answerLink` and
+// `keepLink` stay usable on their own; the raw three requests stay the contract.
 //
 // Three facts are held apart and never stand in for each other:
 //   acknowledged  Sess's 200 for this exact answer; written beside the grant as soon as it is
@@ -784,13 +783,11 @@ async function save(run: Run, stored: StoredGrant, file: SignedFile): Promise<vo
 /**
  * Whether Sess refused the answer in a way that proves this grant has no accepted answer and never
  * will, whatever was sent before: 422 VALIDATION_FAILED and 400 ACTION_NOT_FOUND. On a link's JSON
- * answer both come only from one decision (Sess packages/core/src/interactive.ts decideSubmission,
- * 1527 and 1533-1540), which first looks for an accepted answer with this `client_event_id`
- * (1508-1512: it is replayed or 409 IDEMPOTENCY_CONFLICT), read under the Session's row lock
- * (packages/db/src/index.ts submitHumanAction, 2412 and 2422-2429) from append-only Events. The
- * same request on the same immutable revision is refused again, so one still on its way cannot be
- * accepted either. 400 INVALID_SCHEMA is not one: it is also answered before that lookup
- * (apps/api/src/link-answer.ts 423-426 and 442-446).
+ * answer both come only from Sess's one submission decision, which first looks for an accepted
+ * answer with this `client_event_id` (it is replayed or 409 IDEMPOTENCY_CONFLICT), read under the
+ * Session's lock from append-only Events. The same request on the same immutable revision is
+ * refused again, so one still on its way cannot be accepted either. 400 INVALID_SCHEMA is not one:
+ * Sess's link answer route also answers it before that lookup.
  */
 const neverAccepted = (e: unknown): e is SessError =>
   e instanceof SessError &&
