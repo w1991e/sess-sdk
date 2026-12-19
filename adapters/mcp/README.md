@@ -298,8 +298,8 @@ own `submission_id` (up to 64 letters, digits, `.`, `_`, `:` or `-`), chosen bef
 and used on every call for it. The same ID with the same answer recovers that submission; a changed
 answer under it is `ANSWER_CONFLICT`. A new ID is a new submission, even with identical data, so
 never make one up because a call failed or timed out. Once an inbox has a named submission, a call
-without an ID starts nothing there. The ID is refused on private links and Ask links, and is kept
-only as a keyed hash.
+without an ID starts nothing there. The ID is refused on private links, Ask links and a connected
+agent's address, and is kept only as a keyed hash.
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
 `answered` and the agent has no follow-up question for the person, it must call `sess_complete`
