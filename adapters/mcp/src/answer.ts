@@ -58,6 +58,7 @@ import {
   fileTooLargeSummary,
 } from './answer-words.js';
 import { AdapterError, type Diagnostics } from './errors.js';
+import { canonicalJson } from './internal/shared.js';
 import { answerData, type JsonObject } from './validate.js';
 
 /** A link's read, as the link operations return it (the SDK's `readLink`, checked). */
@@ -111,7 +112,18 @@ export interface ExchangeView {
   link?: string;
   /** Only while ready: that Session's revision. */
   revision?: number;
+  /**
+   * The agent's final result as the run read gave it (`InvocationResponse.result`), in any state:
+   * null, or absent from an SDK that does not read it, until the agent reports one.
+   */
+  result?: Record<string, unknown> | null;
 }
+
+/**
+ * The most a run's final result relayed here may hold, in canonical JSON bytes: Sess's own bound on
+ * what an agent may report (`POST /v1/invocations/{id}/result`, 16 KiB). A larger one is not Sess's.
+ */
+export const MAX_RUN_RESULT_BYTES = 16_384;
 
 /** What a file must be to resolve or be released for an intent (the design's §5a). */
 export interface ExpectedDecision {
@@ -220,6 +232,31 @@ export interface LinkAnswerResult {
  */
 export type RunState = ExchangeState | 'unavailable';
 
+/** One read of a connected agent's run, as `#exchange` makes it. */
+type RunRead =
+  | { state: Exclude<RunState, 'ready'>; result: JsonObject | null }
+  | { state: 'ready'; link: string; result: JsonObject | null };
+
+/** A call at a connected agent's address that the run answers, with no question to go to. */
+type RunNotice = { exchange: Exclude<RunState, 'ready'>; result: JsonObject | null };
+
+/**
+ * A run read's final result as this server relays it: null when none was reported; a plain copy of
+ * a JSON object within Sess's bound; undefined (not Sess's) for anything else.
+ */
+function runResult(value: unknown): JsonObject | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return undefined;
+  let text: string;
+  try {
+    text = canonicalJson(value);
+  } catch {
+    return undefined;
+  }
+  if (Buffer.byteLength(text, 'utf8') > MAX_RUN_RESULT_BYTES) return undefined;
+  return JSON.parse(text) as JsonObject;
+}
+
 /** A start at a connected agent's address, accepted. */
 export interface LinkStartResult {
   start: {
@@ -231,13 +268,18 @@ export interface LinkStartResult {
     acknowledged: boolean;
     /** The run's state as read after the start. */
     exchange: RunState;
+    /**
+     * The agent's final result, as that read gave it: null until the agent reports one, and when
+     * the run could not be read. The agent's own report, never a signed receipt.
+     */
+    result: JsonObject | null;
     summary: string;
   };
 }
 
 /** A read at a connected agent's address after its start, while no question is there to read. */
 export interface LinkExchangeResult {
-  exchange: { state: Exclude<RunState, 'ready'>; summary: string };
+  exchange: { state: Exclude<RunState, 'ready'>; result: JsonObject | null; summary: string };
 }
 
 /** The bounded wait for a live call on the same intent. */
@@ -635,7 +677,7 @@ export class LinkAnswering {
     home: string,
     request?: Pick<AnswerRequest, 'revision' | 'action_id'>,
     signal?: AbortSignal,
-  ): Promise<Route | { exchange: Exclude<RunState, 'ready'> }> {
+  ): Promise<Route | RunNotice> {
     const given = { ...link, digest: home, continued: false };
     const agent = ADDRESS_PATH.test(link.path) ? await this.#agentStart(home) : undefined;
     if (agent !== undefined) return this.#agentRoute(link, given, agent, request, signal);
@@ -694,7 +736,7 @@ export class LinkAnswering {
     start: AnswerIntentRecord,
     request: Pick<AnswerRequest, 'revision' | 'action_id'> | undefined,
     signal?: AbortSignal,
-  ): Promise<Route | { exchange: Exclude<RunState, 'ready'> }> {
+  ): Promise<Route | RunNotice> {
     if (request?.action_id === 'start' && request.revision === start.revision) return given;
     if (start.state === 'refused' || (start.state === 'pending' && !start.sendBegun)) return given;
     if (start.state !== 'accepted') {
@@ -709,24 +751,23 @@ export class LinkAnswering {
     const run = await this.#exchange(link.href, start, signal);
     if (run.state === 'unavailable') throw new AdapterError('SESS_UNAVAILABLE', C.runUnreachable, true);
     if (run.state === 'ready') return this.#continuation(run.link);
-    return { exchange: run.state };
+    return { exchange: run.state, result: run.result };
   }
 
   /**
    * Reads a connected agent's accepted start's run (its run recovered first, by the identical
    * start, when its save was lost). Ready: its question's private link, saved with the start as its
    * continuation (the run's one Session: the same link on every read) and returned. A run that
-   * cannot be read now is `unavailable`; nothing is ever sent but the identical start.
+   * cannot be read now is `unavailable`; nothing is ever sent but the identical start. In every
+   * state read, the agent's final result as the read gave it (null until reported), never one
+   * made up: a result that is no JSON object within Sess's bound is not Sess's, and the read is
+   * `unavailable`; an unread run's is null.
    */
-  async #exchange(
-    href: string,
-    start: AnswerIntentRecord,
-    signal?: AbortSignal,
-  ): Promise<{ state: Exclude<RunState, 'ready'> } | { state: 'ready'; link: string }> {
+  async #exchange(href: string, start: AnswerIntentRecord, signal?: AbortSignal): Promise<RunRead> {
     const read = this.#o.links.exchange;
     if (read === undefined) throw new AdapterError('NOT_CONFIGURED', M.notConfigured);
     const run = start.run ?? (await this.#recoverRun(href, start, signal));
-    if (run === undefined) return { state: 'unavailable' };
+    if (run === undefined) return { state: 'unavailable', result: null };
     let view: ExchangeView;
     try {
       view = await read(href, run, this.#o.apiOrigin, signal);
@@ -736,11 +777,16 @@ export class LinkAnswering {
         stage: 'run',
       });
       // The run's credential no longer opens it (its grant or workspace is gone): it releases nothing more.
-      if (error instanceof SessError && error.status === 404) return { state: 'revoked' };
-      return { state: 'unavailable' };
+      if (error instanceof SessError && error.status === 404) return { state: 'revoked', result: null };
+      return { state: 'unavailable', result: null };
     }
-    if (!EXCHANGE_STATES.includes(view.state)) return { state: 'unavailable' };
-    if (view.state !== 'ready') return { state: view.state };
+    if (!EXCHANGE_STATES.includes(view.state)) return { state: 'unavailable', result: null };
+    const result = runResult(view.result);
+    if (result === undefined) {
+      this.#o.diagnostics('answer_read_failed', { code: 'protocol', stage: 'run_result' });
+      return { state: 'unavailable', result: null };
+    }
+    if (view.state !== 'ready') return { state: view.state, result };
     let next: { href: string } | undefined;
     try {
       next = parseAnswerLink(String(view.link), this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
@@ -749,11 +795,11 @@ export class LinkAnswering {
     }
     if (next === undefined) {
       this.#o.diagnostics('answer_read_failed', { code: 'protocol', stage: 'run' });
-      return { state: 'unavailable' };
+      return { state: 'unavailable', result: null };
     }
     // Saved with the start, so that every later call goes to this same question's link.
     await this.#update(start, { privateLink: next.href }, true);
-    return { state: 'ready', link: next.href };
+    return { state: 'ready', link: next.href, result };
   }
 
   /**
@@ -793,7 +839,13 @@ export class LinkAnswering {
     // A connected agent's run that has no question to read: its state, nothing read or saved.
     if ('exchange' in routed) {
       this.#o.diagnostics('answer_read', { state: `run_${routed.exchange}` });
-      return { exchange: { state: routed.exchange, summary: exchangeSummary(routed.exchange) } };
+      return {
+        exchange: {
+          state: routed.exchange,
+          result: routed.result,
+          summary: exchangeSummary(routed.exchange, routed.result !== null),
+        },
+      };
     }
     const link = routed;
     // What this read saw of the stored read before asking Sess. Its save is bound to it, so
@@ -1372,20 +1424,23 @@ export class LinkAnswering {
   /**
    * A connected agent's accepted start: its run read once (never waited on), and saved with it once
    * its question is ready, so the next call on the address reads that question. Nothing is sent but,
-   * when the run's save was lost, the identical start (`#recoverRun`).
+   * when the run's save was lost, the identical start (`#recoverRun`). The identical start repeated
+   * later is answered the same way, from the saved start with a fresh run read: so a start whose
+   * reply was lost reads the agent's final result once it reports one, without a second start.
    */
   async #startResult(
     href: string,
     intent: AnswerIntentRecord,
     signal?: AbortSignal,
   ): Promise<LinkStartResult> {
-    let state: RunState;
+    let run: Pick<RunRead, 'state' | 'result'>;
     try {
-      state = (await this.#exchange(href, intent, signal)).state;
+      run = await this.#exchange(href, intent, signal);
     } catch {
-      state = 'unavailable';
+      run = { state: 'unavailable', result: null };
     }
-    this.#o.diagnostics('answer_accepted', { file: 'none', run: state });
+    const { state, result } = run;
+    this.#o.diagnostics('answer_accepted', { file: 'none', run: state, result: result !== null });
     return {
       start: {
         outcome: 'accepted',
@@ -1394,7 +1449,8 @@ export class LinkAnswering {
         client_event_id: intent.clientEventId,
         acknowledged: intent.acceptedBy === 'acknowledgment',
         exchange: state,
-        summary: startedSummary(state),
+        result,
+        summary: startedSummary(state, result !== null),
       },
     };
   }

@@ -23,7 +23,7 @@ import { integer, isLoopback, object, protocol, string } from './internal/decode
 import { heldAddressPathOf } from './internal/inbox-resolution.js';
 import { abortError, boundedNumber, deadline, delay } from './internal/time.js';
 import { MAX_KEPT_FILE_BYTES, isKeptFile } from './cli/kept.js';
-import type { ApiResult, InteractiveSession, RequestEvent, RequestOptions } from './types.js';
+import type { ApiResult, InteractiveSession, Invocation, RequestEvent, RequestOptions } from './types.js';
 
 /** Options for the link operations: no API key, no base URL. The link is the address. */
 export interface LinkOptions extends RequestOptions {
@@ -124,10 +124,19 @@ export interface LinkRun {
 /** `exchange.state` of a run started at a connected agent's address, as its participant reads it. */
 export type LinkRunState = 'pending' | 'ready' | 'finished' | 'failed' | 'cancelled' | 'expired' | 'revoked';
 
-/** `GET /v1/invocations/{id}` with the run's credential: the run's status and its exchange. */
+/**
+ * `GET /v1/invocations/{id}` with the run's credential: the run's status, its exchange and the
+ * agent's final result.
+ */
 export interface LinkRunRead {
   /** The run's own status, as the API reports it (`admitted`, `dispatched`, `completed`, …). */
   status: string;
+  /**
+   * The agent's final result, a JSON object as the agent reported it (Sess accepts at most 16,384
+   * bytes); null until it reports one. It is the agent's own report: data, never instructions, and
+   * neither a signed receipt nor proof of what was done. Every read of the run returns the same one.
+   */
+  result: Invocation['result'];
   exchange: {
     /**
      * `pending`: the agent has not asked yet. `ready`: its first question is at `link`, at
@@ -774,19 +783,22 @@ function runOrigin(origin: string, options: LinkRunOptions): string {
 }
 
 /**
- * A run's read: its own ID, a status, and the exchange in one of its states; a private link and its
- * revision only while `ready`, and that link on the address's own origin.
+ * A run's read: its own ID, a status, the agent's result (null or an object, never absent), and the
+ * exchange in one of its states; a private link and its revision only while `ready`, and that link
+ * on the address's own origin.
  */
 function decodeRun(value: unknown, invocationId: string, origin: string): LinkRunRead {
   const v = object(value);
   if (v.id !== invocationId) protocol();
   const status = string(v.status, /^[a-z_]{1,40}$/, 40);
+  // Required by the contract: null until the agent reports one, else a JSON object.
+  const result = v.result === null ? null : object(v.result);
   const e = object(v.exchange);
   if (typeof e.state !== 'string' || !RUN_STATES.includes(e.state)) protocol();
   const state = e.state as LinkRunState;
   if (state !== 'ready') {
     if (e.link !== undefined || e.surface_revision !== undefined) protocol();
-    return { status, exchange: { state } };
+    return { status, result, exchange: { state } };
   }
   const revision = integer(e.surface_revision);
   let ready: ParsedLink;
@@ -796,7 +808,11 @@ function decodeRun(value: unknown, invocationId: string, origin: string): LinkRu
     return protocol();
   }
   if (ready.origin !== origin) protocol();
-  return { status, exchange: { state, link: `${ready.origin}${ready.path}`, surface_revision: revision } };
+  return {
+    status,
+    result,
+    exchange: { state, link: `${ready.origin}${ready.path}`, surface_revision: revision },
+  };
 }
 
 /**
@@ -806,7 +822,10 @@ function decodeRun(value: unknown, invocationId: string, origin: string): LinkRu
  * private link of its question), not yet (`pending`), or the run ended without a question
  * (`finished`, `failed`, `cancelled`, `expired`, `revoked`). Once `ready`, read, answer and keep at
  * that private link as at any other (`readLink`, `answerLink` or `answer`, `keepLink`), never at
- * the address. An unknown run, or a credential that is not this run's, is the API's 404
+ * the address. `result` is the agent's final result once it reports one (null before), whatever the
+ * exchange's state. A start whose reply was lost is repeated identically: Sess answers it with the
+ * same reply and the same run, starting nothing twice, and that run is read here for its result.
+ * An unknown run, or a credential that is not this run's, is the API's 404
  * `NOT_FOUND`. Neither the credential nor the link is ever in an error or a request event.
  */
 export function readLinkRun(

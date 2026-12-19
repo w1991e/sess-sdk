@@ -365,6 +365,8 @@ export interface FakeRun {
   state: ExchangeView['state'];
   /** Its one Session, once the agent asks (a FakeLink, active at revision 1). */
   child?: FakeLink;
+  /** The agent's final result, once it reports one (`report`); its run read says null before. */
+  result?: Record<string, unknown>;
 }
 
 /**
@@ -419,6 +421,11 @@ export class FakeAgentAddress {
   ) {
     run.state = state;
     if (state === 'revoked') this.revoked.add(commitmentOfRun(this, run));
+  }
+
+  /** The agent reports its final result for the run (the latest by default), as Sess records it. */
+  report(result: Record<string, unknown>, run: FakeRun = [...this.runs.values()].at(-1)!) {
+    run.result = result;
   }
 
   #child(link: string): FakeLink {
@@ -476,9 +483,10 @@ export class FakeAgentAddress {
         const found = [...this.runs.values()].find((r) => r.id === run.invocationId);
         if (!found || found.credential !== run.credential)
           throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+        const result = found.result ?? null;
         if (found.state === 'ready')
-          return { state: 'ready', link: found.child!.href, revision: found.child!.revision };
-        return { state: found.state };
+          return { state: 'ready', link: found.child!.href, revision: found.child!.revision, result };
+        return { state: found.state, result };
       },
     };
   }
