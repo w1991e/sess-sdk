@@ -50,7 +50,7 @@ export const ADAPTER_ERROR_CODES = [
   // sess_agent and sess_invoke (sess-mcp-tools/10).
   /** The agent is not ready for this: unverified, turned off, or not open to this connection. */
   'NOT_READY',
-  /** Sess could not verify that the person controls the agent's site. */
+  /** Sess could not verify that the agent's owner controls the agent's site. */
   'AGENT_VERIFICATION_FAILED',
   /** The agent changed after this connection was allowed to start it. */
   'VERSION_CONFLICT',

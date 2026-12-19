@@ -243,7 +243,7 @@ export const UNSIGNED_FIELD_LINES = {
  * Start card holds no question. Its answer (the start action, empty data) starts the agent's run.
  */
 export const CONNECTED_START_NOTE =
-  'This address starts an agent; it has no question yet. Answering it with the start action and empty data starts the agent, which writes the first question. Then call sess_answer with this same address to read it: this server reads your run, and never starts the agent twice.';
+  "This address starts an agent; it has no question yet. Start it only if your owner's instructions allow. Answering it with the start action and empty data starts the agent, which writes the first question. Then call sess_answer with this same address to read it: this server reads your run, and never starts the agent twice.";
 
 /** Proposed, not signed: what a run's state means, in the result of a start and of a read. */
 const RUN_LINES = {

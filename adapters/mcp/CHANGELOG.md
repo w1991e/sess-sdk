@@ -22,14 +22,16 @@ Starting a connected agent at its address needs an `@sess.si/sdk` with `readLink
   `START_CONFLICT`. A start Sess did not confirm is `START_UNCERTAIN` and is never sent again with a
   new grant. New refusals: `NOT_READY`, `AGENT_VERIFICATION_FAILED`, `VERSION_CONFLICT`,
   `START_CONFLICT`, `START_UNRESOLVED`, `START_UNCERTAIN` and `START_NOT_MADE`.
+- `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
+  nothing there (`NOT_ANSWERABLE`).
 - `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission
   your instructions authorized: the same ID and answer recover it, a changed answer under it is
   `ANSWER_CONFLICT`, and a new ID is a new submission, even with identical data. Without an ID,
-  nothing changes, except that once an inbox has a named submission, a call without an ID starts
-  nothing there (`NOT_ANSWERABLE`). The ID is refused on private links, Ask links and a connected
+  nothing else changes. The ID is refused on private links, Ask links and a connected
   agent's address (`INVALID_ARGUMENTS`). At an agent's address the address is read to tell its
   kind, and nothing is answered or started under the ID.
-- A local server now keeps at most 20,000 answer records per profile, for calls with and without
+- (Proposed; the bound itself is approved.) A local server now keeps at most 20,000 answer records
+  per profile, for calls with and without
   `submission_id` alike. A new read of a public link, or a new answer, is taken only if every
   record it adds fits within 19,000. Otherwise it is refused with `STATE_STORE_FULL`: nothing new
   is kept and no answer is sent, though a refused read may already have read the link. The last

@@ -667,6 +667,81 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       s.cleanup();
     }
   });
+
+  it('a plan limit is named by the limit Sess gives as its reason, never as a bare "a limit"', async () => {
+    const s = await makeStore();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget();
+      let reason: string | undefined;
+      const base = api.agents();
+      const refuse = async (): Promise<never> => {
+        throw apiError(429, 'PLAN_LIMIT_REACHED', reason);
+      };
+      api.agents = () => ({ ...base, register: refuse, update: refuse, share: refuse });
+      const baseRuns = api.runOps();
+      api.runOps = () => ({ ...baseRuns, issueGrant: refuse });
+      const tools = await connect(await s.open(), api);
+      const registerArgs = {
+        action: 'register',
+        endpoint: 'https://agent.example/run',
+        capability: { name: 'weekly-report', version: '1', input_schema: { type: 'object' } },
+        grant: { audiences: [START_ORIGIN], lifetime_seconds: 3600 },
+        budget: { max_concurrent: 1, max_starts_per_day: 10 },
+      };
+      const cases: [string | undefined, () => Promise<any>, string][] = [
+        // live_agents is Sess's reason for both counts: agents turned on, and (at a share) addresses.
+        ['live_agents', () => tools.agent(registerArgs), 'live_agents register'],
+        ['live_agents', () => tools.agent({ action: 'update', agent, enabled: true }), 'live_agents update'],
+        [
+          'live_agents',
+          () => tools.agent({ action: 'share', agent, name: 'weekly-report' }),
+          'live_agents share',
+        ],
+        [
+          'address_names',
+          () => tools.agent({ action: 'share', agent, name: 'weekly-report' }),
+          'address_names share',
+        ],
+        [
+          'five_character_names',
+          () => tools.agent({ action: 'share', agent, name: 'weeks' }),
+          'five_character_names share',
+        ],
+        ['live_grants', () => tools.invoke({ action: 'allow_start', agent }), 'live_grants allow_start'],
+        [undefined, () => tools.agent({ action: 'update', agent, enabled: true }), 'none update'],
+      ];
+      const messages: string[] = [];
+      for (const [r, call, label] of cases) {
+        reason = r;
+        const error = (await call()).error;
+        expect(error?.code, label).toBe('PLAN_LIMIT_REACHED');
+        messages.push(error.message);
+      }
+      expect(messages).toEqual([
+        AGENT_MESSAGES.planLimit('live_agents', 'register'),
+        AGENT_MESSAGES.planLimit('live_agents', 'update'),
+        AGENT_MESSAGES.planLimit('live_agents', 'share'),
+        AGENT_MESSAGES.planLimit('address_names', 'share'),
+        AGENT_MESSAGES.planLimit('five_character_names', 'share'),
+        AGENT_MESSAGES.planLimit('live_grants', ''),
+        AGENT_MESSAGES.planLimit(undefined, 'update'),
+      ]);
+      // Each limit has its own words: agents turned on, addresses, names, 5-character names, grants.
+      expect(new Set(messages.slice(1, 6)).size).toBe(5);
+      expect(messages[0]).toBe(messages[1]);
+      expect(messages[2]).toMatch(/addresses/);
+      expect(messages[1]).toMatch(/agents turned on/);
+      expect(messages[3]).toMatch(/address names/);
+      expect(messages[4]).toMatch(/5-character names/);
+      expect(messages[5]).toMatch(/permissions to start agents/);
+      expect(messages[6]).toMatch(/a limit of its plan, so nothing was changed/);
+      expect(AGENT_MESSAGES.planLimit(undefined, 'start')).toMatch(/so this run was not started/);
+      for (const m of messages) expect(m).toMatch(/tell your owner/i);
+    } finally {
+      s.cleanup();
+    }
+  });
 });
 
 // ---- sess_invoke ------------------------------------------------------------------------------

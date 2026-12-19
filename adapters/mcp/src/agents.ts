@@ -565,7 +565,7 @@ function uncertain(e: unknown): boolean {
  * A definite refusal of a management or grant call, as a fixed message; undefined for anything that
  * is not one (the caller decides what an unconfirmed outcome means for its action).
  */
-function refusal(e: unknown, scope: 'agents' | 'invoke'): AdapterError | undefined {
+function refusal(e: unknown, scope: 'agents' | 'invoke', action = ''): AdapterError | undefined {
   if (!definite(e)) return undefined;
   const status = statusOf(e);
   const code = codeOf(e);
@@ -589,7 +589,7 @@ function refusal(e: unknown, scope: 'agents' | 'invoke'): AdapterError | undefin
   }
   if (status === 400 && reason === 'audience') return new AdapterError('NOT_READY', M.notForThisConnection);
   if (status === 429 && code === 'PLAN_LIMIT_REACHED')
-    return new AdapterError('PLAN_LIMIT_REACHED', M.planLimit);
+    return new AdapterError('PLAN_LIMIT_REACHED', M.planLimit(reason, action));
   if (status === 429) return new AdapterError('RATE_LIMITED', M.rateLimited, true);
   if (status === 400 || status === 413 || status === 422) {
     const detail = [safe(code, /^[A-Z_]{1,64}$/), reason].filter(Boolean).join(', ');
@@ -668,7 +668,7 @@ export class AgentTools {
       }
     } catch (error) {
       if (error instanceof AdapterError) throw error;
-      const refused = refusal(error, 'agents');
+      const refused = refusal(error, 'agents', args.action);
       if (refused) {
         this.#c.diagnostics('agent_refused', { code: refused.code });
         throw refused;
@@ -1048,7 +1048,8 @@ export class AgentTools {
         // Not admitted, and the same start can be sent again later.
         s.sendBegun = false;
         await this.#save(record);
-        if (code === 'PLAN_LIMIT_REACHED') throw new AdapterError('PLAN_LIMIT_REACHED', M.planLimit);
+        if (code === 'PLAN_LIMIT_REACHED')
+          throw new AdapterError('PLAN_LIMIT_REACHED', M.planLimit(safe(reasonOf(failure)), 'start'));
         throw new AdapterError('RATE_LIMITED', M.rateLimited, true);
       }
       await this.#settleRefused(record, code);
