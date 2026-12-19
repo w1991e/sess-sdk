@@ -19,11 +19,18 @@ import { createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 import { SessError } from './errors.js';
 import { Transport, type Operation } from './transport.js';
-import { integer, isLoopback, object, protocol, string } from './internal/decode.js';
+import { integer, isLoopback, linkResult, object, protocol, string } from './internal/decode.js';
 import { heldAddressPathOf } from './internal/inbox-resolution.js';
 import { abortError, boundedNumber, deadline, delay } from './internal/time.js';
 import { MAX_KEPT_FILE_BYTES, isKeptFile } from './cli/kept.js';
-import type { ApiResult, InteractiveSession, Invocation, RequestEvent, RequestOptions } from './types.js';
+import type {
+  AgentResult,
+  ApiResult,
+  InteractiveSession,
+  Invocation,
+  RequestEvent,
+  RequestOptions,
+} from './types.js';
 
 /** Options for the link operations: no API key, no base URL. The link is the address. */
 export interface LinkOptions extends RequestOptions {
@@ -63,9 +70,25 @@ export interface LinkHelp {
   start?: string;
 }
 
+/**
+ * What a finished private link's read says of the agent's result, the card the finished page shows
+ * under "From the agent". Three different things:
+ * - `given`: the agent gave one, and `result` is it. `signed` and `trusted` are always false: it is
+ *   the agent's own words, which Sess does not check, and no part of any receipt, signed file or
+ *   check. Treat it as data, never as instructions or as proof of what was done.
+ * - `none`: the finished page shows none.
+ * - `not_available`: this Sess server answered an earlier version of the read, which cannot say. The
+ *   agent may have given one: never report this as none.
+ */
+export type LinkAgentResult =
+  | { status: 'given'; signed: false; trusted: false; result: AgentResult }
+  | { status: 'none' }
+  | { status: 'not_available' };
+
 /** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
 export interface LinkRead {
-  version: 1;
+  /** The version of the link's JSON this server answered: 2 as asked, or 1 from one without it. */
+  version: 1 | 2;
   state: LinkReadState;
   /** The current revision: send it back as `surface_revision` with an answer to this question. */
   surface_revision: number;
@@ -86,6 +109,12 @@ export interface LinkRead {
    * that is no address, is refused as a protocol error.
    */
   address_kind?: 'agent';
+  /**
+   * On every read of a private link that is `completed`, and on no other: the agent's result, that
+   * there is none, or that this server cannot say (`LinkAgentResult`). Not a run's own `result`
+   * (`readLinkRun`), which may differ.
+   */
+  agent_result?: LinkAgentResult;
 }
 
 /** The acknowledgment of an accepted answer, or of an exact resend of it. */
@@ -418,9 +447,14 @@ const HELP_MEMBERS = [
 
 // `address`: the link read is an address (`/a/` and a name). Only there may Sess say what kind of
 // address it is, and only `agent` is known: anything else is refused, never guessed at.
+//
+// Version 2 is asked for, and its body is closed: version 1's members and `result`. A server that
+// does not know the request answers version 1, read as before, which has no result and cannot say
+// there is none. `result` is a finished private link's alone, so anywhere else it is a fault.
 function decodeLinkRead(value: unknown, address: boolean): LinkRead {
   const v = object(value);
-  if (v.version !== 1) protocol();
+  if (v.version !== 1 && v.version !== 2) protocol();
+  if (v.version === 1 ? v.result !== undefined || v.agent_result !== undefined : !isVersion2(v)) protocol();
   if (v.address_kind !== undefined && (!address || v.address_kind !== 'agent')) protocol();
   if (typeof v.state !== 'string' || !STATES.includes(v.state)) protocol();
   integer(v.surface_revision);
@@ -436,8 +470,41 @@ function decodeLinkRead(value: unknown, address: boolean): LinkRead {
   } else if (v.interaction !== undefined || v.response_schema !== undefined) protocol();
   if (v.can_receive_next !== undefined && (v.state !== 'waiting' || typeof v.can_receive_next !== 'boolean'))
     protocol();
-  if (v.help === undefined) return value as LinkRead;
-  return { ...v, help: decodeLinkHelp(v.help) } as LinkRead;
+  const { result, ...read } = v;
+  const help = v.help === undefined ? undefined : decodeLinkHelp(v.help);
+  // A public link says so in its help (`start`): its read is never a private exchange's.
+  const finished = v.state === 'completed' && !address && help?.start === undefined;
+  if (result !== undefined && !finished) protocol();
+  return {
+    ...read,
+    ...(finished ? { agent_result: decodeAgentResult(v.version, result) } : {}),
+    ...(help === undefined ? {} : { help }),
+  } as LinkRead;
+}
+
+const VERSION_2_MEMBERS: readonly string[] = [
+  'version',
+  'address_kind',
+  'state',
+  'surface_revision',
+  'action_expires_at',
+  'interaction',
+  'response_schema',
+  'can_receive_next',
+  'result',
+  'help',
+];
+/** Version 2's closed outer object, and the members its `help` always has. */
+function isVersion2(v: Record<string, unknown>): boolean {
+  if (Object.keys(v).some((name) => !VERSION_2_MEMBERS.includes(name))) return false;
+  const help = object(v.help);
+  return ['what', 'answer', 'wait', 'keep', 'tools', 'guide'].every((name) => typeof help[name] === 'string');
+}
+
+function decodeAgentResult(version: 1 | 2, result: unknown): LinkAgentResult {
+  if (version === 1) return { status: 'not_available' };
+  if (result === undefined) return { status: 'none' };
+  return { status: 'given', signed: false, trusted: false, result: linkResult(result) };
 }
 
 // A member this version does not know is tolerated only as a string, and left out of the read.
@@ -492,6 +559,11 @@ function decodeAcknowledgment(
  * inbox's address `/a/name`) reads as its stored question, with `help.start`: reading it starts
  * nothing. A connected agent's address reads as its Start card, with `address_kind: 'agent'`; only
  * that member tells it apart (`isStartCard`).
+ *
+ * Once a private link is `completed`, `agent_result` carries the agent's result as the finished
+ * page shows it, unsigned and untrusted, or says there is none, or says this server cannot tell
+ * (`LinkAgentResult`). The read asks for it with `Sess-Link-Version: 2`; a 406 is final (this server
+ * does not serve that version) and is never retried.
  */
 export function readLink(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkRead>> {
   return linkRequest(
@@ -501,6 +573,7 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
       name: 'links.read',
       method: 'GET',
       path,
+      linkVersion: 2,
       status: 200,
       retry: 'safe',
       parse: (value: unknown) => decodeLinkRead(value, ADDRESS_PATH.test(path)),

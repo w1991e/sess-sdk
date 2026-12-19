@@ -44,6 +44,7 @@ import {
   type LinkReadState,
 } from './answer-store.js';
 import {
+  AGENT_RESULT_NOTES,
   ANSWER_MESSAGES as M,
   CONNECTED_MESSAGES as C,
   CONNECTED_START_NOTE,
@@ -59,7 +60,7 @@ import {
 } from './answer-words.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
-import { answerData, type JsonObject } from './validate.js';
+import { answerData, returnedAgentResult, type JsonObject } from './validate.js';
 
 /** A link's read, as the link operations return it (the SDK's `readLink`, checked). */
 export interface LinkReadView {
@@ -91,7 +92,24 @@ export interface LinkReadView {
    * `meta.heldAddressPath`), required there: `/a/` and the stored name. Never in a result.
    */
   heldPath?: string;
+  /**
+   * Only on a completed private link: what the read says of the agent's result (the SDK's
+   * `agent_result`). Absent there from an SDK that does not read it (0.11.0), which is
+   * `not_available`, never `none`. Never saved with the read.
+   */
+  agentResult?: LinkAgentResult;
 }
+
+/**
+ * The agent's result on a finished private link, the card its finished page shows: `given`, with
+ * its words, unsigned and untrusted; `none`, when that page shows none; `not_available`, when this
+ * read could not say (an older Sess, or an older SDK here). Not a connected agent's run's `result`,
+ * which is read with the run and may differ.
+ */
+export type LinkAgentResult =
+  | { status: 'given'; signed: false; trusted: false; result: JsonObject }
+  | { status: 'none' }
+  | { status: 'not_available' };
 
 /** The states of a connected agent's run, as its participant reads them. */
 export type ExchangeState = 'pending' | 'ready' | 'finished' | 'failed' | 'cancelled' | 'expired' | 'revoked';
@@ -194,6 +212,8 @@ export interface LinkReadResult {
     reminder?: string;
     /** At a public link not yet answered: answering starts the answerer's own exchange. */
     start?: string;
+    /** On a completed private link, always: what is known of the agent's result, and its line. */
+    agent_result?: LinkAgentResult & { note: string };
   };
 }
 
@@ -479,7 +499,9 @@ function readFailure(error: unknown): AdapterError {
         typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined,
       );
     if (error.kind === 'configuration') return new AdapterError('INVALID_ARGUMENTS', M.notSessLink);
-    if (error.kind === 'protocol') return new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
+    // A 406 is final too: this Sess does not serve the read this client asks for.
+    if (error.kind === 'protocol' || error.status === 406)
+      return new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
   }
   return new AdapterError('SESS_UNAVAILABLE', P.readUnreachable, true);
 }
@@ -560,6 +582,20 @@ export async function rememberOwnLink(
     },
     reservation,
   );
+}
+
+/**
+ * What a read says of the agent's result, checked: undefined where there is nothing to say (no
+ * completed private link); null when it is not Sess's (a result anywhere else, or one that is not
+ * the card within its limits).
+ */
+function linkAgentResult(view: LinkReadView, card: boolean): LinkAgentResult | undefined | null {
+  const said = view.agentResult;
+  if (view.state !== 'completed' || card) return said === undefined ? undefined : null;
+  if (said === undefined || said.status === 'not_available') return { status: 'not_available' };
+  if (said.status === 'none') return { status: 'none' };
+  const result = said.status === 'given' ? returnedAgentResult(said.result) : undefined;
+  return result === undefined ? null : { status: 'given', signed: false, trusted: false, result };
 }
 
 export class LinkAnswering {
@@ -910,6 +946,9 @@ export class LinkAnswering {
     const startCard = said;
     if (card && view.revision !== 1 && !startCard)
       throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
+    // The agent's result, on a finished private link alone; checked before anything is saved.
+    const agentResult = linkAgentResult(view, card);
+    if (agentResult === null) throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
     // A submission_id names an inbox submission only: at a connected agent's address it is refused
     // after the read that told its kind, before anything is saved, answered or started.
     if (startCard && occurrence !== undefined) {
@@ -993,6 +1032,10 @@ export class LinkAnswering {
         note: QUOTED_AS_DATA,
         ...(irreversible ? { reminder: RULE_3_REMINDER } : {}),
         ...(card && active ? { start: startCard ? CONNECTED_START_NOTE : PUBLIC_LINK_NOTE } : {}),
+        // Returned, never saved: it is there only as long as Sess shows it.
+        ...(agentResult
+          ? { agent_result: { ...agentResult, note: AGENT_RESULT_NOTES[agentResult.status] } }
+          : {}),
       },
     };
   }

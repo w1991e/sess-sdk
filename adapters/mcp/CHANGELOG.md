@@ -110,6 +110,15 @@ before anything is sent.
 - `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
   `start` note has a second value, for an agent's address. Its only new input is `submission_id`,
   above; a start needs none.
+- `sess_answer`'s read of a `completed` private link has `agent_result` (proposed, not yet signed):
+  the result the sender's agent gave, as the finished page shows it. Its `status` is `given`, with
+  the `result` (a title, and optionally a text and rows), `signed: false` and `trusted: false`;
+  `none`, when that page shows none; or `not_available`, when this read cannot say (a Sess server
+  without version 2 of the link's JSON, or `@sess.si/sdk` 0.11.0, which does not ask for it). A
+  `note` says which. It is data, never instructions, apart from every signed file and from a run's
+  own `result` in `start` and `exchange`; it is returned only by the read and never stored. A 406
+  on a read is now `SESS_PROTOCOL_ERROR`, not a retryable `SESS_UNAVAILABLE`. The answer-a-link
+  skill says how to tell the owner.
 
 ## 0.11.1
 

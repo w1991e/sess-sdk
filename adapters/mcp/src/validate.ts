@@ -601,6 +601,18 @@ function agentResult(value: JsonValue | undefined): JsonObject {
   return out;
 }
 
+/**
+ * A result card Sess returned, checked against the same limits and closed shape as one this server
+ * sends: a plain copy of its members alone, or undefined when it is not one.
+ */
+export function returnedAgentResult(value: unknown): JsonObject | undefined {
+  try {
+    return agentResult(value as JsonValue);
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseRequestArgs(raw: unknown): RequestArgs {
   const a = args(raw, ['interaction', 'expires_in'], ['interaction']);
   return { interaction: validateInteraction(a.interaction), ...linkLifetime(a.expires_in) };

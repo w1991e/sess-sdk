@@ -413,6 +413,9 @@ describe('sess_answer words and wiring', () => {
       'fileTooLargeSummary',
       // Added: a connected agent's run read that carries its final result.
       'FINAL_RESULT_LINE',
+      // Added: the agent's result on a finished private link's read, its notes and its schema line.
+      'AGENT_RESULT_NOTES',
+      'AGENT_RESULT_LINE',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.

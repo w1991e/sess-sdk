@@ -6,7 +6,13 @@
 import { createHash } from 'node:crypto';
 import * as sdk from '@sess.si/sdk';
 import type { AdapterConfig } from './config.js';
-import type { ExchangeView, ExpectedDecision, LinkOperations, LinkReadView } from './answer.js';
+import type {
+  ExchangeView,
+  ExpectedDecision,
+  LinkAgentResult,
+  LinkOperations,
+  LinkReadView,
+} from './answer.js';
 import { canonicalJson } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import type { JsonObject } from './validate.js';
@@ -112,6 +118,9 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
       // without `isStartCard` classifies nothing: then no read is a Start card and nothing starts.
       if (data.address_kind !== undefined) view.addressKind = data.address_kind as 'agent';
       if (typeof api.isStartCard === 'function' && api.isStartCard(data) === true) view.startCard = true;
+      // A finished private link's result, as the SDK decoded it (0.12.0); sess_answer checks it
+      // again. An older SDK gives none, which sess_answer reports as not available, never as none.
+      if (data.agent_result !== undefined) view.agentResult = data.agent_result as LinkAgentResult;
       if (data.state === 'active') {
         view.interaction = data.interaction as JsonObject;
         view.responseSchema = data.response_schema as JsonObject;

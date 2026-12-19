@@ -183,6 +183,9 @@ describe('listing.json artifacts', () => {
       'src/close-words.ts',
       'src/recent-words.ts',
       'listings/plugin/skills/ask-a-person/SKILL.md',
+      // Changed expectation (a finished private link's agent_result): answer-a-link's step 1
+      // sentences and sess_answer's agent_result words, unsigned: one more.
+      'listings/plugin/skills/answer-a-link/SKILL.md',
     ]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g)).toHaveLength(items.length);
