@@ -24,6 +24,14 @@ Starting a connected agent at its address needs an `@sess.si/sdk` with `readLink
   `START_CONFLICT`. A start Sess did not confirm is `START_UNCERTAIN` and is never sent again with a
   new grant. New refusals: `NOT_READY`, `AGENT_VERIFICATION_FAILED`, `VERSION_CONFLICT`,
   `START_CONFLICT`, `START_UNRESOLVED`, `START_UNCERTAIN` and `START_NOT_MADE`.
+- `sess_receipts` reads the workspace's receipts with this connection's own permission, read-only
+  and listed only where the connection allows `sess:receipts` and its host turned reading receipts
+  on (`receipts: true` on `createSessMcpHttpHandler`); a local server never lists it, and a refusal
+  is never retried with another key. `list` (metadata only, paged), `status` (no decision),
+  `bundle` (one decision), `pdf` (the whole session's PDF, every answered round) and `export` (an
+  explicit range, at most 100 records). Sess's limits, range labels and restricted, deleted or
+  unavailable states are returned as Sess gives them. A file is returned in the result up to
+  512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
 - `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
   nothing there (`NOT_ANSWERABLE`).
 - `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission

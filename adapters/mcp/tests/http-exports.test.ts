@@ -21,6 +21,8 @@ const HTTP_EXPORTS = [
   // Changed expectation (sess-mcp-tools/10): the scopes sess_agent and sess_invoke are listed under.
   'AGENTS_SCOPE',
   'INVOKE_SCOPE',
+  // Changed expectation (sess-mcp-tools/10, receipts): the scope sess_receipts is listed under.
+  'RECEIPTS_SCOPE',
   'ANSWER_CONSENT_LINE',
   'ANSWER_RECORD_SCHEMA',
   'ANSWER_RECOVERY_HEADROOM',

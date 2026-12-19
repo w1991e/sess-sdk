@@ -21,6 +21,7 @@ import {
   AGENT_TOOL,
   ANSWER_TOOL,
   INVOKE_TOOL,
+  RECEIPTS_TOOL,
   RECEIPT_CHECK,
   TOOLS,
   TOOL_CATALOG,
@@ -169,6 +170,8 @@ describe('listing.json artifacts', () => {
       'listings/plugin/skills/connect-and-run-an-agent/SKILL.md',
       'listings/plugin/skills/keep-an-inbox/SKILL.md',
       'README.md under Tools',
+      // Changed expectation (sess_receipts): its words and README row, unsigned, a fourth blocker.
+      'src/receipt-words.ts',
     ]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g)).toHaveLength(items.length);
@@ -421,7 +424,18 @@ describe('listing.json artifacts', () => {
     expect(listed).toEqual(['sess_ask', ...names.filter((n) => n !== 'sess_ask')]);
     // Changed expectation (sess-mcp-tools/10): sess_agent and sess_invoke follow sess_answer, each
     // listed only where the connection holds its scope.
-    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name, AGENT_TOOL.name, INVOKE_TOOL.name]);
+    // Changed expectation (sess-mcp-tools/10, receipts): sess_receipts follows sess_invoke, listed
+    // only where the connection holds its scope.
+    expect(names).toEqual([
+      ...TOOL_NAMES,
+      ANSWER_TOOL.name,
+      AGENT_TOOL.name,
+      INVOKE_TOOL.name,
+      RECEIPTS_TOOL.name,
+    ]);
+    expect(readme).toContain(
+      '\n- `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
+    );
     expect(readme).toContain(
       '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
     );
@@ -522,13 +536,15 @@ describe('listing.json artifacts', () => {
     // Claude's connector form: its tool row and its scope.
     const claude = JSON.parse(files.get('listings/claude-connector.json')!);
     expect(claude.tools.at(-1)).toMatchObject({ name: 'sess_synthetic', title, readOnlyHint: true });
-    // Changed expectation (sess-mcp-tools/10): the two scopes of sess_agent and sess_invoke.
+    // Changed expectation (sess-mcp-tools/10): the two scopes of sess_agent and sess_invoke, and
+    // the scope of sess_receipts.
     expect(claude.authentication.scopes).toEqual([
       'sess:interact',
       'sess:inboxes',
       'sess:answer',
       'sess:agents',
       'sess:invoke',
+      'sess:receipts',
       'sess:synthetic',
     ]);
     // A synthetic skill naming it is accepted in the bundle by its declaration alone.

@@ -62,6 +62,9 @@ export const ADAPTER_ERROR_CODES = [
   'START_UNCERTAIN',
   /** The start was definitely not made, and its start_id is spent. */
   'START_NOT_MADE',
+  // sess_receipts (sess-mcp-tools/10).
+  /** Sess refused the read: the workspace is switched off. */
+  'WORKSPACE_SUSPENDED',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
@@ -197,6 +200,10 @@ export const DIAGNOSTIC_EVENTS = [
   'start_recovered',
   'start_unknown',
   'start_refused',
+  // sess_receipts: the operation and the state or code only; never an ID, a cursor or a file.
+  'receipts_read',
+  'receipts_refused',
+  'receipts_file_too_large',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 

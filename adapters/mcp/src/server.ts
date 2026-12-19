@@ -28,6 +28,8 @@ import { ANSWER_MESSAGES } from './answer-words.js';
 import { answeringAvailable } from './answer-sdk.js';
 import { AGENT_MESSAGES, AGENT_TOOL_NAME, INVOKE_TOOL_NAME } from './agent-words.js';
 import { parseAgentArgs, parseInvokeArgs } from './agents.js';
+import { RECEIPT_MESSAGES, RECEIPTS_TOOL_NAME } from './receipt-words.js';
+import { parseReceiptsArgs } from './receipts.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
@@ -165,6 +167,12 @@ export interface ToolServerOptions {
    * from. Otherwise as `agents`.
    */
   invoking?: boolean;
+  /**
+   * Whether sess_receipts is listed and callable: a hosted connection only where reading receipts
+   * is turned on, its grant holds RECEIPTS_SCOPE and the client has the evidence reads. Otherwise
+   * as `agents`; the local server never lists it.
+   */
+  receipts?: boolean;
 }
 
 /**
@@ -179,6 +187,7 @@ export function buildToolServer({
   answering = false,
   agents = false,
   invoking = false,
+  receipts = false,
 }: ToolServerOptions): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
@@ -186,14 +195,23 @@ export function buildToolServer({
   );
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
-    tools: listedTools({ answering, agents, invoking }).map((tool) => structuredClone(tool)) as never,
+    tools: listedTools({ answering, agents, invoking, receipts }).map((tool) =>
+      structuredClone(tool),
+    ) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;
     const isAnswer = name === ANSWER_TOOL_NAME;
     const isAgent = name === AGENT_TOOL_NAME;
     const isInvoke = name === INVOKE_TOOL_NAME;
-    if (!isAnswer && !isAgent && !isInvoke && !(TOOL_NAMES as readonly string[]).includes(name)) {
+    const isReceipts = name === RECEIPTS_TOOL_NAME;
+    if (
+      !isAnswer &&
+      !isAgent &&
+      !isInvoke &&
+      !isReceipts &&
+      !(TOOL_NAMES as readonly string[]).includes(name)
+    ) {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, UNKNOWN_TOOL_MESSAGE);
     }
     const signal = shutdown ? AbortSignal.any([ctx.mcpReq.signal, shutdown]) : ctx.mcpReq.signal;
@@ -210,6 +228,19 @@ export function buildToolServer({
       }
       try {
         return structured(await adapter.answerLink(parseAnswerArgs(raw), signal));
+      } catch (error) {
+        return toolFailure(name, error);
+      }
+    }
+    if (isReceipts) {
+      // Checked before the arguments are read: a connection without the permission reads nothing,
+      // and no other credential is tried in its place.
+      if (!receipts) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_ALLOWED' });
+        return failure(new AdapterError('NOT_ALLOWED', RECEIPT_MESSAGES.notAllowed));
+      }
+      try {
+        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal));
       } catch (error) {
         return toolFailure(name, error);
       }
@@ -288,6 +319,8 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   agents?: boolean;
   /** Lists and allows sess_invoke (ToolServerOptions.invoking). Default false. */
   invoking?: boolean;
+  /** Lists and allows sess_receipts (ToolServerOptions.receipts). Default false. */
+  receipts?: boolean;
 };
 
 export interface SessMcpServer {
@@ -307,7 +340,13 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
       (line) => process.stderr.write(line),
       () => adapter?.secrets() ?? [],
     );
-  const { answering = false, agents = false, invoking = false, ...adapterOptions } = options;
+  const {
+    answering = false,
+    agents = false,
+    invoking = false,
+    receipts = false,
+    ...adapterOptions
+  } = options;
   adapter = new SessMcpAdapter({ ...adapterOptions, diagnostics } as AdapterOptions);
   const server = buildToolServer({
     adapter,
@@ -316,6 +355,7 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
     answering,
     agents,
     invoking,
+    receipts,
     ...(options.shutdown ? { shutdown: options.shutdown } : {}),
   });
   return { server, adapter, connect: (transport) => server.connect(guardTransport(transport, flagged)) };
