@@ -21,6 +21,9 @@ import {
   VERIFY_MESSAGES,
   VERIFY_NOTES,
   VERIFY_OUTCOME_LINES,
+  verifyTextTooLong,
+  verifyTooLarge,
+  type VerifySizes,
 } from './verify-words.js';
 
 /** The SDK export sess_verify uses (@sess.si/sdk 0.12.0). */
@@ -49,6 +52,45 @@ export interface VerifyArgs {
 
 /** The base64 length that decodes to at most VERIFY_MAX_BYTES. */
 export const VERIFY_MAX_BASE64_CHARS = Math.ceil(VERIFY_MAX_BYTES / 3) * 4;
+
+/** How large a file a server takes: decoded bytes, `content` characters and `content_base64` length. */
+export interface VerifyBounds extends VerifySizes {
+  maxBase64Chars: number;
+}
+
+/** A local server (stdio): VERIFY_MAX_BYTES either way (the public check routes' own bound). */
+export const LOCAL_VERIFY_BOUNDS: VerifyBounds = Object.freeze({
+  maxBytes: VERIFY_MAX_BYTES,
+  maxContentChars: VERIFY_MAX_BYTES,
+  maxBase64Chars: VERIFY_MAX_BASE64_CHARS,
+});
+
+/**
+ * Room a hosted request body keeps for everything but the file: the JSON-RPC envelope, the tool's
+ * name, `expected` (five values of at most 128 characters) and a host's `_meta`.
+ */
+export const HOSTED_ENVELOPE_BYTES = 16 * 1024;
+/** JSON writes one UTF-16 code unit as at most six bytes (`\uXXXX`). */
+const JSON_BYTES_PER_CHAR = 6;
+
+/**
+ * The bounds a hosted connection takes, from its transport's request body bound (maxBodyBytes),
+ * so that any call within them reaches the tool and is never refused by the transport: base64
+ * within the room left after the envelope, and text whose JSON form, at six bytes a character at
+ * worst, fits it too. Never more than a local server's. Undefined when the room is too small to be
+ * of use (sess_verify is then not offered).
+ */
+export function hostedVerifyBounds(maxBodyBytes: number): VerifyBounds | undefined {
+  const room = maxBodyBytes - HOSTED_ENVELOPE_BYTES;
+  if (!Number.isSafeInteger(room) || room < 4 * 1024) return undefined;
+  const maxBase64Chars = Math.min(VERIFY_MAX_BASE64_CHARS, Math.floor(room / 4) * 4);
+  return Object.freeze({
+    maxBytes: Math.min(VERIFY_MAX_BYTES, (maxBase64Chars / 4) * 3),
+    maxContentChars: Math.min(VERIFY_MAX_BYTES, Math.floor(room / JSON_BYTES_PER_CHAR)),
+    maxBase64Chars,
+  });
+}
+
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const ARGUMENT_KEYS = ['content', 'content_base64', 'expected'];
@@ -62,31 +104,36 @@ const isPlain = (v: unknown): v is Record<string, unknown> =>
 const label = (key: string) => (/^[A-Za-z0-9_]{1,40}$/.test(key) ? key : '?');
 
 /** Reads sess_verify's arguments; refuses anything else before any byte is checked or sent. */
-export function parseVerifyArgs(raw: unknown): VerifyArgs {
+export function parseVerifyArgs(raw: unknown, bounds: VerifyBounds = LOCAL_VERIFY_BOUNDS): VerifyArgs {
   const a = raw === undefined ? {} : raw;
   if (!isPlain(a)) invalid('arguments: must be an object');
   for (const key of Object.keys(a))
     if (!ARGUMENT_KEYS.includes(key)) invalid(`arguments: unknown property "${label(key)}"`);
   const given = ['content', 'content_base64'].filter((k) => a[k] !== undefined);
   if (given.length !== 1) invalid(VERIFY_MESSAGES.oneInput);
+  const tooLarge = verifyTooLarge(bounds.maxBytes);
   let bytes: Uint8Array;
   let text: string | undefined;
   if (a.content !== undefined) {
     if (typeof a.content !== 'string' || a.content.length === 0)
       invalid('content: must be a non-empty string');
+    if (a.content.length > bounds.maxContentChars)
+      invalid(
+        bounds.maxContentChars < bounds.maxBytes ? verifyTextTooLong(bounds.maxContentChars) : tooLarge,
+      );
     // A string's UTF-8 length is at most three bytes a code unit: count only when it may be over.
-    if (a.content.length * 3 > VERIFY_MAX_BYTES && Buffer.byteLength(a.content, 'utf8') > VERIFY_MAX_BYTES)
-      invalid(VERIFY_MESSAGES.tooLarge);
+    if (a.content.length * 3 > bounds.maxBytes && Buffer.byteLength(a.content, 'utf8') > bounds.maxBytes)
+      invalid(tooLarge);
     text = a.content;
     bytes = Buffer.from(text, 'utf8');
   } else {
     const b64 = a.content_base64;
     if (typeof b64 !== 'string' || b64.length === 0) invalid('content_base64: must be a non-empty string');
     // Bounded before anything is decoded or allocated.
-    if (b64.length > VERIFY_MAX_BASE64_CHARS) invalid(VERIFY_MESSAGES.tooLarge);
+    if (b64.length > bounds.maxBase64Chars) invalid(tooLarge);
     if (b64.length % 4 !== 0 || !BASE64.test(b64)) invalid(VERIFY_MESSAGES.badBase64);
     bytes = Buffer.from(b64, 'base64');
-    if (bytes.length > VERIFY_MAX_BYTES) invalid(VERIFY_MESSAGES.tooLarge);
+    if (bytes.length > bounds.maxBytes) invalid(tooLarge);
   }
   const expected: VerifyArgs['expected'] = {};
   if (a.expected !== undefined) {
@@ -188,6 +235,8 @@ export interface ReceiptVerifierOptions {
   fetch?: FetchLike;
   /** The current time in milliseconds (default: Date.now). */
   now?: () => number;
+  /** How large a file this server takes (default: a local server's, LOCAL_VERIFY_BOUNDS). */
+  bounds?: VerifyBounds;
 }
 
 export class ReceiptVerifier {
@@ -196,6 +245,11 @@ export class ReceiptVerifier {
   constructor(options: ReceiptVerifierOptions) {
     this.#options = options;
     this.#sdk = options.sdk ?? sdk;
+  }
+
+  /** How large a file this server takes: its tool schema and its argument check use these. */
+  get bounds(): VerifyBounds {
+    return this.#options.bounds ?? LOCAL_VERIFY_BOUNDS;
   }
 
   /** Whether the tool can be listed: the SDK has `checkReceiptFile`. */
@@ -232,6 +286,7 @@ function finish(v: FileCheck): VerifyResult {
   const lines: string[] = [VERIFY_OUTCOME_LINES[v.outcome]];
   if (v.reason === 'newer') lines.push(VERIFY_NOTES.newer);
   if (v.eligible_now === 'expired') lines.push(VERIFY_NOTES.expired);
+  if (v.eligible_now === 'no' && v.genuine_at_signing === 'yes') lines.push(VERIFY_NOTES.notUsable);
   if (v.content === 'not_included' || v.content === 'partial') lines.push(VERIFY_NOTES.noContent);
   if (v.rounds === 'not_established' && (v.kind === 'kept_file' || v.kind === 'receipt_pdf'))
     lines.push(VERIFY_NOTES.roundsNotEstablished);

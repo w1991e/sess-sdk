@@ -24,7 +24,7 @@ import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } fro
 import { SERVER_NAME, buildToolServer, failure } from './server.js';
 import { grantBinding, sameBinding, type GrantBinding, type HandleStore } from './store.js';
 import { USER_AGENT } from './user-agent.js';
-import { ReceiptVerifier } from './verify.js';
+import { ReceiptVerifier, hostedVerifyBounds, type VerifyBounds } from './verify.js';
 import { VERSION } from './version.js';
 
 export {
@@ -162,10 +162,11 @@ export interface SessMcpHttpHandlerOptions {
   createLinks?: () => LinkOperations | undefined;
   /**
    * Test seam: sess_verify's checker in place of the default, which trusts `receiptIssuer` (else
-   * `apiOrigin`) and its published keys. sess_verify uses no principal credential, store or scope
-   * of its own; it is listed for every grant once the SDK's verifiers load.
+   * `apiOrigin`), its key history and its published keys; it is given the sizes this transport
+   * takes (hostedVerifyBounds of maxBodyBytes). sess_verify uses no principal credential, store or
+   * scope of its own; it is listed for every grant once the SDK has checkReceiptFile.
    */
-  createVerifier?: () => ReceiptVerifier | undefined;
+  createVerifier?: (bounds: VerifyBounds) => ReceiptVerifier | undefined;
   /**
    * Optional (sess_invoke): the exact origin this endpoint starts agents from, sent as each start's
    * `Origin` and the audience of every start grant it asks for: the MCP resource's own origin.
@@ -326,11 +327,17 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
   const links = options.createLinks
     ? options.createLinks()
     : sdkLinkOperations({ allowInsecureLocalhost: options.allowInsecureLocalhost === true } as AdapterConfig);
-  // sess_verify: one checker for every grant, trusting the configured issuer only.
+  // sess_verify: one checker for every grant, trusting the configured issuer only, taking files of
+  // the sizes this transport's request body bound lets through (hostedVerifyBounds), so a call
+  // within them is never refused by the transport. None when the bound leaves too little room.
   const receiptIssuer = options.receiptIssuer ?? apiOrigin;
-  const verifier = options.createVerifier
-    ? options.createVerifier()
-    : new ReceiptVerifier({ issuer: () => receiptIssuer });
+  const verifyBounds = hostedVerifyBounds(maxBodyBytes);
+  const verifier =
+    verifyBounds === undefined
+      ? undefined
+      : options.createVerifier
+        ? options.createVerifier(verifyBounds)
+        : new ReceiptVerifier({ issuer: () => receiptIssuer, bounds: verifyBounds });
   const answeringFor = (principal: PrincipalContext): boolean =>
     typeof options.answerStore === 'function' &&
     links !== undefined &&

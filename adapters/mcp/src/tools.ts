@@ -34,13 +34,12 @@ import {
 } from './agent-words.js';
 import { AGENT_ACTIONS, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
 import {
-  VERIFY_DESCRIPTION,
   VERIFY_FIELD_LINES as VF,
-  VERIFY_MAX_BYTES,
   VERIFY_TITLE,
   VERIFY_TOOL_NAME,
+  verifyDescription,
 } from './verify-words.js';
-import { VERIFY_MAX_BASE64_CHARS } from './verify.js';
+import { LOCAL_VERIFY_BOUNDS, type VerifyBounds } from './verify.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -1626,50 +1625,63 @@ export const verifyResultSchema = {
   },
 };
 
-/** sess_verify. Its words are proposals (src/verify-words.ts). */
-export const VERIFY_TOOL = {
-  name: VERIFY_TOOL_NAME,
-  title: VERIFY_TITLE,
-  description: VERIFY_DESCRIPTION,
-  // Exactly one of content and content_base64; parseVerifyArgs refuses any other mix.
-  inputSchema: {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      // At most VERIFY_MAX_BYTES in UTF-8, so never more code points than that.
-      content: { type: 'string', minLength: 1, maxLength: VERIFY_MAX_BYTES, description: VF.content },
-      content_base64: {
-        type: 'string',
-        minLength: 1,
-        maxLength: VERIFY_MAX_BASE64_CHARS,
-        description: VF.content_base64,
-      },
-      expected: {
-        type: 'object',
-        additionalProperties: false,
-        description: VF.expected,
-        properties: {
-          workspace_id: idSchema,
-          session_id: idSchema,
-          event_id: idSchema,
-          revision: { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision },
-          action_id: idSchema,
+/**
+ * sess_verify with the sizes a server takes (VerifyBounds): a local server's (VERIFY_TOOL), or a
+ * hosted connection's, which its transport's request body bound decides (hostedVerifyBounds). Its
+ * words are proposals (src/verify-words.ts).
+ */
+export function verifyTool(bounds: VerifyBounds) {
+  return {
+    name: VERIFY_TOOL_NAME,
+    title: VERIFY_TITLE,
+    description: verifyDescription(bounds),
+    // Exactly one of content and content_base64; parseVerifyArgs refuses any other mix.
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        content: {
+          type: 'string',
+          minLength: 1,
+          maxLength: bounds.maxContentChars,
+          description: VF.content,
+        },
+        content_base64: {
+          type: 'string',
+          minLength: 1,
+          maxLength: bounds.maxBase64Chars,
+          description: VF.content_base64,
+        },
+        expected: {
+          type: 'object',
+          additionalProperties: false,
+          description: VF.expected,
+          properties: {
+            workspace_id: idSchema,
+            session_id: idSchema,
+            event_id: idSchema,
+            revision: { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision },
+            action_id: idSchema,
+          },
         },
       },
     },
-  },
-  outputSchema: verifyResultSchema,
-  // It reads only what it is given and changes nothing; it fetches the issuer's public keys (and
-  // sends a receipt record to the issuer's public check), so the world is open.
-  annotations: {
-    title: VERIFY_TITLE,
-    readOnlyHint: true,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: true,
-  },
-  _meta: meta,
-} as const;
+    outputSchema: verifyResultSchema,
+    // It reads only what it is given and changes nothing; it fetches the issuer's public keys and
+    // their history (and sends a receipt record to the issuer's public check), so the world is open.
+    annotations: {
+      title: VERIFY_TITLE,
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    _meta: meta,
+  } as const;
+}
+
+/** sess_verify on a local server (LOCAL_VERIFY_BOUNDS): the catalog's declaration of it. */
+export const VERIFY_TOOL = verifyTool(LOCAL_VERIFY_BOUNDS);
 
 /** The OAuth scope every tool needs on a hosted connection. */
 export const INTERACT_SCOPE = 'sess:interact';

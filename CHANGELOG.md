@@ -30,10 +30,13 @@ Proposed; not yet signed.
   does, from its bytes or text: a decision bundle, a kept file, a receipt PDF from Sess (by the
   signed record inside it, never its pages), a closing receipt, or a receipt record. It returns one
   result with `genuine_at_signing`, `eligible_now`, `content` and `rounds` reported apart, and an
-  `outcome` of `verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`. It trusts
-  only the issuer you pass and the keys that issuer publishes, never keys in the file; it sends no
-  credential and fetches nothing the file names. A receipt shows what Sess accepted from someone
-  holding the link, not who answered or that anything was done afterwards.
+  `outcome` of `verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`. Genuine
+  when signed is judged under the issuer's receipt key history (a receipt signed by a key since
+  retired is genuine, though no longer usable now; a history that cannot be read is `unavailable`,
+  never a refusal), usable now under the keys it publishes today. It trusts only the issuer you pass
+  and the key material that issuer publishes, never keys in the file; it sends no credential and
+  fetches nothing the file names. A receipt shows what Sess accepted from someone holding the link,
+  not who answered or that anything was done afterwards.
 
 ## 0.11.0 — 2026-12-18
 

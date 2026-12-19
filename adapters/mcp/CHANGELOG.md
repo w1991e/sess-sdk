@@ -15,12 +15,14 @@ Starting a connected agent at its address needs an `@sess.si/sdk` with `readLink
 A tenth tool, `sess_verify`, needs no scope of its own and is listed wherever the `@sess.si/sdk`
 has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
 
-- `sess_verify` (proposed, not yet signed) checks a receipt you give it, as text or base64 up to
-  2 MiB: a decision bundle, a kept file, a receipt PDF from Sess, a closing receipt or a receipt
-  record. It reports separately whether the record was genuine when signed, whether it is usable
-  now, whether the content matches what was signed and whether the file holds every answer, with
-  an outcome of `verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`. It is
-  read-only, uses no workspace credential and needs no new permission.
+- `sess_verify` (proposed, not yet signed) checks a receipt you give it, as text or base64 (up to
+  2 MiB on a local server; up to 180 KB as base64 or 40,960 characters as text on a hosted
+  connection, so that its request always fits): a decision bundle, a kept file, a receipt PDF from
+  Sess, a closing receipt or a receipt record. It reports separately whether the record was genuine
+  when signed (under the issuer's receipt key history, so a key since retired still counts),
+  whether it is usable now, whether the content matches what was signed and whether the file holds
+  every answer, with an outcome of `verified`, `invalid`, `partially_checked`, `unsupported` or
+  `unavailable`. It is read-only, uses no workspace credential and needs no new permission.
 - `sess_agent` manages your workspace's connected agents with this connection's own credential,
   listed only where the connection allows `sess:agents`: `list`, `status`, `register`, `verify`,
   `update`, `share` and `unshare`. A registered agent stays private and cannot be started until it

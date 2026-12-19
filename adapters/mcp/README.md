@@ -284,13 +284,16 @@ and `input`: you get the same run, never a second one.
 In 0.12.0, not yet published (proposed words, not yet signed): `sess_verify` (Check a Sess receipt)
 checks a receipt you give it: a decision bundle, a kept file, a receipt PDF from Sess, a closing
 receipt or a receipt record. Give the file as `content` (text) or `content_base64` (its bytes, for
-a PDF), up to 2 MiB, and optionally `expected` (`workspace_id`, `session_id`, `event_id`,
-`revision`, `action_id`). It returns `verification`: the `outcome` (`verified`, `invalid`,
-`partially_checked`, `unsupported` or `unavailable`) and, each on its own, `genuine_at_signing`,
-`eligible_now`, `content` and `rounds`. It never opens a link or a path and uses no workspace
-credential: it fetches the issuer's published receipt keys, and sends a receipt record (which holds
-no question or answer) to the issuer's public check. It is read-only and needs no permission beyond
-`sess:interact`. A receipt shows what Sess accepted from someone holding the link, not who answered
+a PDF), up to 2 MiB on a local server; a hosted connection takes up to 180 KB as `content_base64`
+or 40,960 characters as `content`, so that its request always fits. Optionally give `expected`
+(`workspace_id`, `session_id`, `event_id`, `revision`, `action_id`). It returns `verification`: the
+`outcome` (`verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`) and, each on
+its own, `genuine_at_signing`, `eligible_now`, `content` and `rounds`. Genuine when signed is judged
+under the issuer's receipt key history, so a receipt signed by a key since retired is still
+genuine, though no longer usable now. It never opens a link or a path and uses no workspace
+credential: it fetches the issuer's published receipt keys and their history, and sends a receipt
+record (which holds no question or answer) to the issuer's public check. It is read-only and needs
+no permission beyond `sess:interact`. A receipt shows what Sess accepted from someone holding the link, not who answered
 or that anything was done afterwards.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`

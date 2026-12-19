@@ -12,9 +12,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
-import { TOOL_CATALOG, VERIFY_TOOL, listedTools } from '../src/tools.js';
+import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
+import { TOOL_CATALOG, VERIFY_TOOL, listedTools, verifyTool } from '../src/tools.js';
 import {
+  LOCAL_VERIFY_BOUNDS,
   ReceiptVerifier,
+  hostedVerifyBounds,
   VERIFY_MAX_BASE64_CHARS,
   parseVerifyArgs,
   verifyingAvailable,
@@ -27,6 +30,8 @@ import {
   VERIFY_MESSAGES,
   VERIFY_NOTES,
   VERIFY_OUTCOME_LINES,
+  verifyTextTooLong,
+  verifyTooLarge,
 } from '../src/verify-words.js';
 import { env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
@@ -56,9 +61,14 @@ interface Corpus {
 interface PdfFixtures {
   classicPdf(body: string, objects: number[]): Uint8Array;
 }
+interface HistoryFixtures {
+  KEY_HISTORY_PATH: string;
+  corpusKeyHistory(o?: { retiredAt?: Date; withoutRetired?: boolean }): { keys: Record<string, unknown>[] };
+}
 let kept: KeptFixtures;
 let corpus: Corpus;
 let pdf: PdfFixtures;
+let histories: HistoryFixtures;
 /** The repository root's SDK source, whose `checkReceiptFile` the tool runs (0.12.0). */
 let rootSdk: Record<string, unknown>;
 beforeAll(async () => {
@@ -66,6 +76,9 @@ beforeAll(async () => {
   kept = (await import(/* @vite-ignore */ at('tests/fixtures/kept.ts'))) as KeptFixtures;
   corpus = (await import(/* @vite-ignore */ at('tests/fixtures/bundle/corpus-vectors.ts'))) as Corpus;
   pdf = (await import(/* @vite-ignore */ at('tests/fixtures/receipt-pdf/adversarial.ts'))) as PdfFixtures;
+  histories = (await import(
+    /* @vite-ignore */ at('tests/fixtures/receipt-key-history.ts')
+  )) as HistoryFixtures;
 });
 
 // ---- The recording network ------------------------------------------------------------------
@@ -77,7 +90,15 @@ interface Sent {
   body?: string;
 }
 type Route = (url: string, init: RequestInit) => Response | undefined;
-function network(route: Route = () => undefined) {
+/**
+ * The issuer's two documents: its published keys (current and previous), and its receipt key
+ * history, by default without the corpus `retired` key (a key the issuer never had), or `history`
+ * (null: the history cannot be had).
+ */
+function network(
+  route: Route = () => undefined,
+  history: unknown = histories.corpusKeyHistory({ withoutRetired: true }),
+) {
   const sent: Sent[] = [];
   const fetch = async (url: string, init: RequestInit) => {
     const headers = Object.fromEntries(new Headers(init.headers).entries());
@@ -90,11 +111,14 @@ function network(route: Route = () => undefined) {
     const answer = route(url, init);
     if (answer) return answer;
     if (url === keysUrl()) return Response.json({ keys: corpus.corpusPublicJwks('current') });
+    if (url === historyUrl())
+      return history === null ? new Response('', { status: 503 }) : Response.json(history);
     throw new Error(`no such address in this test: ${url}`);
   };
   return { sent, fetch };
 }
 const keysUrl = () => `${corpus.CORPUS_ISSUER}/.well-known/sess-receipt-keys.json`;
+const historyUrl = () => `${corpus.CORPUS_ISSUER}${histories.KEY_HISTORY_PATH}`;
 const archivalUrl = () => `${corpus.CORPUS_ISSUER}/v1/receipts/verify-archival`;
 
 function verifierWith(net = network(), issuer?: string) {
@@ -112,11 +136,14 @@ async function check(args: Record<string, unknown>, net = network()) {
   const result = await verifier.verify(parseVerifyArgs(args));
   return { v: result.verification, sent: net.sent, result };
 }
-/** Every request was the published keys, a GET with no credential, no cookie and no body. */
+/**
+ * Every request was the issuer's key history or its published keys (one of each per check), a GET
+ * with no credential, no cookie and no body.
+ */
 function onlyKeys(sent: Sent[]) {
-  expect(sent.length).toBeLessThanOrEqual(1);
   for (const s of sent) {
-    expect(s).toMatchObject({ url: keysUrl(), method: 'GET' });
+    expect([historyUrl(), keysUrl()]).toContain(s.url);
+    expect(s.method).toBe('GET');
     expect(s.body).toBeUndefined();
     expect(Object.keys(s.headers).filter((h) => /authorization|cookie|api-key/i.test(h))).toEqual([]);
   }
@@ -286,7 +313,8 @@ describe('a decision bundle', () => {
     ]);
     expect(v.summary).toBe(VERIFY_OUTCOME_LINES.verified);
     onlyKeys(sent);
-    expect(sent).toHaveLength(1);
+    // Changed expectation (key history): the history, then the published keys, one GET each.
+    expect(sent.map((s) => s.url)).toEqual([historyUrl(), keysUrl()]);
     // The result validates against the tool's own output schema's required members.
     for (const k of VERIFY_TOOL.outputSchema.properties.verification.required) expect(v).toHaveProperty(k);
     expect(Object.keys(result)).toEqual(['verification']);
@@ -363,7 +391,50 @@ describe('a decision bundle', () => {
     expect(right.v.outcome).toBe('verified');
   });
 
-  it('missing key: signed with a key the issuer does not publish; a key carried in the file is never trusted', async () => {
+  it('a key since retired: genuine when signed (its key history), not usable now (no longer published)', async () => {
+    const receipt = await kept.roundReceipt(1, {
+      key: 'retired',
+      acceptedAt: new Date(Date.now() - 7_200_000),
+      expiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const { v, sent } = await check(
+      { content: json(kept.bundleOf(receipt)) },
+      network(undefined, histories.corpusKeyHistory()),
+    );
+    expect(v).toMatchObject({
+      outcome: 'verified',
+      reason: null,
+      genuine_at_signing: 'yes',
+      eligible_now: 'no',
+      content: 'verified',
+    });
+    expect(v.answers[0]!.decision).toBeDefined();
+    expect(v.summary).toContain(VERIFY_NOTES.notUsable);
+    onlyKeys(sent);
+    // Signed after the key's retirement: outside its window, so not genuine.
+    const late = await kept.roundReceipt(1, { ...future, key: 'retired' });
+    expect(
+      (await check({ content: json(kept.bundleOf(late)) }, network(undefined, histories.corpusKeyHistory())))
+        .v,
+    ).toMatchObject({ outcome: 'invalid', reason: 'key_window', genuine_at_signing: 'no' });
+  });
+
+  it('key history unreachable: unavailable, never invalid, and nothing else is sent', async () => {
+    const net = network(undefined, null);
+    const { v } = await check({ content: json(await genuineBundle()) }, net);
+    expect(v).toMatchObject({
+      outcome: 'unavailable',
+      reason: 'key_trust_unavailable',
+      genuine_at_signing: 'not_checked',
+      eligible_now: 'not_checked',
+      sent: 'key_request',
+    });
+    expect(v.summary).toBe(VERIFY_OUTCOME_LINES.unavailable);
+    expect(net.sent.map((s) => s.url)).toEqual([historyUrl()]);
+    onlyKeys(net.sent);
+  });
+
+  it('missing key: signed with a key unknown to the key history; a key carried in the file is never trusted', async () => {
     const receipt = await kept.roundReceipt(1, { ...future, key: 'retired' });
     const own = { ...kept.bundleOf(receipt), keys: { keys: corpus.corpusPublicJwks('retired') } };
     const { v, sent } = await check({ content: json(own) });
@@ -760,10 +831,15 @@ describe('trust and lookups', () => {
   it('trusts only the configured issuer: a receipt of another issuer is not genuine here', async () => {
     const content = json(await genuineBundle());
     const other = 'https://other-issuer.test';
+    // The other issuer publishes the same keys and a history of its own, naming itself.
+    const otherHistory = histories.corpusKeyHistory({ withoutRetired: true });
+    for (const k of otherHistory.keys) k.issuer = other;
     const net = network((url) =>
       url === `${other}/.well-known/sess-receipt-keys.json`
         ? Response.json({ keys: corpus.corpusPublicJwks('current') })
-        : undefined,
+        : url === `${other}${histories.KEY_HISTORY_PATH}`
+          ? Response.json(otherHistory)
+          : undefined,
     );
     const { verifier } = verifierWith(net, other);
     const { verification: v } = await verifier.verify(parseVerifyArgs({ content }));
@@ -879,8 +955,8 @@ describe('sess_verify on a server', () => {
         return who.sessCredential;
       },
       overrides: {
-        createVerifier: () =>
-          new ReceiptVerifier({ issuer: () => corpus.CORPUS_ISSUER, fetch: net.fetch, sdk: rootSdk }),
+        createVerifier: (bounds) =>
+          new ReceiptVerifier({ issuer: () => corpus.CORPUS_ISSUER, fetch: net.fetch, sdk: rootSdk, bounds }),
       },
     });
     try {
@@ -898,6 +974,64 @@ describe('sess_verify on a server', () => {
       expect((failed.structuredContent as VerifyResult).verification.outcome).toBe('unsupported');
       expect(read).toEqual([]);
       onlyKeys(net.sent);
+      await client.close();
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('hosted: the sizes it lists are what the transport lets through; one over is the tool’s refusal, never the transport’s', async () => {
+    const bounds = hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!;
+    // 256 KiB less 16 KiB of envelope room: 245,760 base64 characters (180 KB), or 40,960
+    // characters of text (six bytes a character at worst once written as JSON).
+    expect(DEFAULT_MAX_BODY_BYTES).toBe(262_144);
+    expect(bounds).toEqual({ maxBytes: 184_320, maxContentChars: 40_960, maxBase64Chars: 245_760 });
+    expect(hostedVerifyBounds(64 * 1024 * 1024)).toEqual(LOCAL_VERIFY_BOUNDS);
+    expect(hostedVerifyBounds(16 * 1024)).toBeUndefined();
+    const net = network();
+    const h = await startHttp({
+      overrides: {
+        createVerifier: (b) =>
+          new ReceiptVerifier({
+            issuer: () => corpus.CORPUS_ISSUER,
+            fetch: net.fetch,
+            sdk: rootSdk,
+            bounds: b,
+          }),
+      },
+    });
+    try {
+      const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
+      const tool = (await client.listTools()).tools.find((t) => t.name === 'sess_verify')!;
+      expect(tool).toEqual(JSON.parse(JSON.stringify(verifyTool(bounds))));
+      expect(tool.inputSchema.properties!.content).toMatchObject({ maxLength: 40_960 });
+      expect(tool.inputSchema.properties!.content_base64).toMatchObject({ maxLength: 245_760 });
+      expect(tool.description).toContain(
+        'up to 180 KB as content_base64, or up to 40,960 characters as content',
+      );
+      const call = (args: Record<string, unknown>) =>
+        client.callTool({ name: 'sess_verify', arguments: args });
+      // At the bounds, at their worst: reaches the tool (a result, not a transport refusal).
+      const b64 = await call({ content_base64: 'A'.repeat(bounds.maxBase64Chars) });
+      expect((b64.structuredContent as VerifyResult).verification).toMatchObject({
+        outcome: 'unsupported',
+        sent: 'nothing',
+      });
+      const text = await call({ content: '\u0001'.repeat(bounds.maxContentChars) });
+      expect((text.structuredContent as VerifyResult).verification.outcome).toBe('unsupported');
+      // One over: the tool's own refusal, saying what to do.
+      const overB64 = await call({ content_base64: 'A'.repeat(bounds.maxBase64Chars + 4) });
+      expect(overB64.isError).toBe(true);
+      expect(JSON.parse((overB64.content as { text: string }[])[0]!.text).error).toMatchObject({
+        code: 'INVALID_ARGUMENTS',
+        message: verifyTooLarge(bounds.maxBytes),
+      });
+      const overText = await call({ content: '\u0001'.repeat(bounds.maxContentChars + 1) });
+      expect(JSON.parse((overText.content as { text: string }[])[0]!.text).error).toMatchObject({
+        code: 'INVALID_ARGUMENTS',
+        message: verifyTextTooLong(bounds.maxContentChars),
+      });
+      expect(net.sent).toEqual([]);
       await client.close();
     } finally {
       await h.close();

@@ -22,6 +22,7 @@ import {
   REWAIT_RULE,
   TOOL_NAMES,
   listedTools,
+  verifyTool,
   type ToolName,
 } from './tools.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
@@ -197,8 +198,9 @@ export function buildToolServer({
   const verifying = async () => (verifier ? verifier.ready() : false);
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
+    // sess_verify with the sizes this server takes (a hosted connection's are its transport's).
     tools: listedTools({ answering, agents, invoking, verifying: await verifying() }).map((tool) =>
-      structuredClone(tool),
+      structuredClone(tool.name === VERIFY_TOOL_NAME && verifier ? verifyTool(verifier.bounds) : tool),
     ) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
@@ -229,7 +231,7 @@ export function buildToolServer({
         return failure(new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notAvailable));
       }
       try {
-        return structured(await verifier.verify(parseVerifyArgs(raw)));
+        return structured(await verifier.verify(parseVerifyArgs(raw, verifier.bounds)));
       } catch (error) {
         return toolFailure(name, error);
       }

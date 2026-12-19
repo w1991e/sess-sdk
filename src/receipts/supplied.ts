@@ -1,9 +1,17 @@
 // checkReceiptFile: an independent check of a receipt file someone supplies, with the SDK's own
-// verifiers and the trusted issuer's published keys only. It is the check `sess verify` makes,
-// given bytes rather than a path, and returned as one typed result with no sentences.
+// verifiers and the trusted issuer's published key material only. It is the check `sess verify`
+// makes, given bytes rather than a path, and returned as one typed result with no sentences.
 //
-// - A decision bundle: checkReceiptAuthenticity (genuine, judged at the receipt's own signed time)
-//   and verifyDecisionBundle (valid now, judged at the given time).
+// Genuine and usable are two checks, reported apart:
+// - Genuine when signed (`genuine_at_signing`): the historical checks, checkReceiptAuthenticity and
+//   checkClosingAuthenticity, under the issuer's receipt key history, judged at the receipt's own
+//   signed time. A receipt signed by a key since retired is genuine when the history shows the key
+//   active then; a key the history does not hold is not; a history that cannot be had is
+//   unavailable, never a refusal.
+// - Usable now (`eligible_now`): verifyDecisionBundle under the issuer's currently published keys at
+//   the given time. A retired key is no longer among them, so its receipt is genuine but not usable.
+//
+// - A decision bundle: both checks.
 // - A kept file (keep-v1 to keep-v4), read by the same reader `sess verify` uses: each round with
 //   content as a decision bundle, and keep-v4's closing receipt with checkClosingAuthenticity over
 //   the file's round receipts in their order (complete round coverage).
@@ -14,9 +22,10 @@
 //   /v1/receipts/verify-archival, with no credential. A record holds no question or answer.
 //
 // Keys inside a file are never used. Nothing named in the file is fetched or read: the only
-// requests are one GET of `<issuer>/.well-known/sess-receipt-keys.json` and, for a receipt record,
-// that one POST. A file refused before its check sends nothing. A receipt shows what Sess accepted
-// from someone holding the link, never who answered or that anything was done afterwards.
+// requests are one GET each of `<issuer>/.well-known/sess-receipt-key-history.json` and
+// `<issuer>/.well-known/sess-receipt-keys.json`, or, for a receipt record, that one POST. A file
+// refused before its check sends nothing. A receipt shows what Sess accepted from someone holding
+// the link, never who answered or that anything was done afterwards.
 import { isKeptFile, MAX_KEPT_FILE_BYTES, readKeptFile, type KeptRead } from '../cli/kept.js';
 import { fetchPublishedKeys, keySetUrl, type FetchKeys } from '../cli/keys.js';
 import {
@@ -25,6 +34,7 @@ import {
   type ClosingAuthenticityCheck,
 } from './authenticity.js';
 import { verifyDecisionBundle, type ExpectedBundleContext } from './bundle.js';
+import { fetchReceiptKeyHistory, type ReceiptKeyHistory } from './key-history.js';
 import { extractReceiptPdfRecord } from './pdf-extract.js';
 import type { ReceiptKeySet } from './verify.js';
 
@@ -80,7 +90,10 @@ export interface ReceiptFileCheck {
   };
   issuer: string;
   checked_at: string;
-  /** What left this process: nothing, the key request, or the record to the issuer's public check. */
+  /**
+   * What left this process: nothing; `key_request`, the GETs of the issuer's receipt key history
+   * and published keys (no credential); or the record to the issuer's public check.
+   */
   sent: 'nothing' | 'key_request' | 'record_to_issuer';
 }
 
@@ -275,16 +288,26 @@ export async function checkReceiptFile(
     kept = read;
   }
 
+  // The key history decides "genuine when signed"; without it nothing is judged (never a refusal).
+  const read = await fetchReceiptKeyHistory(issuer, { fetch: fetchImpl });
+  if (!read.ok) return refused(c.kind, 'unavailable', 'key_trust_unavailable', base, 'key_request');
+  const history = read.history;
+  // The currently published keys decide "usable now".
   const published = await fetchPublishedKeys(keysUrl, fetchImpl);
   if (!published.ok) return refused(c.kind, 'unavailable', `keys_${published.why}`, base, 'key_request');
   const keys = published.keys;
 
   if (c.kind === 'decision_bundle') {
-    const round = await checkRound(c.bundle, 1, issuer, keys, now, contextOf(expected, true));
+    const round = await checkRound(c.bundle, 1, issuer, history, keys, now, contextOf(expected, true));
     const a = round.answer;
     return {
       kind: c.kind,
-      outcome: a.outcome === 'not_checked' ? 'partially_checked' : a.outcome,
+      outcome:
+        a.reason === 'key_trust_unavailable'
+          ? 'unavailable'
+          : a.outcome === 'not_checked'
+            ? 'partially_checked'
+            : a.outcome,
       reason: a.reason,
       genuine_at_signing: a.genuine_at_signing,
       eligible_now: a.eligible_now,
@@ -300,14 +323,15 @@ export async function checkReceiptFile(
   }
 
   if (c.kind === 'closing_receipt') {
-    const closing = await checkClosing(c.receipt, issuer, keys, expected, undefined);
+    const closing = await checkClosing(c.receipt, issuer, history, expected, undefined);
     const genuine = closing.valid;
     const newer = closing.reason === 'newer';
+    const untrusted = closing.reason === 'key_trust_unavailable';
     return {
       kind: c.kind,
-      outcome: genuine ? 'partially_checked' : newer ? 'unsupported' : 'invalid',
+      outcome: genuine ? 'partially_checked' : newer ? 'unsupported' : untrusted ? 'unavailable' : 'invalid',
       reason: genuine ? 'content_not_included' : closing.reason,
-      genuine_at_signing: newer ? 'not_checked' : genuine ? 'yes' : 'no',
+      genuine_at_signing: genuine ? 'yes' : notJudged(closing.reason) ? 'not_checked' : 'no',
       eligible_now: genuine ? 'not_applicable' : 'not_checked',
       content: genuine ? 'not_included' : 'not_checked',
       rounds: genuine ? 'not_established' : 'not_checked',
@@ -335,7 +359,7 @@ export async function checkReceiptFile(
               content: 'not_included',
             },
           }
-        : await checkRound(r.bundle, i + 1, issuer, keys, now, context),
+        : await checkRound(r.bundle, i + 1, issuer, history, keys, now, context),
     );
   const answers = rounds.map((r) => r.answer);
   let roundsStatus: ReceiptFileCheck['rounds'] = 'not_established';
@@ -345,7 +369,7 @@ export async function checkReceiptFile(
     const closing = await checkClosing(
       fileRead.closing,
       issuer,
-      keys,
+      history,
       expected,
       fileRead.rounds.map((r) => r.receipt),
     );
@@ -372,21 +396,28 @@ export async function checkReceiptFile(
     } else {
       roundsStatus = 'not_checked';
       closingReason =
-        closing.reason === 'newer' ? 'newer' : `closing_${closing.reason ?? 'receipt_malformed'}`;
+        closing.reason === 'newer' || closing.reason === 'key_trust_unavailable'
+          ? closing.reason
+          : `closing_${closing.reason ?? 'receipt_malformed'}`;
     }
   }
   const first = rounds.find((r) => r.bound)?.bound;
   if (!session && first) session = { session_id: first.session_id, workspace_id: first.workspace_id };
   const failed = answers.find((a) => a.outcome === 'invalid');
-  const closingFailed = closingReason !== null && closingReason !== 'newer';
+  const closingFailed =
+    closingReason !== null && closingReason !== 'newer' && closingReason !== 'key_trust_unavailable';
+  const untrusted =
+    closingReason === 'key_trust_unavailable' || answers.some((a) => a.reason === 'key_trust_unavailable');
   const outcome: ReceiptFileOutcome =
     failed || closingFailed
       ? 'invalid'
-      : answers.some((a) => a.outcome === 'unsupported') || closingReason === 'newer'
-        ? 'unsupported'
-        : answers.some((a) => a.outcome === 'not_checked')
-          ? 'partially_checked'
-          : 'verified';
+      : untrusted
+        ? 'unavailable'
+        : answers.some((a) => a.outcome === 'unsupported') || closingReason === 'newer'
+          ? 'unsupported'
+          : answers.some((a) => a.outcome === 'not_checked')
+            ? 'partially_checked'
+            : 'verified';
   const checked = answers.filter((a) => a.genuine_at_signing !== 'not_checked');
   const genuine: ReceiptFileGenuine = checked.some((a) => a.genuine_at_signing === 'no')
     ? 'no'
@@ -413,11 +444,13 @@ export async function checkReceiptFile(
   const reason =
     outcome === 'invalid'
       ? (failed?.reason ?? closingReason)
-      : outcome === 'unsupported'
-        ? 'newer'
-        : outcome === 'partially_checked'
-          ? 'content_not_included'
-          : null;
+      : outcome === 'unavailable'
+        ? 'key_trust_unavailable'
+        : outcome === 'unsupported'
+          ? 'newer'
+          : outcome === 'partially_checked'
+            ? 'content_not_included'
+            : null;
   return {
     kind: c.kind,
     outcome,
@@ -439,30 +472,47 @@ interface RoundCheck {
   bound?: { issuer: string; workspace_id: string; session_id: string };
 }
 
-/** One answer's bundle: genuine at signing, then valid now, each under the trusted keys only. */
+/**
+ * Reasons that leave "genuine when signed" undecided rather than refused: no key history to judge
+ * by, a key whose public material is withdrawn, or a newer format.
+ */
+const notJudged = (reason: string | null) =>
+  reason === 'key_trust_unavailable' ||
+  reason === 'key_withdrawn' ||
+  reason === 'newer' ||
+  reason === 'unsupported_version';
+
+/**
+ * One answer's bundle: genuine at signing under the issuer's key history (checkReceiptAuthenticity),
+ * then usable now under its currently published keys (verifyDecisionBundle).
+ */
 async function checkRound(
   bundle: unknown,
   n: number,
   issuer: string,
+  history: ReceiptKeyHistory,
   keys: ReceiptKeySet,
   now: Date,
   context: ExpectedBundleContext | undefined,
 ): Promise<RoundCheck> {
   const ctx = context ? { expectedContext: context } : {};
-  const auth = await checkReceiptAuthenticity(bundle, { issuer, trustedKeys: keys, ...ctx });
+  const auth = await checkReceiptAuthenticity(bundle, { issuer, keyHistory: history, ...ctx });
   if (!auth.valid || !auth.receipt) {
     const newer = auth.reason === 'unsupported_version';
+    const untrusted = auth.reason === 'key_trust_unavailable';
     return {
       answer: {
         answer: n,
-        outcome: newer ? 'unsupported' : 'invalid',
+        outcome: newer ? 'unsupported' : untrusted ? 'not_checked' : 'invalid',
         reason: newer ? 'newer' : (auth.reason ?? 'malformed'),
-        genuine_at_signing: newer ? 'not_checked' : 'no',
+        genuine_at_signing: notJudged(auth.reason) ? 'not_checked' : 'no',
         eligible_now: 'not_checked',
         content: auth.content === 'mismatch' ? 'mismatch' : 'not_checked',
       },
     };
   }
+  // Usable now: the same bundle under the keys the issuer publishes today. A key since retired is
+  // not among them, so a receipt it signed is genuine but not usable.
   const live = await verifyDecisionBundle(bundle, { issuer, trustedKeys: keys, ...ctx, now });
   const receipt = auth.receipt;
   const input = isRecord(bundle) && isRecord(bundle.content) ? bundle.content.input : undefined;
@@ -472,7 +522,11 @@ async function checkRound(
       outcome: 'verified',
       reason: null,
       genuine_at_signing: 'yes',
-      eligible_now: live.valid ? 'yes' : live.reason === 'expired' ? 'expired' : 'no',
+      eligible_now: live.valid
+        ? 'yes'
+        : live.reason === 'expired' || auth.live_eligibility?.expired === true
+          ? 'expired'
+          : 'no',
       content: 'verified',
       signed_at: receipt.accepted_at,
       decision: { action: receipt.action.id, data: input },
@@ -481,25 +535,30 @@ async function checkRound(
   };
 }
 
-/** A closing receipt under the trusted keys, against the file's round receipts when given. */
+/**
+ * A closing receipt, genuine at signing under the issuer's key history, against the file's round
+ * receipts when given.
+ */
 async function checkClosing(
   receipt: string,
   issuer: string,
-  keys: ReceiptKeySet,
+  history: ReceiptKeyHistory,
   expected: ReceiptFileExpectation,
   rounds: readonly string[] | undefined,
 ): Promise<ClosingAuthenticityCheck> {
   // Without an expected workspace, the receipt's own signed workspace (as `sess verify` does).
   const declared = peek(receipt, 1, 'aud');
   const audience = expected.workspace_id ?? (typeof declared === 'string' && declared ? declared : '-');
-  return checkClosingAuthenticity({
-    receipt,
-    issuer,
-    audience,
-    keys,
-    ...(expected.session_id !== undefined ? { expected: { sessionId: expected.session_id } } : {}),
-    ...(rounds !== undefined ? { rounds } : {}),
-  });
+  return checkClosingAuthenticity(
+    {
+      receipt,
+      issuer,
+      audience,
+      ...(expected.session_id !== undefined ? { expected: { sessionId: expected.session_id } } : {}),
+      ...(rounds !== undefined ? { rounds } : {}),
+    },
+    { keyHistory: history },
+  );
 }
 
 function closingSession(

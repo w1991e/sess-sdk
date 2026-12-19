@@ -4,19 +4,24 @@ import {
   AdapterError,
   RECORD_SCHEMA,
   assertBindingAccess,
+  DEFAULT_MAX_BODY_BYTES,
   createSessMcpHttpHandler,
   decodeRecord,
   grantBinding,
 } from '../src/http.js';
-import { NO_ANSWER_LINE, TOOLS as BASE_TOOLS, VERIFY_TOOL } from '../src/tools.js';
-import { verifyingAvailable } from '../src/verify.js';
+import { NO_ANSWER_LINE, TOOLS as BASE_TOOLS, verifyTool } from '../src/tools.js';
+import { hostedVerifyBounds, verifyingAvailable } from '../src/verify.js';
 import { ANSWER_1, FakeSess, ORIGIN, ROUND_1 } from './helpers.js';
 
 // Changed expectation (sess_verify): every hosted grant also lists sess_verify, which needs no
 // scope of its own and no workspace credential, whenever the installed SDK has checkReceiptFile
 // (0.12.0; the pinned 0.11.0 has none, so there it is absent). Its own tests: verify.test.ts. The
-// six tools' schemas are unchanged and still byte-identical to TOOLS.
-const TOOLS = [...BASE_TOOLS, ...(verifyingAvailable() ? [VERIFY_TOOL] : [])];
+// six tools' schemas are unchanged and still byte-identical to TOOLS; sess_verify's states the
+// sizes this transport takes (hostedVerifyBounds of its body bound).
+const TOOLS = [
+  ...BASE_TOOLS,
+  ...(verifyingAvailable() ? [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)] : []),
+];
 import {
   MODERN_META,
   RESOURCE_METADATA,
