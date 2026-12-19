@@ -391,7 +391,7 @@ describe('sess_answer words and wiring', () => {
     // (developer lines, section 2), two with the signer's changes. Changed again: one line is
     // proposed for signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
     // Added (named inbox submissions): the line of sess_answer's submission_id, proposed.
-    // Changed again (L-861, AL-22): the connected agent's address's lines are proposed too.
+    // Changed again: the connected agent's address's lines are proposed too.
     expect([...words.WORDS.unsigned]).toEqual([
       'UNSIGNED_MESSAGES',
       'UNSIGNED_FIELD_LINES',
@@ -500,7 +500,7 @@ describe('sess_answer words and wiring', () => {
     expect(answeringAvailable({ ...ns, checkKeptAnswer: undefined })).toBe(false);
   });
 
-  it('over an SDK that reads runs (L-861 AL-22), a start returns its run and the run is read with it; on one that does not, no run is read', async () => {
+  it('over an SDK that reads runs, a start returns its run and the run is read with it; on one that does not, no run is read', async () => {
     const credential = `sess_pc_${'k'.repeat(43)}`;
     const run = Object.defineProperty({ invocationId: `inv_${'0'.repeat(26)}` }, 'credential', {
       value: credential,

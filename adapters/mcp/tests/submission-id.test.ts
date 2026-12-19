@@ -105,7 +105,7 @@ describe('the local store bounds the answer records it keeps, named submissions 
   });
 });
 
-// The local capacity ruling (Sess L-1000): an absolute bound per profile (20,000), of which the last
+// The local capacity rule: an absolute bound per profile (20,000), of which the last
 // part (1,000) only a private link's new read, which serves recovery, may use. New work must fit
 // within the admission threshold (19,000) with every record it adds, not merely start below it.
 // Scaled down here through the store's test seam: bound 10, headroom 2, threshold 8.

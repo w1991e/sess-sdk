@@ -209,7 +209,7 @@ const ADDED = {
     'newLinkGrant',
     'readLink',
     'waitLink',
-    // Unreleased (Sess L-861, AL-21): starting another agent at its address, and reading its run.
+    // Unreleased: starting another agent at its address, and reading its run.
     'LinkRun',
     'LinkRunOptions',
     'LinkRunRead',

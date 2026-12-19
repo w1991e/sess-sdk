@@ -1,8 +1,7 @@
-// Sess L-861, Decision 0022 AL-21: starting an agent at its connected address, and reading its run,
-// against a synthetic Sess that answers as the server's tests show (apps/api/test/
-// l861-connected-address-start.test.ts): the address reads as a Start card (its revision, one
-// action `start`, no fields) and starts nothing; a start (that action, empty data, a fresh
-// commitment) admits one run and returns its ID and private participant credential, never a link;
+// Starting an agent at its connected address, and reading its run, against a synthetic Sess that
+// answers as the server's own tests of a connected address's start show: the address reads as a
+// Start card (its revision, one action `start`, no fields) and starts nothing; a start (that
+// action, empty data, a fresh commitment) admits one run and returns its ID and private participant credential, never a link;
 // the exact same body returns the same reply; a changed body under the same commitment is 409
 // IDEMPOTENCY_CONFLICT; after revocation it is 404. The run is read at the API with the credential
 // as a Bearer token, and its exchange says pending, ready (a private link and revision), finished,
