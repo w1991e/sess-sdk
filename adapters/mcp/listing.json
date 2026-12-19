@@ -228,7 +228,7 @@
       "skills": {
         "published": {
           "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
-          "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess only, and only production's bytes are copied (preview's carry preview's origins). answer-a-link-with-sess is not yet published: when it reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
+          "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess and answer-a-link-with-sess, and only production's bytes are copied (preview's ask-a-person-with-sess carries preview's origins). When another skill reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
         },
         "note": "The bundle's skills, committed byte for byte as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
@@ -256,7 +256,11 @@
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
             "sha256": "3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda",
-            "published": { "name": "answer-a-link-with-sess", "on": [], "copies": {} }
+            "published": {
+              "name": "answer-a-link-with-sess",
+              "on": ["production", "preview"],
+              "copies": { "production": "skills/answer-a-link-with-sess/SKILL.md" }
+            }
           }
         ]
       },
