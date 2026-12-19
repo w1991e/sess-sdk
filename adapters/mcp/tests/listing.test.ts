@@ -18,7 +18,9 @@ import {
 } from '../scripts/listing.mjs';
 import { ENV } from '../src/config.js';
 import {
+  AGENT_TOOL,
   ANSWER_TOOL,
+  INVOKE_TOOL,
   RECEIPT_CHECK,
   TOOLS,
   TOOL_CATALOG,
@@ -61,8 +63,10 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/9', () => {
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/10', () => {
+    // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
+    // audited per action in agents.test.ts).
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
     // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
     // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
     expect(ANSWER_TOOL.annotations).toEqual({
@@ -408,9 +412,17 @@ describe('listing.json artifacts', () => {
     // tools); sess_answer says it is listed only where the connection allows answering.
     const names = TOOL_CATALOG.map((e) => e.tool.name);
     expect(listed).toEqual(['sess_ask', ...names.filter((n) => n !== 'sess_ask')]);
-    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name]);
+    // Changed expectation (sess-mcp-tools/10): sess_agent and sess_invoke follow sess_answer, each
+    // listed only where the connection holds its scope.
+    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name, AGENT_TOOL.name, INVOKE_TOOL.name]);
     expect(readme).toContain(
       '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_invoke`: Run agents in your workspace (writes, cannot be undone; listed only where the connection allows `sess:invoke`)\n',
     );
   });
 
@@ -503,10 +515,13 @@ describe('listing.json artifacts', () => {
     // Claude's connector form: its tool row and its scope.
     const claude = JSON.parse(files.get('listings/claude-connector.json')!);
     expect(claude.tools.at(-1)).toMatchObject({ name: 'sess_synthetic', title, readOnlyHint: true });
+    // Changed expectation (sess-mcp-tools/10): the two scopes of sess_agent and sess_invoke.
     expect(claude.authentication.scopes).toEqual([
       'sess:interact',
       'sess:inboxes',
       'sess:answer',
+      'sess:agents',
+      'sess:invoke',
       'sess:synthetic',
     ]);
     // A synthetic skill naming it is accepted in the bundle by its declaration alone.

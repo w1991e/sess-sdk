@@ -25,7 +25,9 @@
           "Finish the Sess exchange",
           "Ask a short question through Sess",
           "Manage your Sess inboxes",
-          "Read or answer a Sess link you were given"
+          "Read or answer a Sess link you were given",
+          "Manage your connected agents",
+          "Run agents in your workspace"
         ],
         "websiteURL": "https://sess.si",
         "supportURL": "https://docs.sess.si/support/",

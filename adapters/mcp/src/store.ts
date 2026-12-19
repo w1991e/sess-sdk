@@ -169,6 +169,121 @@ export interface PendingMutation {
 }
 
 /**
+ * sess_invoke (sess-mcp-tools/10): one start of an agent this connection asked for, kept under the
+ * caller's `start_id` (its record's handle is derived from it, startHandle; the raw ID is not
+ * stored). Saved before anything is sent, with the grant it is sent with, the request ID minted
+ * for it and the exact canonical input: every send of this start, after a timeout, a lost reply or
+ * a restart, is exactly that combination, so Sess answers it with the same run (its replay key is
+ * the grant and the request ID). A start is never sent with another grant or request ID, and a
+ * changed agent or input under the same `start_id` conflicts (the record's `requestDigest`).
+ *
+ * `intent`: not known to be admitted; `sendBegun` once a send may have left, `uncertain` once a send
+ * ended without a definite answer (then only the identical resend can tell, and while the grant
+ * lives). `admitted`: Sess admitted it; the run and the credential that reads and cancels it are
+ * kept, the grant and the input are not. `refused`: Sess definitely admitted nothing and this start
+ * cannot be made as it is (its grant ended, the agent changed, the input was refused); a spent
+ * marker. A record whose run has ended keeps no credential, only what the run returned.
+ */
+export interface PendingStart {
+  targetId: string;
+  grantId: string;
+  /** The grant's audience: the exact origin every send of this start comes from. */
+  audience: string;
+  grantExpiresAt: string;
+  status: 'intent' | 'admitted' | 'refused';
+  /** The request ID this start is sent with, every time (22 base64url characters, 128 bits). */
+  requestId: string;
+  /** The grant's secret, while the start is an intent: sealed by the store, never shown. */
+  grantSecret?: string;
+  /** The exact canonical input, while the start is an intent. */
+  input?: JsonObject;
+  sendBegun: boolean;
+  uncertain: boolean;
+  /** With `refused`: why (a Sess code, or GRANT_ENDED when the grant ended before any send). */
+  refusal?: string;
+  invocationId?: string;
+  /** The run's participant credential, while the run has not ended: sealed, never shown. */
+  participantCredential?: string;
+  /** The run as last read: its status, reason, times and, once completed, its result. */
+  run?: StartedRun;
+}
+
+/** A run as Sess last described it (`GET /v1/invocations/{id}`), never a credential. */
+export interface StartedRun {
+  status: (typeof RUN_STATUSES)[number];
+  reason: string | null;
+  targetVersion: number;
+  createdAt: string;
+  expiresAt: string;
+  finishedAt: string | null;
+  result: JsonObject | null;
+}
+
+/** A run's statuses; the last four are final. */
+export const RUN_STATUSES = [
+  'admitted',
+  'dispatching',
+  'dispatched',
+  'unknown',
+  'completed',
+  'failed',
+  'cancelled',
+  'expired',
+] as const;
+export const FINAL_RUN_STATUSES: readonly string[] = ['completed', 'failed', 'cancelled', 'expired'];
+
+/**
+ * sess_invoke: this connection's permission to start one agent (a start grant it issued, one per
+ * agent, as Sess keeps one live grant per connection and agent). Its secret is sealed by the store
+ * and never shown. `open` lists the starts sent with it whose admission is not settled, so a new
+ * grant (which revokes this one) is refused while one of them could still be resolved with it.
+ */
+export interface HeldStartGrant {
+  targetId: string;
+  grantId: string;
+  secret: string;
+  audience: string;
+  targetVersion: number;
+  expiresAt: string;
+  open: string[];
+}
+
+/** The most starts one held grant lists as unsettled (each also holds a place of its own). */
+export const MAX_OPEN_STARTS = 100;
+
+/** The handle of the record kept for `key` of `kind`, under this authority (128 bits, HANDLE_PATTERN). */
+function derivedHandle(binding: Binding, kind: 'start' | 'grant', key: string): string {
+  const digest = createHash('sha256')
+    .update(`sess.mcp.${kind}.v1\u0000${binding.credentialGeneration}\u0000${key}`, 'utf8')
+    .digest();
+  return `sh_${digest.subarray(0, 16).toString('base64url')}`;
+}
+/** The record of the start a caller named `startId` on this authority. */
+export function startHandle(binding: Binding, startId: string): string {
+  return derivedHandle(binding, 'start', startId);
+}
+/** The record of this authority's start grant for agent `targetId`. */
+export function startGrantHandle(binding: Binding, targetId: string): string {
+  return derivedHandle(binding, 'grant', targetId);
+}
+/** What a repeat of a start must match: its agent and its exact canonical input. */
+export function startDigest(targetId: string, input: JsonObject): string {
+  return createHash('sha256')
+    .update(canonicalJson({ agent: targetId, input }), 'utf8')
+    .digest('hex');
+}
+/** A held grant's record digest (records need one; a grant record has no request). */
+export function startGrantDigest(targetId: string): string {
+  return createHash('sha256').update(`sess.mcp.grant.v1\u0000${targetId}`, 'utf8').digest('hex');
+}
+/** The record state a start is kept in: what the store counts and the hosted row shows. */
+export function startState(start: PendingStart): RecoveryState {
+  if (start.status === 'intent') return start.uncertain ? 'create_unknown' : 'create_intent';
+  if (start.status === 'refused') return 'completed';
+  return start.run && FINAL_RUN_STATUSES.includes(start.run.status) ? 'completed' : 'waiting';
+}
+
+/**
  * A confirmed publish or complete, keyed by the accepted event it consumed. Exact replays of the
  * same call are recognized only when operation, expected revision and the canonical body digest
  * (a publish's body; a complete's when it carried a result) all match.
@@ -216,6 +331,13 @@ export interface HandleRecord {
   /** Accepted events already consumed by a confirmed publish or complete. */
   processed: ProcessedTransition[];
   blockedReason?: string;
+  /**
+   * sess_invoke: a start (its record holds nothing else: no Session, Ask, answer or mutation).
+   * Optional in record schema 2: records of the earlier tools never carry it.
+   */
+  start?: PendingStart;
+  /** sess_invoke: a held start grant (alone in its record, as a start is). */
+  startGrant?: HeldStartGrant;
 }
 
 const SESSION_ID = /^ses_[0-9A-HJKMNP-TV-Z]{26}$/;
@@ -291,6 +413,10 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
     seen.add(t.eventId);
   }
   const state = r.state as RecoveryState;
+  if (r.start !== undefined || r.startGrant !== undefined) {
+    checkStartRecord(r, state);
+    return JSON.parse(JSON.stringify(r)) as HandleRecord;
+  }
   if (r.sessionId !== undefined && !str(r.sessionId, SESSION_ID)) corrupt();
   if (r.askId !== undefined) {
     if (
@@ -361,6 +487,98 @@ export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord
   if (state === 'complete_pending' && (r.pending as PendingMutation).operation !== 'complete') corrupt();
   // Detached plain-data copy; prototype-bearing or accessor values cannot survive.
   return JSON.parse(JSON.stringify(r)) as HandleRecord;
+}
+
+const TARGET_ID = /^tgt_[0-9A-HJKMNP-TV-Z]{26}$/;
+const GRANT_ID = /^tgr_[0-9A-HJKMNP-TV-Z]{26}$/;
+const INVOCATION_ID = /^inv_[0-9A-HJKMNP-TV-Z]{26}$/;
+const GRANT_SECRET = /^sess_gr_[A-Za-z0-9_-]{43}$/;
+const PARTICIPANT = /^sess_pc_[A-Za-z0-9_-]{43}$/;
+const REQUEST_ID = /^[A-Za-z0-9_-]{22}$/;
+const START_ORIGIN = /^https?:\/\/[\x21-\x7e]{1,300}$/;
+const CODE = /^[A-Z_]{1,64}$/;
+const REASON = /^[a-z_]{1,40}$/;
+const iso = (value: unknown) => str(value) && value.length <= 40 && Number.isFinite(Date.parse(value));
+
+/** A held start grant or a start, alone in its record, consistent with the record's state. */
+function checkStartRecord(r: Record<string, unknown>, state: RecoveryState): void {
+  // Nothing of an exchange rides with it.
+  for (const key of ['sessionId', 'askId', 'askSurfaceDigest', 'humanUrl', 'etag', 'answer', 'pending'])
+    if (r[key] !== undefined) corrupt();
+  if (r.revision !== 1 || (r.processed as unknown[]).length !== 0 || r.blockedReason !== undefined) corrupt();
+  if (r.start !== undefined && r.startGrant !== undefined) corrupt();
+  if (r.startGrant !== undefined) {
+    const g = obj(r.startGrant);
+    if (
+      !str(g.targetId, TARGET_ID) ||
+      !str(g.grantId, GRANT_ID) ||
+      !str(g.secret, GRANT_SECRET) ||
+      !str(g.audience, START_ORIGIN) ||
+      !Number.isSafeInteger(g.targetVersion) ||
+      (g.targetVersion as number) < 1 ||
+      !iso(g.expiresAt) ||
+      !Array.isArray(g.open) ||
+      g.open.length > MAX_OPEN_STARTS ||
+      !g.open.every((h) => str(h, HANDLE_PATTERN)) ||
+      new Set(g.open).size !== g.open.length ||
+      // A held grant never takes a place: its record is kept as a settled one.
+      state !== 'completed' ||
+      r.requestDigest !== startGrantDigest(g.targetId)
+    )
+      corrupt();
+    return;
+  }
+  const s = obj(r.start);
+  if (
+    !str(s.targetId, TARGET_ID) ||
+    !str(s.grantId, GRANT_ID) ||
+    !str(s.audience, START_ORIGIN) ||
+    !iso(s.grantExpiresAt) ||
+    !str(s.requestId, REQUEST_ID) ||
+    typeof s.sendBegun !== 'boolean' ||
+    typeof s.uncertain !== 'boolean' ||
+    (s.uncertain && !s.sendBegun) ||
+    !['intent', 'admitted', 'refused'].includes(s.status as string)
+  )
+    corrupt();
+  const has = (key: string) => s[key] !== undefined;
+  if (s.status === 'intent') {
+    // Everything an identical resend needs, and nothing of a run.
+    if (
+      !str(s.grantSecret, GRANT_SECRET) ||
+      has('refusal') ||
+      has('invocationId') ||
+      has('participantCredential') ||
+      has('run')
+    )
+      corrupt();
+    if (r.requestDigest !== startDigest(s.targetId as string, obj(s.input) as JsonObject)) corrupt();
+  } else {
+    // Settled: the grant and the input are no longer kept.
+    if (has('grantSecret') || has('input')) corrupt();
+    if (!str(r.requestDigest, /^[0-9a-f]{64}$/)) corrupt();
+  }
+  if (s.status === 'refused') {
+    if (!str(s.refusal, CODE) || has('invocationId') || has('participantCredential') || has('run')) corrupt();
+  }
+  if (s.status === 'admitted') {
+    if (!str(s.invocationId, INVOCATION_ID) || has('refusal')) corrupt();
+    const run = obj(s.run);
+    if (
+      !(RUN_STATUSES as readonly unknown[]).includes(run.status) ||
+      (run.reason !== null && !str(run.reason, REASON)) ||
+      !Number.isSafeInteger(run.targetVersion) ||
+      !iso(run.createdAt) ||
+      !iso(run.expiresAt) ||
+      (run.finishedAt !== null && !iso(run.finishedAt))
+    )
+      corrupt();
+    if (run.result !== null) obj(run.result);
+    // The credential is kept exactly while the run has not ended.
+    const ended = FINAL_RUN_STATUSES.includes(run.status as string);
+    if (ended ? has('participantCredential') : !str(s.participantCredential, PARTICIPANT)) corrupt();
+  }
+  if (state !== startState(s as unknown as PendingStart)) corrupt();
 }
 
 export async function syncDirectory(path: string): Promise<void> {

@@ -16,6 +16,8 @@ import type { LinkOperations } from './answer.js';
 import { sdkLinkOperations } from './answer-sdk.js';
 import type { AnswerStore } from './answer-store.js';
 import { ANSWER_SCOPE } from './answer-words.js';
+import { AGENTS_SCOPE, INVOKE_SCOPE } from './agent-words.js';
+import { runnableReader } from './agent-sdk.js';
 import { AdapterError, type Diagnostics } from './errors.js';
 import { UNSAFE_KEY_MESSAGE, isUnsafeToolCall } from './guard.js';
 import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } from './operations.js';
@@ -38,7 +40,9 @@ export {
   type GrantBinding,
   type HandleRecord,
   type HandleStore,
+  type HeldStartGrant,
   type PendingMutation,
+  type PendingStart,
   type ProcessedTransition,
   type RecoveryState,
   type VerifiedAnswer,
@@ -97,6 +101,8 @@ export {
   type OwnAddresses,
 } from './answer-store.js';
 export { ANSWER_CONSENT_LINE, ANSWER_SCOPE } from './answer-words.js';
+// sess_agent and sess_invoke: the scopes they are listed under, for a host to offer them by.
+export { AGENTS_SCOPE, INVOKE_SCOPE } from './agent-words.js';
 
 /**
  * The authority of one HTTP request, resolved server-side by the composer's `authenticate` hook
@@ -145,6 +151,14 @@ export interface SessMcpHttpHandlerOptions {
   answerStore?(binding: GrantBinding, principal: PrincipalContext): AnswerStore | Promise<AnswerStore>;
   /** Test seam: sess_answer's link operations in place of the SDK's. */
   createLinks?: () => LinkOperations | undefined;
+  /**
+   * Optional (sess_invoke): the exact origin this endpoint starts agents from, sent as each start's
+   * `Origin` and the audience of every start grant it asks for: the MCP resource's own origin.
+   * sess_invoke is listed and callable only when this is given, the principal's scopes hold
+   * INVOKE_SCOPE and the SDK has the run operations; otherwise it is not listed and a call is
+   * refused NOT_ALLOWED. An agent starts from it only if its owner listed it among its audiences.
+   */
+  startOrigin?: string;
   /** Scopes every request must hold; a principal without one gets 403 insufficient_scope. */
   requiredScopes: readonly string[];
   /** Allowed `Host` hostnames (port-agnostic; IPv6 in brackets). Required, never empty. */
@@ -290,7 +304,8 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
     }
   };
   const createClient =
-    options.createClient ?? ((sessOptions: SessOptions) => sdkClient(new Sess(sessOptions)));
+    options.createClient ??
+    ((sessOptions: SessOptions) => sdkClient(new Sess(sessOptions), runnableReader(sessOptions)));
   const requestScope = new AsyncLocalStorage<RequestScope>();
   // sess_answer: the link operations, once; the tool only for a grant holding ANSWER_SCOPE.
   const links = options.createLinks
@@ -300,6 +315,31 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
     typeof options.answerStore === 'function' &&
     links !== undefined &&
     principal.scopes.includes(ANSWER_SCOPE);
+  // sess_agent and sess_invoke: only with the SDK's operations (looked up once, on a client that
+  // sends nothing), each for a grant holding its own scope; sess_invoke also with its origin.
+  let startOrigin: string | undefined;
+  if (options.startOrigin !== undefined) {
+    startOrigin = parseOrigin(options.startOrigin, options.allowInsecureLocalhost === true);
+    if (startOrigin !== options.startOrigin)
+      throw new TypeError('createSessMcpHttpHandler: startOrigin must be an exact origin.');
+  }
+  let probed: SessClient | undefined;
+  try {
+    probed = createClient({
+      apiKey: () => '',
+      baseUrl: apiOrigin,
+      allowInsecureLocalhost: options.allowInsecureLocalhost === true,
+      userAgent: USER_AGENT,
+    });
+  } catch {
+    probed = undefined;
+  }
+  const agentOperations = probed?.agents !== undefined;
+  const runOperations = probed?.runs !== undefined;
+  const agentsFor = (principal: PrincipalContext): boolean =>
+    agentOperations && principal.scopes.includes(AGENTS_SCOPE);
+  const invokingFor = (principal: PrincipalContext): boolean =>
+    runOperations && startOrigin !== undefined && principal.scopes.includes(INVOKE_SCOPE);
 
   const openContext = async (scope: RequestScope): Promise<OperationContext> => {
     const store = await options.handleStore(scope.binding, scope.principal);
@@ -333,6 +373,7 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
       context.links = links!;
       context.allowInsecureLocalhost = options.allowInsecureLocalhost === true;
     }
+    if (invokingFor(scope.principal)) context.startOrigin = startOrigin!;
     return context;
   };
 
@@ -351,6 +392,8 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
         diagnostics: report,
         shutdown: scope.deadline,
         answering: answeringFor(scope.principal),
+        agents: agentsFor(scope.principal),
+        invoking: invokingFor(scope.principal),
       });
     },
     {

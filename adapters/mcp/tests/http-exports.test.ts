@@ -18,6 +18,9 @@ import type {
 
 /** Every runtime export of ./http, sorted. A change here is a change to the package's promise. */
 const HTTP_EXPORTS = [
+  // Changed expectation (sess-mcp-tools/10): the scopes sess_agent and sess_invoke are listed under.
+  'AGENTS_SCOPE',
+  'INVOKE_SCOPE',
   'ANSWER_CONSENT_LINE',
   'ANSWER_RECORD_SCHEMA',
   'ANSWER_RETENTION_MS',

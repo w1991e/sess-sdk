@@ -47,6 +47,21 @@ export const ADAPTER_ERROR_CODES = [
   'NOT_ANSWERABLE',
   /** A different answer to this revision is saved and pending, accepted or unknown. */
   'ANSWER_CONFLICT',
+  // sess_agent and sess_invoke (sess-mcp-tools/10).
+  /** The agent is not ready for this: unverified, turned off, or not open to this connection. */
+  'NOT_READY',
+  /** Sess could not verify that the person controls the agent's site. */
+  'AGENT_VERIFICATION_FAILED',
+  /** The agent changed after this connection was allowed to start it. */
+  'VERSION_CONFLICT',
+  /** This start_id was used for a different agent or input; nothing was sent. */
+  'START_CONFLICT',
+  /** An earlier start of this agent from this connection is not resolved. */
+  'START_UNRESOLVED',
+  /** Sess did not confirm the start; only the identical call can tell, or nothing can. */
+  'START_UNCERTAIN',
+  /** The start was definitely not made, and its start_id is spent. */
+  'START_NOT_MADE',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
@@ -125,7 +140,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
   return out
     .replace(/https?:\/\/[^\s"'<>]+/gi, '[url]')
     .replace(/\/[sn]\/[^\s"'<>?#]*/g, '[capability-path]')
-    .replace(/sess_(?:sk|mg|tk|mk)_[A-Za-z0-9_-]+/g, '[key]')
+    .replace(/sess_(?:sk|mg|tk|mk|gr|pc|cb|hk)_[A-Za-z0-9_-]+/g, '[key]')
     .replace(/Bearer\s+[^\s"']+/gi, 'Bearer [redacted]')
     .replace(/[A-Za-z0-9_-]{22,}/g, '[token]');
 }
@@ -173,6 +188,15 @@ export const DIAGNOSTIC_EVENTS = [
   'answer_accepted',
   'answer_file_pending',
   'answer_file_rejected',
+  // sess_agent and sess_invoke: never an agent's endpoint, a grant, a credential or an input.
+  'agent_registered',
+  'agent_refused',
+  'grant_issued',
+  'grant_revoked',
+  'start_admitted',
+  'start_recovered',
+  'start_unknown',
+  'start_refused',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 

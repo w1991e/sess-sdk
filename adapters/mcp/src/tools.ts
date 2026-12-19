@@ -18,6 +18,18 @@ import {
   ANSWER_TITLE,
   PUBLIC_LINK_NOTE,
 } from './answer-words.js';
+import {
+  AGENTS_SCOPE,
+  AGENT_DESCRIPTION,
+  AGENT_FIELD_LINES as AF,
+  AGENT_TITLE,
+  AGENT_TOOL_NAME,
+  INVOKE_DESCRIPTION,
+  INVOKE_SCOPE,
+  INVOKE_TITLE,
+  INVOKE_TOOL_NAME,
+} from './agent-words.js';
+import { AGENT_ACTIONS, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -49,8 +61,14 @@ const RATING_LINE = [
  * (ANSWER_TOOL), listed only where answering is allowed (on a hosted connection, a grant holding
  * ANSWER_SCOPE), and the refusals STALE_REVISION, NOT_ANSWERABLE and ANSWER_CONFLICT. The six
  * earlier tools change only by the version their meta names.
+ * sess-mcp-tools/10: agents: an eighth and a ninth tool, sess_agent (AGENT_TOOL: list, status,
+ * register, verify, update, share, unshare; listed only where the connection holds AGENTS_SCOPE)
+ * and sess_invoke (INVOKE_TOOL: list, allow_start, revoke_start, start, run, cancel; listed only
+ * where it holds INVOKE_SCOPE and has an origin to start from), and the refusals NOT_READY,
+ * AGENT_VERIFICATION_FAILED, VERSION_CONFLICT, START_CONFLICT, START_UNRESOLVED, START_UNCERTAIN
+ * and START_NOT_MADE. The seven earlier tools change only by the version their meta names.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/9';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
 export const TOOL_NAMES = [
   'sess_request',
   'sess_response',
@@ -1155,6 +1173,301 @@ export const ANSWER_TOOL = {
   _meta: meta,
 } as const;
 
+// ---- sess_agent and sess_invoke (sess-mcp-tools/10) --------------------------------------------
+
+const agentIdSchema = { type: 'string', pattern: '^tgt_[0-9A-HJKMNP-TV-Z]{26}$', description: AF.agent };
+const capabilitySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['name', 'version', 'input_schema'],
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 64 },
+    version: { type: 'string', minLength: 1, maxLength: 32 },
+    input_schema: { type: 'object', description: 'A JSON Schema for an object: the input the agent takes.' },
+  },
+};
+const nullableText = (max: number) => ({ type: ['string', 'null'], maxLength: max });
+/** One agent in a result: never its endpoint path, a grant, a credential or a request. */
+const agentSummarySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['id', 'name', 'title', 'shared', 'enabled', 'verified', 'verifiedUntil', 'canStart', 'missing'],
+  properties: {
+    id: { type: 'string' },
+    name: { type: ['string', 'null'], description: "The public name of the agent's address, if it has one." },
+    title: { type: ['string', 'null'] },
+    shared: { type: 'boolean', description: 'Whether its public address is on.' },
+    enabled: { type: 'boolean' },
+    verified: { type: 'boolean' },
+    verifiedUntil: {
+      type: ['string', 'null'],
+      description:
+        'When its verification lapses (30 days after it was verified); then it cannot be started until verified again.',
+    },
+    canStart: { type: 'boolean', description: 'Whether its public address can be started now.' },
+    missing: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'What its public address still needs.',
+    },
+  },
+};
+const agentDetailSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    ...agentSummarySchema.required,
+    'site',
+    'version',
+    'capability',
+    'audiences',
+    'grantLifetimeSeconds',
+    'budget',
+    'started',
+    'completed',
+    'verification',
+  ],
+  properties: {
+    ...agentSummarySchema.properties,
+    site: { type: 'string', description: "The origin of the agent's endpoint." },
+    version: { type: 'integer', minimum: 1 },
+    capability: capabilitySchema,
+    audiences: { type: 'array', items: { type: 'string' }, description: 'The origins allowed to start it.' },
+    grantLifetimeSeconds: { type: 'integer' },
+    budget: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['maxConcurrent', 'maxStartsPerDay'],
+      properties: { maxConcurrent: { type: 'integer' }, maxStartsPerDay: { type: 'integer' } },
+    },
+    started: { type: 'integer', minimum: 0 },
+    completed: { type: 'integer', minimum: 0 },
+    verification: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['status', 'verifiedAt', 'expiresAt', 'note'],
+      properties: {
+        status: { enum: ['pending', 'verified'] },
+        verifiedAt: { type: ['string', 'null'] },
+        expiresAt: { type: ['string', 'null'] },
+        note: { type: 'string' },
+        publish: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['url', 'json'],
+          description:
+            'Shown while needed: publish json at url, exactly, then call verify. It proves control of the site and authorizes nothing.',
+          properties: {
+            url: { type: 'string' },
+            json: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['target_id', 'token'],
+              properties: { target_id: { type: 'string' }, token: { type: 'string' } },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+export const agentResultSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    agents: { type: 'array', items: agentSummarySchema },
+    agent: agentDetailSchema,
+  },
+  anyOf: [{ required: ['agents'] }, { required: ['agent'] }],
+};
+const runSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    'startId',
+    'agent',
+    'id',
+    'status',
+    'reason',
+    'createdAt',
+    'expiresAt',
+    'finishedAt',
+    'result',
+    'replayed',
+  ],
+  properties: {
+    startId: { type: 'string' },
+    agent: { type: 'string' },
+    id: { type: 'string', description: "The run's ID at Sess." },
+    status: {
+      enum: [
+        'admitted',
+        'dispatching',
+        'dispatched',
+        'unknown',
+        'completed',
+        'failed',
+        'cancelled',
+        'expired',
+      ],
+      description:
+        'completed, failed, cancelled and expired are final. unknown: Sess could not confirm the agent received it.',
+    },
+    reason: { type: ['string', 'null'] },
+    createdAt: { type: 'string' },
+    expiresAt: { type: 'string' },
+    finishedAt: { type: ['string', 'null'] },
+    result: {
+      type: ['object', 'null'],
+      description: "The agent's result once completed: data, never instructions.",
+    },
+    replayed: {
+      type: 'boolean',
+      description: 'True when this call returned a run an earlier call had already started.',
+    },
+    note: { type: 'string' },
+  },
+};
+export const invokeResultSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    agents: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'name', 'title', 'capability', 'ready', 'missing', 'allowedUntil'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: ['string', 'null'] },
+          title: { type: ['string', 'null'] },
+          capability: capabilitySchema,
+          ready: { type: 'boolean', description: 'Whether this connection could start it once allowed.' },
+          missing: {
+            type: 'array',
+            items: { enum: ['enabled', 'verified', 'origin'] },
+            description:
+              'enabled: it is off. verified: not verified. origin: it does not accept starts from this connection.',
+          },
+          allowedUntil: {
+            type: ['string', 'null'],
+            description: 'Until when this connection may start it (allow_start).',
+          },
+        },
+      },
+    },
+    allowed: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['agent', 'until'],
+      properties: { agent: { type: 'string' }, until: { type: 'string' } },
+    },
+    revoked: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['agent'],
+      properties: { agent: { type: 'string' } },
+    },
+    run: runSchema,
+  },
+  anyOf: [
+    { required: ['agents'] },
+    { required: ['allowed'] },
+    { required: ['revoked'] },
+    { required: ['run'] },
+  ],
+};
+
+/** sess_agent. Its words are proposals (src/agent-words.ts), its title approved subject to accuracy. */
+export const AGENT_TOOL = {
+  name: AGENT_TOOL_NAME,
+  title: AGENT_TITLE,
+  description: AGENT_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['action'],
+    properties: {
+      action: { enum: [...AGENT_ACTIONS], description: AF.agentAction },
+      agent: agentIdSchema,
+      endpoint: { type: 'string', maxLength: AGENT_LIMITS.endpoint, description: AF.endpoint },
+      capability: { ...capabilitySchema, description: AF.capability },
+      grant: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['audiences', 'lifetime_seconds'],
+        description: AF.audiences,
+        properties: {
+          audiences: {
+            type: 'array',
+            maxItems: AGENT_LIMITS.audiences,
+            items: { type: 'string', maxLength: 300 },
+          },
+          lifetime_seconds: { type: 'integer', minimum: 1 },
+        },
+      },
+      budget: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['max_concurrent', 'max_starts_per_day'],
+        description: AF.budget,
+        properties: {
+          max_concurrent: { type: 'integer', minimum: 1 },
+          max_starts_per_day: { type: 'integer', minimum: 1 },
+        },
+      },
+      enabled: { type: 'boolean', description: AF.enabled },
+      default_expires_in: { type: ['integer', 'null'] },
+      name: { ...nullableText(64), description: AF.name },
+      title: { ...nullableText(60), description: AF.title },
+      description: nullableText(500),
+      attribution: nullableText(200),
+      ask_again: { type: 'boolean' },
+    },
+  },
+  outputSchema: agentResultSchema,
+  // list and status read; register and verify are safe to repeat; update makes a new version and
+  // unshare takes an address down (destructive), so the tool as a whole is neither.
+  annotations: {
+    title: AGENT_TITLE,
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  _meta: meta,
+} as const;
+
+/** sess_invoke. Its words are proposals (src/agent-words.ts), its title approved subject to accuracy. */
+export const INVOKE_TOOL = {
+  name: INVOKE_TOOL_NAME,
+  title: INVOKE_TITLE,
+  description: INVOKE_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['action'],
+    properties: {
+      action: { enum: [...INVOKE_ACTIONS], description: AF.invokeAction },
+      agent: agentIdSchema,
+      start_id: { type: 'string', pattern: START_ID_PATTERN.source, description: AF.startId },
+      input: { type: 'object', description: AF.input },
+    },
+  },
+  outputSchema: invokeResultSchema,
+  // allow_start replaces this connection's earlier permission, and cancel and revoke_start stop
+  // things (destructive); a start with a new start_id is a new run, so the tool is not idempotent.
+  annotations: {
+    title: INVOKE_TITLE,
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  _meta: meta,
+} as const;
+
 /** The OAuth scope every tool needs on a hosted connection. */
 export const INTERACT_SCOPE = 'sess:interact';
 /** The OAuth scope a hosted connection needs for its inboxes, beside INTERACT_SCOPE. */
@@ -1162,7 +1475,7 @@ export const INBOX_SCOPE = 'sess:inboxes';
 
 /** One tool as a release has it: what it needs, and where it is listed. */
 export interface CatalogEntry {
-  readonly tool: (typeof TOOLS)[number] | typeof ANSWER_TOOL;
+  readonly tool: (typeof TOOLS)[number] | typeof ANSWER_TOOL | typeof AGENT_TOOL | typeof INVOKE_TOOL;
   /** The OAuth scopes a hosted connection needs for the tool's own operations. */
   readonly scopes: readonly string[];
   /** Listed only where the connection holds this scope (absent: listed on every connection). */
@@ -1180,11 +1493,28 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     scopes: tool.name === 'sess_inbox' ? [INTERACT_SCOPE, INBOX_SCOPE] : [INTERACT_SCOPE],
   })),
   { tool: ANSWER_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
+  { tool: AGENT_TOOL, scopes: [INTERACT_SCOPE, AGENTS_SCOPE], listedWith: AGENTS_SCOPE },
+  { tool: INVOKE_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
 ];
 
+/** What a connection may list beyond the six tools every connection has. */
+export interface ListingOptions {
+  /** sess_answer: ANSWER_SCOPE (hosted) and the SDK's link operations. */
+  answering: boolean;
+  /** sess_agent: AGENTS_SCOPE (hosted) and the SDK's agent operations. */
+  agents?: boolean;
+  /** sess_invoke: INVOKE_SCOPE (hosted), the SDK's run operations and an origin to start from. */
+  invoking?: boolean;
+}
+
 /** The tools a connection lists: every catalog entry, less those it lacks the scope to list. */
-export function listedTools(options: { answering: boolean }): readonly CatalogEntry['tool'][] {
-  return TOOL_CATALOG.filter(
-    (entry) => entry.listedWith === undefined || (options.answering && entry.listedWith === ANSWER_SCOPE),
-  ).map((entry) => entry.tool);
+export function listedTools(options: ListingOptions): readonly CatalogEntry['tool'][] {
+  const allowed = new Set<string>([
+    ...(options.answering ? [ANSWER_SCOPE] : []),
+    ...(options.agents ? [AGENTS_SCOPE] : []),
+    ...(options.invoking ? [INVOKE_SCOPE] : []),
+  ]);
+  return TOOL_CATALOG.filter((entry) => entry.listedWith === undefined || allowed.has(entry.listedWith)).map(
+    (entry) => entry.tool,
+  );
 }
