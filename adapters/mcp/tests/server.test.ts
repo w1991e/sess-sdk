@@ -414,7 +414,10 @@ describe('MCP server', () => {
     // renewed /10 pin is checked on its own below), recent at every version before the current one.
     const hashes = (
       version: string,
-      { closeGroup = false, recent = version === TOOL_SCHEMA_VERSION }: { closeGroup?: boolean; recent?: boolean } = {},
+      {
+        closeGroup = false,
+        recent = version === TOOL_SCHEMA_VERSION,
+      }: { closeGroup?: boolean; recent?: boolean } = {},
     ) =>
       Object.fromEntries(
         TOOLS.map(({ name, description: _, ...listed }) => {
