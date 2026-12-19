@@ -58,6 +58,17 @@ export type {
   WaitLinkOptions,
 } from './links.js';
 export { answer, checkKeptAnswer, startLink } from './link-answer.js';
+export { checkReceiptFile } from './receipts/supplied.js';
+export type {
+  CheckReceiptFileOptions,
+  ReceiptFileAnswer,
+  ReceiptFileCheck,
+  ReceiptFileEligible,
+  ReceiptFileExpectation,
+  ReceiptFileGenuine,
+  ReceiptFileKind,
+  ReceiptFileOutcome,
+} from './receipts/supplied.js';
 export type {
   AnswerInput,
   AnswerOptions,

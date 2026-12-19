@@ -19,7 +19,9 @@
       "items": [
         "listings/plugin/skills/connect-and-run-an-agent/SKILL.md, the whole file: the fifth skill, for sess_agent and sess_invoke, new and not yet signed (sha256 4f9bf8d9…)",
         "listings/plugin/skills/keep-an-inbox/SKILL.md, the routing to the fifth skill: the description's sentence \"For an address that starts the user's running agent, use connect-and-run-an-agent.\" and the paragraph before Steps, \"If the user asks you to give their agent an address and does not say what it is for, ask once: \"Should this address start your running agent or collect requests for it to read later?\" To collect requests, go on here. To start it, use connect-and-run-an-agent.\" (sha256 7afa7c41…; the signed bytes were 2e78d511…)",
-        "README.md under Tools: the sess_agent and sess_invoke rows and the paragraph after the table"
+        "README.md under Tools: the sess_agent and sess_invoke rows and the paragraph after the table",
+        "sess_verify's words, new and not yet signed: its title \"Check a Sess receipt\" (in the tool lists of listings/claude-connector.json, listings/plugin/plugin.json and listings/plugin/README.md), its description, argument lines, summaries and messages (src/verify-words.ts), and its README.md paragraph under Tools and CHANGELOG.md line",
+        "src/receipt-words.ts, the whole file: sess_receipts' title, description, argument lines, notes and refusals, new and not yet signed; and README.md under Tools: the sess_receipts row and its paragraph"
       ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",

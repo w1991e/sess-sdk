@@ -33,6 +33,7 @@ import {
   type RunOperations,
 } from './agents.js';
 import { runnableReader, sdkAgentOperations, sdkRunOperations } from './agent-sdk.js';
+import { ReceiptTools, type EvidenceReads, type ReceiptsArgs, type ReceiptsResult } from './receipts.js';
 import {
   ProfileAnswerStore,
   ownLinkDigest,
@@ -89,6 +90,11 @@ export interface SessClient {
   agents?: AgentOperations;
   /** sess_invoke: the run-only reads, this connection's start grants and its runs. */
   runs?: RunOperations;
+  /**
+   * sess_receipts: the five evidence reads, with this client's credential (receipts.ts
+   * evidenceReads). Only the hosted composition wires them; the local client never has them.
+   */
+  evidence?: EvidenceReads;
 }
 
 /** One inbox as the SDK returns it (`Inbox`, `GET /v1/inboxes/{id}`). */
@@ -240,12 +246,15 @@ export function sdkClient(
   sess: Sess,
   /** sess_invoke's run-only reads (agent-sdk.ts runnableReader); without them sess_invoke is not wired. */
   runnable?: RunOperations['runnable'],
+  /** sess_receipts' evidence reads (receipts.ts evidenceReads); without them sess_receipts is not wired. */
+  evidence?: EvidenceReads,
 ): SessClient {
   const agents = sdkAgentOperations(sess);
   const runs = runnable ? sdkRunOperations(sess, runnable) : undefined;
   return {
     ...(agents ? { agents } : {}),
     ...(runs ? { runs } : {}),
+    ...(evidence ? { evidence } : {}),
     sessions: sess.sessions,
     receipts: sess.receipts,
     inboxes: inboxOperations(sess.inbox),
@@ -388,6 +397,12 @@ export interface OperationContext {
    * resource origin). Without it, sess_invoke is refused before anything is read or sent.
    */
   startOrigin?: string;
+  /**
+   * sess_receipts: true only where the composition allows this connection to read receipts (the
+   * feature on and the grant holding RECEIPTS_SCOPE). Without it, sess_receipts is refused before
+   * anything is read or sent, whatever the client has.
+   */
+  receipts?: boolean;
 }
 
 /**
@@ -826,6 +841,15 @@ export class SessMcpAdapter {
   /** sess_invoke (sess-mcp-tools/10): private starts from this connection's origin, and their runs. */
   async invoke(args: InvokeArgs, signal?: AbortSignal): Promise<InvokeResult> {
     return (await this.#agentTools()).invoke(args, signal);
+  }
+
+  /** sess_receipts (sess-mcp-tools/10): the workspace's receipts, with this connection's credential. */
+  async receipts(args: ReceiptsArgs, signal?: AbortSignal): Promise<ReceiptsResult> {
+    const ctx = await this.#ctx();
+    return new ReceiptTools({
+      ...(ctx.receipts === true && ctx.client.evidence ? { reads: ctx.client.evidence } : {}),
+      diagnostics: this.#options.diagnostics,
+    }).receipts(args, signal);
   }
 
   async #agentTools(): Promise<AgentTools> {

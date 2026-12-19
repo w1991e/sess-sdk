@@ -221,6 +221,16 @@ const ADDED = {
     'linkRun',
     'readLinkRun',
     'startLink',
+    // Unreleased: the independent check of a supplied receipt file (the connector's sess_verify).
+    'CheckReceiptFileOptions',
+    'ReceiptFileAnswer',
+    'ReceiptFileCheck',
+    'ReceiptFileEligible',
+    'ReceiptFileExpectation',
+    'ReceiptFileGenuine',
+    'ReceiptFileKind',
+    'ReceiptFileOutcome',
+    'checkReceiptFile',
     'invoice',
     'items',
     'lintText',
@@ -351,6 +361,10 @@ describe('public exports', () => {
       'answer',
       'answerLink',
       'checkKeptAnswer',
+      // Unreleased: the independent check of a supplied receipt file. It holds no key and sends
+      // nothing but a request for the trusted issuer's published keys (and a receipt record to its
+      // public check).
+      'checkReceiptFile',
       'invoice',
       'isInteractiveSession',
       'isInteractiveSurface',

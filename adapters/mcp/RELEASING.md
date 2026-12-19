@@ -27,7 +27,8 @@ owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 20
 connection is disabled in Sess. Publishing this release changes neither.
 
 `0.12.0` is prepared, not published (tag `mcp-v0.12.0`, on `@sess.si/sdk` 0.12.0, tool schemas
-`sess-mcp-tools/10`: an eighth and a ninth tool, `sess_agent` and `sess_invoke`). Its contents are
+`sess-mcp-tools/10`: four new tools, eleven in all, `sess_agent`, `sess_invoke`, `sess_verify` and
+`sess_receipts`). Its contents are
 the `0.12.0` entry in [CHANGELOG.md](CHANGELOG.md). `@sess.si/mcp` 0.12.0 must never ship on
 `@sess.si/sdk` 0.11.0, and the release guard refuses it: `compatibility.json` names 0.12.0 as the
 SDK it ships on (`release.prepared.sessSdkVersion`), while the dependency, the lock and `sessSdk`

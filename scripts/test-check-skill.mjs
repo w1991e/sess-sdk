@@ -98,7 +98,9 @@ test('the copy in the repository is the generated file', async () => {
   // @sess.si/sdk@0.10.0 where it named 0.9.0; one line, nothing else. The copy is that file again.
   // Changed (Sess production deploy 44, 17 Dec 2026): the served file's verify command
   // names @sess.si/sdk@0.10.1 where it named 0.10.0; one line, nothing else. The copy is that file again.
-  assert.equal(digestOf(bytes), 'sha256:ecc3fc4bf9f371ed8dd28c1db4144f5923798f0987bb1c143e1fd1731bb4cb5f');
+  // Changed (Sess production deploy 48, 19 Dec 2026): the served file's verify command
+  // names @sess.si/sdk@0.11.0 where it named 0.10.1; one line, nothing else. The copy is that file again.
+  assert.equal(digestOf(bytes), 'sha256:84dd353181df780722095df6842c22c588cff258a88b223549135442af177643');
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {

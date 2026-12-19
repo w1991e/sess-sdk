@@ -7,8 +7,9 @@ version.
 
 ## This release
 
-- `@sess.si/mcp@0.12.0`, tool schema `sess-mcp-tools/10` (an eighth and a ninth tool, `sess_agent`
-  and `sess_invoke`), on `@sess.si/sdk@0.12.0`, is prepared and not yet published. It ships only on
+- `@sess.si/mcp@0.12.0`, tool schema `sess-mcp-tools/10` (four new tools, eleven in all:
+  `sess_agent`, `sess_invoke`, and the read-only `sess_verify` and `sess_receipts`), on
+  `@sess.si/sdk@0.12.0`, is prepared and not yet published. It ships only on
   `@sess.si/sdk@0.12.0`, which is prepared and not yet published; until the SDK's registry
   transition its dependency stays on `@sess.si/sdk@0.11.0` and the release guard holds it
   (`release.prepared` in `compatibility.json`, dated 2026-12-19). Until it is published, npm
@@ -39,8 +40,9 @@ version.
   the artifact's preparation (2026-12-18), which records 0.11.1 as prepared and not yet published;
   it stays true of that moment. It now records 0.12.0 as prepared and not yet published
   (`release.prepared`), as a snapshot dated at the artifact's preparation (2026-12-19).
-- The README names the published `@sess.si/mcp@0.11.1` in every install line, and marks `sess_agent`
-  and `sess_invoke` as not yet published. When the package depends on the SDK 0.12.0 it ships on
+- The README names the published `@sess.si/mcp@0.11.1` in every install line, and marks `sess_agent`,
+  `sess_invoke`, `sess_verify` and `sess_receipts` as not yet published. When the package depends on
+  the SDK 0.12.0 it ships on
   (the registry transition), the line moves to 0.12.0 and the mark goes.
 
 ## Node

@@ -15,6 +15,7 @@ import type { AdapterConfig } from '../src/config.js';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import { ANSWER_TOOL, TOOL_CATALOG, TOOL_NAMES } from '../src/tools.js';
+import { verifyingAvailable } from '../src/verify.js';
 import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, TEST_ORIGIN } from './answer-fakes.js';
 import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
@@ -294,8 +295,12 @@ describe('sess_answer on a hosted connection', () => {
       try {
         const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
         const listed = (await client.listTools()).tools;
+        // Changed expectation (sess_verify): it has no scope of its own and is listed whenever the
+        // installed SDK has checkReceiptFile (0.12.0; the pinned 0.11.0 has none).
         const allowed = TOOL_CATALOG.filter(
-          (e) => e.listedWith === undefined || scopes.includes(e.listedWith),
+          (e) =>
+            (e.listedWith === undefined || scopes.includes(e.listedWith)) &&
+            (e.tool.name !== 'sess_verify' || verifyingAvailable()),
         );
         expect(listed.map((t) => t.name)).toEqual(allowed.map((e) => e.tool.name));
         // What is listed is the catalog's tool as declared, title and annotations included.
@@ -320,7 +325,12 @@ describe('sess_answer on a hosted connection', () => {
       const h = await hosted(link, [...scopes], store);
       try {
         const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
-        expect((await client.listTools()).tools.map((t) => t.name)).toEqual([...TOOL_NAMES]);
+        // Changed expectation (sess_verify): a hosted grant also lists sess_verify, which needs no
+        // scope of its own, when the installed SDK has checkReceiptFile; sess_answer is still absent.
+        expect((await client.listTools()).tools.map((t) => t.name)).toEqual([
+          ...TOOL_NAMES,
+          ...(verifyingAvailable() ? ['sess_verify'] : []),
+        ]);
         const refused = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
         expect(parsed(refused).error.code).toBe('NOT_ALLOWED');
         expect(link.sends).toBe(0);

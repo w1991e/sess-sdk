@@ -80,6 +80,21 @@ export function defaultStateDir(env: NodeJS.ProcessEnv, platform = process.platf
   return join(homedir(), '.local', 'state', 'sess-mcp');
 }
 
+/**
+ * The receipt issuer sess_verify trusts, from the server process environment only: SESS_RECEIPT_ISSUER,
+ * else the API origin, as the SDK's client defaults it. It needs no API key: checking a receipt
+ * uses no workspace credential.
+ */
+export function trustedReceiptIssuer(env: NodeJS.ProcessEnv): string {
+  const given = env[ENV.receiptIssuer] || undefined;
+  if (given !== undefined) {
+    if (!/^[\x21-\x7e]{1,2048}$/.test(given))
+      return notConfigured(`${ENV.receiptIssuer} must be a printable protocol identity.`);
+    return given;
+  }
+  return parseOrigin(env[ENV.origin], env[ENV.insecureLocalhost] === '1');
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): AdapterConfig {
   const apiKey = env[ENV.apiKey];
   if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{1,4096}$/.test(apiKey)) {
