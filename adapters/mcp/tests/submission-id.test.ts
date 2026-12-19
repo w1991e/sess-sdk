@@ -135,7 +135,11 @@ describe('the local store’s admission threshold and absolute bound', () => {
   function setup() {
     const records = { max: MAX, headroom: HEADROOM };
     const dir = tempDir();
-    const now = () => new Date('2026-12-19T06:30:00.000Z');
+    let t = Date.parse('2026-12-19T06:30:00.000Z');
+    const now = () => new Date(t);
+    const later = (ms: number) => {
+      t += ms;
+    };
     const card = new FakePublicLink('address');
     // Each call opens the profile again, as a restarted server would: nothing is held in memory.
     const engine = async (bound = records) =>
@@ -159,7 +163,7 @@ describe('the local store’s admission threshold and absolute bound', () => {
       if (!('answer' in r)) throw new Error('expected an answer');
       return r.answer;
     };
-    return { dir, card, read, answer };
+    return { dir, card, read, answer, later };
   }
   const refusal = (e: unknown) => [(e as { code?: string }).code, (e as Error).message];
   const full = ['STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsFull(THRESHOLD, MAX)];
@@ -267,6 +271,72 @@ describe('the local store’s admission threshold and absolute bound', () => {
       expect(await kept(dir.path)).toBe(MAX);
       expect(refusal(await read('D').catch((e: unknown) => e))).toEqual(full);
       expect([card.starts, card.children.size]).toEqual([2, 2]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  // A named start whose intent aged out with neither admission fact beside it (a crash, or a version
+  // that wrote none, left it so): the prune replaces the intent by the two facts, one record more.
+  // At the bound that record has no place, so the intent is kept as it is; below it, it converts.
+  async function agedOutWithoutFacts(fillers: number) {
+    const s = setup();
+    await s.read('A');
+    expect((await s.answer('A')).outcome).toBe('accepted');
+    const admitted = join(answersOf(s.dir.path), 'admitted');
+    const facts = (await readdir(admitted)).filter((n) => n.endsWith('.json'));
+    expect(facts).toHaveLength(2); // the start's fact and its inbox's
+    for (const name of facts) await rm(join(admitted, name));
+    // Its read and its intent (2), and records nobody can read (never removed) up to `fillers`.
+    for (let i = 1; i <= fillers; i++) await filler(s.dir.path, i);
+    expect(await kept(s.dir.path)).toBe(2 + fillers);
+    s.later(31 * DAY);
+    return { ...s, admitted };
+  }
+  const intentsOf = async (root: string) =>
+    (await readdir(join(answersOf(root), 'intents'))).filter((n) => n.endsWith('.json'));
+  const factsIn = async (admitted: string) => (await readdir(admitted)).filter((n) => n.endsWith('.json'));
+
+  it('an aged-out named intent missing both admission facts, pruned at the bound, is kept as it is: nothing lost, the bound never passed', async () => {
+    const { dir, card, read, answer, admitted } = await agedOutWithoutFacts(MAX - 2);
+    try {
+      expect(await kept(dir.path)).toBe(MAX);
+      const intents = await intentsOf(dir.path);
+      expect(intents).toHaveLength(1);
+      // New work at the bound prunes first. Converting would make MAX + 1: the intent is kept, not
+      // converted, and no fact is written; only the aged-out read goes. The new read still does not
+      // fit (MAX - 1 is past the threshold), so it is refused and nothing is sent.
+      expect(refusal(await read('D').catch((e: unknown) => e))).toEqual(full);
+      expect(await intentsOf(dir.path)).toEqual(intents);
+      expect(await factsIn(admitted)).toEqual([]);
+      expect(await kept(dir.path)).toBe(MAX - 1);
+      // Nothing is lost: the kept intent recovers the identical answer, and nothing is sent again.
+      expect((await answer('A')).outcome).toBe('accepted');
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+      expect(await kept(dir.path)).toBeLessThanOrEqual(MAX);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('the same prune below the bound converts the intent into its two admission facts, as before', async () => {
+    const { dir, card, read, answer, admitted } = await agedOutWithoutFacts(MAX - 4);
+    try {
+      expect(await kept(dir.path)).toBe(MAX - 2);
+      // Room for the one record more: the intent becomes its two facts; the aged-out read goes.
+      expect(refusal(await read('D').catch((e: unknown) => e))).toEqual(full);
+      expect(await intentsOf(dir.path)).toEqual([]);
+      expect(await factsIn(admitted)).toHaveLength(2);
+      expect(await kept(dir.path)).toBe(MAX - 2);
+      // The start is remembered: given room for a new read of A, A is spent and nothing is sent again.
+      await unfill(dir.path, 1);
+      await read('A');
+      expect(await answer('A').catch((e: unknown) => e)).toMatchObject({
+        code: 'NOT_ANSWERABLE',
+        message: UNSIGNED_MESSAGES.submissionSpent,
+      });
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+      expect(await kept(dir.path)).toBeLessThanOrEqual(MAX);
     } finally {
       dir.cleanup();
     }

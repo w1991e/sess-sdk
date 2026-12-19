@@ -1,11 +1,13 @@
 ---
 name: keep-an-inbox
-description: Keeps a Sess inbox, a permanent address that asks one question and holds the answers for the agent, also while the agent is not running. Each answer comes back typed and checked against its signed receipt. Use when the user wants a standing link that collects answers over time from whoever has it, such as questions before a class, sign-ups, requests, feedback or a suggestion box, even if the user does not name Sess, or asks to read, pause or close their Sess inbox. To ask one person now, use ask-a-person. For a known group asked once, use ask-a-group. Not for email or another app's inbox.
+description: Keeps a Sess inbox, a permanent address that asks one question and holds the answers for the agent, also while the agent is not running. Each answer comes back typed and checked against its signed receipt. Use when the user wants a standing link that collects answers over time from whoever has it, such as questions before a class, sign-ups, requests, feedback or a suggestion box, even if the user does not name Sess, or asks to read, pause or close their Sess inbox. To ask one person now, use ask-a-person. For a known group asked once, use ask-a-group. For an address that starts the user's running agent, use connect-and-run-an-agent. Not for email or another app's inbox.
 ---
 
 # Keep an inbox
 
 An inbox is a permanent Sess address that asks one question. Anyone who has the address can answer, each on their own page, and Sess keeps every answer for you to read later, also while you are not running. Every accepted answer has its own receipt. These steps use the Sess connector's tools. If `sess_inbox` is not among them, tell the user to connect Sess, or to connect it again, and stop.
+
+If the user asks you to give their agent an address and does not say what it is for, ask once: "Should this address start your running agent or collect requests for it to read later?" To collect requests, go on here. To start it, use connect-and-run-an-agent.
 
 ## Steps
 

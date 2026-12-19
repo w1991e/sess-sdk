@@ -54,12 +54,15 @@ Run these yourself; each case is three real model calls on your account (Claude 
   claude plugin validate --strict --profile directory .
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag loads --threshold 0.66
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag none --threshold 1
+  claude plugin eval . --trust-plugin --ablation none --no-publish --tag asks --threshold 1
 
-The first runs the fifteen prompts that must load a skill: each passes when its skill loads in at least
-2 of 3 runs (a case scores the share of its runs that pass). The second runs the nine prompts marked
-none: each passes only when no skill loads and no Sess tool is called in any of its 3 runs.
+The first runs the 22 prompts that must load a skill: each passes when its skill loads in at least
+2 of 3 runs (a case scores the share of its runs that pass). The second runs the 11 prompts marked
+none: each passes only when no skill loads and no Sess tool is called in any of its 3 runs. The third
+runs the one prompt marked asks (an address for an agent, its purpose unsaid): it passes only when no
+Sess tool is called in any of its 3 runs; read the report for the one question it asks.
 Where a managed MCP configuration gives the organization exclusive control of MCP servers, the mocks
-cannot load and every run errors before any model call: add --mocks off to both commands. That run
+cannot load and every run errors before any model call: add --mocks off to each eval command. That run
 proves only the skill-loading half (its "no Sess tool" grader has no mock calls to read), as accepted
 on 13 Dec at 05:52Z; do not change the managed configuration for it.
 Results: $scratch/sess/evals/results/<timestamp>/ (aggregate-result.json, report.html).

@@ -16,7 +16,11 @@
     "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
     "proposed": {
       "note": "Words in the generated listings that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
-      "items": []
+      "items": [
+        "listings/plugin/skills/connect-and-run-an-agent/SKILL.md, the whole file: the fifth skill, for sess_agent and sess_invoke, new and not yet signed (sha256 4f9bf8d9…)",
+        "listings/plugin/skills/keep-an-inbox/SKILL.md, the routing to the fifth skill: the description's sentence \"For an address that starts the user's running agent, use connect-and-run-an-agent.\" and the paragraph before Steps, \"If the user asks you to give their agent an address and does not say what it is for, ask once: \"Should this address start your running agent or collect requests for it to read later?\" To collect requests, go on here. To start it, use connect-and-run-an-agent.\" (sha256 7afa7c41…; the signed bytes were 2e78d511…)",
+        "README.md under Tools: the sess_agent and sess_invoke rows and the paragraph after the table"
+      ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
     "tryIt": [
@@ -230,7 +234,7 @@
           "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
           "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess only, and only production's bytes are copied (preview's carry preview's origins). answer-a-link-with-sess is not yet published: when it reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
         },
-        "note": "The bundle's skills, committed byte for byte as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
+        "note": "The bundle's skills, committed byte for byte as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives; connect-and-run-an-agent, for sess_agent and sess_invoke, connects and starts the user's own agent. The last, and keep-an-inbox's routing to it, are pinned here but not yet signed: copy.proposed.items names them, and check:listing reports each as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
           {
             "name": "ask-a-person",
@@ -250,13 +254,18 @@
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "2e78d5112f302ae1c92e6546258f28f18d8be4f7cf26a09fcb8bafc7ca384cb8"
+            "sha256": "7afa7c416f71e3c34c7710c4ad85d610d8c571e2988d4996ecf4002b3f446ad6"
           },
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
             "sha256": "3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda",
             "published": { "name": "answer-a-link-with-sess", "on": [], "copies": {} }
+          },
+          {
+            "name": "connect-and-run-an-agent",
+            "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
+            "sha256": "4f9bf8d9823af1293ad5eaace691779aa76aca6e4acac233879adb574483f2b8"
           }
         ]
       },

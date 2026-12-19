@@ -162,8 +162,16 @@ describe('listing.json artifacts', () => {
     // copy.proposed.items is empty and nothing of it is PROPOSED; an unsigned item is still an owner
     // blocker.
     expect(text).not.toMatch(/listing copy is PROPOSED/);
-    expect(inputs().listing.copy.proposed.items).toEqual([]);
-    expect(text).not.toMatch(/PROPOSED/);
+    // Changed expectation (the 0.12.0 bundle): three unsigned items, each an owner blocker: the fifth
+    // skill whole, keep-an-inbox's routing to it, and the README's two agent tool rows (was none).
+    const items = inputs().listing.copy.proposed.items as string[];
+    expect(items.map((item) => item.split(/[,:]/)[0])).toEqual([
+      'listings/plugin/skills/connect-and-run-an-agent/SKILL.md',
+      'listings/plugin/skills/keep-an-inbox/SKILL.md',
+      'README.md under Tools',
+    ]);
+    for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
+    expect(text.match(/PROPOSED/g)).toHaveLength(items.length);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
