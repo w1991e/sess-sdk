@@ -383,9 +383,9 @@ describe('MCP server', () => {
     // tools change only by the version their meta names (with /8 in its place they hash to their
     // /8 pins, checked just below).
     // Renewed for sess-mcp-tools/10: sess_agent and sess_invoke are AGENT_TOOL and INVOKE_TOOL,
-    // outside this list (listed only with their scopes, checked in agents.test.ts); the six tools
-    // change only by the version their meta names (with /9 in its place they hash to their /9 pins,
-    // checked just below).
+    // outside this list (listed only with their scopes, checked in agents.test.ts), and sess_answer
+    // (outside it too) gains its optional submission_id; the six tools change only by the version
+    // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
     const contract = hashes(TOOL_SCHEMA_VERSION);
     expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
     expect(contract).toEqual({

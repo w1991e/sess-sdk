@@ -809,7 +809,7 @@ export class SessMcpAdapter {
       diagnostics: this.#options.diagnostics,
       ...(this.#options.now ? { now: this.#options.now } : {}),
     });
-    if (args.kind === 'read') return answering.read(args.link, signal);
+    if (args.kind === 'read') return answering.read(args.link, signal, args.submissionId);
     return answering.answer(args, signal);
   }
 

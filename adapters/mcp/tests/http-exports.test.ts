@@ -23,6 +23,7 @@ const HTTP_EXPORTS = [
   'INVOKE_SCOPE',
   'ANSWER_CONSENT_LINE',
   'ANSWER_RECORD_SCHEMA',
+  'ANSWER_RECOVERY_HEADROOM',
   'ANSWER_RETENTION_MS',
   'ANSWER_SCOPE',
   'AUTHORITY_ID_PATTERN',
@@ -35,15 +36,18 @@ const HTTP_EXPORTS = [
   'DEFAULT_MAX_BODY_BYTES',
   'DEFAULT_REQUEST_TIMEOUT_MS',
   'MAX_ACTIVE_RECORDS',
+  'MAX_ANSWER_RECORDS',
   'MAX_OWN_LINKS',
   'MAX_UNRESOLVED_ANSWERS',
   'OWN_LINK_RETENTION_MS',
   'RECORD_SCHEMA',
+  'SUBMISSION_ID',
   'WORKSPACE_ID_PATTERN',
   'admissionExpired',
   'admissionOf',
   'admissionReleased',
   'aliasDecision',
+  'aliasHome',
   'aliasKey',
   'aliasOf',
   'answerKey',
@@ -61,12 +65,15 @@ const HTTP_EXPORTS = [
   'grantBinding',
   'isStoreError',
   'mergeOwnMark',
+  'occurrenceDigest',
   'ownLinkDigest',
   'ownLinkExpired',
   'ownLinkKey',
+  'parentAdmissionOf',
   'readKey',
   'readSaveAllowed',
   'readSaveRecord',
+  'submissionOccurrence',
   'unresolved',
   'updateAllowed',
 ];
@@ -92,13 +99,21 @@ const STORE_RULES_0_11 = [
   'readSaveRecord',
 ] as const;
 
+/** What ./http gains for named inbox submissions (sess_answer's submission_id). */
+const STORE_RULES_SUBMISSIONS = [
+  'aliasHome',
+  'occurrenceDigest',
+  'parentAdmissionOf',
+  'submissionOccurrence',
+] as const;
+
 describe('@sess.si/mcp/http exports', () => {
   it('are exactly the pinned names', () => {
     expect(Object.keys(http).sort()).toEqual([...HTTP_EXPORTS].sort());
   });
 
   it('the store rules a hosted store applies are the connector’s own, not copies', () => {
-    for (const name of STORE_RULES_0_11) {
+    for (const name of [...STORE_RULES_0_11, ...STORE_RULES_SUBMISSIONS]) {
       expect(typeof http[name], name).toBe('function');
       expect(http[name], name).toBe(store[name]);
     }

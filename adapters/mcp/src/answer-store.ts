@@ -5,11 +5,11 @@
 // revision. An intent holds the round's fresh random secret (never derived from a grant or a key),
 // its commitment, the exact canonical request, its state and whether a send may have begun. The
 // secret never leaves the store except to Keep, on the link it was made for.
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { link, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ANSWER_MESSAGES, PROPOSED_MESSAGES } from './answer-words.js';
+import { ANSWER_MESSAGES, PROPOSED_MESSAGES, UNSIGNED_MESSAGES } from './answer-words.js';
 import { AdapterError } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import { assertBindingAccess, atomicWrite, checkBinding, syncDirectory, type Binding } from './store.js';
@@ -23,6 +23,17 @@ export const MAX_UNRESOLVED_ANSWERS = 100;
 export const ANSWER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** The largest saved record. */
 const MAX_ANSWER_RECORD_BYTES = 256 * 1024;
+/**
+ * The local store's bound on the answer records it keeps per profile (reads, intents, admission
+ * facts and associations, every generation counted, so it errs towards full). New work (a public
+ * card's new read, a new decision) is refused at `MAX_ANSWER_RECORDS - ANSWER_RECOVERY_HEADROOM`,
+ * before anything is sent; only a private link's new read (a started exchange's included) may use
+ * the headroom, up to the bound. Nothing is evicted to make room: only records past their existing
+ * retention are removed first, and a public start's admission fact at an inbox address never is.
+ */
+export const MAX_ANSWER_RECORDS = 20_000;
+/** The part of `MAX_ANSWER_RECORDS` that only a private link's new read may use. */
+export const ANSWER_RECOVERY_HEADROOM = 1_000;
 
 export type AnswerIntentState = 'pending' | 'unknown' | 'accepted' | 'refused';
 export const ANSWER_INTENT_STATES: readonly AnswerIntentState[] = [
@@ -122,6 +133,14 @@ export interface AnswerIntentRecord {
    * secret. Absent on a record whose `linkDigest` is that literal itself.
    */
   wire?: string;
+  /**
+   * A named submission's start only (`door` public, at an inbox address, with a `submission_id`):
+   * `inbox`, the address's home (the key its unnamed read and decision live under), and
+   * `occurrence`, the submission's keyed hash (`submissionOccurrence`, never the ID itself).
+   * `linkDigest` is then `occurrenceDigest(inbox, occurrence)`. Both or neither.
+   */
+  inbox?: string;
+  occurrence?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -149,6 +168,9 @@ export interface LinkReadRecord {
    * longer than any read (the retention, from `readAt`) and holds nothing of the answer.
    */
   consumed?: true;
+  /** A named submission's card read only: as on its start (`AnswerIntentRecord.inbox`). Both or neither. */
+  inbox?: string;
+  occurrence?: string;
 }
 
 /**
@@ -215,18 +237,26 @@ export function readSaveRecord(
  *   record was made on: same `readAt` and revision, not consumed) and, over a refused intent, a
  *   read later than the one the refused intent was made on. Without it the claim throws
  *   `AnswerReadSpent` and nothing is written. An insert of a public start writes its admission
- *   fact in the same step.
+ *   fact in the same step (and a named submission's start, its inbox's: `parentAdmissionOf`).
+ * `admitted` is whether the fact is held, or the held fact itself. Over a refused intent a held fact
+ * is a leftover of that proven refusal (its update removes it, a crash may leave it), unless it was
+ * made after the refusal (a named submission's at its inbox, `parentAdmissionOf`): that one spends
+ * the start as a held fact over no intent does. A store that passes only a boolean keeps the first
+ * reading.
  */
 export function claimDecision(
   storedIntent: AnswerIntentRecord | undefined,
   storedRead: LinkReadRecord | undefined,
   record: AnswerIntentRecord,
-  admitted = false,
+  admitted: boolean | AnswerAdmissionRecord = false,
 ): { kind: 'recover'; intent: AnswerIntentRecord } | { kind: 'insert' } {
   if (storedIntent !== undefined && storedIntent.state !== 'refused')
     return { kind: 'recover', intent: storedIntent };
-  // Over a refused intent the fact is a leftover of that proven refusal (its update removes it).
-  if (record.door === 'public' && admitted && storedIntent === undefined) throw new AnswerStartSpent();
+  if (record.door === 'public' && admitted !== false) {
+    if (storedIntent === undefined) throw new AnswerStartSpent();
+    if (typeof admitted === 'object' && Date.parse(admitted.createdAt) > Date.parse(storedIntent.updatedAt))
+      throw new AnswerStartSpent();
+  }
   if (
     storedRead === undefined ||
     storedRead.consumed === true ||
@@ -329,6 +359,30 @@ export function admissionExpired(record: AnswerAdmissionRecord, now: number): bo
  */
 export function admissionReleased(stored: AnswerIntentRecord, record: AnswerIntentRecord): boolean {
   return record.door === 'public' && record.state === 'refused' && stored.state !== 'refused';
+}
+
+/**
+ * The second fact the claim that inserts a named submission's start writes in the same step, when
+ * none is held at its key: the admission fact of its inbox's unnamed start (`answerKey(binding,
+ * inbox, 1)`, an address's: never aged). From then on a call without a `submission_id` starts
+ * nothing at that inbox for this authority (`AnswerStartSpent`): a missing ID is never taken as a
+ * new submission, nor as the retry of a named one. An unnamed start already decided there is still
+ * recovered first (`claimDecision`). It is not released by the named start's refusal. Undefined for
+ * any other record.
+ */
+export function parentAdmissionOf(record: AnswerIntentRecord): AnswerAdmissionRecord | undefined {
+  if (record.door !== 'public' || record.inbox === undefined || record.occurrence === undefined)
+    return undefined;
+  return {
+    schema: ANSWER_RECORD_SCHEMA,
+    type: 'sess.answer-admission',
+    key: answerKey(record.binding, record.inbox, 1),
+    binding: record.binding,
+    linkDigest: record.inbox,
+    revision: 1,
+    entry: 'address',
+    createdAt: record.createdAt,
+  };
 }
 
 const LINK_DIGEST = /^ld_[A-Za-z0-9_-]{43}$/;
@@ -434,6 +488,49 @@ export function readKey(binding: Binding, digest: string): string {
   return `sr_${b64(sha(`sess.answer-read/v1\u0000${authorityId(binding)}\u0000${digest}`))}`;
 }
 
+/**
+ * A `submission_id` as sess_answer takes it: opaque, 1 to 64 characters of letters, digits and
+ * `.`, `_`, `:` or `-`, starting with a letter or digit, compared exactly. It names one occurrence
+ * that the agent's operator authorized; it grants nothing by itself.
+ */
+export const SUBMISSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const OCCURRENCE = /^sn_[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The occurrence a `submission_id` names for this authority: an HMAC-SHA-256 of the ID keyed by the
+ * authority (its generation included), so the same ID under another authority or generation is
+ * another occurrence, and no record, log or result holds the ID itself. The key is the authority's
+ * identity, not a secret: the hash keeps the ID out of the store, and an ID that must stay
+ * unguessable to someone who can read the store must itself be unguessable.
+ */
+export function submissionOccurrence(binding: Binding, submissionId: string): string {
+  if (!SUBMISSION_ID.test(submissionId))
+    throw new AdapterError('INVALID_ARGUMENTS', 'submission_id: has an invalid format');
+  const key = `sess.answer-submission/v1\u0000${authorityId(binding)}`;
+  return `sn_${b64(createHmac('sha256', key).update(submissionId, 'utf8').digest())}`;
+}
+
+/**
+ * The digest a named submission's records live under: its inbox's home and its occurrence. Its
+ * reads, start, admission fact and Keep secret are this occurrence's alone; the inbox's spellings
+ * stay associated with the inbox's home (`aliasHome`), shared by every occurrence.
+ */
+export function occurrenceDigest(inbox: string, occurrence: string): string {
+  return `ld_${b64(sha(`sess.answer-occurrence/v1\u0000${inbox}\u0000${occurrence}`))}`;
+}
+
+/** Checks a record's `inbox` and `occurrence`: both or neither, on a public card's record only. */
+function checkOccurrence(r: Record<string, unknown>): void {
+  if (r.inbox === undefined && r.occurrence === undefined) return;
+  if (
+    !str(r.inbox, LINK_DIGEST) ||
+    !str(r.occurrence, OCCURRENCE) ||
+    r.door !== 'public' ||
+    r.linkDigest !== occurrenceDigest(r.inbox, r.occurrence)
+  )
+    corrupt();
+}
+
 /** The commitment of a secret:`kg-` and SHA-256 under the Keep grant's domain (Sess keep.ts). */
 export function commitment(secret: string): string {
   return `kg-${b64(createHash('sha256').update(`${KEEP_GRANT_DOMAIN}\u0000${secret}`, 'utf8').digest())}`;
@@ -527,6 +624,7 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
     (r.door !== 'public' || state !== 'accepted' || !str(r.privateLink, PRIVATE_LINK))
   )
     corrupt();
+  checkOccurrence(r);
   return JSON.parse(JSON.stringify(r)) as AnswerIntentRecord;
 }
 
@@ -545,6 +643,7 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   if (!str(r.readAt, INSTANT)) corrupt();
   if (r.door !== undefined && r.door !== 'public') corrupt();
   if (r.consumed !== undefined && r.consumed !== true) corrupt();
+  checkOccurrence(r);
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
 
@@ -681,7 +780,16 @@ export function aliasKey(binding: Binding, digest: string): string {
   return `sl_${b64(sha(`sess.answer-alias/v1\u0000${authorityId(binding)}\u0000${digest}`))}`;
 }
 
-/** The association a store writes for `aliasDecision`'s `write`. */
+/**
+ * The home a read's association points to, and the digest checked as never itself associated: the
+ * read's own key, or for a named submission's read its inbox's home (`LinkReadRecord.inbox`), which
+ * every occurrence of that inbox shares. `aliasDecision` takes this as its `home`.
+ */
+export function aliasHome(record: Pick<LinkReadRecord, 'linkDigest' | 'inbox'>): string {
+  return record.inbox ?? record.linkDigest;
+}
+
+/** The association a store writes for `aliasDecision`'s `write`: `digest` with `aliasHome(record)`. */
 export function aliasOf(record: LinkReadRecord, digest: string, now: Date): AnswerAliasRecord {
   return {
     schema: ANSWER_RECORD_SCHEMA,
@@ -689,7 +797,7 @@ export function aliasOf(record: LinkReadRecord, digest: string, now: Date): Answ
     key: aliasKey(record.binding, digest),
     binding: record.binding,
     digest,
-    home: record.linkDigest,
+    home: aliasHome(record),
     createdAt: now.toISOString(),
   };
 }
@@ -767,7 +875,16 @@ export function isStoreError(
  *   of its own, or associated elsewhere, throws `AnswerAliasConflict` and writes nothing).
  *   `loadAlias` finds it from then on, across restarts; it is never moved, replaced or removed
  *   while the store keeps the address's admission fact. A read saved `'first'` over a consumed read
- *   stays consumed (`readSaveRecord`).
+ *   stays consumed (`readSaveRecord`). The association's home, and the digest that must not itself
+ *   be associated, is `aliasHome(record)`: a named submission's read associates spellings with its
+ *   inbox's home, never with its own occurrence.
+ * - Named submissions: a named submission's records are ordinary records under its occurrence's
+ *   digest (`occurrenceDigest`), each with its inbox and occurrence (decoded together). The claim
+ *   that inserts a named submission's start also writes, in that same step, its inbox's unnamed
+ *   admission fact (`parentAdmissionOf`) when none is held at that key; it is never released by
+ *   the named start's refusal, and it is kept as an address's fact is (never by age). A store
+ *   passes the held fact (not only `true`) to `claimDecision`, so a refused unnamed start older
+ *   than it is not started again.
  * - Own inbox addresses: a mark of kind `address` may carry its `resolution` (the family,
  *   the other exact holders and the fallback, from Sess-Inbox-Resolution). `markOwnLink` over an
  *   existing mark keeps a resolution the new record lacks (`mergeOwnMark`), in one step; a new
@@ -784,6 +901,12 @@ export function isStoreError(
  *   place. At `MAX_UNRESOLVED_ANSWERS` it refuses `STATE_STORE_FULL` and writes nothing (the read is
  *   not consumed); it never evicts an unresolved one. Updating an unresolved intent, or writing a
  *   resolved one, needs no place.
+ * - Bounded records: settled decisions, admission facts and associations are not bounded by the
+ *   unresolved count. A store bounds what it keeps in all (the local store: `MAX_ANSWER_RECORDS`
+ *   per profile; a hosted store: its account's ceiling) and at its bound refuses new work
+ *   (`STATE_STORE_FULL`, nothing written, before anything is sent) while recovery keeps room (the
+ *   local store: `ANSWER_RECOVERY_HEADROOM`; updates never need room). It never evicts a record
+ *   that would let a start be made twice.
  * - `withAnswerLock(key, waitMs, fn)` runs `fn` for `key` one holder at a time while the store can
  *   tell (a waiter that does not get it within `waitMs` gets `AnswerLockBusy`, and `fn` does not
  *   run). It serves liveness, not safety: a lock can be lost while `fn` is still alive (a hosted
@@ -1091,6 +1214,8 @@ export class ProfileAnswerStore implements AnswerStore {
 
   readonly #own: string;
   #maxOwn = MAX_OWN_LINKS;
+  #maxRecords = MAX_ANSWER_RECORDS;
+  #headroom = ANSWER_RECOVERY_HEADROOM;
 
   private constructor(binding: Binding, root: string, now: () => Date) {
     this.binding = binding;
@@ -1357,10 +1482,17 @@ export class ProfileAnswerStore implements AnswerStore {
     now: () => Date = () => new Date(),
     /** Test seam: the marks of own links kept in this profile (MAX_OWN_LINKS). */
     maxOwnLinks = MAX_OWN_LINKS,
+    /** Test seam: the answer records kept in this profile and the recovery headroom among them. */
+    records: { max: number; headroom: number } = {
+      max: MAX_ANSWER_RECORDS,
+      headroom: ANSWER_RECOVERY_HEADROOM,
+    },
   ): Promise<ProfileAnswerStore> {
     const root = join(stateDir, 'profiles', profile, 'answers');
     const store = new ProfileAnswerStore(binding, root, now);
     store.#maxOwn = maxOwnLinks;
+    store.#maxRecords = records.max;
+    store.#headroom = records.headroom;
     try {
       for (const dir of [
         store.#intents,
@@ -1425,21 +1557,26 @@ export class ProfileAnswerStore implements AnswerStore {
     if (alias !== undefined && !LINK_DIGEST.test(alias)) corrupt();
     // In the admission step a claim consumes reads in, so the two never interleave; the
     // association is decided and written in the same step, before the read.
+    const home = aliasHome(snapshot);
     await this.#admit(this.#intents, async () => {
       // A home is never itself associated (no chain): a read there would make a second home.
-      if ((await this.loadAlias(snapshot.linkDigest)) !== undefined) throw new AnswerAliasConflict();
+      if ((await this.loadAlias(home)) !== undefined) throw new AnswerAliasConflict();
       const stored = await this.loadRead(snapshot.linkDigest);
       if (!readSaveAllowed(stored, snapshot, observed)) throw new AnswerIntentStale();
-      if (alias !== undefined && alias !== snapshot.linkDigest) {
-        const decision = aliasDecision(
-          await this.loadAlias(alias),
-          snapshot.linkDigest,
-          await this.loadIntent(answerKey(this.binding, alias, snapshot.revision)),
-        );
-        if (decision === 'write') {
-          const association = aliasOf(snapshot, alias, this.#now());
-          await this.#write(this.#aliases, join(this.#aliases, `${association.key}.json`), association);
-        }
+      const associate =
+        alias !== undefined && alias !== home
+          ? aliasDecision(
+              await this.loadAlias(alias),
+              home,
+              await this.loadIntent(answerKey(this.binding, alias, snapshot.revision)),
+            )
+          : 'keep';
+      // A new read or association is a new record: room first (a public card's read is new work).
+      const grows = (stored === undefined ? 1 : 0) + (associate === 'write' ? 1 : 0);
+      if (grows > 0) await this.#recordRoom(grows, snapshot.door === 'public');
+      if (associate === 'write') {
+        const association = aliasOf(snapshot, alias!, this.#now());
+        await this.#write(this.#aliases, join(this.#aliases, `${association.key}.json`), association);
       }
       await this.#write(
         this.#reads,
@@ -1485,22 +1622,29 @@ export class ProfileAnswerStore implements AnswerStore {
     checkClaimable(snapshot);
     const path = join(this.#intents, `${snapshot.key}.json`);
     const publicStart = snapshot.door === 'public';
+    const parent = parentAdmissionOf(snapshot);
     return this.#admit(this.#intents, async () => {
       const stored = await this.loadIntent(snapshot.key);
       const read = await this.loadRead(snapshot.linkDigest);
       const held = publicStart ? await this.#admission(snapshot.key) : undefined;
-      const decision = claimDecision(stored, read, snapshot, held !== undefined);
+      const decision = claimDecision(stored, read, snapshot, held ?? false);
       if (decision.kind === 'recover') return decision.intent;
       await this.#intentRoom(snapshot.key); // over none or a refused one: a new place
-      // The intent first, then (a public start) its admission fact, then the read's consumption;
-      // a failure puts back what was written. A crash after the intent leaves an intent every later
-      // call finds first, and whose prune keeps its fact (#intentRoom).
+      // A named start's inbox fact, unless one is held there already.
+      const parentNew = parent !== undefined && (await this.#admission(parent.key)) === undefined;
+      // New records: the intent (over none), its admission fact, and its inbox's (new work).
+      await this.#recordRoom((stored ? 0 : 1) + (publicStart && !held ? 1 : 0) + (parentNew ? 1 : 0), true);
+      // The intent first, then (a public start) its admission fact and a named start's inbox
+      // fact, then the read's consumption; a failure puts back what was written. A crash after the
+      // intent leaves an intent every later call finds first, and whose prune keeps its facts (#prune).
       await this.#write(this.#intents, path, snapshot);
       const admission = this.#admissionPath(snapshot.key);
       try {
         if (publicStart) await this.#write(this.#admitted, admission, admissionOf(snapshot, context));
+        if (parentNew) await this.#write(this.#admitted, this.#admissionPath(parent.key), parent);
         await this.#write(this.#reads, this.#readPath(snapshot.linkDigest), { ...read!, consumed: true });
       } catch (error) {
+        if (parentNew) await this.#unlink(this.#admissionPath(parent.key)).catch(() => undefined);
         if (publicStart)
           await (held ? this.#write(this.#admitted, admission, held) : this.#unlink(admission)).catch(
             () => undefined,
@@ -1536,6 +1680,50 @@ export class ProfileAnswerStore implements AnswerStore {
    * unresolved intents; removes resolved ones and reads past the retention first.
    */
   async #intentRoom(key: string): Promise<void> {
+    const open = await this.#prune(key);
+    if (open >= MAX_UNRESOLVED_ANSWERS)
+      throw new AdapterError(
+        'STATE_STORE_FULL',
+        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. Nothing was sent.`,
+      );
+  }
+
+  /** The answer records this profile keeps (every generation's), by name: never their contents. */
+  async #records(): Promise<number> {
+    let n = 0;
+    try {
+      for (const [dir, form] of [
+        [this.#intents, /^sa_[A-Za-z0-9_-]{43}\.json$/],
+        [this.#reads, /^sr_[A-Za-z0-9_-]{43}\.json$/],
+        [this.#admitted, /^sa_[A-Za-z0-9_-]{43}\.json$/],
+        [this.#aliases, /^sl_[A-Za-z0-9_-]{43}\.json$/],
+      ] as const)
+        n += (await readdir(dir)).filter((name) => form.test(name)).length;
+    } catch {
+      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
+    }
+    return n;
+  }
+
+  /**
+   * Inside an admission step: room for `grows` new records under the bound (`MAX_ANSWER_RECORDS`,
+   * less `ANSWER_RECOVERY_HEADROOM` for new work). At the bound, the records past their retention
+   * are removed first (#prune); nothing else is. Refused `STATE_STORE_FULL`, nothing written.
+   */
+  async #recordRoom(grows: number, newWork: boolean): Promise<void> {
+    const limit = newWork ? this.#maxRecords - this.#headroom : this.#maxRecords;
+    if ((await this.#records()) + grows <= limit) return;
+    await this.#prune();
+    if ((await this.#records()) + grows <= limit) return;
+    throw new AdapterError('STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsFull(this.#maxRecords));
+  }
+
+  /**
+   * Inside an admission step: removes the resolved intents, reads and Ask admission facts past their
+   * retention (an inbox address's admission fact never), and returns how many intents other than at
+   * `key` are unresolved.
+   */
+  async #prune(key?: string): Promise<number> {
     const cutoff = this.#now().getTime() - ANSWER_RETENTION_MS;
     let open = 0;
     try {
@@ -1563,6 +1751,10 @@ export class ProfileAnswerStore implements AnswerStore {
             else if (!existsSync(admission)) {
               await atomicWrite(admission, this.#admitted, JSON.stringify(admissionOf(intent)));
             }
+            // A named start's inbox fact, written with its claim, is never removed (here or anywhere).
+            const parent = parentAdmissionOf(intent);
+            if (parent && !existsSync(this.#admissionPath(parent.key)))
+              await atomicWrite(this.#admissionPath(parent.key), this.#admitted, JSON.stringify(parent));
           }
           await rm(join(this.#intents, name), { force: true });
         }
@@ -1595,11 +1787,7 @@ export class ProfileAnswerStore implements AnswerStore {
     } catch {
       throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
     }
-    if (open >= MAX_UNRESOLVED_ANSWERS)
-      throw new AdapterError(
-        'STATE_STORE_FULL',
-        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. Nothing was sent.`,
-      );
+    return open;
   }
 
   withAnswerLock<T>(key: string, waitMs: number, fn: () => Promise<T>): Promise<T> {

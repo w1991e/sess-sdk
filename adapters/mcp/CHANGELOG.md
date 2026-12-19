@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). Only `sess_answer` changes.
+
+- `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission
+  your instructions authorized: the same ID and answer recover it, a changed answer under it is
+  `ANSWER_CONFLICT`, and a new ID is a new submission, even with identical data. Without an ID,
+  nothing changes, except that once an inbox has a named submission, a call without an ID starts
+  nothing there (`NOT_ANSWERABLE`). The ID is refused on private links and Ask links
+  (`INVALID_ARGUMENTS`).
+- A local server now keeps at most 20,000 answer records per profile. At that bound it refuses a
+  new read or answer with `STATE_STORE_FULL` before anything is sent; it still recovers what it
+  holds, and removes only records past their 30-day retention.
+
 ## 0.11.1
 
 Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.11.0, as 0.11.0 does.

@@ -189,6 +189,32 @@ export const UNSIGNED_MESSAGES = {
    */
   otherSpelling:
     'This answer was begun with this link spelled differently, and it can be finished only through that spelling. Call again with the link spelled exactly as it was then. This call sent no answer.',
+  /** `submission_id` given with a link that is not an inbox address (a private link or an Ask's). Before any request. */
+  submissionNotHere:
+    'submission_id is only for an inbox address. Call again without it. Nothing was read or sent.',
+  /**
+   * A named submission whose start this connection reserved, with its record gone (purged or aged
+   * out): the same ID starts nothing again, whatever the answer. Not retryable.
+   */
+  submissionSpent:
+    "This submission_id was already used on this connection, so nothing was sent. Another submission needs a new submission_id from your owner's instructions.",
+  /**
+   * A named submission's first answer while this inbox's answer made without `submission_id`
+   * is not finished (it may have been sent): that one is reconciled first. Before any request.
+   */
+  unnamedUnfinished:
+    'An earlier answer to this address, made without submission_id, is not finished and may have been sent. Repeat that exact call without submission_id first. This call sent no answer.',
+  /** The local store at its bound of kept answer records: nothing new is kept and nothing was sent. */
+  answerRecordsFull: (max: number) =>
+    `This server keeps at most ${max} answer records for this profile, and it is full, so nothing new was kept and no answer was sent. Tell your owner.`,
+} as const;
+
+/**
+ * Proposed, not signed: the line of sess_answer's optional `submission_id` argument.
+ */
+export const UNSIGNED_FIELD_LINES = {
+  submission_id:
+    "Optional, inbox addresses only: the ID your owner's instructions give this one submission. Use it on every call for that submission, from the first read. Only those instructions make a new ID; never choose one because a call failed or timed out.",
 } as const;
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
@@ -207,5 +233,5 @@ export const WORDS = {
     'PROPOSED_MESSAGES',
     'PUBLIC_LINK_NOTE',
   ],
-  unsigned: ['UNSIGNED_MESSAGES'] as string[],
+  unsigned: ['UNSIGNED_MESSAGES', 'UNSIGNED_FIELD_LINES'] as string[],
 } as const;

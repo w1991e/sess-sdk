@@ -9,6 +9,7 @@ import {
   LIMITS,
   RATING,
   RESPONDENTS_FLOOR,
+  SUBMISSION_ID_PATTERN,
   TEXT_LIMITS as L,
 } from './validate.js';
 import {
@@ -17,6 +18,7 @@ import {
   ANSWER_SCOPE,
   ANSWER_TITLE,
   PUBLIC_LINK_NOTE,
+  UNSIGNED_FIELD_LINES,
 } from './answer-words.js';
 import {
   AGENTS_SCOPE,
@@ -66,7 +68,10 @@ const RATING_LINE = [
  * and sess_invoke (INVOKE_TOOL: list, allow_start, revoke_start, start, run, cancel; listed only
  * where it holds INVOKE_SCOPE and has an origin to start from), and the refusals NOT_READY,
  * AGENT_VERIFICATION_FAILED, VERSION_CONFLICT, START_CONFLICT, START_UNRESOLVED, START_UNCERTAIN
- * and START_NOT_MADE. The seven earlier tools change only by the version their meta names.
+ * and START_NOT_MADE. sess_answer takes the optional `submission_id` (an inbox address only): one
+ * named submission per ID, bound through its read, answer, continuation and file; absent, every
+ * call is as in sess-mcp-tools/9. The six other earlier tools change only by the version their
+ * meta names.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
 export const TOOL_NAMES = [
@@ -1158,6 +1163,13 @@ export const ANSWER_TOOL = {
       revision: { ...revision, description: ANSWER_FIELD_LINES.revision },
       action: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,31}$', description: ANSWER_FIELD_LINES.action },
       data: { type: 'object', description: ANSWER_FIELD_LINES.data },
+      submission_id: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 64,
+        pattern: SUBMISSION_ID_PATTERN,
+        description: UNSIGNED_FIELD_LINES.submission_id,
+      },
     },
   },
   outputSchema: answerResultSchema,
