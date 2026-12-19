@@ -271,7 +271,7 @@ line breaks are kept in multiline fields.
 | `sess_request`  | `interaction`, optional `expires_in`                                                                                                                                                                             | `waiting`, with `humanUrl` and `expiresAt`                                                      |
 | `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                                                                                                                               | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
 | `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                                                                                                                                | `waiting` at the next revision                                                                  |
-| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                                                                                                                            | `completed`                                                                                     |
+| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`; or, to close a group early, an Ask's `handle` and `close_group: true`                                                                     | `completed`; after `close_group`, `closed` or `waiting`, with `ask` and a `note`                |
 | `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                            | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
 | `sess_agent`    | `action`: `list`, `status`, `register` (with `endpoint`, `capability`, `grant`, `budget`), `verify`, `update`, `share` (with optional `name`, `title`) or `unshare`; `agent` except for `list` and `register`    | No `interaction`: `agents`, or one `agent` with its verification and the date it lapses         |
 | `sess_invoke`   | `action`: `list`, `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`), `run` or `cancel` (with `start_id`)                                                         | No `interaction`: `agents`, the permission made or ended, or the `run`                          |
@@ -373,7 +373,19 @@ deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; ea
 completes when their answer is accepted. The result carries `interaction.ask.id`. `sess_response`
 on that handle reads once, without waiting, and returns `interaction.ask`: whether it is open, the
 counts, and each person's verified answer so far. Its state is `waiting` while answers may still
-come and `closed` once none can. `sess_publish` and `sess_complete` refuse an Ask's handle.
+come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
+`sess_complete` with a private completion's arguments.
+
+In 0.12.0, not yet published (proposed words, not yet signed): to close a group early, call
+`sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
+owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
+only a group this connection created; it never takes an Ask ID. No one new can start, and the pages
+of people who started but have not answered end; accepted answers are kept. Closing reads no answer
+and makes no receipt. The result is `interaction.ask` with what closed it (`closedBy`) and the
+counts, and a `note`. If the group had already closed itself, full or past its deadline, nothing
+changes and the result names that cause; a full group's people may still be answering, so its state
+stays `waiting` until `sess_response` finds none can. An unknown outcome is settled by the identical
+call. `NOT_FOUND` means this connection cannot close that group: do not repeat it.
 
 Input schemas are closed: unknown properties, unsafe keys (`__proto__`, `constructor`,
 `prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5

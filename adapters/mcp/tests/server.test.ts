@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
-import { TOOLS, TOOL_SCHEMA_VERSION } from '../src/tools.js';
+import { TOOLS, TOOL_SCHEMA_VERSION, resultSchema } from '../src/tools.js';
 import { ASK_LIMITS } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir } from './helpers.js';
 
@@ -364,10 +364,32 @@ describe('MCP server', () => {
       inboxOutput.properties.inbox.properties.started,
     ])
       expect(started).toEqual({ type: 'integer', minimum: 0, description: STARTED_DESCRIPTION });
-    const hashes = (version: string) =>
+    // sess_complete's close_group (in the unreleased sess-mcp-tools/10): the argument, the handle's
+    // line naming the group's handle, `required` naming only handle, and the result with the Ask
+    // and the note. Without exactly those, the tool hashes to its earlier pins, so the private
+    // completion's contract is otherwise unchanged; with them, to its renewed /10 pin.
+    const beforeCloseGroup = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_complete') return tool;
+      const current = tool as Record<string, any>;
+      const { close_group: _closeGroup, ...properties } = current.inputSchema.properties;
+      return {
+        ...current,
+        inputSchema: {
+          ...current.inputSchema,
+          required: ['handle', 'expected_revision', 'response_event_id'],
+          properties: {
+            ...properties,
+            handle: { ...properties.handle, description: 'Opaque handle from sess_request.' },
+          },
+        },
+        outputSchema: resultSchema,
+      } as T;
+    };
+    const hashes = (version: string, closeGroup = false) =>
       Object.fromEntries(
         TOOLS.map(({ name, description: _, ...pinned }) => {
-          const current = withoutStartedDescription(asPinned(name, pinned)) as typeof pinned;
+          const shaped = closeGroup ? pinned : beforeCloseGroup(name, pinned);
+          const current = withoutStartedDescription(asPinned(name, shaped)) as typeof pinned;
           const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
           const tool = { ...rest, _meta: { ...rest._meta, 'si.sess/toolSchema': version } };
           return [
@@ -386,6 +408,12 @@ describe('MCP server', () => {
     // outside this list (listed only with their scopes, checked in agents.test.ts), and sess_answer
     // (outside it too) gains its optional submission_id; the six tools change only by the version
     // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
+    // Renewed within the unreleased sess-mcp-tools/10 for sess_complete's close_group: only
+    // sess_complete changes (before it, the pins below, unchanged, still hold for every tool).
+    expect(hashes(TOOL_SCHEMA_VERSION, true)).toEqual({
+      ...hashes(TOOL_SCHEMA_VERSION),
+      sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
+    });
     const contract = hashes(TOOL_SCHEMA_VERSION);
     expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
     expect(contract).toEqual({

@@ -11,8 +11,9 @@ eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted c
 holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
 listed wherever the `@sess.si/sdk` has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
 `sess_receipts` is listed only on a hosted connection that holds `sess:receipts`, where its host
-has turned reading receipts on. `sess_answer` changes as below; the other six tools change only by
-the version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
+has turned reading receipts on. `sess_answer` and `sess_complete` change as below, and
+`sess_response`'s description says when to close a group; the other five tools change only by the
+version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
 with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
 before anything is sent.
 
@@ -48,6 +49,19 @@ before anything is sent.
   characters; an export never. For a file it cannot check, the note says so and points to Verify
   (https://sess.si/verify) or `npx @sess.si/sdk verify <file>` on your own computer, as
   `sess_verify`'s own refusal of a file too large now does.
+- `sess_complete` closes a group early (proposed, not yet signed): pass an Ask's `handle` and
+  `close_group: true`, and nothing else, only when the owner clearly asks. The connector finds the
+  Ask through its own record of the handle (on a hosted connection, only one this connection
+  created), never from an Ask ID, and sends one close with this connection's credential. No one
+  new can start, the pages of people who have not answered end, and accepted answers are kept;
+  nothing is read and no receipt is made. The result gives what closed the group (`owner`, or
+  `max` or `deadline` when it had already closed itself, and then nothing changes) with the counts
+  and a `note`. `close_group` with any private completion argument, an inbox or a private
+  exchange's handle is `INVALID_ARGUMENTS`; Sess's `NOT_FOUND` is final (this connection cannot
+  close that group); an unknown outcome is settled by the identical call. The input schema now
+  requires only `handle`; a private completion still needs `expected_revision` and
+  `response_event_id`, and is otherwise unchanged. `sess_response`'s description and the
+  ask-a-group skill say when to close a group.
 - `sess_answer` on a hosted connection: when the answer is accepted and its signed file verified
   but larger than a result returns (512 KiB), the file's status is `too_large`, with its size and
   the bound, instead of `pending`. A repeat fetches the same file, so the result no longer asks

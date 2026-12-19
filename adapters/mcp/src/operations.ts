@@ -42,6 +42,7 @@ import {
   type OwnLinkReservation,
 } from './answer-store.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
+import { CLOSE_GROUP_MESSAGES as CG, closeGroupNote } from './close-words.js';
 import {
   AdapterError,
   lengthMessage,
@@ -64,6 +65,7 @@ import { USER_AGENT } from './user-agent.js';
 import {
   answerData,
   type AnswerArgs,
+  type CloseGroupArgs,
   type CompleteArgs,
   type InboxArgs,
   type InboxQueryArgs,
@@ -236,6 +238,21 @@ export interface AskOperations {
     id: string,
     options?: { cursor?: string; signal?: AbortSignal },
   ): Promise<{ data: AskPage; meta?: { serverDate?: number } }>;
+  /**
+   * `POST /v1/asks/{id}/close` (sess_complete with close_group): safe to repeat, and it reads no
+   * answer. A client without it (a test double) refuses close_group before anything is sent.
+   */
+  close?(id: string): Promise<{ data: AskCloseRecord; meta?: { serverDate?: number } }>;
+}
+/** What a close returns (`AskCloseResponse`): the Ask's state and counts, never an answer. */
+export interface AskCloseRecord {
+  id: string;
+  status: 'open' | 'closed';
+  closed_by: 'max' | 'owner' | 'deadline' | null;
+  closed_at: string | null;
+  max: number;
+  action_expires_at: string;
+  counts: AskPage['counts'];
 }
 
 /**
@@ -268,6 +285,7 @@ export function sdkClient(
         return { askId: handle.askId, link: handle.link, expiresAt: handle.expiresAt, max: handle.max };
       },
       retrieve: (id, options) => sess.asks.retrieve(id, options),
+      close: (id) => sess.asks.close(id),
     },
   };
 }
@@ -359,6 +377,10 @@ export interface AdapterResult {
     /** Only for sess_ask with respondents. */
     ask?: AskResult;
   };
+}
+/** sess_complete with close_group: the Ask's state and counts after the close, and what it did. */
+export interface CloseGroupResult extends AdapterResult {
+  note: string;
 }
 /** An Ask in a result: on create its ID and cap, from sess_response also its state and respondents. */
 export interface AskResult {
@@ -1952,7 +1974,10 @@ export class SessMcpAdapter {
       if (record.askId !== undefined)
         throw new AdapterError(
           'INVALID_STATE',
-          `This handle is an Ask: each person’s page completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.`,
+          `This handle is an Ask: each person’s page completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.` +
+            (operation === 'complete'
+              ? ' To close the whole group early, only when your owner clearly asks, call sess_complete with this handle and close_group: true, and nothing else.'
+              : ''),
         );
       const pendingState = operation === 'publish' ? 'publish_pending' : 'complete_pending';
       if (record.state === pendingState) {
@@ -2151,6 +2176,92 @@ export class SessMcpAdapter {
       this.#options.diagnostics('completed', { revision: current.revision });
       return this.#result(current, 'completed');
     });
+  }
+
+  /**
+   * sess_complete with close_group: closes a group Ask early, by the handle this connection's own
+   * store resolves to its Ask (a raw Ask ID is never taken). One `POST /v1/asks/{id}/close` with
+   * this connection's credential: it reads no answer and seals nothing, so nothing is marked
+   * received for billing and no receipt is made. Sess answers a repeated close with the same
+   * outcome and writes nothing, so an uncertain outcome is settled by the identical call. The
+   * record keeps the outcome as its state: `completed` (reported `closed`) once no more answers
+   * can come.
+   */
+  async closeGroup(args: CloseGroupArgs): Promise<CloseGroupResult> {
+    const { store, client } = await this.#ctx();
+    const record = await this.#load(store, args.handle);
+    if (record.askId === undefined) throw new AdapterError('INVALID_ARGUMENTS', CG.notGroup);
+    const operations = client.respondents;
+    if (!operations?.close) throw new AdapterError('NOT_CONFIGURED', CG.notConfigured);
+    const askId = record.askId;
+    let closed: Awaited<ReturnType<NonNullable<AskOperations['close']>>>;
+    try {
+      closed = await operations.close(askId);
+    } catch (error) {
+      throw this.#closeRefusal(error);
+    }
+    const data = closed.data;
+    if (data.id !== askId || data.status !== 'closed' || data.closed_by === null) {
+      // Sess answered without the group closed: not a confirmed close; the same call settles it.
+      this.#options.diagnostics('group_close_unknown', { code: 'not_closed' });
+      throw new AdapterError('OUTCOME_UNKNOWN', CG.unknown, true);
+    }
+    const closedBy = data.closed_by;
+    // As for an Ask read: final once no one admitted can still answer. The owner's close ended
+    // every unanswered page at once; past the deadline (on the runtime's clock, with the grace)
+    // every page has ended. A group that filled its last place may still have people answering:
+    // sess_response settles it.
+    const deadline = instant(data.action_expires_at);
+    const pastDeadline =
+      deadline !== undefined && observed(closed.meta ?? {}).at >= deadline + LINK_EXPIRY_GRACE_MS;
+    const final = closedBy === 'owner' || pastDeadline;
+    if (final && record.state !== 'completed')
+      await store.withLock(record.handle, async () => {
+        const current = await this.#load(store, record.handle);
+        if (current.state === 'completed') return;
+        current.state = 'completed';
+        delete current.humanUrl;
+        current.updatedAt = this.#now();
+        await store.save(current);
+      });
+    this.#options.diagnostics('group_closed', { closed_by: closedBy });
+    return {
+      ...this.#result(record, final ? 'closed' : 'waiting', {
+        ask: { id: askId, max: data.max, status: 'closed', closedBy, counts: data.counts },
+      }),
+      note: closeGroupNote(closedBy, data.counts),
+    };
+  }
+
+  /** The error for a close Sess refused or did not confirm; nothing is written locally. */
+  #closeRefusal(error: unknown): AdapterError {
+    const code = safeCode(error);
+    const refused = (adapterCode: AdapterError['code'], message: string, retryable = false) => {
+      this.#options.diagnostics('group_close_refused', { code: sessCode(error) });
+      return new AdapterError(adapterCode, message, retryable);
+    };
+    // The SDK refused to send it: nothing left this connector.
+    if (error instanceof SessError && error.outcome === 'not_sent') {
+      this.#options.diagnostics('group_close_refused', { code: sessCode(error) });
+      return unavailable(error);
+    }
+    if (error instanceof SessError && error.kind === 'api' && typeof error.status === 'number') {
+      const status = error.status;
+      // Not an Ask this connection may close (another connection's, an inbox's, an unknown one).
+      // Permanent: the same call can never close it.
+      if (status === 404) return refused('NOT_FOUND', CG.notFound);
+      if (status === 401) return refused('NOT_ALLOWED', CG.accessEnded);
+      if (status === 403 && code === 'WORKSPACE_SUSPENDED')
+        return refused('WORKSPACE_SUSPENDED', CG.suspended);
+      if (status === 403) return refused('NOT_ALLOWED', CG.notAllowed);
+      if (status === 429) return refused('RATE_LIMITED', CG.rateLimited, true);
+      if (status >= 400 && status < 500 && status !== 408)
+        return refused('MUTATION_REJECTED', CG.refused(code));
+    }
+    // A network failure, a timeout, a 408 or 5xx, or a reply this client cannot read: the close
+    // may have happened. Sess answers the identical close again with the same outcome.
+    this.#options.diagnostics('group_close_unknown', { code: sessCode(error) });
+    return new AdapterError('OUTCOME_UNKNOWN', CG.unknown, true);
   }
 
   async publish(args: PublishArgs): Promise<AdapterResult> {

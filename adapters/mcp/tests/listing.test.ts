@@ -175,6 +175,10 @@ describe('listing.json artifacts', () => {
       "sess_verify's words",
       // Changed expectation (sess_receipts): its words and README row, unsigned, a fifth blocker.
       'src/receipt-words.ts',
+      // Changed expectation (sess_complete's close_group): ask-a-group's step 7 and its rule, and
+      // the close words with the sess_response sentence and README lines, unsigned: two more.
+      'listings/plugin/skills/ask-a-group/SKILL.md',
+      'src/close-words.ts',
     ]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g)).toHaveLength(items.length);

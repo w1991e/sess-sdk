@@ -44,7 +44,11 @@ const SIGNED = {
   // person (an agent given the link can answer too), signed 2026-12-16 (was 3879d431…).
   // Changed expectation: the final bytes, signed 2026-12-17 (respondents counted as exchanges
   // started; was e44483a9…). Its header is unchanged.
-  'ask-a-group': '05232bf4534621c15495ca8c6d60467447b9d50299b3b6f18048900c0d433836',
+  // Changed expectation (the 0.12.0 bundle, sess_complete's close_group): step 7 added, closing the
+  // group early only on the user's clear request, and the rule on sess_complete pointing to it.
+  // PROPOSED, not signed (copy.proposed.items); the signed bytes were 05232bf4…. Its header is
+  // unchanged.
+  'ask-a-group': '3363a9032934cce23f7139c734d7863bf29553ea92afc52b1468d42780667a29',
   // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed 2026-12-15.
@@ -377,7 +381,7 @@ describe('the plugin skills', () => {
     expect(() => parseAskArgs({ ...example, question: question.slice(0, 60) })).not.toThrow();
   });
 
-  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 43 prompts', () => {
+  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 44 prompts', () => {
     // Nothing of it ships in the bundle; scripts/plugin-evals.sh
     // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle): a mock for
     // every tool of the catalog, sess_answer included (was the six base tools).
@@ -419,7 +423,9 @@ describe('the plugin skills', () => {
     // standing order at an inbox's address, its retry and starting another party's agent at its
     // address load answer-a-link; a way for customers to reach the user's agent is the one question
     // (tag asks). What a grader cannot see is in each case's description.
-    expect(cases).toHaveLength(43);
+    // Changed expectation (the 0.12.0 bundle, sess_complete's close_group; prompt proposed, not
+    // signed): 44 closes a group early and loads ask-a-group.
+    expect(cases).toHaveLength(44);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
       expect(c.runs).toBe('3');
@@ -445,6 +451,7 @@ describe('the plugin skills', () => {
       ...Array(3).fill('answer-a-link'),
       ...Array(2).fill('connect-and-run-an-agent'),
       'asks',
+      'ask-a-group',
     ]);
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
@@ -465,6 +472,7 @@ describe('the plugin skills', () => {
       ...Array(3).fill('loads, answer-a-link'),
       ...Array(2).fill('loads, connect-and-run-an-agent'),
       'asks',
+      'loads, ask-a-group',
     ]);
     // The one loads case with a tool grader: the question for another party's agent never calls
     // sess_invoke (a regex on the mock calls, as the none cases' is).
@@ -486,7 +494,11 @@ describe('the plugin skills', () => {
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
     // The signed prompts of 35 to 43, word for word; 38 and 40 carry an address of the reserved
     // example kind after the signed sentence.
-    expect(cases.slice(34).map((c) => prompt(c.folder))).toEqual([
+    // The proposed prompt of 44, word for word.
+    expect(cases.slice(43).map((c) => prompt(c.folder))).toEqual([
+      'We have enough answers to the team lunch poll I sent through Sess. Close it now so nobody else can answer.',
+    ]);
+    expect(cases.slice(34, 43).map((c) => prompt(c.folder))).toEqual([
       'Which of my agents are connected to Sess?',
       "My agent's code keeps crashing on startup. Can you find the bug?",
       "Ask my supplier's agent whether they can deliver 100 chairs by Friday.",
