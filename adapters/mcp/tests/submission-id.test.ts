@@ -11,7 +11,7 @@ import {
   ProfileAnswerStore,
   SUBMISSION_ID,
 } from '../src/answer-store.js';
-import { UNSIGNED_FIELD_LINES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
+import { STORE_FULL_MESSAGES, UNSIGNED_FIELD_LINES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
 import type { ProfileBinding } from '../src/store.js';
 import { ANSWER_TOOL } from '../src/tools.js';
 import { parseAnswerArgs } from '../src/validate.js';
@@ -73,7 +73,7 @@ describe('the local store bounds the answer records it keeps, named submissions 
       await (await engine()).read(card.href, undefined, 'C');
       expect(await (await engine()).answer(args('C')).catch((e: unknown) => e)).toMatchObject({
         code: 'STATE_STORE_FULL',
-        message: UNSIGNED_MESSAGES.answerRecordsFull(8, 10),
+        message: STORE_FULL_MESSAGES.answerRecordsFull(8, 10),
       });
       expect(card.starts).toBe(2);
       // A new submission's first read is new work too.
@@ -166,8 +166,8 @@ describe('the local store’s admission threshold and absolute bound', () => {
     return { dir, card, read, answer, later };
   }
   const refusal = (e: unknown) => [(e as { code?: string }).code, (e as Error).message];
-  const full = ['STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsFull(THRESHOLD, MAX)];
-  const ceiling = ['STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsCeiling(MAX)];
+  const full = ['STATE_STORE_FULL', STORE_FULL_MESSAGES.answerRecordsFull(THRESHOLD, MAX)];
+  const ceiling = ['STATE_STORE_FULL', STORE_FULL_MESSAGES.answerRecordsCeiling(MAX)];
 
   it('crossing the threshold: one record below it takes a one-record read, never a two-record answer; recovery reads use the rest up to the bound, and at the bound are refused in their own words', async () => {
     const { dir, card, read, answer } = setup();
@@ -394,12 +394,12 @@ describe('the local store’s admission threshold and absolute bound', () => {
 
   it('the shipped bound is 20,000 with 1,000 for recovery, and its words say both numbers', () => {
     expect([MAX_ANSWER_RECORDS, ANSWER_RECOVERY_HEADROOM]).toEqual([20_000, 1_000]);
-    const line = UNSIGNED_MESSAGES.answerRecordsFull(19_000, 20_000);
+    const line = STORE_FULL_MESSAGES.answerRecordsFull(19_000, 20_000);
     expect(line).toContain('20,000');
     expect(line).toContain('19,000');
-    expect(UNSIGNED_MESSAGES.answerRecordsCeiling(20_000)).toContain('20,000');
+    expect(STORE_FULL_MESSAGES.answerRecordsCeiling(20_000)).toContain('20,000');
     // Neither says nothing was read (a read may have been made), nor promises removal by age.
-    for (const words of [line, UNSIGNED_MESSAGES.answerRecordsCeiling(20_000)]) {
+    for (const words of [line, STORE_FULL_MESSAGES.answerRecordsCeiling(20_000)]) {
       expect(words).not.toMatch(/nothing (was )?read|30|days/i);
       expect(words).toContain('no answer was sent');
     }

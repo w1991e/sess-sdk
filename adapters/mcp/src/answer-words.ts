@@ -8,7 +8,8 @@
 // how they came) and PUBLIC_LINK_NOTE, with the signer's two changes. WORDS lists which is which,
 // and a test refuses an export that is in neither list. Change a word only here.
 // SIGNED, 19 December 2026, as written: AGENT_RESULT_NOTES and AGENT_RESULT_LINE, a finished
-// private link's agent result.
+// private link's agent result. SIGNED, later that day, as they read: STORE_FULL_MESSAGES, the
+// local answer store's two full lines.
 //
 // One rule for every message: "Nothing was sent" only where no request left the connector.
 
@@ -217,6 +218,13 @@ export const UNSIGNED_MESSAGES = {
    */
   unnamedUnfinished:
     'An earlier answer to this address, made without submission_id, is not finished and may have been sent. Repeat that exact call without submission_id first. This call sent no answer.',
+} as const;
+
+/**
+ * Signed, 19 December 2026, as they read: the local answer store's two full lines (moved here from
+ * UNSIGNED_MESSAGES, word for word).
+ */
+export const STORE_FULL_MESSAGES = {
   /**
    * The local store at its admission threshold (`threshold`, below the absolute bound `max`): new
    * work (a public card's new read, a new answer) that does not fit within the threshold is not
@@ -345,6 +353,7 @@ export const WORDS = {
     'PUBLIC_LINK_NOTE',
     'AGENT_RESULT_NOTES',
     'AGENT_RESULT_LINE',
+    'STORE_FULL_MESSAGES',
   ],
   unsigned: [
     'UNSIGNED_MESSAGES',

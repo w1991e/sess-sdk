@@ -9,7 +9,12 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { link, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ANSWER_MESSAGES, PROPOSED_MESSAGES, UNSIGNED_MESSAGES } from './answer-words.js';
+import {
+  ANSWER_MESSAGES,
+  PROPOSED_MESSAGES,
+  STORE_FULL_MESSAGES,
+  UNSIGNED_MESSAGES,
+} from './answer-words.js';
 import { AdapterError } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import { assertBindingAccess, atomicWrite, checkBinding, syncDirectory, type Binding } from './store.js';
@@ -1826,8 +1831,8 @@ export class ProfileAnswerStore implements AnswerStore {
     throw new AdapterError(
       'STATE_STORE_FULL',
       newWork
-        ? UNSIGNED_MESSAGES.answerRecordsFull(limit, this.#maxRecords)
-        : UNSIGNED_MESSAGES.answerRecordsCeiling(this.#maxRecords),
+        ? STORE_FULL_MESSAGES.answerRecordsFull(limit, this.#maxRecords)
+        : STORE_FULL_MESSAGES.answerRecordsCeiling(this.#maxRecords),
     );
   }
 
