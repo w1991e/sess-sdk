@@ -37,7 +37,7 @@ import { parseReceiptsArgs } from './receipts.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
-  parseCompleteArgs,
+  parseCompleteToolArgs,
   parseInboxArgs,
   parsePublishArgs,
   parseRequestArgs,
@@ -100,6 +100,14 @@ function created(result: AdapterResult): CallToolResult {
   const lines = result.interaction.ask ? shareAskLinkLines(link) : shareLinkLines(link);
   return {
     content: [{ type: 'text', text: `${lines}\n\n${JSON.stringify(result)}` }],
+    structuredContent: result as unknown as Record<string, unknown>,
+  };
+}
+
+/** A result with a note (sess_complete's close_group): the note first, then the same JSON result. */
+function noted(result: AdapterResult & { note: string }): CallToolResult {
+  return {
+    content: [{ type: 'text', text: `${result.note}\n\n${JSON.stringify(result)}` }],
     structuredContent: result as unknown as Record<string, unknown>,
   };
 }
@@ -313,8 +321,12 @@ export function buildToolServer({
           return structured(await adapter.inbox(parseInboxArgs(raw)));
         case 'sess_publish':
           return success(await adapter.publish(parsePublishArgs(raw)));
-        case 'sess_complete':
-          return success(await adapter.complete(parseCompleteArgs(raw)));
+        case 'sess_complete': {
+          const parsed = parseCompleteToolArgs(raw);
+          // close_group: the group's early close, its note first, then the same JSON result.
+          if ('kind' in parsed) return noted(await adapter.closeGroup(parsed));
+          return success(await adapter.complete(parsed));
+        }
       }
     } catch (error) {
       return toolFailure(name, error);

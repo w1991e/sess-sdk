@@ -745,6 +745,40 @@ export function parsePublishArgs(raw: unknown): PublishArgs {
     interaction: validateInteraction(a.interaction),
   };
 }
+/**
+ * sess_complete with `close_group`: the whole group of an Ask (sess_ask with respondents) closed
+ * early, by its handle only. The handle is resolved to its Ask through this connection's own store;
+ * a raw Ask ID is never taken.
+ */
+export interface CloseGroupArgs {
+  kind: 'close_group';
+  handle: string;
+}
+
+/** The private exchange's arguments, which close_group never goes with. */
+const PRIVATE_COMPLETE_KEYS = ['expected_revision', 'response_event_id', 'result'] as const;
+
+/**
+ * sess_complete: the private exchange's completion, exactly as before, or with `close_group: true`
+ * the explicit early close of a group Ask by its handle. The two are never mixed.
+ */
+export function parseCompleteToolArgs(raw: unknown): CompleteArgs | CloseGroupArgs {
+  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && Object.hasOwn(raw, 'close_group')) {
+    const given = raw as Record<string, unknown>;
+    for (const key of PRIVATE_COMPLETE_KEYS)
+      if (given[key] !== undefined)
+        invalid(
+          key,
+          'does not go with close_group: closing a group takes only its handle. To finish one person’s exchange, leave out close_group',
+        );
+    const a = args(raw, ['handle', 'close_group'], ['handle', 'close_group']);
+    if (a.close_group !== true) invalid('close_group', 'must be true');
+    return { kind: 'close_group', handle: pattern(a.handle, 'handle', HANDLE_PATTERN) };
+  }
+  return parseCompleteArgs(raw);
+}
+
+/** The private exchange's completion, unchanged: its three arguments required, the optional result. */
 export function parseCompleteArgs(raw: unknown): CompleteArgs {
   const a = args(
     raw,

@@ -49,6 +49,7 @@ import {
   RECEIPTS_VERIFIABLE_HERE_LINE,
 } from './receipt-words.js';
 import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, UTC_INSTANT } from './receipts.js';
+import { CLOSE_GROUP_FIELD_LINES as CG, COMPLETE_DESCRIPTION } from './close-words.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -96,6 +97,10 @@ const RATING_LINE = [
  * Also in it: each file sess_receipts returns says whether this connection's sess_verify takes it
  * as returned (`verifiable_here`), and sess_answer's file has a fourth status, `too_large` (with
  * `size_bytes` and `limit_bytes`), for a verified file larger than a hosted result returns.
+ * And sess_complete's `close_group`: the explicit early close of a group Ask by its handle alone
+ * (`required` is now only `handle`; parseCompleteToolArgs keeps the private completion's three
+ * arguments required and refuses every mix), and its result (`completeResultSchema`: the Ask's
+ * state, cause and counts, and a `note`). A private completion is unchanged.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
 export const TOOL_NAMES = [
@@ -204,7 +209,9 @@ export const NO_ANSWER_LINE = `No answer yet, so ${REWAIT_STEPS}`;
 export const ASK_READ_RULE =
   'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each person’s verified answer so far. ' +
   'Read it again later for more answers; state "closed" means no more answers will come. ' +
-  'Do not call sess_publish or sess_complete for an Ask: each person’s page completes on its own.';
+  'Do not call sess_publish for an Ask, or sess_complete to finish one person’s page: each person’s page completes on its own. ' +
+  // Proposed (close-words.ts): the one sess_complete call an Ask takes.
+  'Only when your owner clearly asks to close the group now, call sess_complete with its handle and close_group: true.';
 
 /** When to reach for sess_ask or sess_request; a prompt need not name the tool or a device. */
 const WHEN_A_PERSON_IS_NEEDED =
@@ -631,7 +638,8 @@ const askSchema = {
 
 /**
  * The result of sess_ask and sess_response: the result above, plus `interaction.ask` and the
- * state `closed` for an Ask. sess_request, sess_publish and sess_complete keep `resultSchema`.
+ * state `closed` for an Ask. sess_request and sess_publish keep `resultSchema`; sess_complete's
+ * (`completeResultSchema`) is this one with close_group's note.
  */
 export const askResultSchema = {
   ...resultSchema,
@@ -644,6 +652,20 @@ export const askResultSchema = {
         ask: askSchema,
       },
     },
+  },
+};
+
+/**
+ * sess_complete's result: a private completion as before (`resultSchema`), or after close_group the
+ * group's handle with state `closed` (no more answers can come) or `waiting` (it had filled its
+ * last place and people who started may still answer), `interaction.ask` with what closed it and
+ * the counts (never an answer), and the note.
+ */
+export const completeResultSchema = {
+  ...askResultSchema,
+  properties: {
+    ...askResultSchema.properties,
+    note: { type: 'string', description: CG.note },
   },
 };
 
@@ -967,26 +989,30 @@ export const TOOLS = [
   },
   {
     name: 'sess_complete',
+    // The signed title. close-words.ts proposes PROPOSED_COMPLETE_TITLE now that closing a group
+    // is also this tool's; it stays unused until signed.
     title: 'Finish the Sess exchange',
-    description:
-      'Required once you are done with the person’s answer: until you call it, their page keeps waiting for your next step. ' +
-      'It closes the page to new answers and does not delete what was given. ' +
-      'Call it after you have checked the answer and confirm the completed state. ' +
-      'If the outcome is unknown, repeat the identical call.',
+    description: COMPLETE_DESCRIPTION,
+    // `required` names only handle: a private completion also needs expected_revision and
+    // response_event_id, and close_group takes the handle alone. parseCompleteToolArgs refuses every
+    // other combination before anything is read or sent (no top-level oneOf: several hosts refuse
+    // it in a tool's input schema).
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['handle', 'expected_revision', 'response_event_id'],
+      required: ['handle'],
       properties: {
-        handle,
+        handle: { ...handle, description: CG.handle },
         expected_revision: revision,
         response_event_id: eventId,
         result: resultInputSchema,
+        close_group: { const: true, description: CG.close_group },
       },
     },
-    outputSchema: resultSchema,
+    outputSchema: completeResultSchema,
     // Destructive in the MCP sense: completion is a terminal, non-additive change. The person's link
-    // stops accepting answers and the interaction never reopens. Nothing is deleted on SESS.
+    // stops accepting answers and the interaction never reopens. Closing a group early ends the
+    // pages of people who have not answered and never reopens it. Nothing is deleted on SESS.
     annotations: {
       title: 'Finish the Sess exchange',
       readOnlyHint: false,
