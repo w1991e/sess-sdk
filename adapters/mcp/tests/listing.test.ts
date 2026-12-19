@@ -175,6 +175,11 @@ describe('listing.json artifacts', () => {
       "sess_verify's words",
       // Changed expectation (sess_receipts): its words and README row, unsigned, a fifth blocker.
       'src/receipt-words.ts',
+      // Changed expectation (sess_response's `recent`): its words, and the two skills' new lines,
+      // unsigned: three more blockers.
+      'src/recent-words.ts',
+      'listings/plugin/skills/ask-a-person/SKILL.md',
+      'listings/plugin/skills/ask-a-group/SKILL.md',
     ]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g)).toHaveLength(items.length);

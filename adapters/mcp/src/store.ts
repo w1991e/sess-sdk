@@ -4,7 +4,16 @@ import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/p
 import { join } from 'node:path';
 import { AdapterError } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
-import { EVENT_ID_PATTERN, HANDLE_PATTERN, type JsonObject } from './validate.js';
+import {
+  EVENT_ID_PATTERN,
+  HANDLE_PATTERN,
+  isRecentPosition,
+  recentTimeKey,
+  type JsonObject,
+  type RecentPosition,
+} from './validate.js';
+
+export type { RecentPosition } from './validate.js';
 
 /** Recovery state names shared with the companion adapter contract. */
 export const STATES = [
@@ -632,6 +641,93 @@ export function generateHandle(): string {
   return `sh_${randomBytes(16).toString('base64url')}`;
 }
 
+/** The fixed page size of a recent-work listing (sess_response's `recent`). */
+export const RECENT_PAGE_SIZE = 10;
+
+/** A recent-work listing's query: the first page, or the page after `before`. */
+export interface RecentQuery {
+  before?: RecentPosition;
+}
+
+/**
+ * One listed item: identifying metadata only, never a link, answer, Session/Ask/target ID, raw
+ * record, authority ID, ETag or credential. `state` and `linkExpired` are the record's as last
+ * saved (cached: only the read of the selected item is current); `updatedAt` is when it was last
+ * saved. Times are ISO 8601 UTC with up to microseconds.
+ */
+export interface RecentWork {
+  handle: string;
+  kind: 'exchange' | 'group_ask';
+  createdAt: string;
+  revision: number;
+  state: string;
+  linkExpired: boolean;
+  updatedAt: string;
+}
+
+/**
+ * A page of at most RECENT_PAGE_SIZE items, newest first (creation time, then handle, both
+ * descending). `next` is null when nothing follows; it may be set on a page shorter than the page
+ * size, when the store skipped records it examined.
+ */
+export interface RecentPage {
+  items: RecentWork[];
+  next: RecentPosition | null;
+}
+
+/**
+ * A record's listed projection, or undefined for a record a listing never shows: a start or held
+ * start grant (they carry secrets), a create that failed or whose outcome is unknown, a record
+ * with neither a Session nor an Ask (a blocked create), or one whose times are not listing times.
+ */
+export function recentWorkOf(record: HandleRecord): RecentWork | undefined {
+  if (record.start !== undefined || record.startGrant !== undefined) return undefined;
+  if (record.state === 'create_intent' || record.state === 'create_unknown') return undefined;
+  if ((record.sessionId === undefined) === (record.askId === undefined)) return undefined;
+  if (recentTimeKey(record.createdAt) === undefined || recentTimeKey(record.updatedAt) === undefined)
+    return undefined;
+  return {
+    handle: record.handle,
+    kind: record.askId !== undefined ? 'group_ask' : 'exchange',
+    createdAt: record.createdAt,
+    revision: record.revision,
+    state: record.state,
+    linkExpired: record.state === 'blocked' && record.blockedReason === 'LINK_EXPIRED',
+    updatedAt: record.updatedAt,
+  };
+}
+
+/** Newest first: creation time, then handle, both descending. */
+function recentOrder(a: RecentPosition, b: RecentPosition): number {
+  const ka = recentTimeKey(a.createdAt)!;
+  const kb = recentTimeKey(b.createdAt)!;
+  if (ka !== kb) return ka < kb ? 1 : -1;
+  return a.handle === b.handle ? 0 : a.handle < b.handle ? 1 : -1;
+}
+
+/**
+ * One page of `items` (already filtered to one authority) after `query.before`: the shared paging
+ * of the stores that hold their records in this process. Refuses a malformed position with
+ * INVALID_ARGUMENTS before anything is read.
+ */
+export function recentPage(items: RecentWork[], query: RecentQuery = {}): RecentPage {
+  const before = query.before;
+  const sorted = [...items].sort(recentOrder);
+  const after = before === undefined ? sorted : sorted.filter((item) => recentOrder(item, before) > 0);
+  const page = after.slice(0, RECENT_PAGE_SIZE);
+  const last = page[page.length - 1];
+  return {
+    items: page,
+    next: after.length > RECENT_PAGE_SIZE && last ? { createdAt: last.createdAt, handle: last.handle } : null,
+  };
+}
+
+/** The position check every listing makes first: INVALID_ARGUMENTS, nothing read. */
+export function assertRecentQuery(query: RecentQuery | undefined): void {
+  if (query?.before !== undefined && !isRecentPosition(query.before))
+    throw new AdapterError('INVALID_ARGUMENTS', 'The listing position is not valid. Nothing was read.');
+}
+
 /**
  * The handle store the operations use, injected by a composition. One instance is a view bound to
  * one authority (`binding`): `load` returns only records of that authority (checked with
@@ -661,6 +757,15 @@ export interface HandleStore {
    */
   assertCapacity(): Promise<void>;
   withLock<T>(handle: string, fn: () => Promise<T>): Promise<T>;
+  /**
+   * Optional (sess_response's `recent`): this authority's exchanges and group Asks, newest first,
+   * RECENT_PAGE_SIZE at a time, as metadata only (recentWorkOf). Records of any other authority or
+   * generation, starts and held start grants, failed or ambiguous creates and unreadable records
+   * are skipped, never reported. It takes no lock, writes nothing and makes no request. A
+   * malformed position is INVALID_ARGUMENTS; a store may refuse WORKSPACE_SUSPENDED. A store
+   * without it cannot list (sess_response refuses NOT_CONFIGURED).
+   */
+  list?(query: RecentQuery): Promise<RecentPage>;
 }
 
 /**
@@ -809,6 +914,39 @@ export class ProfileHandleStore implements HandleStore {
         'STATE_STORE_FULL',
         `At most ${MAX_ACTIVE_RECORDS} unfinished exchanges are kept per profile. Complete or resolve one first.`,
       );
+  }
+
+  /**
+   * This profile's exchanges and group Asks, newest first (HandleStore.list). It reads this
+   * profile's own record files only: another profile's directory is never opened. A record of
+   * another origin or key (a rotated key), a start or held grant, a failed or ambiguous create and
+   * an unreadable or corrupt file are skipped without an error and left as they are. No lock, no
+   * write, no request.
+   */
+  async list(query: RecentQuery = {}): Promise<RecentPage> {
+    assertRecentQuery(query);
+    let names: string[];
+    try {
+      names = (await readdir(this.#handles)).filter((n) => /^sh_[A-Za-z0-9_-]{22}\.json$/.test(n));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { items: [], next: null };
+      throw new AdapterError('STATE_STORE_ERROR', 'The local state directory could not be read.', true);
+    }
+    const items: RecentWork[] = [];
+    for (const name of names) {
+      const handle = name.slice(0, -'.json'.length);
+      try {
+        const text = await readFile(join(this.#handles, name), 'utf8');
+        if (Buffer.byteLength(text) > MAX_RECORD_BYTES) continue;
+        const record = decodeRecord(JSON.parse(text), handle);
+        if (!sameBinding(record.binding, this.binding)) continue;
+        const item = recentWorkOf(record);
+        if (item) items.push(item);
+      } catch {
+        // Unreadable, corrupt or of an unsupported format: not listed, left unchanged.
+      }
+    }
+    return recentPage(items, query);
   }
 
   /** Serializes read-modify-write sections for one handle within this process. */

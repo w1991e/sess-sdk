@@ -319,6 +319,16 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
 free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
 
+In 0.12.0, not yet published (proposed words, not yet signed): to find an exchange or a group
+question from an earlier conversation, `sess_response` takes `recent: true` (optional `cursor`)
+instead of a handle. It returns `recent`, the ones made through this server or connection, newest
+first and ten at a time, each with its `handle`, `kind` (`exchange` or `group_ask`), `created_at`,
+`revision` and `cached_state`, what this server last saw at `cached_at`; and `next_cursor`. It is
+read from this server's own records: no link, question or answer, no request to Sess, and nothing
+changes. Only the read of the one the person chooses, with its `handle` and `revision`, is current.
+A hosted connection lists only its own work: never another user's, workspace's, agent host's or an
+earlier authorization's. A local server lists its profile's, for the same API origin and key.
+
 Since 0.11.0. `sess_answer` reads or answers a Sess link your agent was given: a
 private link, an Ask's link or an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,
 `revision`, `action` and `data` it sends one answer and says whether it was accepted, and whether its
@@ -511,7 +521,9 @@ blocks like a definitive rejection.
   server does not invent one. Anyone who can call its tools acts for the configured key. Run it only
   for your own private client. Handles are bound to the profile, API origin and a credential
   generation (a keyed digest stored per profile; the key itself is never written). A handle from
-  another profile, origin or key is rejected.
+  another profile, origin or key is rejected. Two agent hosts configured with the same profile and
+  key share its exchanges, and each can list the other's with `recent`: to keep hosts apart, give
+  each its own `SESS_MCP_PROFILE` or key.
 - **The Sess link is a bearer capability.** It is returned only by `sess_request` (or its shortcut `sess_ask`), to your private
   client. It is never written to stderr diagnostics, which carry only fixed event names and codes.
   Anyone with the link can answer as `link_holder`.
