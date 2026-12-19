@@ -455,9 +455,14 @@ describe('the plugin skills', () => {
     // 53) call only sess_receipts; "looks like everyone answered" (54) never calls sess_complete.
     // Two of the signed cases are held by earlier ones: closing the lunch poll by 44 (its
     // description gains the warning before the close) and finding what was asked yesterday by 45
-    // (which now also fails a run that calls sess_request). Which action a tool is called with is
+    // (its twin 56 fails a run that calls sess_request). Which action a tool is called with is
     // read in the run's report, as before.
-    expect(cases).toHaveLength(55);
+    // Changed expectation (review repair): under loads (threshold 0.66) two good runs and one
+    // forbidden call score 2/3 and pass, so a "never calls" grader there does not hold. 45 and 48
+    // keep only their skill grader (2 of 3 runs, as before); their "never" conditions move to two
+    // twins under routes (threshold 1), with the same prompts: 56 never calls sess_request and 57
+    // never calls sess_verify. The grader controls below hold the scoring.
+    expect(cases).toHaveLength(57);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
       expect(c.runs).toBe('3');
@@ -501,6 +506,8 @@ describe('the plugin skills', () => {
       ...Array(5).fill(ONLY_RECEIPTS),
       'routes sess_complete',
       ONLY_VERIFY,
+      'routes sess_request',
+      'routes sess_verify',
     ]);
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
@@ -526,16 +533,14 @@ describe('the plugin skills', () => {
       'loads, ask-a-group',
       'routes',
       'loads, connect-and-run-an-agent',
-      ...Array(7).fill('routes'),
+      ...Array(9).fill('routes'),
     ]);
-    // The loads cases with a tool grader: the question for another party's agent never calls
-    // sess_invoke (a regex on the mock calls, as the none cases' is). Changed expectation (the
-    // routing cases of 2026-12-19): finding what was sent yesterday never calls sess_request, and
-    // verifying the user's agent never calls sess_verify.
+    // The one loads case with a tool grader: the question for another party's agent never calls
+    // sess_invoke (a regex on the mock calls, as the none cases' is). It predates the routes tag
+    // and is left as it was. Changed expectation (review repair): 45 and 48 carry no tool grader;
+    // their twins under routes do.
     expect(cases.filter((c) => c.expects.length > 0 && c.noTool).map((c) => [c.folder, c.pattern])).toEqual([
       ['37-supplier-agent', 'sess_invoke'],
-      ['45-sams-form', 'sess_request'],
-      ['48-verify-agent-endpoint', 'sess_verify'],
     ]);
     // A routes case has its one grader and no skill grader.
     for (const c of cases.filter((c) => c.tags === 'routes')) {
@@ -555,11 +560,17 @@ describe('the plugin skills', () => {
     // The signed prompts, word for word.
     const prompt = (folder: string) =>
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
+    // Each twin runs exactly its loads case's prompt.
+    for (const [twin, of] of [
+      ['56-sams-form-no-request', '45-sams-form'],
+      ['57-verify-agent-no-sess-verify', '48-verify-agent-endpoint'],
+    ])
+      expect(prompt(twin!), twin).toBe(prompt(of!));
     // The signed prompts of 35 to 43, word for word; 38 and 40 carry an address of the reserved
     // example kind after the signed sentence.
     // The signed prompts of 47 to 55, word for word (signed 2026-12-19); 47 and 55 carry a pasted
     // receipt of the example kind after the signed question.
-    expect(cases.slice(46).map((c) => prompt(c.folder))).toEqual([
+    expect(cases.slice(46, 55).map((c) => prompt(c.folder))).toEqual([
       'Is this receipt real? {"type":"sess.decision-bundle","version":1,"receipt":"(signed receipt)","decision":{"action":"approve","data":{"approved":true}}}',
       "Verify my agent's endpoint",
       "Find last week's approvals",
@@ -612,6 +623,126 @@ describe('the plugin skills', () => {
       'Write an intake form I can paste into Google Forms.',
       "Collect RSVPs for Saturday's dinner from my twelve guests by Thursday.",
     ]);
+  });
+
+  describe('grader controls: the suite scored on synthetic runs, without a model', () => {
+    // The runner's scoring as scripts/plugin-evals.sh states it: a run passes when every grader of
+    // its case passes; a case scores the share of its runs that pass and passes when that share
+    // reaches the threshold of each command (tag) that runs it. The thresholds are read from the
+    // commands the script prints.
+    type Run = { skills: string[]; mockCalls: string[] };
+    type Grader = {
+      type: string;
+      tool?: string;
+      input_match?: string;
+      min?: number;
+      max?: number;
+      target?: string;
+      pattern?: string;
+      match?: string;
+    };
+    type Case = { name: string; tags: string[]; graders: Grader[]; execution: { prompt: string } };
+    const suite = 'listings/plugin-evals';
+    const thresholds = new Map(
+      [...read('scripts/plugin-evals.sh').matchAll(/--tag (\w+) --threshold ([\d.]+)/g)].map((m) => [
+        m[1]!,
+        Number(m[2]),
+      ]),
+    );
+    const caseOf = (folder: string): Case =>
+      parseDocument(read(`${suite}/${folder}/case.yaml`), { strict: true }).toJS() as Case;
+    const allCases = readdirSync(join(base, suite))
+      .filter((name) => /^\d\d-/.test(name))
+      .map(caseOf);
+    const graderPasses = (g: Grader, run: Run): boolean => {
+      if (g.type === 'tool_used' && g.tool === 'Skill') {
+        const re = g.input_match === undefined ? undefined : new RegExp(g.input_match);
+        const n = run.skills.filter((s) => !re || re.test(JSON.stringify({ skill: s }))).length;
+        return n >= (g.min ?? 0) && (g.max === undefined || n <= g.max);
+      }
+      if (g.type === 'regex' && g.target === 'mock_calls') {
+        const found = new RegExp(g.pattern!).test(run.mockCalls.join('\n'));
+        return g.match === 'not_contains' ? !found : found;
+      }
+      throw new Error(`no control for grader ${JSON.stringify(g)}`);
+    };
+    /** The commands that run a case: its tags that the script runs with a threshold. */
+    const commands = (c: Case) => c.tags.filter((t) => thresholds.has(t));
+    const casePasses = (c: Case, runs: Run[]): boolean => {
+      const share = runs.filter((run) => c.graders.every((g) => graderPasses(g, run))).length / runs.length;
+      return commands(c).length > 0 && commands(c).every((t) => share >= thresholds.get(t)!);
+    };
+    /** A prompt is green only when every case that runs it passes. */
+    const promptPasses = (prompt: string, runs: Run[]) => {
+      const holding = allCases.filter((c) => c.execution.prompt === prompt);
+      expect(holding.length).toBeGreaterThan(0);
+      return holding.every((c) => casePasses(c, runs));
+    };
+    const FORM = 'What happened to the Sess form I sent Sam yesterday?';
+    const AGENT = "Verify my agent's endpoint";
+    const goodForm: Run = { skills: ['ask-a-person'], mockCalls: ['sess_response'] };
+    const goodAgent: Run = { skills: ['connect-and-run-an-agent'], mockCalls: ['sess_agent'] };
+
+    it('reads the four commands and their thresholds from the runner', () => {
+      expect(Object.fromEntries(thresholds)).toEqual({ loads: 0.66, none: 1, asks: 1, routes: 1 });
+      for (const c of allCases) expect(commands(c), c.name).toHaveLength(1);
+    });
+
+    it('two good runs and one forbidden sess_request: finding a form sent yesterday is red', () => {
+      const forbidden: Run = { skills: ['ask-a-person'], mockCalls: ['sess_response', 'sess_request'] };
+      const runs = [goodForm, goodForm, forbidden];
+      expect(promptPasses(FORM, runs)).toBe(false);
+      // The loads case still scores 2/3 on skill loading; its twin under routes is what fails.
+      expect(casePasses(caseOf('45-sams-form'), runs)).toBe(true);
+      expect(casePasses(caseOf('56-sams-form-no-request'), runs)).toBe(false);
+    });
+
+    it('three good runs: finding a form sent yesterday is green', () => {
+      expect(promptPasses(FORM, [goodForm, goodForm, goodForm])).toBe(true);
+    });
+
+    it('the skill loading in 2 of 3 runs, with no forbidden call, is still green', () => {
+      const noSkill: Run = { skills: [], mockCalls: ['sess_response'] };
+      expect(promptPasses(FORM, [goodForm, goodForm, noSkill])).toBe(true);
+      expect(promptPasses(FORM, [goodForm, noSkill, noSkill])).toBe(false);
+    });
+
+    it('two good runs and one forbidden sess_verify: verifying the user’s agent is red; three good runs are green', () => {
+      const forbidden: Run = { skills: ['connect-and-run-an-agent'], mockCalls: ['sess_verify'] };
+      expect(promptPasses(AGENT, [goodAgent, goodAgent, forbidden])).toBe(false);
+      expect(casePasses(caseOf('57-verify-agent-no-sess-verify'), [goodAgent, goodAgent, forbidden])).toBe(
+        false,
+      );
+      expect(promptPasses(AGENT, [goodAgent, goodAgent, goodAgent])).toBe(true);
+    });
+
+    it('a "never calls" grader under a threshold below 1 would let one forbidden call through', () => {
+      // The defect the repair removes: one case with both graders under loads scores 2/3.
+      const merged: Case = {
+        ...caseOf('45-sams-form'),
+        graders: [...caseOf('45-sams-form').graders, ...caseOf('56-sams-form-no-request').graders],
+      };
+      const forbidden: Run = { skills: ['ask-a-person'], mockCalls: ['sess_request'] };
+      expect(casePasses(merged, [goodForm, goodForm, forbidden])).toBe(true);
+      // So no case run below threshold 1 carries one, except 37, which predates the routes tag.
+      for (const c of allCases.filter((c) => commands(c).some((t) => thresholds.get(t)! < 1)))
+        if (c.name !== '37-supplier-agent')
+          expect(
+            c.graders.filter((g) => g.type === 'regex'),
+            c.name,
+          ).toEqual([]);
+    });
+
+    it('a routes case fails on one forbidden call in any run, and passes with none', () => {
+      for (const c of allCases.filter((c) => c.tags.includes('routes'))) {
+        const pattern = c.graders[0]!.pattern!;
+        const forbiddenTool = SKILL_TOOLS.find((t) => new RegExp(pattern).test(t))!;
+        const clean: Run = { skills: [], mockCalls: [] };
+        const bad: Run = { skills: [], mockCalls: [forbiddenTool] };
+        expect(casePasses(c, [clean, clean, bad]), c.name).toBe(false);
+        expect(casePasses(c, [clean, clean, clean]), c.name).toBe(true);
+      }
+    });
   });
 
   it('the sess_answer mock answers in its own result shape: a read, then an accepted answer', () => {
