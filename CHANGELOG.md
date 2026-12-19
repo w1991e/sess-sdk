@@ -26,6 +26,14 @@ Proposed; not yet signed.
   (`sess.invocations.newRequestId()`) with one input: a retry sends the same values only, and the
   same `requestId` returns the same run (`replayed: true`). The grant secret and the participant
   credential are left out of `JSON.stringify` and `console.log`.
+- `checkReceiptFile(file, { issuer })` checks a receipt file someone gives you, as `sess verify`
+  does, from its bytes or text: a decision bundle, a kept file, a receipt PDF from Sess (by the
+  signed record inside it, never its pages), a closing receipt, or a receipt record. It returns one
+  result with `genuine_at_signing`, `eligible_now`, `content` and `rounds` reported apart, and an
+  `outcome` of `verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`. It trusts
+  only the issuer you pass and the keys that issuer publishes, never keys in the file; it sends no
+  credential and fetches nothing the file names. A receipt shows what Sess accepted from someone
+  holding the link, not who answered or that anything was done afterwards.
 
 ## 0.11.0 — 2026-12-18
 

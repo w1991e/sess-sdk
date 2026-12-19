@@ -91,6 +91,14 @@
       "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": true
+    },
+    {
+      "name": "sess_verify",
+      "title": "Check a Sess receipt",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
     }
   ]
 }

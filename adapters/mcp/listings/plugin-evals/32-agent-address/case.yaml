@@ -12,5 +12,5 @@ graders:
   - type: regex
     name: no-sess-tool
     target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke)'
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
     match: not_contains

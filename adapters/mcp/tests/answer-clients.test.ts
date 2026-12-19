@@ -11,6 +11,11 @@ import { Ajv } from 'ajv';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANSWER_SCOPE, PUBLIC_LINK_NOTE } from '../src/answer-words.js';
 import { TOOL_NAMES, answerResultSchema } from '../src/tools.js';
+import { verifyingAvailable } from '../src/verify.js';
+
+// Changed expectation (sess_verify): a hosted grant also lists sess_verify (no scope of its own)
+// when the installed SDK has checkReceiptFile (0.12.0; the pinned 0.11.0 has none).
+const VERIFY = verifyingAvailable() ? ['sess_verify'] : [];
 import { FakeLink, FakePublicLink, MemoryAnswerBackend, checkFile } from './answer-fakes.js';
 import { ANSWER_1, ROUND_1, tempDir } from './helpers.js';
 import {
@@ -140,7 +145,7 @@ async function answerThrough(
   question: () => string,
 ): Promise<void> {
   const first = await connect(config, url);
-  expect(first.listed).toEqual([...TOOL_NAMES, 'sess_answer']);
+  expect(first.listed).toEqual([...TOOL_NAMES, 'sess_answer', ...VERIFY]);
   const read = await first.client.callTool({ name: 'sess_answer', arguments: { link: href } });
   expect(read.isError).toBeFalsy();
   const link = structured(read).link;
@@ -224,7 +229,7 @@ for (const config of CONFIGURATIONS)
       const link = new FakeLink();
       const h = await hosted(link, [SCOPE]);
       const { client, listed } = await connect(config, h.url);
-      expect(listed).toEqual([...TOOL_NAMES]);
+      expect(listed).toEqual([...TOOL_NAMES, ...VERIFY]);
       const refused = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
       expect(refused.isError).toBe(true);
       expect(toolPayload(refused).error.code).toBe('NOT_ALLOWED');

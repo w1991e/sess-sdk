@@ -28,6 +28,9 @@ import { ANSWER_MESSAGES } from './answer-words.js';
 import { answeringAvailable } from './answer-sdk.js';
 import { AGENT_MESSAGES, AGENT_TOOL_NAME, INVOKE_TOOL_NAME } from './agent-words.js';
 import { parseAgentArgs, parseInvokeArgs } from './agents.js';
+import { trustedReceiptIssuer } from './config.js';
+import { ReceiptVerifier, parseVerifyArgs } from './verify.js';
+import { VERIFY_MESSAGES, VERIFY_TOOL_NAME } from './verify-words.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
@@ -165,6 +168,12 @@ export interface ToolServerOptions {
    * from. Otherwise as `agents`.
    */
   invoking?: boolean;
+  /**
+   * sess_verify: checks a receipt the user supplies, with the trusted issuer's published keys and
+   * no workspace credential. Listed when given and its SDK pieces are there; otherwise not listed,
+   * and a call is refused before anything is read or sent. It never opens the adapter's context.
+   */
+  verifier?: ReceiptVerifier;
 }
 
 /**
@@ -179,21 +188,32 @@ export function buildToolServer({
   answering = false,
   agents = false,
   invoking = false,
+  verifier,
 }: ToolServerOptions): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
     { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS },
   );
+  const verifying = async () => (verifier ? verifier.ready() : false);
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
-    tools: listedTools({ answering, agents, invoking }).map((tool) => structuredClone(tool)) as never,
+    tools: listedTools({ answering, agents, invoking, verifying: await verifying() }).map((tool) =>
+      structuredClone(tool),
+    ) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;
     const isAnswer = name === ANSWER_TOOL_NAME;
     const isAgent = name === AGENT_TOOL_NAME;
     const isInvoke = name === INVOKE_TOOL_NAME;
-    if (!isAnswer && !isAgent && !isInvoke && !(TOOL_NAMES as readonly string[]).includes(name)) {
+    const isVerify = name === VERIFY_TOOL_NAME;
+    if (
+      !isAnswer &&
+      !isAgent &&
+      !isInvoke &&
+      !isVerify &&
+      !(TOOL_NAMES as readonly string[]).includes(name)
+    ) {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, UNKNOWN_TOOL_MESSAGE);
     }
     const signal = shutdown ? AbortSignal.any([ctx.mcpReq.signal, shutdown]) : ctx.mcpReq.signal;
@@ -201,6 +221,18 @@ export function buildToolServer({
     if (flagged?.delete(ctx.mcpReq.id)) {
       diagnostics('tool_error', { tool: name, code: 'INVALID_ARGUMENTS' });
       return failure(new AdapterError('INVALID_ARGUMENTS', UNSAFE_KEY_MESSAGE));
+    }
+    if (isVerify) {
+      // No adapter context is opened: no workspace credential, store or lookup is ever involved.
+      if (!verifier || !(await verifying())) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_CONFIGURED' });
+        return failure(new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notAvailable));
+      }
+      try {
+        return structured(await verifier.verify(parseVerifyArgs(raw)));
+      } catch (error) {
+        return toolFailure(name, error);
+      }
     }
     if (isAnswer) {
       // Checked before the arguments are read: a connection without the permission reads nothing.
@@ -288,6 +320,8 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   agents?: boolean;
   /** Lists and allows sess_invoke (ToolServerOptions.invoking). Default false. */
   invoking?: boolean;
+  /** Lists and allows sess_verify (ToolServerOptions.verifier). Default none. */
+  verifier?: ReceiptVerifier;
 };
 
 export interface SessMcpServer {
@@ -307,7 +341,7 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
       (line) => process.stderr.write(line),
       () => adapter?.secrets() ?? [],
     );
-  const { answering = false, agents = false, invoking = false, ...adapterOptions } = options;
+  const { answering = false, agents = false, invoking = false, verifier, ...adapterOptions } = options;
   adapter = new SessMcpAdapter({ ...adapterOptions, diagnostics } as AdapterOptions);
   const server = buildToolServer({
     adapter,
@@ -316,6 +350,7 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
     answering,
     agents,
     invoking,
+    ...(verifier ? { verifier } : {}),
     ...(options.shutdown ? { shutdown: options.shutdown } : {}),
   });
   return { server, adapter, connect: (transport) => server.connect(guardTransport(transport, flagged)) };
@@ -329,6 +364,9 @@ export async function main(): Promise<void> {
     env: process.env,
     shutdown: shutdown.signal,
     answering: answeringAvailable(),
+    // sess_verify: listed once the SDK's verifiers load; its issuer is read on each call, from this
+    // process's environment only, and it needs no API key.
+    verifier: new ReceiptVerifier({ issuer: () => trustedReceiptIssuer(process.env) }),
   });
   const end = () => shutdown.abort();
   process.stdin.once('end', end);

@@ -75,7 +75,9 @@ beforeAll(async () => {
   await client.connect(transport);
   // Listed first: from here the client validates every sess_answer result.
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES, 'sess_answer']);
+  // Changed expectation (sess_verify): the child runs the repository's 0.12.0 SDK source, which has
+  // checkReceiptFile, so sess_verify is listed after sess_answer.
+  expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES, 'sess_answer', 'sess_verify']);
 }, 60_000);
 afterAll(async () => {
   await client?.close();

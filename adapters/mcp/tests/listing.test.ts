@@ -26,6 +26,7 @@ import {
   TOOL_CATALOG,
   TOOL_NAMES,
   TOOL_SCHEMA_VERSION,
+  VERIFY_TOOL,
 } from '../src/tools.js';
 
 const base = join(import.meta.dirname, '..');
@@ -169,6 +170,8 @@ describe('listing.json artifacts', () => {
       'listings/plugin/skills/connect-and-run-an-agent/SKILL.md',
       'listings/plugin/skills/keep-an-inbox/SKILL.md',
       'README.md under Tools',
+      // Changed expectation (sess_verify): its new words, unsigned, are a fourth owner blocker.
+      "sess_verify's words",
     ]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g)).toHaveLength(items.length);
@@ -421,7 +424,16 @@ describe('listing.json artifacts', () => {
     expect(listed).toEqual(['sess_ask', ...names.filter((n) => n !== 'sess_ask')]);
     // Changed expectation (sess-mcp-tools/10): sess_agent and sess_invoke follow sess_answer, each
     // listed only where the connection holds its scope.
-    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name, AGENT_TOOL.name, INVOKE_TOOL.name]);
+    // Changed expectation (sess_verify): the catalog ends with sess_verify, listed on every
+    // connection (no scope of its own), read-only.
+    expect(names).toEqual([
+      ...TOOL_NAMES,
+      ANSWER_TOOL.name,
+      AGENT_TOOL.name,
+      INVOKE_TOOL.name,
+      VERIFY_TOOL.name,
+    ]);
+    expect(readme).toContain('\n- `sess_verify`: Check a Sess receipt (read-only, safe to repeat)\n');
     expect(readme).toContain(
       '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
     );

@@ -33,6 +33,14 @@ import {
   INVOKE_TOOL_NAME,
 } from './agent-words.js';
 import { AGENT_ACTIONS, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
+import {
+  VERIFY_DESCRIPTION,
+  VERIFY_FIELD_LINES as VF,
+  VERIFY_MAX_BYTES,
+  VERIFY_TITLE,
+  VERIFY_TOOL_NAME,
+} from './verify-words.js';
+import { VERIFY_MAX_BASE64_CHARS } from './verify.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
 const RATING_LINE = [
@@ -72,7 +80,9 @@ const RATING_LINE = [
  * and START_NOT_MADE. sess_answer takes the optional `submission_id` (an inbox address only): one
  * named submission per ID, bound through its read, answer, continuation and file; absent, every
  * call is as in sess-mcp-tools/9. The six other earlier tools change only by the version their
- * meta names.
+ * meta names. In the same unreleased version, a tenth tool: sess_verify (VERIFY_TOOL), a read-only
+ * check of a receipt the user supplies, listed wherever the SDK has checkReceiptFile (0.12.0); it needs
+ * no scope beyond INTERACT_SCOPE and uses no workspace credential.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
 export const TOOL_NAMES = [
@@ -1523,6 +1533,144 @@ export const INVOKE_TOOL = {
   _meta: meta,
 } as const;
 
+// ---- sess_verify (sess-mcp-tools/10, the same unreleased version) ------------------------------
+
+const genuineSchema = { enum: ['yes', 'no', 'not_checked'] };
+const eligibleSchema = { enum: ['yes', 'expired', 'no', 'not_applicable', 'not_checked'] };
+const idSchema = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,128}$' };
+
+/** sess_verify's result: what was checked, each dimension on its own, and what was sent. */
+export const verifyResultSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['verification'],
+  properties: {
+    verification: {
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'kind',
+        'outcome',
+        'reason',
+        'genuine_at_signing',
+        'eligible_now',
+        'content',
+        'rounds',
+        'answers',
+        'issuer',
+        'checked_at',
+        'sent',
+        'summary',
+        'boundary',
+      ],
+      properties: {
+        kind: {
+          enum: [
+            'decision_bundle',
+            'kept_file',
+            'receipt_pdf',
+            'closing_receipt',
+            'archival_envelope',
+            'unrecognized',
+          ],
+        },
+        outcome: { enum: ['verified', 'invalid', 'partially_checked', 'unsupported', 'unavailable'] },
+        reason: { type: ['string', 'null'] },
+        genuine_at_signing: genuineSchema,
+        eligible_now: eligibleSchema,
+        content: { enum: ['verified', 'mismatch', 'partial', 'not_included', 'not_checked'] },
+        rounds: { enum: ['complete', 'mismatch', 'not_established', 'not_applicable', 'not_checked'] },
+        answers: {
+          type: 'array',
+          maxItems: 64,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['answer', 'outcome', 'reason', 'genuine_at_signing', 'eligible_now', 'content'],
+            properties: {
+              answer: { type: 'integer', minimum: 1 },
+              outcome: { enum: ['verified', 'invalid', 'unsupported', 'not_checked'] },
+              reason: { type: ['string', 'null'] },
+              genuine_at_signing: genuineSchema,
+              eligible_now: eligibleSchema,
+              content: { enum: ['verified', 'mismatch', 'not_included', 'not_checked'] },
+              signed_at: { type: 'string' },
+              decision: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['action', 'data'],
+                properties: { action: { type: 'string' }, data: { description: VF.data } },
+              },
+            },
+          },
+        },
+        session: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['session_id', 'workspace_id'],
+          properties: {
+            session_id: { type: 'string' },
+            workspace_id: { type: 'string' },
+            ended_at: { type: 'string' },
+            end_cause: { type: 'string' },
+            answers_signed: { type: 'integer', minimum: 0 },
+          },
+        },
+        issuer: { type: 'string' },
+        checked_at: { type: 'string' },
+        sent: { enum: ['nothing', 'key_request', 'record_to_issuer'] },
+        summary: { type: 'string' },
+        boundary: { type: 'string' },
+      },
+    },
+  },
+};
+
+/** sess_verify. Its words are proposals (src/verify-words.ts). */
+export const VERIFY_TOOL = {
+  name: VERIFY_TOOL_NAME,
+  title: VERIFY_TITLE,
+  description: VERIFY_DESCRIPTION,
+  // Exactly one of content and content_base64; parseVerifyArgs refuses any other mix.
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      // At most VERIFY_MAX_BYTES in UTF-8, so never more code points than that.
+      content: { type: 'string', minLength: 1, maxLength: VERIFY_MAX_BYTES, description: VF.content },
+      content_base64: {
+        type: 'string',
+        minLength: 1,
+        maxLength: VERIFY_MAX_BASE64_CHARS,
+        description: VF.content_base64,
+      },
+      expected: {
+        type: 'object',
+        additionalProperties: false,
+        description: VF.expected,
+        properties: {
+          workspace_id: idSchema,
+          session_id: idSchema,
+          event_id: idSchema,
+          revision: { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision },
+          action_id: idSchema,
+        },
+      },
+    },
+  },
+  outputSchema: verifyResultSchema,
+  // It reads only what it is given and changes nothing; it fetches the issuer's public keys (and
+  // sends a receipt record to the issuer's public check), so the world is open.
+  annotations: {
+    title: VERIFY_TITLE,
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  _meta: meta,
+} as const;
+
 /** The OAuth scope every tool needs on a hosted connection. */
 export const INTERACT_SCOPE = 'sess:interact';
 /** The OAuth scope a hosted connection needs for its inboxes, beside INTERACT_SCOPE. */
@@ -1530,7 +1678,8 @@ export const INBOX_SCOPE = 'sess:inboxes';
 
 /** One tool as a release has it: what it needs, and where it is listed. */
 export interface CatalogEntry {
-  readonly tool: (typeof TOOLS)[number] | typeof ANSWER_TOOL | typeof AGENT_TOOL | typeof INVOKE_TOOL;
+  readonly tool:
+    (typeof TOOLS)[number] | typeof ANSWER_TOOL | typeof AGENT_TOOL | typeof INVOKE_TOOL | typeof VERIFY_TOOL;
   /** The OAuth scopes a hosted connection needs for the tool's own operations. */
   readonly scopes: readonly string[];
   /** Listed only where the connection holds this scope (absent: listed on every connection). */
@@ -1550,10 +1699,14 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
   { tool: ANSWER_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
   { tool: AGENT_TOOL, scopes: [INTERACT_SCOPE, AGENTS_SCOPE], listedWith: AGENTS_SCOPE },
   { tool: INVOKE_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
+  // No scope of its own: it checks only what it is given, with no workspace credential.
+  { tool: VERIFY_TOOL, scopes: [INTERACT_SCOPE] },
 ];
 
 /** What a connection may list beyond the six tools every connection has. */
 export interface ListingOptions {
+  /** sess_verify: the SDK has checkReceiptFile (no scope of its own). Default false. */
+  verifying?: boolean;
   /** sess_answer: ANSWER_SCOPE (hosted) and the SDK's link operations. */
   answering: boolean;
   /** sess_agent: AGENTS_SCOPE (hosted) and the SDK's agent operations. */
@@ -1569,7 +1722,9 @@ export function listedTools(options: ListingOptions): readonly CatalogEntry['too
     ...(options.agents ? [AGENTS_SCOPE] : []),
     ...(options.invoking ? [INVOKE_SCOPE] : []),
   ]);
-  return TOOL_CATALOG.filter((entry) => entry.listedWith === undefined || allowed.has(entry.listedWith)).map(
-    (entry) => entry.tool,
-  );
+  return TOOL_CATALOG.filter(
+    (entry) =>
+      (entry.listedWith === undefined || allowed.has(entry.listedWith)) &&
+      (entry.tool.name !== VERIFY_TOOL_NAME || options.verifying === true),
+  ).map((entry) => entry.tool);
 }

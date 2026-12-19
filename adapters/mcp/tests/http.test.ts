@@ -8,8 +8,15 @@ import {
   decodeRecord,
   grantBinding,
 } from '../src/http.js';
-import { NO_ANSWER_LINE, TOOLS } from '../src/tools.js';
+import { NO_ANSWER_LINE, TOOLS as BASE_TOOLS, VERIFY_TOOL } from '../src/tools.js';
+import { verifyingAvailable } from '../src/verify.js';
 import { ANSWER_1, FakeSess, ORIGIN, ROUND_1 } from './helpers.js';
+
+// Changed expectation (sess_verify): every hosted grant also lists sess_verify, which needs no
+// scope of its own and no workspace credential, whenever the installed SDK has checkReceiptFile
+// (0.12.0; the pinned 0.11.0 has none, so there it is absent). Its own tests: verify.test.ts. The
+// six tools' schemas are unchanged and still byte-identical to TOOLS.
+const TOOLS = [...BASE_TOOLS, ...(verifyingAvailable() ? [VERIFY_TOOL] : [])];
 import {
   MODERN_META,
   RESOURCE_METADATA,
