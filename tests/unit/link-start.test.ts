@@ -56,7 +56,7 @@ const CARD = {
 /** CARD less Sess's statement of an agent's address: an inbox's read, or a Sess that does not say. */
 const { address_kind: _kind, ...UNSAID } = CARD;
 /**
- * ASTRA #2053's reproduction: an ordinary inbox whose question is one `start` action with no
+ * The lookalike inbox: an ordinary inbox whose question is one `start` action with no
  * fields, read at its address with `help.start` (every public link has it) and no `address_kind`.
  */
 const LOOKALIKE = {
@@ -218,7 +218,7 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     expect(isStartCard(LOOKALIKE as never)).toBe(false);
   });
 
-  it('ASTRA #2053: an inbox that looks like a Start card, help.start included, is no Start card and starts nothing', async () => {
+  it('an inbox that looks like a Start card, help.start included, is no Start card and starts nothing', async () => {
     const s = connectedSess({ card: LOOKALIKE });
     const { data } = await readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 });
     expect(data.address_kind).toBeUndefined();
@@ -231,7 +231,7 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     expect(await grantFiles()).toEqual([]);
   });
 
-  it('ASTRA #2053: answer() answers that inbox as an inbox (its answer is sent, never refused as a Start card)', async () => {
+  it('answer() answers the lookalike inbox as an inbox (its answer is sent, never refused as a Start card)', async () => {
     const posts: Record<string, unknown>[] = [];
     const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
       const url = String(input);

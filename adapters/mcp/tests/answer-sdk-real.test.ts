@@ -199,8 +199,9 @@ describe('over the SDK source: the held address and the inbox resolution reach t
   });
 });
 
-// Sess AL-19/AL-21 (ASTRA #2053): only Sess's `address_kind`, as the SDK decodes and classifies
-// it, makes an address's read a connected agent's Start card; never help, wording or shape.
+// An inbox that looks like a Start card (Sess AL-19/AL-21): only Sess's `address_kind`, as the SDK
+// decodes and classifies it, makes an address's read a connected agent's Start card; never help,
+// wording or shape.
 describe('a connected agent’s Start card, over the SDK', () => {
   const LOOKALIKE = {
     version: 1,

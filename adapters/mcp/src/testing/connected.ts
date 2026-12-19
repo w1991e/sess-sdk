@@ -547,7 +547,7 @@ export function connectedScenarios(
     );
 
     it(
-      'ASTRA #2053: an inbox whose question looks like a Start card (one start action, no fields, help.start) is an inbox: answered as one, with or without a submission_id, and no run',
+      'an inbox whose question looks like a Start card (one start action, no fields, help.start) is an inbox: answered as one, with or without a submission_id, and no run',
       withHarness(async (h) => {
         const inbox = new FakePublicLink('address');
         inbox.card.interaction = {
