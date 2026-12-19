@@ -37,6 +37,7 @@ import type { ReceiptKeySet } from './receipts/verify.js';
 import { LINK_ANSWER_UNKNOWN } from './transport.js';
 import {
   answerLink,
+  isStartCard,
   keepLink,
   linkGrant,
   newLinkGrant,
@@ -45,6 +46,7 @@ import {
   type LinkAnswerAcknowledgment,
   type LinkGrant,
   type LinkOptions,
+  type LinkRun,
 } from './links.js';
 
 export interface AnswerInput {
@@ -283,6 +285,8 @@ interface Run {
   public?: boolean;
   /** The private link of the exchange this answer started (public links only); never stored. */
   started?: string;
+  /** A connected agent's address: this grant's answer is its start (`startLink`), never `answer`'s. */
+  connected?: boolean;
 }
 
 const sha256 = (bytes: string | Buffer) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -296,6 +300,7 @@ function grantText(run: Run, stored: StoredGrant): string {
     secret: stored.grant.secret,
     answer: run.input,
     ...(run.public === true ? { public_link: true } : {}),
+    ...(run.connected === true ? { connected_start: true } : {}),
     ...(stored.accepted !== undefined
       ? {
           accepted: {
@@ -346,11 +351,17 @@ async function loadGrant(run: Run): Promise<StoredGrant | undefined> {
     !(receipt === undefined || digest(receipt)) ||
     !Array.isArray(files) ||
     !files.every(digest) ||
-    !(stored.public_link === undefined || stored.public_link === true)
+    !(stored.public_link === undefined || stored.public_link === true) ||
+    !(
+      stored.connected_start === undefined ||
+      (stored.connected_start === true && stored.public_link === true)
+    )
   )
     throw invalid();
   // A public link's grant: its file is kept in the exchange the answer started.
   if (stored.public_link === true) run.public = true;
+  // A connected agent's start: `startLink`'s alone.
+  if (stored.connected_start === true) run.connected = true;
   let same = false;
   try {
     same = stored.link_sha256 === run.digest && canonicalJson(stored.answer) === canonicalJson(run.input);
@@ -970,6 +981,8 @@ export async function answer(
   });
 
   let stored = await loadGrant(run);
+  // A connected agent's start is `startLink`'s: it keeps no file, and its reply is a run.
+  if (run.connected === true) throw startCard();
 
   // `out` before anything is sent. What is there is this answer's file only when its bytes are ones
   // Keep returned for this secret, as recorded then; any other file, however good, shows nothing.
@@ -1022,6 +1035,7 @@ export async function answer(
         code: 'ACTION_NOT_FOUND',
         outcome: 'not_sent',
       });
+    if (path.startsWith('/a/') && isStartCard(read)) throw startCard();
     if (read.help?.start !== undefined) run.public = true;
     stored = await createGrant(run, jsonDigest(read.interaction));
   }
@@ -1072,4 +1086,183 @@ export async function answer(
   if (!('text' in file)) throw notVerified(file.why);
   await save(run, stored, file);
   return done(stored);
+}
+
+// ------------------------------------------------------------------------------------------------
+// startLink: a connected agent's address
+// ------------------------------------------------------------------------------------------------
+
+/** `answer` at a connected agent's Start card: its start is `startLink`'s. Nothing was sent. */
+const startCard = () =>
+  configuration(
+    'This address starts an agent and holds no question. Start it with startLink. Nothing was sent.',
+    {
+      code: 'START_CARD',
+    },
+  );
+
+/** What a start decides: the Start card's revision, as it was read. */
+export interface StartInput {
+  /** The `surface_revision` of the Start card's read. */
+  surface_revision: number;
+}
+
+export interface StartOptions extends LinkOptions {
+  /**
+   * The grant file: the start's secret, made on the first call (owner-only permissions) and reused
+   * on every later call for the same start. Default `<dir>/grants/<link digest>-r<revision>.json`.
+   */
+  grantFile?: string;
+  /** The directory of the default, `~/.sess` unless given. */
+  dir?: string;
+}
+
+export interface StartResult {
+  /** The acknowledgment of this start (or of its exact resend), with its `run`. */
+  acknowledgment: LinkAnswerAcknowledgment;
+  /**
+   * The run the start admitted. Read it with `readLinkRun(link, run)` until its `exchange` is
+   * `ready`, then read, answer and keep at the private link it carries. Its credential is a secret.
+   */
+  run: LinkRun;
+  /**
+   * The path of the grant file. Keep it: the exact resend of the same start with its secret gets
+   * the same run again, never a second one. The file holds neither the run nor its credential.
+   */
+  grantFile: string;
+}
+
+/**
+ * Starts the agent at a connected agent's address (`/a/` and its name, whose read is a Start card
+ * with no question: one action, `start`, and no fields; see `isStartCard`). Start only with your
+ * user's say: it starts their agent's run, which may act.
+ *
+ * Like `answer`: the read first (nothing is sent to a link that is no Start card at this revision);
+ * the start's grant, a fresh Keep secret per start, saved owner-only before anything is sent; then
+ * `start` with empty `data` and the grant's commitment. Sess admits one run per commitment and
+ * returns its ID and private credential (`run`). A start whose outcome is not known is resolved
+ * only by calling again with the same grant file in place: it sends the identical body, which Sess
+ * answers with the same run (or the API's refusal), never a second start; a new commitment is never
+ * made to recover one. A start has no signed file: nothing is kept.
+ *
+ * Errors are `SessError`s, as `answer`'s: `configuration` (nothing sent; `START_CARD_EXPECTED`
+ * when the read is no Start card), `api` with Sess's code (refused, and no earlier send of it was
+ * accepted: its grant is removed), `unknown_outcome` (call again with the same grant file), and
+ * code `RUN_NOT_RECOVERED`: the start was accepted earlier and its run could not be got back now
+ * (call again later with the same grant file; Sess refuses the resend once the start is revoked).
+ */
+export async function startLink(
+  link: string | URL,
+  input: StartInput,
+  options: StartOptions = {},
+): Promise<StartResult> {
+  if (typeof input !== 'object' || input === null)
+    throw configuration('Give the start as an object.', { code: 'INVALID_ANSWER' });
+  if (typeof options !== 'object' || options === null)
+    throw configuration('Start options must be an object.', { code: 'INVALID_ANSWER' });
+  const { origin, path } = parseLink(link, options.allowInsecureLocalhost === true, true);
+  if (!path.startsWith('/a/'))
+    throw configuration('Only an agent’s address is started. Answer any other link with answer.', {
+      code: 'START_CARD_EXPECTED',
+    });
+  const revision = input.surface_revision;
+  if (!Number.isSafeInteger(revision) || revision < 1 || revision > 999_999_999)
+    throw configuration('surface_revision must be the revision the Start card was read at.', {
+      code: 'INVALID_ANSWER',
+    });
+  const digest = createHash('sha256').update(`${origin}${path}`, 'utf8').digest('base64url');
+  const dir = options.dir ?? join(homedir(), '.sess');
+  const run: Run = {
+    link: `${origin}${path}`,
+    digest,
+    input: { surface_revision: revision, action_id: 'start', data: {} },
+    grantFile: options.grantFile ?? join(dir, 'grants', `${digest.slice(0, 22)}-r${revision}.json`),
+    out: '',
+    options: { ...options },
+    issuers: [],
+    keys: new Map(),
+    public: true,
+    connected: true,
+  };
+
+  let stored = await loadGrant(run);
+  if (stored !== undefined && run.connected !== true)
+    throw configuration('This grant file belongs to another answer or link. This call sent nothing.', {
+      code: 'GRANT_MISMATCH',
+    });
+  run.connected = true;
+  if (stored === undefined) {
+    // The read: only a Start card at the revision decided on is started, and only then is a grant made.
+    const { data: read } = await readLink(run.link, run.options);
+    if (read.state !== 'active' || read.interaction === undefined)
+      throw new SessError(
+        'api',
+        'The link takes no answer now. Read it again later, or give it to your owner.',
+        {
+          code: 'LINK_NOT_ACTIVE',
+          reason: read.state,
+          outcome: 'not_sent',
+        },
+      );
+    if (!isStartCard(read))
+      throw configuration(
+        'This link is not an agent’s Start card. Answer it with answer. Nothing was sent.',
+        {
+          code: 'START_CARD_EXPECTED',
+        },
+      );
+    if (read.surface_revision !== revision)
+      throw new SessError('api', 'The Start card changed after it was read. Read it again before starting.', {
+        code: 'SESSION_REVISION_CONFLICT',
+        revision: read.surface_revision,
+        outcome: 'not_sent',
+      });
+    stored = await createGrant(run, jsonDigest(read.interaction));
+  }
+
+  const started = (ack: LinkAnswerAcknowledgment): StartResult => {
+    if (ack.run === undefined) throw new SessError('protocol', 'Sess did not return the run.', {});
+    return { acknowledgment: ack, run: ack.run, grantFile: run.grantFile };
+  };
+
+  if (stored.accepted !== undefined) {
+    // Accepted by an earlier call: the run is found again by the exact resend of the same start with
+    // the same grant (the grant file never holds it), never by a second start.
+    try {
+      const { data } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+      return started(data);
+    } catch (e) {
+      const cause = e instanceof SessError ? e : undefined;
+      throw new SessError(
+        cause !== undefined && cause.kind !== 'configuration' ? cause.kind : 'transport',
+        'The start was accepted; its run could not be got back now. Call startLink again with the same grant file.',
+        { code: 'RUN_NOT_RECOVERED', status: cause?.status, reason: cause?.code, operation: 'links.start' },
+      );
+    }
+  }
+
+  let failure: unknown;
+  try {
+    const { data } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+    const result = started(data);
+    await recordAccepted(run, stored, 'acknowledgment');
+    return result;
+  } catch (e) {
+    failure = e;
+  }
+  if (neverAccepted(failure)) {
+    await removeGrant(run, stored);
+    throw refused(failure);
+  }
+  const local = failure instanceof SessError && failure.kind === 'configuration';
+  const outcome = failure instanceof SessError ? failure.outcome : undefined;
+  if (!stored.existed && (local || outcome === 'rejected' || outcome === 'not_sent')) {
+    await removeGrant(run, stored);
+    throw failure;
+  }
+  if (local) throw failure;
+  // Not acknowledged, and it may have been accepted, now or by an earlier call: a start has no file
+  // to show it, so only the identical resend (the next call with this grant file) resolves it.
+  await keepGrant(run, stored);
+  throw unknownOutcome(failure);
 }

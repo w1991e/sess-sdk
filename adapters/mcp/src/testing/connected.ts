@@ -1,0 +1,487 @@
+// sess_answer at a connected agent's address, run
+// against any answer store: the local profile store and the hosted-style memory store here; the
+// Sess runtime's hosted store with the same function. The address holds no question: reading it
+// starts nothing; answering it (the start action, empty data, at the card's revision) is the Start;
+// then each call on the same address reads the run, and once the agent asks, reads and answers its
+// question at the run's private link through the existing path. A start is sent once per authority,
+// address and card revision: an outcome that is not known is resolved only by the identical call,
+// never by a new commitment. Each scenario says what it shows.
+// Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
+import {
+  LinkAnswering,
+  type LinkAnswerResult,
+  type LinkExchangeResult,
+  type LinkOperations,
+  type LinkReadResult,
+  type LinkStartResult,
+} from '../answer.js';
+import { ANSWER_MESSAGES, CONNECTED_MESSAGES, CONNECTED_START_NOTE } from '../answer-words.js';
+import { answerKey, linkDigest, type AnswerStore } from '../answer-store.js';
+import { AdapterError, type DiagnosticEvent } from '../errors.js';
+import { API_ORIGIN, FakeAgentAddress, faultyStore, TEST_ORIGIN } from './fakes.js';
+import type { TestApi } from './contract.js';
+import type { AnswerHarness } from './scenarios.js';
+import type { JsonObject } from '../validate.js';
+
+type Diag = { event: DiagnosticEvent; fields: Record<string, unknown> };
+
+function engine(
+  store: AnswerStore,
+  address: { operations(): LinkOperations },
+  diags: Diag[] = [],
+  ops?: LinkOperations,
+): LinkAnswering {
+  return new LinkAnswering({
+    store,
+    links: ops ?? address.operations(),
+    apiOrigin: API_ORIGIN,
+    allowInsecureLocalhost: false,
+    diagnostics: (event, fields = {}) => diags.push({ event, fields }),
+    waitMs: 2_000,
+  });
+}
+
+async function failure(promise: Promise<unknown>): Promise<AdapterError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof AdapterError) return error;
+    throw error;
+  }
+  throw new Error('expected a refusal');
+}
+
+type Read = LinkReadResult | LinkExchangeResult;
+type Answered = LinkAnswerResult | LinkStartResult;
+const asRead = (r: Read): LinkReadResult['link'] => {
+  if (!('link' in r)) throw new Error(`expected a read, got ${JSON.stringify(r)}`);
+  return r.link;
+};
+const asRun = (r: Read): LinkExchangeResult['exchange'] => {
+  if (!('exchange' in r)) throw new Error('expected a run state');
+  return r.exchange;
+};
+const asStart = (r: Answered): LinkStartResult['start'] => {
+  if (!('start' in r)) throw new Error('expected a start');
+  return r.start;
+};
+const asAnswer = (r: Answered): LinkAnswerResult['answer'] => {
+  if (!('answer' in r)) throw new Error('expected an answer');
+  return r.answer;
+};
+
+/** The Start: the card's one action, empty data, at the card's revision. */
+const startArgs = (
+  address: FakeAgentAddress,
+  over: Partial<{ revision: number; data: JsonObject }> = {},
+) => ({
+  link: address.href,
+  revision: over.revision ?? address.revision,
+  action: 'start',
+  data: over.data ?? {},
+});
+
+export function connectedScenarios(
+  label: string,
+  makeHarness: () => Promise<AnswerHarness & { cleanup(): void }>,
+  { describe, it, expect }: TestApi,
+): void {
+  describe(`sess_answer at a connected agent's address: ${label}`, () => {
+    const withHarness = (fn: (h: AnswerHarness) => Promise<void>) => async () => {
+      const h = await makeHarness();
+      try {
+        await fn(h);
+      } finally {
+        h.cleanup();
+      }
+    };
+    /** Nothing a result, an error or a diagnostic carries holds a run's credential or a private link. */
+    const hidden = (address: FakeAgentAddress, ...values: unknown[]) => {
+      const text = JSON.stringify(values, (_k, v: unknown) => (v instanceof Error ? v.message : v));
+      for (const run of address.runs.values()) {
+        expect(text).not.toContain(run.credential);
+        if (run.child) expect(text).not.toContain(run.child.href.split('/').pop()!);
+      }
+    };
+
+    it(
+      'reading the address starts nothing: its Start card at revision 3, the connected note, nothing saved but the read',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        const read = asRead(await engine(store, address).read(address.href));
+        expect(read).toMatchObject({ state: 'active', revision: 3, start: CONNECTED_START_NOTE });
+        expect(read.actions.map((a) => a.id)).toEqual(['start']);
+        expect(address.starts).toBe(0);
+        expect(address.runs.size).toBe(0);
+        const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
+        expect(await store.loadIntent(answerKey(h.bindings.a, home, 3))).toBeUndefined();
+      }),
+    );
+
+    it(
+      'answering it is the Start: the intent is saved before the start leaves, one run, its state read once, and no credential anywhere it can be seen',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        const diags: Diag[] = [];
+        await engine(store, address, diags).read(address.href);
+        const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
+        const key = answerKey(h.bindings.a, home, 3);
+        let savedAtSend: unknown;
+        const ops = address.operations();
+        const watched: LinkOperations = {
+          ...ops,
+          send: async (link, request, secret) => {
+            savedAtSend = await store.loadIntent(key);
+            return ops.send(link, request, secret);
+          },
+        };
+        const result = await engine(store, address, diags, watched).answer(startArgs(address));
+        expect(savedAtSend, 'durable before the start left').toMatchObject({
+          state: 'pending',
+          sendBegun: true,
+          agent: true,
+          door: 'public',
+          revision: 3,
+        });
+        const start = asStart(result);
+        expect(start).toMatchObject({
+          outcome: 'accepted',
+          revision: 3,
+          action: 'start',
+          acknowledged: true,
+        });
+        expect(start.exchange).toBe('pending');
+        expect(start.summary).toContain('Sess accepted the start.');
+        expect(address.runs.size).toBe(1);
+        expect(address.starts).toBe(1);
+        expect(address.runReads).toBe(1);
+        const saved = await store.loadIntent(key);
+        expect(saved).toMatchObject({ state: 'accepted', agent: true });
+        expect(saved?.run?.invocationId).toBe([...address.runs.values()][0]!.id);
+        hidden(address, result, diags);
+      }),
+    );
+
+    it(
+      'then each call on the address reads the run: pending is said, an answer is refused and nothing is sent; once the agent asks, its question is read and answered at its private link, the address never asked again',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        await engine(store, address).answer(startArgs(address));
+        const pending = asRun(await engine(store, address).read(address.href));
+        expect(pending.state).toBe('pending');
+        const early = await failure(
+          engine(store, address).answer({
+            link: address.href,
+            revision: 1,
+            action: 'approve',
+            data: { note: 'x' },
+          }),
+        );
+        expect([early.code, early.message]).toEqual(['NOT_ANSWERABLE', CONNECTED_MESSAGES.notAskedYet]);
+        expect(address.starts).toBe(1);
+
+        const child = address.ask();
+        const question = asRead(await engine(store, address).read(address.href));
+        expect(question).toMatchObject({ state: 'active', revision: 1 });
+        expect(question.start).toBeUndefined();
+        expect(question.actions.map((a) => a.id)).toEqual(['approve', 'reject']);
+        const runReads = address.runReads;
+        const answered = asAnswer(
+          await engine(store, address).answer({
+            link: address.href,
+            revision: 1,
+            action: 'approve',
+            data: { note: 'ok' },
+          }),
+        );
+        expect(answered).toMatchObject({ outcome: 'accepted', revision: 1, action: 'approve' });
+        expect(answered.file_verified).toBe(true);
+        expect(answered.file.status).toBe(h.savesFiles ? 'saved' : 'returned');
+        expect(child.events).toHaveLength(1);
+        // The continuation is saved with the start: no run read for the answer, and the address
+        // was asked only for its card and the one start.
+        expect(address.runReads).toBe(runReads);
+        expect(address.asked.filter((a) => a.at === 'address').map((a) => a.op)).toEqual(['read', 'send']);
+        expect(address.starts).toBe(1);
+        // The same question again: the identical call is the same answer, never a second.
+        asAnswer(
+          await engine(store, address).answer({
+            link: address.href,
+            revision: 1,
+            action: 'approve',
+            data: { note: 'ok' },
+          }),
+        );
+        expect(child.events).toHaveLength(1);
+        hidden(address, answered);
+      }),
+    );
+
+    it(
+      'a lost reply: the start is resolved only by the identical call, under the same commitment; a read meanwhile sends nothing; a restart changes nothing',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        address.nextStart = 'drop_ack';
+        const lost = await failure(engine(store, address).answer(startArgs(address)));
+        expect([lost.code, lost.message, lost.retryable]).toEqual([
+          'OUTCOME_UNKNOWN',
+          CONNECTED_MESSAGES.startUnknown,
+          true,
+        ]);
+        expect(address.runs.size, 'the lost start was applied').toBe(1);
+        // A read does not resolve it and sends nothing.
+        const read = await failure(engine(store, address).read(address.href));
+        expect(read.code).toBe('OUTCOME_UNKNOWN');
+        expect(address.starts).toBe(1);
+        // Another answer to the address is not a start and sends nothing.
+        const other = await failure(engine(store, address).answer(startArgs(address, { data: { x: 1 } })));
+        expect(other.code).toBe('ANSWER_CONFLICT');
+        expect(address.starts).toBe(1);
+        // A restart: a new view of the store, as a new process opens it.
+        const again = await h.open(h.bindings.a);
+        const recovered = asStart(await engine(again, address).answer(startArgs(address)));
+        expect(recovered.outcome).toBe('accepted');
+        expect(address.runs.size, 'one run').toBe(1);
+        expect(address.starts, 'one identical resend').toBe(2);
+      }),
+    );
+
+    it(
+      'changed input under the same start conflicts; the identical start later returns the same start; concurrent identical starts make one run',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        const [a, b] = await Promise.all([
+          engine(store, address).answer(startArgs(address)),
+          engine(store, address).answer(startArgs(address)),
+        ]);
+        expect(asStart(a).client_event_id).toBe(asStart(b).client_event_id);
+        expect(address.runs.size).toBe(1);
+        const changed = await failure(
+          engine(store, address).answer(startArgs(address, { data: { note: 'x' } })),
+        );
+        expect(changed.code).toBe('ANSWER_CONFLICT');
+        const same = asStart(await engine(store, address).answer(startArgs(address)));
+        expect(same.client_event_id).toBe(asStart(a).client_event_id);
+        expect(address.runs.size).toBe(1);
+        expect(address.starts).toBe(1);
+      }),
+    );
+
+    it(
+      'each end is said distinctly, on a read and on an answer, and nothing is sent: finished, failed, cancelled, expired, revoked',
+      withHarness(async (h) => {
+        for (const state of ['finished', 'failed', 'cancelled', 'expired', 'revoked'] as const) {
+          const address = new FakeAgentAddress();
+          const store = await h.open(h.bindings.a);
+          await engine(store, address).read(address.href);
+          await engine(store, address).answer(startArgs(address));
+          address.end(state);
+          expect(asRun(await engine(store, address).read(address.href)).state).toBe(state);
+          const refused = await failure(
+            engine(store, address).answer({ link: address.href, revision: 1, action: 'approve', data: {} }),
+          );
+          expect([state, refused.code, refused.message]).toEqual([
+            state,
+            'NOT_ANSWERABLE',
+            CONNECTED_MESSAGES.runEnded(state),
+          ]);
+          expect(address.starts).toBe(1);
+          // The identical start is still the same start, never a second one.
+          const again = asStart(await engine(store, address).answer(startArgs(address)));
+          expect(again.exchange).toBe(state);
+          expect(address.runs.size).toBe(1);
+        }
+      }),
+    );
+
+    it(
+      'a run that cannot be read now: the start is still accepted, a read says try again, nothing more is started',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        address.runUnreachable = true;
+        const start = asStart(await engine(store, address).answer(startArgs(address)));
+        expect(start.exchange).toBe('unavailable');
+        const read = await failure(engine(store, address).read(address.href));
+        expect([read.code, read.message, read.retryable]).toEqual([
+          'SESS_UNAVAILABLE',
+          CONNECTED_MESSAGES.runUnreachable,
+          true,
+        ]);
+        address.runUnreachable = false;
+        expect(asRun(await engine(store, address).read(address.href)).state).toBe('pending');
+        expect(address.starts).toBe(1);
+      }),
+    );
+
+    it(
+      'an accepted start whose acceptance could not be saved stays uncertain; the identical start gets the same run back, never a new one',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const inner = await h.open(h.bindings.a);
+        await engine(inner, address).read(address.href);
+        // The claim, the send mark, then the acceptance with its run: that save fails.
+        const store = faultyStore(inner, {
+          failSave: (record) => (record.run !== undefined ? 'fail' : undefined),
+        });
+        const start = asStart(await engine(store, address).answer(startArgs(address)));
+        expect(start.exchange).toBe('pending'); // known in this call
+        const saved = await inner.loadIntent(
+          answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(address.href).pathname), 3),
+        );
+        expect(saved?.run).toBeUndefined();
+        // Not saved, so not known: a read says so and sends nothing; the identical start resolves it
+        // by the same commitment, getting the same run back, and saves it.
+        expect((await failure(engine(inner, address).read(address.href))).code).toBe('OUTCOME_UNKNOWN');
+        expect(address.starts).toBe(1);
+        expect(asStart(await engine(inner, address).answer(startArgs(address))).exchange).toBe('pending');
+        expect(asRun(await engine(inner, address).read(address.href)).state).toBe('pending');
+        expect(address.starts).toBe(2);
+        expect(address.runs.size).toBe(1);
+        const after = await inner.loadIntent(
+          answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(address.href).pathname), 3),
+        );
+        expect(after?.run?.invocationId).toBe([...address.runs.values()][0]!.id);
+      }),
+    );
+
+    it(
+      'a reply that is no start’s (no run, or a link beside it) is not acceptance: unknown, then resolved by the identical call',
+      withHarness(async (h) => {
+        for (const reply of ['no_run', 'with_link'] as const) {
+          const address = new FakeAgentAddress();
+          const store = await h.open(h.bindings.a);
+          await engine(store, address).read(address.href);
+          address.nextStart = reply;
+          expect((await failure(engine(store, address).answer(startArgs(address)))).code).toBe(
+            'OUTCOME_UNKNOWN',
+          );
+          expect(asStart(await engine(store, address).answer(startArgs(address))).outcome).toBe('accepted');
+          expect(address.runs.size).toBe(1);
+        }
+      }),
+    );
+
+    it(
+      'a refused start starts nothing and is never taken as a reason to start otherwise; a later read may start again; an unshared address is not found',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        address.nextStart = { status: 403, code: 'ACTION_NOT_ALLOWED' };
+        const refused = await failure(engine(store, address).answer(startArgs(address)));
+        expect(refused.code).toBe('NOT_ANSWERABLE');
+        expect(address.runs.size).toBe(0);
+        expect(address.starts).toBe(1);
+        // The same call again sends nothing: a refusal is answered from the record until a new read.
+        expect((await failure(engine(store, address).answer(startArgs(address)))).code).toBe(
+          'NOT_ANSWERABLE',
+        );
+        expect(address.starts).toBe(1);
+        address.nextStart = { status: 429, code: 'RATE_LIMITED', retryAfterMs: 2000 };
+        await engine(store, address).read(address.href);
+        expect((await failure(engine(store, address).answer(startArgs(address)))).code).toBe('RATE_LIMITED');
+        await engine(store, address).read(address.href);
+        expect(asStart(await engine(store, address).answer(startArgs(address))).outcome).toBe('accepted');
+        expect(address.runs.size).toBe(1);
+        // Another address, unshared before its start: Sess's 404, nothing admitted.
+        const gone = new FakeAgentAddress();
+        await engine(store, gone).read(gone.href);
+        gone.shared = false;
+        expect((await failure(engine(store, gone).answer(startArgs(gone)))).code).toBe('NOT_FOUND');
+        expect(gone.runs.size).toBe(0);
+      }),
+    );
+
+    it(
+      'a stale card: a start at another revision than the one read is refused before anything is sent; the card moved on is Sess’s 409',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        expect((await failure(engine(store, address).answer(startArgs(address, { revision: 4 })))).code).toBe(
+          'STALE_REVISION',
+        );
+        expect(address.starts).toBe(0);
+        address.revision = 4;
+        expect((await failure(engine(store, address).answer(startArgs(address, { revision: 3 })))).code).toBe(
+          'STALE_REVISION',
+        );
+        expect(address.runs.size).toBe(0);
+      }),
+    );
+
+    it(
+      'its record purged: the start’s fact is kept, and no new read, restart or commitment starts the agent again',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        await engine(store, address).answer(startArgs(address));
+        const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
+        await h.purgeIntent(h.bindings.a, answerKey(h.bindings.a, home, 3), home);
+        const again = await h.open(h.bindings.a);
+        const read = asRead(await engine(again, address).read(address.href));
+        expect(read.start).toBe(CONNECTED_START_NOTE);
+        const spent = await failure(engine(again, address).answer(startArgs(address)));
+        expect([spent.code, spent.message, spent.retryable]).toEqual([
+          'NOT_ANSWERABLE',
+          CONNECTED_MESSAGES.startSpent,
+          false,
+        ]);
+        expect(address.starts).toBe(1);
+        expect(address.runs.size).toBe(1);
+      }),
+    );
+
+    it(
+      'another authority neither sees nor continues this one’s run, and a later generation has its own keys',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const a = await h.open(h.bindings.a);
+        await engine(a, address).read(address.href);
+        await engine(a, address).answer(startArgs(address));
+        const child = address.ask();
+        for (const binding of [h.bindings.b, h.bindings.aLater]) {
+          const other = await h.open(binding);
+          const read = asRead(await engine(other, address).read(address.href));
+          expect(read.start, 'the card, never the other authority’s question').toBe(CONNECTED_START_NOTE);
+          expect(read.revision).toBe(3);
+          // An answer meant for the first authority's question is, here, an answer to the card at
+          // another revision: refused before anything is sent.
+          const refused = await failure(
+            engine(other, address).answer({ link: address.href, revision: 1, action: 'approve', data: {} }),
+          );
+          expect(refused.code).toBe('STALE_REVISION');
+        }
+        expect(child.reads + child.events.length, 'the run’s Session never reached').toBe(0);
+        expect(address.runReads, 'only the first authority’s start read its run').toBe(1);
+        expect(address.starts).toBe(1);
+        expect(address.runs.size).toBe(1);
+      }),
+    );
+
+    it(
+      'an SDK that cannot read a run: the address is read, its start refused before anything is sent',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        const { exchange: _gone, ...older } = address.operations();
+        const read = asRead(await engine(store, address, [], older).read(address.href));
+        expect(read.start).toBe(CONNECTED_START_NOTE);
+        const refused = await failure(engine(store, address, [], older).answer(startArgs(address)));
+        expect([refused.code, refused.message]).toEqual(['NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured]);
+        expect(address.starts).toBe(0);
+      }),
+    );
+  });
+}

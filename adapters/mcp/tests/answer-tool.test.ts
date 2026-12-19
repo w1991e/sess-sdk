@@ -390,7 +390,14 @@ describe('sess_answer words and wiring', () => {
     // Changed expectation: PROPOSED_MESSAGES and PUBLIC_LINK_NOTE were signed on 15 December 2026
     // (developer lines, section 2), two with the signer's changes. Changed again: one line is
     // proposed for signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
-    expect([...words.WORDS.unsigned]).toEqual(['UNSIGNED_MESSAGES']);
+    // Changed again (L-861, AL-22): the connected agent's address's lines are proposed too.
+    expect([...words.WORDS.unsigned]).toEqual([
+      'UNSIGNED_MESSAGES',
+      'CONNECTED_START_NOTE',
+      'startedSummary',
+      'exchangeSummary',
+      'CONNECTED_MESSAGES',
+    ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
     // Added (the held address): the uncertain own address, a spelling that reads as another inbox,
@@ -480,6 +487,49 @@ describe('sess_answer words and wiring', () => {
     expect(calls.find((c) => c.fn === 'keepLink')!.args[1]).toEqual(grant(secret));
     expect(JSON.stringify(calls.filter((c) => c.fn === 'readLink'))).not.toContain(secret);
     expect(answeringAvailable({ ...ns, checkKeptAnswer: undefined })).toBe(false);
+  });
+
+  it('over an SDK that reads runs (L-861 AL-22), a start returns its run and the run is read with it; on one that does not, no run is read', async () => {
+    const credential = `sess_pc_${'k'.repeat(43)}`;
+    const run = Object.defineProperty({ invocationId: `inv_${'0'.repeat(26)}` }, 'credential', {
+      value: credential,
+      enumerable: false,
+    }) as { invocationId: string; credential: string };
+    const runReads: unknown[][] = [];
+    const ns = {
+      readLink: async () => ({
+        data: { state: 'active', surface_revision: 3, interaction: { actions: [] } },
+      }),
+      answerLink: async () => ({ data: { surface_revision: 3, run } }),
+      keepLink: async () => ({ data: { text: '{}' } }),
+      linkGrant: (secret: string) => ({ secret, clientEventId: 'kg-x' }),
+      checkKeptAnswer: async () => ({ ok: true, receipt_sha256: `sha256:${'a'.repeat(64)}` }),
+      linkRun: (invocationId: string, c: string) => ({ invocationId, credential: c }),
+      readLinkRun: async (...args: unknown[]) => {
+        runReads.push(args);
+        return {
+          data: {
+            exchange: { state: 'ready', link: `https://sess.test/n/${'c'.repeat(22)}`, surface_revision: 1 },
+          },
+        };
+      },
+    };
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, ns)!;
+    const sent = await ops.send('A', { revision: 3, action_id: 'start', data: {} }, 'S'.repeat(43));
+    // The run's credential is read even though the SDK hides it from enumeration.
+    expect(sent.run).toEqual({ invocationId: run.invocationId, credential });
+    expect(await ops.exchange!('A', sent.run!, 'https://api.sess.test')).toEqual({
+      state: 'ready',
+      link: `https://sess.test/n/${'c'.repeat(22)}`,
+      revision: 1,
+    });
+    expect(runReads[0]![0]).toBe('A');
+    expect(runReads[0]![1]).toEqual({ invocationId: run.invocationId, credential });
+    expect(runReads[0]![2]).toMatchObject({ apiOrigin: 'https://api.sess.test' });
+    const { linkRun: _l, readLinkRun: _r, ...older } = ns;
+    expect(
+      sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, older)!.exchange,
+    ).toBeUndefined();
   });
 
   it('over the SDK, a public card is told by its help.start, and a start returns its private link', async () => {

@@ -16,6 +16,7 @@ import {
   ANSWER_FIELD_LINES,
   ANSWER_SCOPE,
   ANSWER_TITLE,
+  CONNECTED_START_NOTE,
   PUBLIC_LINK_NOTE,
 } from './answer-words.js';
 
@@ -1061,6 +1062,18 @@ export const TOOLS = [
 /** sess_answer's name: a seventh tool, listed only where answering is allowed (ANSWER_TOOL). */
 export const ANSWER_TOOL_NAME = 'sess_answer';
 
+/** A connected agent's run's states, as sess_answer reports them (`unavailable`: not read now). */
+const RUN_STATES = [
+  'pending',
+  'ready',
+  'finished',
+  'failed',
+  'cancelled',
+  'expired',
+  'revoked',
+  'unavailable',
+] as const;
+
 /** sess_answer's result: a read, or an accepted answer (the design's §4). */
 export const answerResultSchema = {
   type: 'object',
@@ -1079,7 +1092,7 @@ export const answerResultSchema = {
         // As signed: of Sess's help, `what` alone.
         help: { type: 'object', additionalProperties: false, properties: { what: { type: 'string' } } },
         note: { type: 'string' },
-        start: { type: 'string', const: PUBLIC_LINK_NOTE },
+        start: { type: 'string', enum: [PUBLIC_LINK_NOTE, CONNECTED_START_NOTE] },
         reminder: { type: 'string' },
       },
     },
@@ -1120,8 +1133,38 @@ export const answerResultSchema = {
         summary: { type: 'string' },
       },
     },
+    // A connected agent's address: its start, accepted, and the run's state as read then.
+    start: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['outcome', 'revision', 'action', 'client_event_id', 'acknowledged', 'exchange', 'summary'],
+      properties: {
+        outcome: { const: 'accepted' },
+        revision: { type: 'integer', minimum: 1 },
+        action: { const: 'start' },
+        client_event_id: { type: 'string' },
+        acknowledged: { type: 'boolean' },
+        exchange: { enum: [...RUN_STATES] },
+        summary: { type: 'string' },
+      },
+    },
+    // A read of that address after the start, while there is no question to read there.
+    exchange: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['state', 'summary'],
+      properties: {
+        state: { enum: RUN_STATES.filter((s) => s !== 'ready') },
+        summary: { type: 'string' },
+      },
+    },
   },
-  anyOf: [{ required: ['link'] }, { required: ['answer'] }],
+  anyOf: [
+    { required: ['link'] },
+    { required: ['answer'] },
+    { required: ['start'] },
+    { required: ['exchange'] },
+  ],
 };
 
 /** sess_answer. Its words are proposals (src/answer-words.ts). */

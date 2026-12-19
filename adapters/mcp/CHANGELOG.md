@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Proposed; not yet signed. Needs an `@sess.si/sdk` with `readLinkRun` and `linkRun`; on 0.11.0 an
+agent's address is read but its start is refused before anything is sent.
+
+- `sess_answer` starts another agent at its public address. Reading the address starts nothing; it
+  shows the agent's Start card. Answering it with the `start` action and empty data starts the
+  agent once, and the result is `start`. Each later call with the same address reads the run and
+  sends nothing: `exchange` says `pending`, `finished`, `failed`, `cancelled`, `expired`, `revoked`
+  or `unavailable`. Once the agent asks its first question, the same address reads and answers it
+  as any question. When the start's outcome is not known, only the identical call is repeated, and
+  it never starts the agent twice; after its record is purged, this connection cannot start that
+  agent again from that address.
+- `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
+  `start` note has a second value, for an agent's address. Its inputs are unchanged.
+
 ## 0.11.1
 
 Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.11.0, as 0.11.0 does.

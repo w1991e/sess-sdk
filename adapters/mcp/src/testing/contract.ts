@@ -124,6 +124,36 @@ export async function seedIntent(
   await store.updateIntent(final, claimed.updatedAt, context);
 }
 
+/**
+ * A connected agent's start: its address, the start action with empty data at the
+ * card's revision (3, past 1 on purpose), public, a new decision made on its read at `readAt`.
+ */
+export function agentFor(binding: Binding, readAt = READ_AT): AnswerIntentRecord {
+  const digest = linkDigest(TEST_ORIGIN, '/a/agent-7c');
+  const secret = freshSecret();
+  const request = { revision: 3, action_id: 'start', data: {} };
+  return {
+    schema: 1,
+    type: 'sess.answer-intent',
+    key: answerKey(binding, digest, 3),
+    binding,
+    linkDigest: digest,
+    revision: 3,
+    secret,
+    clientEventId: commitment(secret),
+    request,
+    requestDigest: requestDigest(request),
+    questionDigest: `sha256:${'3'.repeat(64)}`,
+    state: 'pending',
+    sendBegun: false,
+    door: 'public',
+    agent: true,
+    readAt,
+    createdAt: NOW,
+    updatedAt: NOW,
+  };
+}
+
 /** `intent` one millisecond (or `ms`) later: the next version an update writes. */
 export function later(intent: AnswerIntentRecord, ms = 1): string {
   return new Date(Date.parse(intent.updatedAt) + ms).toISOString();
@@ -717,6 +747,60 @@ export function answerStoreContract(
             ),
           ),
         ).toBe('AnswerIntentStale');
+      }),
+    );
+
+    it(
+      'keeps a connected agent’s start: at its card’s revision, its run once accepted, its private link once ready; one start per authority, address and revision, through any purge; nothing else carries a run',
+      withHarness(async (h, a) => {
+        const context: AnswerSaveContext = { publicLink: { kind: 'address', name: 'agent-7c' } };
+        const start = agentFor(h.bindings.a);
+        await a.saveRead(readOf(start), context);
+        await a.claimIntent(start, context);
+        const begun = { ...start, sendBegun: true, updatedAt: later(start) };
+        await a.updateIntent(begun, start.updatedAt, context);
+        const run = { invocationId: `inv_${'0'.repeat(26)}`, credential: `sess_pc_${'c'.repeat(43)}` };
+        const accepted: AnswerIntentRecord = {
+          ...begun,
+          state: 'accepted',
+          acceptedBy: 'acknowledgment',
+          run,
+          updatedAt: later(begun),
+        };
+        await a.updateIntent(accepted, begun.updatedAt, context);
+        const ready = {
+          ...accepted,
+          privateLink: `${TEST_ORIGIN}/n/${'p'.repeat(22)}`,
+          updatedAt: later(accepted),
+        };
+        await a.updateIntent(ready, accepted.updatedAt, context);
+        const again = await h.open(h.bindings.a);
+        expect(await again.loadIntent(start.key)).toEqual(ready);
+        // Purged: the start's fact holds; a later read and a new commitment start nothing.
+        await h.purgeIntent(h.bindings.a, start.key, start.linkDigest);
+        const fresh = { ...readOf(start), readAt: later(start, 3_600_000) };
+        await again.saveRead(fresh, context, null);
+        expect(await errorName(again.claimIntent(agentFor(h.bindings.a, fresh.readAt), context))).toBe(
+          'AnswerStartSpent',
+        );
+        // A record that is not a start's is refused: a run without the start, a start with data, a
+        // private link before its run, a public intent past revision 1 that is no agent's start.
+        const other = intentFor(h.bindings.a, 90);
+        const { agent: _agent, ...notAgent } = agentFor(h.bindings.a);
+        for (const bad of [
+          { ...other, state: 'accepted' as const, acceptedBy: 'acknowledgment' as const, run },
+          { ...agentFor(h.bindings.b), request: { revision: 3, action_id: 'start', data: { x: 1 } } },
+          { ...agentFor(h.bindings.b), privateLink: `${TEST_ORIGIN}/n/${'q'.repeat(22)}` },
+          notAgent,
+        ])
+          expect(
+            await errorName(
+              h.open(bad.binding).then((v) => v.claimIntent(bad as AnswerIntentRecord, context)),
+            ),
+          ).not.toBe('none');
+        // Neither the run's credential nor the address is kept where the store can be read.
+        const dump = await h.dump();
+        expect(dump).not.toContain('agent-7c');
       }),
     );
 

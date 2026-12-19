@@ -4,7 +4,14 @@
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
 import type { ExpectStatic } from 'vitest';
 import { SessError } from '@sess.si/sdk';
-import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../answer.js';
+import {
+  LinkAnswering,
+  rememberOwnLink,
+  type LinkAnswerResult,
+  type LinkOperations,
+  type LinkReadResult,
+} from '../answer.js';
+import type { JsonObject } from '../validate.js';
 import { ANSWER_MESSAGES, PUBLIC_LINK_NOTE } from '../answer-words.js';
 import {
   MAX_UNRESOLVED_ANSWERS,
@@ -59,17 +66,44 @@ function engine(
   diags: Diag[] = [],
   waitMs = 2_000,
   now?: () => Date,
-): LinkAnswering {
-  return new LinkAnswering({
-    store,
-    links: link.operations(),
-    apiOrigin: API_ORIGIN,
-    allowInsecureLocalhost: false,
-    diagnostics: (event, fields = {}) => diags.push({ event, fields }),
-    waitMs,
-    ...(now ? { now } : {}),
-  });
+): Answering {
+  return answering(
+    new LinkAnswering({
+      store,
+      links: link.operations(),
+      apiOrigin: API_ORIGIN,
+      allowInsecureLocalhost: false,
+      diagnostics: (event, fields = {}) => diags.push({ event, fields }),
+      waitMs,
+      ...(now ? { now } : {}),
+    }),
+  );
 }
+
+/**
+ * sess_answer at a link that is no connected agent's address (every scenario here): a read's
+ * result is a read, an answer's an answer. A connected agent's address has its own scenarios
+ * (connected.ts), with the start's and the run's results.
+ */
+interface Answering {
+  read(raw: string, signal?: AbortSignal): Promise<LinkReadResult>;
+  answer(
+    args: { link: string; revision: number; action: string; data: JsonObject },
+    signal?: AbortSignal,
+  ): Promise<LinkAnswerResult>;
+}
+const answering = (engine: LinkAnswering): Answering => ({
+  read: async (raw, signal) => {
+    const result = await engine.read(raw, signal);
+    if (!('link' in result)) throw new Error('expected a read');
+    return result;
+  },
+  answer: async (args, signal) => {
+    const result = await engine.answer(args, signal);
+    if (!('answer' in result)) throw new Error('expected an answer');
+    return result;
+  },
+});
 
 async function failure(promise: Promise<unknown>): Promise<AdapterError> {
   try {

@@ -12,8 +12,12 @@
 import { createHash } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
 import {
+  agentCard,
   answerKey,
   commitment,
+  INVOCATION_ID,
+  PARTICIPANT_CREDENTIAL,
+  type AgentRun,
   freshSecret,
   isStoreError,
   linkDigest,
@@ -39,8 +43,12 @@ import {
 } from './answer-store.js';
 import {
   ANSWER_MESSAGES as M,
+  CONNECTED_MESSAGES as C,
+  CONNECTED_START_NOTE,
   PROPOSED_MESSAGES as P,
   PUBLIC_LINK_NOTE,
+  exchangeSummary,
+  startedSummary,
   QUOTED_AS_DATA,
   RULE_3_REMINDER,
   UNSIGNED_MESSAGES as U,
@@ -70,6 +78,27 @@ export interface LinkReadView {
   heldPath?: string;
 }
 
+/** The states of a connected agent's run, as its participant reads them. */
+export type ExchangeState = 'pending' | 'ready' | 'finished' | 'failed' | 'cancelled' | 'expired' | 'revoked';
+export const EXCHANGE_STATES: readonly ExchangeState[] = [
+  'pending',
+  'ready',
+  'finished',
+  'failed',
+  'cancelled',
+  'expired',
+  'revoked',
+];
+
+/** A connected agent's run's exchange: its state, and while `ready` its question's private link. */
+export interface ExchangeView {
+  state: ExchangeState;
+  /** Only while ready: the private link of the run's one Session. A secret. */
+  link?: string;
+  /** Only while ready: that Session's revision. */
+  revision?: number;
+}
+
 /** What a file must be to resolve or be released for an intent (the design's §5a). */
 export interface ExpectedDecision {
   questionDigest: string;
@@ -97,7 +126,13 @@ export interface LinkOperations {
     request: AnswerRequest,
     secret: string,
     signal?: AbortSignal,
-  ): Promise<{ revision: number; link?: string }>;
+  ): Promise<{ revision: number; link?: string; run?: AgentRun }>;
+  /**
+   * A connected agent's run: `GET /v1/invocations/{id}` at `apiOrigin` with the
+   * run's participant credential, for the address `link` it was started at. Absent where the SDK
+   * cannot read a run: then a connected agent's address is read but never started.
+   */
+  exchange?(link: string, run: AgentRun, apiOrigin: string, signal?: AbortSignal): Promise<ExchangeView>;
   /** The signed file Keep returns for `secret` on this link, byte for byte. */
   keep(link: string, secret: string, signal?: AbortSignal): Promise<string>;
   /** `{ receipt }` (the digest of this decision's round receipt) when the file verifies and is this decision's. */
@@ -149,6 +184,32 @@ export interface LinkAnswerResult {
     file: AnswerFile;
     summary: string;
   };
+}
+
+/**
+ * What a connected agent's run is, as this call could read it: an exchange state, or `unavailable`
+ * when the run could not be read now (the start stays accepted).
+ */
+export type RunState = ExchangeState | 'unavailable';
+
+/** A start at a connected agent's address, accepted. */
+export interface LinkStartResult {
+  start: {
+    outcome: 'accepted';
+    revision: number;
+    action: 'start';
+    client_event_id: string;
+    /** Sess acknowledged this exact start (false: only an earlier call's acknowledgment shows it). */
+    acknowledged: boolean;
+    /** The run's state as read after the start. */
+    exchange: RunState;
+    summary: string;
+  };
+}
+
+/** A read at a connected agent's address after its start, while no question is there to read. */
+export interface LinkExchangeResult {
+  exchange: { state: Exclude<RunState, 'ready'>; summary: string };
 }
 
 /** The bounded wait for a live call on the same intent. */
@@ -329,6 +390,14 @@ function refusalError(refusal: AnswerRefusal, retryAfterMs?: number): AdapterErr
   }
 }
 
+/** What an answer call returns: an accepted answer, or (a connected agent's address) an accepted start. */
+export type AnswerOutcome = LinkAnswerResult | LinkStartResult;
+
+/** An outcome not known: an answer's, or a connected agent's start's, in its own words. */
+function unknownOf(intent: AnswerIntentRecord): AdapterError {
+  return new AdapterError('OUTCOME_UNKNOWN', intent.agent === true ? C.startUnknown : M.unknown, true);
+}
+
 /** A read that failed: nothing was sent, nothing recorded. */
 function readFailure(error: unknown): AdapterError {
   if (error instanceof SessError) {
@@ -360,6 +429,9 @@ export interface AnsweringOptions {
 }
 
 type VerifiedFile = { text: string; sha256: string; receipt: string };
+
+/** Where a call goes: a link, the key its read and decisions live at, and whether it is a public start's continuation. */
+type Route = { origin: string; path: string; href: string; digest: string; continued: boolean };
 
 /**
  * Remembers a link this authority created or was handed by this connector (sess_request, sess_ask
@@ -501,24 +573,26 @@ export class LinkAnswering {
    * and nothing is ever asked of the public link again but the identical start. A start that may
    * have been sent and is not resolved is resolved only by the identical call (OUTCOME_UNKNOWN).
    * `publicStart`: the given link's revision 1, which is the start itself.
+   *
+   * At a connected agent's address (its start found by `#agentStart`), the start itself is the call
+   * whose action is `start` at the start's revision; every other call goes to the run: to its
+   * question's private link once the run is ready, else `{ exchange }`, the run's state (`request`:
+   * the answer's request; absent for a read).
    */
-  async #route(link: { origin: string; path: string; href: string }, home: string, revision?: number) {
+  async #route(
+    link: { origin: string; path: string; href: string },
+    home: string,
+    request?: Pick<AnswerRequest, 'revision' | 'action_id'>,
+    signal?: AbortSignal,
+  ): Promise<Route | { exchange: Exclude<RunState, 'ready'> }> {
     const given = { ...link, digest: home, continued: false };
+    const agent = ADDRESS_PATH.test(link.path) ? await this.#agentStart(home) : undefined;
+    if (agent !== undefined) return this.#agentRoute(link, given, agent, request, signal);
+    const revision = request?.revision;
     if (revision === 1) return given;
     const start = await this.#o.store.loadIntent(answerKey(this.#o.store.binding, given.digest, 1));
     if (start?.door !== 'public') return given;
-    if (start.privateLink !== undefined) {
-      let next: { origin: string; path: string; href: string } | undefined;
-      try {
-        next = parseAnswerLink(start.privateLink, this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
-      } catch {
-        next = undefined;
-      }
-      // On its own origin, which `#started` checked was the start's (the call may spell the
-      // public link on the other origin of the pair; the exchange is still read where it is).
-      if (next === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
-      return { ...next, digest: linkDigest(deploymentOrigin(this.#o.apiOrigin), next.path), continued: true };
-    }
+    if (start.privateLink !== undefined) return this.#continuation(start.privateLink);
     if (start.state === 'refused' || (start.state === 'pending' && !start.sendBegun)) return given;
     // Sent to another spelling, it is resolved only there (as `#resume` refuses).
     if (!sameWire(link.href, start)) {
@@ -528,11 +602,142 @@ export class LinkAnswering {
     throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
   }
 
+  /** A public start's saved continuation, as a route: on its own origin, keyed by the deployment. */
+  #continuation(privateLink: string): Route {
+    let next: { origin: string; path: string; href: string } | undefined;
+    try {
+      next = parseAnswerLink(privateLink, this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
+    } catch {
+      next = undefined;
+    }
+    // On its own origin, which `#started` checked was the start's (the call may spell the
+    // public link on the other origin of the pair; the exchange is still read where it is).
+    if (next === undefined) throw new AdapterError('STATE_STORE_ERROR', P.storeInconsistent);
+    return { ...next, digest: linkDigest(deploymentOrigin(this.#o.apiOrigin), next.path), continued: true };
+  }
+
+  /**
+   * This authority's start at the connected agent's address whose decisions live at `home`, if
+   * any: found by the address's saved read (a Start card, whose revision is the start's), else at
+   * revision 1 (the read aged out). A start whose records aged out is not found here; its card is
+   * then read again, and its identical start recovers it (`claimIntent` returns the saved intent) or
+   * is refused by its admission fact, never sent anew.
+   */
+  async #agentStart(home: string): Promise<AnswerIntentRecord | undefined> {
+    const store = this.#o.store;
+    const read = await store.loadRead(home);
+    const revision = read !== undefined && agentCard(read) ? read.revision : 1;
+    const start = await store.loadIntent(answerKey(store.binding, home, revision));
+    return start?.agent === true ? start : undefined;
+  }
+
+  /**
+   * Where a call goes at a connected agent's address with this authority's `start` there: the start
+   * itself (`start` at its revision) to its own intent; while the start is not sent or was refused,
+   * the card; while its outcome is unknown, nowhere (only the identical start resolves it); once
+   * accepted, the run's question's private link when the run is ready, else the run's state.
+   */
+  async #agentRoute(
+    link: { origin: string; path: string; href: string },
+    given: Route,
+    start: AnswerIntentRecord,
+    request: Pick<AnswerRequest, 'revision' | 'action_id'> | undefined,
+    signal?: AbortSignal,
+  ): Promise<Route | { exchange: Exclude<RunState, 'ready'> }> {
+    if (request?.action_id === 'start' && request.revision === start.revision) return given;
+    if (start.state === 'refused' || (start.state === 'pending' && !start.sendBegun)) return given;
+    if (start.state !== 'accepted') {
+      if (!sameWire(link.href, start)) {
+        this.#o.diagnostics('answer_unknown', { stage: 'spelling' });
+        throw new AdapterError('OUTCOME_UNKNOWN', U.otherSpelling, false);
+      }
+      throw new AdapterError('OUTCOME_UNKNOWN', C.startUnknown, true);
+    }
+    if (start.privateLink !== undefined) return this.#continuation(start.privateLink);
+    this.#contexts.set(start, { publicLink: publicLinkIdentity(new URL(given.href).pathname) });
+    const run = await this.#exchange(link.href, start, signal);
+    if (run.state === 'unavailable') throw new AdapterError('SESS_UNAVAILABLE', C.runUnreachable, true);
+    if (run.state === 'ready') return this.#continuation(run.link);
+    return { exchange: run.state };
+  }
+
+  /**
+   * Reads a connected agent's accepted start's run (its run recovered first, by the identical
+   * start, when its save was lost). Ready: its question's private link, saved with the start as its
+   * continuation (the run's one Session: the same link on every read) and returned. A run that
+   * cannot be read now is `unavailable`; nothing is ever sent but the identical start.
+   */
+  async #exchange(
+    href: string,
+    start: AnswerIntentRecord,
+    signal?: AbortSignal,
+  ): Promise<{ state: Exclude<RunState, 'ready'> } | { state: 'ready'; link: string }> {
+    const read = this.#o.links.exchange;
+    if (read === undefined) throw new AdapterError('NOT_CONFIGURED', M.notConfigured);
+    const run = start.run ?? (await this.#recoverRun(href, start, signal));
+    if (run === undefined) return { state: 'unavailable' };
+    let view: ExchangeView;
+    try {
+      view = await read(href, run, this.#o.apiOrigin, signal);
+    } catch (error) {
+      this.#o.diagnostics('answer_read_failed', {
+        code: error instanceof SessError ? (error.code ?? error.kind) : 'unexpected',
+        stage: 'run',
+      });
+      // The run's credential no longer opens it (its grant or workspace is gone): it releases nothing more.
+      if (error instanceof SessError && error.status === 404) return { state: 'revoked' };
+      return { state: 'unavailable' };
+    }
+    if (!EXCHANGE_STATES.includes(view.state)) return { state: 'unavailable' };
+    if (view.state !== 'ready') return { state: view.state };
+    let next: { href: string } | undefined;
+    try {
+      next = parseAnswerLink(String(view.link), this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
+    } catch {
+      next = undefined;
+    }
+    if (next === undefined) {
+      this.#o.diagnostics('answer_read_failed', { code: 'protocol', stage: 'run' });
+      return { state: 'unavailable' };
+    }
+    // Saved with the start, so that every later call goes to this same question's link.
+    await this.#update(start, { privateLink: next.href }, true);
+    return { state: 'ready', link: next.href };
+  }
+
+  /**
+   * An accepted start's run, when its save was lost: the identical start at its own spelling, fenced
+   * first (a call that lost this decision sends nothing), which Sess answers with the same run.
+   */
+  async #recoverRun(
+    href: string,
+    start: AnswerIntentRecord,
+    signal?: AbortSignal,
+  ): Promise<AgentRun | undefined> {
+    if (!sameWire(href, start) || start.secret === undefined) return undefined;
+    try {
+      await this.#update(start, {});
+      const ack = await this.#o.links.send(href, requestOf(start), secretOf(start), signal);
+      const run = this.#ran(start, ack);
+      if (ack.revision !== start.revision || !run) return undefined;
+      await this.#update(start, { run }, true);
+      return run;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
-  async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult> {
+  async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult | LinkExchangeResult> {
     const given = await this.#link(raw);
     const at = await this.#home(given);
-    const link = await this.#route(given, at.home);
+    const routed = await this.#route(given, at.home, undefined, signal);
+    // A connected agent's run that has no question to read: its state, nothing read or saved.
+    if ('exchange' in routed) {
+      this.#o.diagnostics('answer_read', { state: `run_${routed.exchange}` });
+      return { exchange: { state: routed.exchange, summary: exchangeSummary(routed.exchange) } };
+    }
+    const link = routed;
     // What this read saw of the stored read before asking Sess. Its save is bound to it, so
     // a read that began before an answer was admitted cannot put the consumed read back.
     const early = observeRead(await this.#o.store.loadRead(link.digest));
@@ -570,7 +775,19 @@ export class LinkAnswering {
     // A public card: an inbox's address always; an Ask's /n/ link says so in its read. A
     // continuation is a private exchange's read, never a card.
     const card = !link.continued && (view.door === 'public' || ADDRESS_PATH.test(link.path));
-    if (card && view.revision !== 1) throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
+    // A connected agent's Start card (an address with no question: one action, `start`, no fields)
+    // is at its agent's binding version; every other public card is at revision 1.
+    const properties = view.responseSchema?.properties;
+    const startCard =
+      card &&
+      active &&
+      ADDRESS_PATH.test(link.path) &&
+      actions.length === 1 &&
+      actions[0]!.id === 'start' &&
+      (properties === undefined ||
+        (typeof properties === 'object' && properties !== null && Object.keys(properties).length === 0));
+    if (card && view.revision !== 1 && !startCard)
+      throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
     // An inbox address's read names its held address; the read and any decision live at
     // the deployment's key for it, and the spelling given is associated with that key in the step
     // that saves the read, so every later call with it finds them before any request.
@@ -638,7 +855,7 @@ export class LinkAnswering {
         ...(Object.keys(help).length ? { help } : {}),
         note: QUOTED_AS_DATA,
         ...(irreversible ? { reminder: RULE_3_REMINDER } : {}),
-        ...(card && active ? { start: PUBLIC_LINK_NOTE } : {}),
+        ...(card && active ? { start: startCard ? CONNECTED_START_NOTE : PUBLIC_LINK_NOTE } : {}),
       },
     };
   }
@@ -709,13 +926,22 @@ export class LinkAnswering {
   async answer(
     args: { link: string; revision: number; action: string; data: JsonObject },
     signal?: AbortSignal,
-  ): Promise<LinkAnswerResult> {
+  ): Promise<LinkAnswerResult | LinkStartResult> {
     const given = await this.#link(args.link);
+    const request: AnswerRequest = { revision: args.revision, action_id: args.action, data: args.data };
     // The literal's decision, else its association, before any request; a spelling with
     // neither finds no read, and nothing is sent (a miss is not proof that nothing was decided).
-    const link = await this.#route(given, (await this.#home(given, args.revision)).home, args.revision);
+    const link = await this.#route(given, (await this.#home(given, args.revision)).home, request, signal);
+    // A connected agent's run with no question to answer: nothing is sent.
+    if ('exchange' in link) {
+      this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: `run_${link.exchange}` });
+      throw new AdapterError(
+        'NOT_ANSWERABLE',
+        link.exchange === 'pending' ? C.notAskedYet : C.runEnded(link.exchange),
+        link.exchange === 'pending',
+      );
+    }
     const digest = link.digest;
-    const request: AnswerRequest = { revision: args.revision, action_id: args.action, data: args.data };
     const key = answerKey(this.#o.store.binding, digest, args.revision);
     try {
       return await this.#o.store.withAnswerLock(key, this.#o.waitMs ?? ANSWER_WAIT_MS, () =>
@@ -734,7 +960,7 @@ export class LinkAnswering {
     key: string,
     request: AnswerRequest,
     signal?: AbortSignal,
-  ): Promise<LinkAnswerResult> {
+  ): Promise<AnswerOutcome> {
     const store = this.#o.store;
     const wanted = requestDigest(request);
     // Exactly one identity for the store: a private link's intent (a continuation's included)
@@ -768,6 +994,13 @@ export class LinkAnswering {
     if (!read.actions.includes(request.action_id))
       throw new AdapterError('INVALID_ARGUMENTS', M.noSuchAction);
     checkFields(read.fields, request.data);
+    // A connected agent's Start card: its answer starts the agent's run, which only an SDK that can
+    // read a run may send (an older one cannot take the start's reply). Nothing is sent otherwise.
+    const agent = agentCard(read) && ADDRESS_PATH.test(new URL(href).pathname);
+    if (agent && this.#o.links.exchange === undefined) {
+      this.#o.diagnostics('answer_refused', { code: 'NOT_CONFIGURED', reason: 'agent_start' });
+      throw new AdapterError('NOT_CONFIGURED', M.notConfigured);
+    }
     const secret = freshSecret();
     const now = this.#now();
     const fresh: AnswerIntentRecord = {
@@ -785,6 +1018,8 @@ export class LinkAnswering {
       readAt: read.readAt,
       // At a public card the answer is the start of an exchange; its intent is saved before the start.
       ...(read.door === 'public' ? { door: 'public' as const } : {}),
+      // At a connected agent's Start card the answer starts the agent's run.
+      ...(agent ? { agent: true as const } : {}),
       // The spelling its secret is sent to, when the decision lives under another key.
       ...(wireDigest(href) !== digest ? { wire: wireDigest(href) } : {}),
       state: 'pending',
@@ -805,8 +1040,11 @@ export class LinkAnswering {
       // gone (purged or aged out), and neither a new read nor a restart authorizes another start:
       // nothing is sent, and the refusal is not retryable.
       if (isStoreError(error, 'AnswerStartSpent')) {
-        this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'public_start' });
-        throw new AdapterError('NOT_ANSWERABLE', U.publicStartSpent, false);
+        this.#o.diagnostics('answer_refused', {
+          code: 'NOT_ANSWERABLE',
+          reason: agent ? 'agent_start' : 'public_start',
+        });
+        throw new AdapterError('NOT_ANSWERABLE', agent ? C.startSpent : U.publicStartSpent, false);
       }
       // The read was consumed by an earlier admission (whose intent may since be gone), or
       // replaced: it admits nothing again. (At a private link a deliberate new read does, for the
@@ -824,7 +1062,7 @@ export class LinkAnswering {
     return this.#resume(href, decided, signal);
   }
 
-  async #resume(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+  async #resume(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<AnswerOutcome> {
     if (intent.state === 'accepted') return this.#accepted(href, intent, signal);
     // A secret is sent only to the spelling it was made for, never moved to another.
     if (!sameWire(href, intent)) {
@@ -867,10 +1105,10 @@ export class LinkAnswering {
   }
 
   /** The send of a saved intent: the may-have-been-sent mark is durable before the first byte. */
-  async #send(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+  async #send(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<AnswerOutcome> {
     const first = !intent.sendBegun;
     if (first) await this.#update(intent, { sendBegun: true });
-    let ack: { revision: number; link?: string };
+    let ack: { revision: number; link?: string; run?: AgentRun };
     try {
       ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
     } catch (error) {
@@ -895,30 +1133,57 @@ export class LinkAnswering {
       }
       await this.#update(intent, { state: 'unknown' }, true);
       this.#o.diagnostics('answer_unknown', { stage: 'send' });
-      throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+      throw unknownOf(intent);
     }
     const started = this.#started(href, intent, ack);
-    if (ack.revision !== intent.revision || started === null) {
+    const run = this.#ran(intent, ack);
+    if (ack.revision !== intent.revision || started === null || run === null) {
       await this.#update(intent, { state: 'unknown' }, true);
       this.#o.diagnostics('answer_unknown', { stage: 'send' });
-      throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+      throw unknownOf(intent);
     }
     // The acceptance is known for this call even if it cannot be saved.
     await this.#update(
       intent,
-      { state: 'accepted', acceptedBy: 'acknowledgment', ...(started ? { privateLink: started } : {}) },
+      {
+        state: 'accepted',
+        acceptedBy: 'acknowledgment',
+        ...(started ? { privateLink: started } : {}),
+        ...(run ? { run } : {}),
+      },
       true,
     );
     return this.#accepted(href, intent, signal);
   }
 
   /**
+   * A connected agent's start's run from its acknowledgment: undefined for any other intent (which
+   * must carry none); null when a start's acknowledgment has none in its exact forms (then nothing
+   * is known of the run, and the start is resolved only by the identical call).
+   */
+  #ran(intent: AnswerIntentRecord, ack: { run?: AgentRun }): AgentRun | null | undefined {
+    if (intent.agent !== true) return ack.run === undefined ? undefined : null;
+    const run = ack.run;
+    if (
+      run === undefined ||
+      typeof run.invocationId !== 'string' ||
+      !INVOCATION_ID.test(run.invocationId) ||
+      typeof run.credential !== 'string' ||
+      !PARTICIPANT_CREDENTIAL.test(run.credential)
+    )
+      return null;
+    return { invocationId: run.invocationId, credential: run.credential };
+  }
+
+  /**
    * A public start's private link from its acknowledgment: undefined for any other intent; null when
    * a start's acknowledgment has none that is a private link on the public link's own origin (then
-   * nothing is known of the exchange, and the start is resolved only by the identical call).
+   * nothing is known of the exchange, and the start is resolved only by the identical call). A
+   * connected agent's start carries a run instead, never a link.
    */
   #started(href: string, intent: AnswerIntentRecord, ack: { link?: string }): string | null | undefined {
     if (intent.door !== 'public') return undefined;
+    if (intent.agent === true) return ack.link === undefined ? undefined : null;
     if (typeof ack.link !== 'string') return null;
     try {
       const next = parseAnswerLink(ack.link, this.#o.apiOrigin, this.#o.allowInsecureLocalhost, false);
@@ -956,7 +1221,7 @@ export class LinkAnswering {
     href: string,
     intent: AnswerIntentRecord,
     signal?: AbortSignal,
-  ): Promise<LinkAnswerResult> {
+  ): Promise<AnswerOutcome> {
     // A public start has no exchange to ask Keep in yet: only the identical start resolves it.
     const file = intent.door === 'public' ? undefined : await this.#verifiedFile(href, intent, signal);
     if (file) {
@@ -969,10 +1234,16 @@ export class LinkAnswering {
     try {
       const ack = await this.#o.links.send(href, requestOf(intent), secretOf(intent), signal);
       const started = this.#started(href, intent, ack);
-      if (ack.revision === intent.revision && started !== null) {
+      const run = this.#ran(intent, ack);
+      if (ack.revision === intent.revision && started !== null && run !== null) {
         await this.#update(
           intent,
-          { state: 'accepted', acceptedBy: 'acknowledgment', ...(started ? { privateLink: started } : {}) },
+          {
+            state: 'accepted',
+            acceptedBy: 'acknowledgment',
+            ...(started ? { privateLink: started } : {}),
+            ...(run ? { run } : {}),
+          },
           true,
         );
         return this.#accepted(href, intent, signal);
@@ -981,11 +1252,43 @@ export class LinkAnswering {
       // A closed link, a later stale or state refusal, or a failure is not evidence of a refusal.
     }
     this.#o.diagnostics('answer_unknown', { stage: 'resolve' });
-    throw new AdapterError('OUTCOME_UNKNOWN', M.unknown, true);
+    throw unknownOf(intent);
+  }
+
+  /**
+   * A connected agent's accepted start: its run read once (never waited on), and saved with it once
+   * its question is ready, so the next call on the address reads that question. Nothing is sent but,
+   * when the run's save was lost, the identical start (`#recoverRun`).
+   */
+  async #startResult(
+    href: string,
+    intent: AnswerIntentRecord,
+    signal?: AbortSignal,
+  ): Promise<LinkStartResult> {
+    let state: RunState;
+    try {
+      state = (await this.#exchange(href, intent, signal)).state;
+    } catch {
+      state = 'unavailable';
+    }
+    this.#o.diagnostics('answer_accepted', { file: 'none', run: state });
+    return {
+      start: {
+        outcome: 'accepted',
+        revision: intent.revision,
+        action: 'start',
+        client_event_id: intent.clientEventId,
+        acknowledged: intent.acceptedBy === 'acknowledgment',
+        exchange: state,
+        summary: startedSummary(state),
+      },
+    };
   }
 
   /** `accepted`: file recovery asks Keep only, and sends no further answer. */
-  async #accepted(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<LinkAnswerResult> {
+  async #accepted(href: string, intent: AnswerIntentRecord, signal?: AbortSignal): Promise<AnswerOutcome> {
+    // A connected agent's start keeps no file: its result is its run's state.
+    if (intent.agent === true) return this.#startResult(href, intent, signal);
     // Settled: its file was saved here and its secret dropped; a repeat returns that file, asks nothing.
     if (intent.secret === undefined && typeof intent.file?.path === 'string')
       return this.#result(intent, { status: 'saved', path: intent.file.path }, true);
