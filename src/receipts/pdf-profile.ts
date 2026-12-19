@@ -1,6 +1,6 @@
 // The Sess receipt PDF profile, as `sess verify` reads it: the one embedded file and
-// the extractor's bounds, copied from the Sess runtime's packages/evidence/src/receipt-pdf/
-// profile.ts (the exporter's own profile, TRY-PDF-BOUNDS-03), values unchanged. Only the constants
+// the extractor's bounds, copied from the Sess runtime's receipt PDF
+// profile module (the exporter's own profile, TRY-PDF-BOUNDS-03), values unchanged. Only the constants
 // the extractor uses are here; the exporter's naming helpers are not. tests/unit/receipt-pdf.test.ts
 // holds these values to the recorded Sess source.
 

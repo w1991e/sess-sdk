@@ -26,6 +26,8 @@ import {
 } from './tools.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import { answeringAvailable } from './answer-sdk.js';
+import { AGENT_MESSAGES, AGENT_TOOL_NAME, INVOKE_TOOL_NAME } from './agent-words.js';
+import { parseAgentArgs, parseInvokeArgs } from './agents.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
@@ -151,6 +153,18 @@ export interface ToolServerOptions {
    * refused NOT_ALLOWED before anything is read or sent.
    */
   answering?: boolean;
+  /**
+   * Whether sess_agent is listed and callable: a hosted connection only when its grant holds
+   * AGENTS_SCOPE and the SDK has the agent operations. Without it the tool is not listed, and a
+   * call is refused NOT_ALLOWED before anything is read or sent.
+   */
+  agents?: boolean;
+  /**
+   * Whether sess_invoke is listed and callable: a hosted connection only when its grant holds
+   * INVOKE_SCOPE, the SDK has the run operations and the composition names the origin it starts
+   * from. Otherwise as `agents`.
+   */
+  invoking?: boolean;
 }
 
 /**
@@ -163,6 +177,8 @@ export function buildToolServer({
   shutdown,
   flagged,
   answering = false,
+  agents = false,
+  invoking = false,
 }: ToolServerOptions): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
@@ -170,12 +186,14 @@ export function buildToolServer({
   );
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
-    tools: listedTools({ answering }).map((tool) => structuredClone(tool)) as never,
+    tools: listedTools({ answering, agents, invoking }).map((tool) => structuredClone(tool)) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;
     const isAnswer = name === ANSWER_TOOL_NAME;
-    if (!isAnswer && !(TOOL_NAMES as readonly string[]).includes(name)) {
+    const isAgent = name === AGENT_TOOL_NAME;
+    const isInvoke = name === INVOKE_TOOL_NAME;
+    if (!isAnswer && !isAgent && !isInvoke && !(TOOL_NAMES as readonly string[]).includes(name)) {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, UNKNOWN_TOOL_MESSAGE);
     }
     const signal = shutdown ? AbortSignal.any([ctx.mcpReq.signal, shutdown]) : ctx.mcpReq.signal;
@@ -192,6 +210,27 @@ export function buildToolServer({
       }
       try {
         return structured(await adapter.answerLink(parseAnswerArgs(raw), signal));
+      } catch (error) {
+        return toolFailure(name, error);
+      }
+    }
+    if (isAgent || isInvoke) {
+      // Checked before the arguments are read: a connection without the permission reads nothing.
+      if (isAgent ? !agents : !invoking) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_ALLOWED' });
+        return failure(
+          new AdapterError(
+            'NOT_ALLOWED',
+            isAgent ? AGENT_MESSAGES.agentsNotAllowed : AGENT_MESSAGES.invokeNotAllowed,
+          ),
+        );
+      }
+      try {
+        return structured(
+          isAgent
+            ? await adapter.agent(parseAgentArgs(raw), signal)
+            : await adapter.invoke(parseInvokeArgs(raw), signal),
+        );
       } catch (error) {
         return toolFailure(name, error);
       }
@@ -245,6 +284,10 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   shutdown?: AbortSignal;
   /** Lists and allows sess_answer (ToolServerOptions.answering). Default false. */
   answering?: boolean;
+  /** Lists and allows sess_agent (ToolServerOptions.agents). Default false. */
+  agents?: boolean;
+  /** Lists and allows sess_invoke (ToolServerOptions.invoking). Default false. */
+  invoking?: boolean;
 };
 
 export interface SessMcpServer {
@@ -264,13 +307,15 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
       (line) => process.stderr.write(line),
       () => adapter?.secrets() ?? [],
     );
-  const { answering = false, ...adapterOptions } = options;
+  const { answering = false, agents = false, invoking = false, ...adapterOptions } = options;
   adapter = new SessMcpAdapter({ ...adapterOptions, diagnostics } as AdapterOptions);
   const server = buildToolServer({
     adapter,
     diagnostics,
     flagged,
     answering,
+    agents,
+    invoking,
     ...(options.shutdown ? { shutdown: options.shutdown } : {}),
   });
   return { server, adapter, connect: (transport) => server.connect(guardTransport(transport, flagged)) };

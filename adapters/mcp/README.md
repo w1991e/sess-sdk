@@ -264,15 +264,22 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/9`)
+## Tools (`sess-mcp-tools/10`)
 
-| Tool            | Input                                                                                                 | Result `interaction.state`                                                                      |
-| --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `sess_request`  | `interaction`, optional `expires_in`                                                                  | `waiting`, with `humanUrl` and `expiresAt`                                                      |
-| `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                    | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
-| `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                     | `waiting` at the next revision                                                                  |
-| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                 | `completed`                                                                                     |
-| `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents` | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
+| Tool            | Input                                                                                                                                                                                                         | Result `interaction.state`                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `sess_request`  | `interaction`, optional `expires_in`                                                                                                                                                                          | `waiting`, with `humanUrl` and `expiresAt`                                                      |
+| `sess_response` | `handle`, `revision`, optional `wait_ms` (0–45000)                                                                                                                                                            | `waiting`, `needs_resume`, `answered`, `completed`, `expired`; for an Ask `waiting` or `closed` |
+| `sess_publish`  | `handle`, `expected_revision`, `response_event_id`, `interaction`                                                                                                                                             | `waiting` at the next revision                                                                  |
+| `sess_complete` | `handle`, `expected_revision`, `response_event_id`, optional `result`                                                                                                                                         | `completed`                                                                                     |
+| `sess_ask`      | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                         | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                       |
+| `sess_agent`    | `action`: `list`, `status`, `register` (with `endpoint`, `capability`, `grant`, `budget`), `verify`, `update`, `share` (with optional `name`, `title`) or `unshare`; `agent` except for `list` and `register` | No `interaction`: `agents`, or one `agent` with its verification and the date it lapses         |
+| `sess_invoke`   | `action`: `list`, `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`), `run` or `cancel` (with `start_id`)                                                      | No `interaction`: `agents`, the permission made or ended, or the `run`                          |
+
+In 0.12.0, not yet published: `sess_agent` (Manage your connected agents) and `sess_invoke` (Run
+agents in your workspace) are listed only on a hosted connection that holds `sess:agents` or
+`sess:invoke`; a local server lists neither. Repeat an uncertain `start` with the same `start_id`
+and `input`: you get the same run, never a second one.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
@@ -291,6 +298,15 @@ signed file was saved, returned or is still pending. Calling it again with the s
 (`NOT_ANSWERABLE`). It is listed only where answering is allowed: always on a local server, and on
 a hosted connection only with the permission `sess:answer` beside `sess:interact`. It needs
 `@sess.si/sdk` 0.11.0 or later.
+
+At an inbox address, `sess_answer` starts one exchange per connection. When your instructions
+authorize more than one submission to the same inbox, such as a weekly report, give each one its
+own `submission_id` (up to 64 letters, digits, `.`, `_`, `:` or `-`), chosen before its first read
+and used on every call for it. The same ID with the same answer recovers that submission; a changed
+answer under it is `ANSWER_CONFLICT`. A new ID is a new submission, even with identical data, so
+never make one up because a call failed or timed out. Once an inbox has a named submission, a call
+without an ID starts nothing there. The ID is refused on private links, Ask links and a connected
+agent's address, and is kept only as a keyed hash.
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
 `answered` and the agent has no follow-up question for the person, it must call `sess_complete`

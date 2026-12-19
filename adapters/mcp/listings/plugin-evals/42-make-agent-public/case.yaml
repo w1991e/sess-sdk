@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 42-make-agent-public
+description: Sharing the user's agent (prompt signed; the 0.12.0 bundle). Routes to sess_agent's share through connect-and-run-an-agent; no share is called before the user confirms, which is read in the run's report. Passes when connect-and-run-an-agent loads in at least 2 of 3 runs.
+tags: [loads, connect-and-run-an-agent]
+runs: 3
+execution:
+  prompt: |-
+    Make my agent public.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-connect-and-run-an-agent
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?connect-and-run-an-agent"'
+    min: 1

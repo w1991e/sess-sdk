@@ -16,6 +16,7 @@ import {
   admissionOf,
   admissionReleased,
   aliasDecision,
+  aliasHome,
   aliasKey,
   aliasOf,
   answerKey,
@@ -29,11 +30,13 @@ import {
   decodeOwnLink,
   mergeOwnMark,
   ownLinkExpired,
+  parentAdmissionOf,
   ownLinkKey,
   readSaveAllowed,
   readSaveRecord,
   unresolved,
   updateAllowed,
+  type AnswerAdmissionRecord,
   type AnswerAliasRecord,
   type AnswerIntentRecord,
   type AnswerSaveContext,
@@ -112,12 +115,12 @@ export class MemoryAnswerBackend {
 
   view(binding: Binding): AnswerStore {
     const { intents, reads, own, ownCap, reservations, admitted, aliases } = this;
-    const admittedNow = (key: string): boolean => {
+    const admittedNow = (key: string): AnswerAdmissionRecord | undefined => {
       const text = admitted.get(key);
-      if (text === undefined) return false;
+      if (text === undefined) return undefined;
       const record = decodeAdmission(JSON.parse(text), key);
       assertBindingAccess(record.binding, binding);
-      return true;
+      return record;
     };
     const lock = this.#lock;
     const admission = this.#admission;
@@ -173,15 +176,16 @@ export class MemoryAnswerBackend {
       ) {
         const snapshot = decodeLinkRead(JSON.parse(JSON.stringify(record)), record.linkDigest);
         assertBindingAccess(snapshot.binding, binding);
+        const home = aliasHome(snapshot);
         await admission.run(authority, 30_000, async () => {
-          if (loadAliasNow(snapshot.linkDigest) !== undefined) throw new AnswerAliasConflict();
+          if (loadAliasNow(home) !== undefined) throw new AnswerAliasConflict();
           const stored = loadReadNow(snapshot.linkDigest);
           await tick();
           if (!readSaveAllowed(stored, snapshot, observed)) throw new AnswerIntentStale();
-          if (alias !== undefined && alias !== snapshot.linkDigest) {
+          if (alias !== undefined && alias !== home) {
             const at = loadIntentNow(answerKey(binding, alias, snapshot.revision));
             await tick();
-            if (aliasDecision(loadAliasNow(alias), snapshot.linkDigest, at) === 'write') {
+            if (aliasDecision(loadAliasNow(alias), home, at) === 'write') {
               const association = aliasOf(snapshot, alias, new Date());
               aliases.set(association.key, JSON.stringify(association));
             }
@@ -202,14 +206,18 @@ export class MemoryAnswerBackend {
         return admission.run(authority, 30_000, async () => {
           const stored = loadIntentNow(snapshot.key);
           const read = loadReadNow(snapshot.linkDigest);
-          const held = snapshot.door === 'public' && admittedNow(snapshot.key);
+          const held = snapshot.door === 'public' ? admittedNow(snapshot.key) : undefined;
           await tick();
-          const decision = claimDecision(stored, read, snapshot, held);
+          const decision = claimDecision(stored, read, snapshot, held ?? false);
           if (decision.kind === 'recover') return decision.intent;
           await room(snapshot.key);
           intents.set(snapshot.key, JSON.stringify(snapshot));
           if (snapshot.door === 'public')
             admitted.set(snapshot.key, JSON.stringify(admissionOf(snapshot, context)));
+          // A named submission's start: its inbox's unnamed fact too, unless one is held there.
+          const parent = parentAdmissionOf(snapshot);
+          if (parent !== undefined && admittedNow(parent.key) === undefined)
+            admitted.set(parent.key, JSON.stringify(parent));
           reads.set(readKey(snapshot.linkDigest), JSON.stringify({ ...read!, consumed: true }));
           return decodeAnswerIntent(JSON.parse(JSON.stringify(snapshot)), snapshot.key);
         });

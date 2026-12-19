@@ -33,6 +33,8 @@ This plugin runs nothing on your computer. Its tools connect your agent to Sess 
 - `sess_complete`: Finish the Sess exchange (writes, cannot be undone, safe to repeat)
 - `sess_inbox`: Manage your Sess inboxes (writes, cannot be undone)
 - `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)
+- `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)
+- `sess_invoke`: Run agents in your workspace (writes, cannot be undone; listed only where the connection allows `sess:invoke`)
 
 ## Help
 

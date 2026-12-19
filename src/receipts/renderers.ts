@@ -1,4 +1,4 @@
-// Decision 0009 Amendment 13: the renderer identities a receipt's `surface.renderer_version` may
+// The renderer identities a receipt's `surface.renderer_version` may
 // name. A receipt verifies when its identity is one this release bundles, or is on a list signed
 // with the issuer's trusted receipt keys, so a future Sess page change needs no SDK update.
 //

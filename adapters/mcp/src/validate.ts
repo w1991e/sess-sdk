@@ -921,15 +921,30 @@ export function parseAskArgs(raw: unknown): RequestArgs {
  * link on the Sess host) is the tool's; here it is only a bounded string.
  */
 export type AnswerArgs =
-  | { kind: 'read'; link: string }
-  | { kind: 'answer'; link: string; revision: number; action: string; data: JsonObject };
+  | { kind: 'read'; link: string; submissionId?: string }
+  | {
+      kind: 'answer';
+      link: string;
+      revision: number;
+      action: string;
+      data: JsonObject;
+      submissionId?: string;
+    };
+
+/** sess_answer's optional `submission_id`: the same form as the answer store's SUBMISSION_ID. */
+export const SUBMISSION_ID_PATTERN = '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$';
 
 export function parseAnswerArgs(raw: unknown): AnswerArgs {
-  const a = args(raw, ['link', 'revision', 'action', 'data'], ['link']);
+  const a = args(raw, ['link', 'revision', 'action', 'data', 'submission_id'], ['link']);
   if (typeof a.link !== 'string' || a.link.length < 1 || a.link.length > 2048)
     invalid('link', 'must be the Sess link you were given');
+  // Optional and opaque; absent, the call is exactly as before. Never echoed in an error.
+  const named =
+    a.submission_id === undefined
+      ? {}
+      : { submissionId: pattern(a.submission_id, 'submission_id', new RegExp(SUBMISSION_ID_PATTERN)) };
   const answering = ['revision', 'action', 'data'].filter((k) => a[k] !== undefined);
-  if (answering.length === 0) return { kind: 'read', link: a.link };
+  if (answering.length === 0) return { kind: 'read', link: a.link, ...named };
   if (answering.length !== 3)
     invalid('arguments', 'give link alone to read, or link, revision, action and data together to answer');
   return {
@@ -938,5 +953,6 @@ export function parseAnswerArgs(raw: unknown): AnswerArgs {
     revision: integer(a.revision, 'revision', 1, LIMITS.maxRevision),
     action: pattern(a.action, 'action', /^[a-z][a-z0-9_]{0,31}$/),
     data: object(a.data, 'data'),
+    ...named,
   };
 }

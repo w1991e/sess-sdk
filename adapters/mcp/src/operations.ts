@@ -17,10 +17,22 @@ import {
   LinkAnswering,
   rememberOwnLink,
   type LinkAnswerResult,
+  type LinkExchangeResult,
   type LinkOperations,
   type LinkReadResult,
+  type LinkStartResult,
 } from './answer.js';
 import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
+import {
+  AgentTools,
+  type AgentArgs,
+  type AgentOperations,
+  type AgentResult as AgentToolResult,
+  type InvokeArgs,
+  type InvokeResult,
+  type RunOperations,
+} from './agents.js';
+import { runnableReader, sdkAgentOperations, sdkRunOperations } from './agent-sdk.js';
 import {
   ProfileAnswerStore,
   ownLinkDigest,
@@ -70,6 +82,13 @@ export interface SessClient {
    * without it (a test double) refuses both before anything is sent.
    */
   inboxes?: InboxOperations;
+  /**
+   * sess_agent: the agents' owner routes, with this client's credential. `sdkClient` wires them
+   * on an SDK that has `sess.targets` (0.12.0); a client without them refuses sess_agent.
+   */
+  agents?: AgentOperations;
+  /** sess_invoke: the run-only reads, this connection's start grants and its runs. */
+  runs?: RunOperations;
 }
 
 /** One inbox as the SDK returns it (`Inbox`, `GET /v1/inboxes/{id}`). */
@@ -217,8 +236,16 @@ export interface AskOperations {
  * `respondents`, read with `sess.asks.retrieve`; the inbox is `sess.inbox`. A client without `respondents` (a test double)
  * refuses sess_ask with respondents before anything is sent.
  */
-export function sdkClient(sess: Sess): SessClient {
+export function sdkClient(
+  sess: Sess,
+  /** sess_invoke's run-only reads (agent-sdk.ts runnableReader); without them sess_invoke is not wired. */
+  runnable?: RunOperations['runnable'],
+): SessClient {
+  const agents = sdkAgentOperations(sess);
+  const runs = runnable ? sdkRunOperations(sess, runnable) : undefined;
   return {
+    ...(agents ? { agents } : {}),
+    ...(runs ? { runs } : {}),
     sessions: sess.sessions,
     receipts: sess.receipts,
     inboxes: inboxOperations(sess.inbox),
@@ -356,6 +383,11 @@ export interface OperationContext {
   links?: LinkOperations;
   /** Development only: a link on a loopback host over HTTP (the local configuration's switch). */
   allowInsecureLocalhost?: boolean;
+  /**
+   * sess_invoke: the exact origin this connection starts agents from (a hosted connector's
+   * resource origin). Without it, sess_invoke is refused before anything is read or sent.
+   */
+  startOrigin?: string;
 }
 
 /**
@@ -409,6 +441,7 @@ function defaultClient(config: AdapterConfig): SessClient {
       ...(config.receiptIssuer ? { receiptIssuer: config.receiptIssuer } : {}),
       ...(config.expectedWorkspaceId ? { expectedWorkspaceId: config.expectedWorkspaceId } : {}),
     }),
+    runnableReader({ apiKey: config.apiKey, baseUrl: config.origin, userAgent: USER_AGENT }),
   );
 }
 
@@ -764,7 +797,10 @@ export class SessMcpAdapter {
    * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
    * through the one saved intent for that revision (src/answer.ts).
    */
-  async answerLink(args: AnswerArgs, signal?: AbortSignal): Promise<LinkReadResult | LinkAnswerResult> {
+  async answerLink(
+    args: AnswerArgs,
+    signal?: AbortSignal,
+  ): Promise<LinkReadResult | LinkAnswerResult | LinkExchangeResult | LinkStartResult> {
     const ctx = await this.#ctx();
     if (!ctx.answers || !ctx.links) throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
     // The answer store must be the same authority's as the handle store, whatever the composition.
@@ -778,8 +814,30 @@ export class SessMcpAdapter {
       diagnostics: this.#options.diagnostics,
       ...(this.#options.now ? { now: this.#options.now } : {}),
     });
-    if (args.kind === 'read') return answering.read(args.link, signal);
+    if (args.kind === 'read') return answering.read(args.link, signal, args.submissionId);
     return answering.answer(args, signal);
+  }
+
+  /** sess_agent (sess-mcp-tools/10): the workspace's agents, with this connection's credential. */
+  async agent(args: AgentArgs, signal?: AbortSignal): Promise<AgentToolResult> {
+    return (await this.#agentTools()).agent(args, signal);
+  }
+
+  /** sess_invoke (sess-mcp-tools/10): private starts from this connection's origin, and their runs. */
+  async invoke(args: InvokeArgs, signal?: AbortSignal): Promise<InvokeResult> {
+    return (await this.#agentTools()).invoke(args, signal);
+  }
+
+  async #agentTools(): Promise<AgentTools> {
+    const ctx = await this.#ctx();
+    return new AgentTools({
+      store: ctx.store,
+      ...(ctx.client.agents ? { agents: ctx.client.agents } : {}),
+      ...(ctx.client.runs ? { runs: ctx.client.runs } : {}),
+      ...(ctx.startOrigin ? { startOrigin: ctx.startOrigin } : {}),
+      now: () => this.#options.now?.() ?? new Date(),
+      diagnostics: this.#options.diagnostics,
+    });
   }
 
   async #ctx(): Promise<OperationContext> {

@@ -1,6 +1,6 @@
-// The 0.11.0 release's versions (answering a Sess link): the SDK 0.11.0
-// and @sess.si/mcp 0.11.0, released on it (sess_answer), now followed by the patch 0.11.1 on the
-// same SDK. @sess.si/create-agent (0.3.3) and the
+// The 0.12.0 release's versions (starting connected agents): the SDK 0.12.0 and @sess.si/mcp
+// 0.12.0, released on it (sess_agent and sess_invoke); before them, the SDK 0.11.0 with
+// @sess.si/mcp 0.11.0 and its patch 0.11.1. @sess.si/create-agent (0.3.3) and the
 // openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
 // published SDK versions, so the template's and the adapters' dependency stayed on the published pin
@@ -179,9 +179,12 @@ function readmeSinceProblems(readme: string, version: string): string[] {
   return problems;
 }
 
-describe('the 0.11.0 release versions', () => {
-  it('the SDK is 0.11.0, and the root packs it as the prepared successor or as the pin', () => {
-    expect(sdk).toBe('0.11.0');
+// Changed expectation (the 0.12.0 prep): the SDK is 0.12.0 (was 0.11.0), and @sess.si/mcp 0.12.0
+// is released on it; until the SDK's registry transition the root packs 0.12.0 as the prepared
+// successor and every consumer, mcp included, stays on the published pin (0.11.0).
+describe('the 0.12.0 release versions', () => {
+  it('the SDK is 0.12.0, and the root packs it as the prepared successor or as the pin', () => {
+    expect(sdk).toBe('0.12.0');
     expect(SDK_VERSION).toBe(sdk);
     expect((next ?? pin).version).toBe(sdk);
   });
@@ -197,12 +200,12 @@ describe('the 0.11.0 release versions', () => {
     expect(template).toBe(pin.version);
   });
 
-  // Changed expectation (the 0.11.1 connector prep): mcp is bumped to 0.11.1, a patch released on
-  // the same SDK 0.11.0 (its release entry's sessSdkVersion), which is already the published pin;
-  // was 0.11.0.
-  it('@sess.si/mcp is 0.11.1, released on the SDK 0.11.0, and depends exactly on the published pin', () => {
+  // Changed expectation (the 0.12.0 prep): mcp is bumped to 0.12.0, released on the SDK 0.12.0 (its
+  // release entry's sessSdkVersion), a prepared successor; its dependency stays the published pin
+  // until the registry transition (was 0.11.1 on the SDK 0.11.0).
+  it('@sess.si/mcp is 0.12.0, released on the SDK 0.12.0, and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
-    expect(mcp.version).toBe('0.11.1');
+    expect(mcp.version).toBe('0.12.0');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
     const server = json('adapters/mcp/server.json');
     expect([server.version, server.packages[0].version]).toEqual([mcp.version, mcp.version]);
@@ -211,8 +214,8 @@ describe('the 0.11.0 release versions', () => {
     const entry = [compatibility.release.prepared, compatibility.release.published].find(
       (e) => e?.version === mcp.version,
     );
-    // mcp 0.11.1 ships only on the SDK 0.11.0; its dependency is whatever the published pin is.
-    expect(entry.sessSdkVersion).toBe('0.11.0');
+    // mcp 0.12.0 ships only on the SDK 0.12.0; its dependency is whatever the published pin is.
+    expect(entry.sessSdkVersion).toBe('0.12.0');
     expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(
       new RegExp(`^## ${mcp.version.replace(/\./g, '\\.')}`, 'm'),

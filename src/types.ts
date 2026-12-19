@@ -28,7 +28,7 @@ interface RevisionEnvelopeMember {
    */
   revision_envelope?: RevisionEnvelope;
 }
-/** Sess Decision 0022 A1: written by hand beside the generated contract types, as above. */
+/** Written by hand beside the generated contract types, as above. */
 interface AcceptedThroughMember {
   /** The route the answer was accepted through: a route, not who answered; absent where Sess recorded none. */
   accepted_through?: 'form' | 'json';
@@ -64,7 +64,7 @@ export type SessionEvents = Omit<GeneratedSessionEvents, 'events' | 'closing'> &
   closing?: SessionClosing;
 };
 /**
- * The Sess link's state at the time of a Session read (Decision 0009 Amendment 10): `live` takes
+ * The Sess link's state at the time of a Session read: `live` takes
  * answers; `lapsed` is past its deadline but the person can still ask for more time, so the
  * Session is still open; `expired` will never take an answer.
  */
@@ -258,8 +258,8 @@ export type CreateSessionRequest = {
 };
 export type PublishSessionRequest = { interaction: InteractiveInteraction };
 
-// The Ask (Sess Decision 0011): one link that many people can answer, each on their own page.
-// Hand-written from the Sess contract (`packages/spec/src/asks.ts`) until the reviewed contract
+// The Ask: one link that many people can answer, each on their own page.
+// Hand-written from the Sess contract until the reviewed contract
 // snapshot carries `/v1/asks`; then these become aliases of the generated schemas.
 
 /** `POST /v1/asks`: round one as an interactive create takes it, plus the respondents. */
@@ -334,7 +334,7 @@ export interface AskResponse extends AskCloseResponse {
   next_cursor: string | null;
 }
 
-// The inbox (Sess Decision 0012 Amendment 5): a permanent address that asks one question and keeps
+// The inbox: a permanent address that asks one question and keeps
 // what people send until it is read. Aliases of the reviewed contract's schemas.
 
 /** `POST /v1/inboxes`: the inbox's public name and its one immutable question. */
@@ -351,6 +351,23 @@ export type InboxAnswer = InboxAnswers['submissions'][number];
 export type InboxAckResponse = Schemas['InboxAckResponse'];
 /** `GET /v1/address-names`: for each name asked, in order, free or not free with Sess's reason. */
 export type AddressNames = Schemas['AddressNamesResponse'];
+
+// Agents (Agent Targets) and their runs (Invocations): aliases of the reviewed contract's schemas.
+
+/** `POST /v1/targets`: an agent's endpoint, capability, grant policy and budget. */
+export type TargetRegisterRequest = Schemas['TargetRegisterRequest'];
+/** `PATCH /v1/targets/{id}`: the settings to change; what is left out stays as it is. */
+export type TargetUpdateRequest = Schemas['TargetUpdateRequest'];
+/** `PATCH /v1/targets/{id}/sharing`: the card's name, title, texts, and whether it is shared. */
+export type TargetSharingRequest = Schemas['TargetSharingRequest'];
+/** One registered agent: its settings, verification, counts and sharing. */
+export type Target = Schemas['TargetResponse'];
+/** `GET /v1/targets`: this workspace's agents. */
+export type TargetList = Schemas['TargetListResponse'];
+/** A start grant as Sess describes it: its agent, version, audience and expiry, never its secret. */
+export type StartGrant = Schemas['GrantIssueResponse']['grant'];
+/** One run of an agent: its status and, once it completed, its result. */
+export type Invocation = Schemas['InvocationResponse'];
 
 export interface ResponseMeta {
   status: number;
@@ -379,7 +396,7 @@ export interface ResponseMeta {
   inboxResolution?: InboxResolution;
 }
 /**
- * How Sess's resolver holds one inbox's address (L-1030), checked against the inbox returned with
+ * How Sess's resolver holds one inbox's address, checked against the inbox returned with
  * it. Digests are of address paths, compared without letter case; none names another holder.
  */
 export interface InboxResolution {

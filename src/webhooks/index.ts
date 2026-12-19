@@ -258,7 +258,7 @@ export function verifyWebhook(
   // A receipt v2's message carries its revision envelope beside the receipt; a receipt v1's has
   // exactly the members it always had. The envelope itself is judged by receipt verification.
   const withEnvelope = Object.hasOwn(value, 'revision_envelope');
-  // Sess Decision 0022 A1: the route an answer was accepted through (`form` or `json`), only where
+  // The route an answer was accepted through (`form` or `json`), only where
   // Sess recorded one; a route, never the actor. Every other message has no such member.
   const withRoute = Object.hasOwn(value, 'accepted_through');
   if (

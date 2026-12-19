@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.12.0
+
+Prepared, not yet published.
+
+Proposed; not yet signed.
+
+Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are an eighth and a ninth
+tool, `sess_agent` and `sess_invoke`, each listed only on a hosted connection that holds its scope
+(a local server lists neither);
+`sess_answer` changes as below; the other six tools change only by the version their meta names.
+Starting a connected agent at its address needs an `@sess.si/sdk` with `readLinkRun` and
+`linkRun`; on 0.11.0 an agent's address is read but its start is refused before anything is sent.
+
+- `sess_agent` manages your workspace's connected agents with this connection's own credential,
+  listed only where the connection allows `sess:agents`: `list`, `status`, `register`, `verify`,
+  `update`, `share` and `unshare`. A registered agent stays private and cannot be started until it
+  is verified; a verification lasts 30 days and nothing renews it for you.
+- `sess_invoke` starts the workspace's agents privately from this connection's origin, listed only
+  where the connection allows `sess:invoke`: `list`, `allow_start`, `revoke_start`, `start`, `run`
+  and `cancel`. Each start is named by your `start_id`: the same `start_id` and input recover the
+  same run after a lost reply or a restart, never a second one; a changed input under it is
+  `START_CONFLICT`. A start Sess did not confirm is `START_UNCERTAIN` and is never sent again with a
+  new grant. New refusals: `NOT_READY`, `AGENT_VERIFICATION_FAILED`, `VERSION_CONFLICT`,
+  `START_CONFLICT`, `START_UNRESOLVED`, `START_UNCERTAIN` and `START_NOT_MADE`.
+- `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
+  nothing there (`NOT_ANSWERABLE`).
+- `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission
+  your instructions authorized: the same ID and answer recover it, a changed answer under it is
+  `ANSWER_CONFLICT`, and a new ID is a new submission, even with identical data. Without an ID,
+  nothing else changes. The ID is refused on private links, Ask links and a connected
+  agent's address (`INVALID_ARGUMENTS`). At an agent's address the address is read to tell its
+  kind, and nothing is answered or started under the ID.
+- (Proposed; the bound itself is approved.) A local server now keeps at most 20,000 answer records
+  per profile, for calls with and without
+  `submission_id` alike. A new read of a public link, or a new answer, is taken only if every
+  record it adds fits within 19,000. Otherwise it is refused with `STATE_STORE_FULL`: nothing new
+  is kept and no answer is sent, though a refused read may already have read the link. The last
+  1,000 places are kept for reading private links, so an exchange already started can still be
+  read; at 20,000 that read is refused too. Repeating a call the server already holds adds no
+  record and is never refused for room. To make room it removes only what has aged out: reads 30
+  days after they were made, settled answers 30 days after their last change, and an Ask's start
+  after 400 days. Unfinished answers, an inbox address's starts and an address's spellings are
+  never removed.
+- `sess_answer` starts another agent at its public address. Reading the address starts nothing; it
+  shows the agent's Start card. Only Sess's `address_kind: "agent"` on the read makes it a Start
+  card: an inbox whose question looks the same is answered as an inbox, and a read without the
+  member, or with one this server does not know, never starts anything. Answering it with the
+  `start` action and empty data starts the agent once, and the result is `start`. Each later call
+  with the same address reads the run and sends nothing: `exchange` says `pending`, `finished`,
+  `failed`, `cancelled`, `expired`, `revoked` or `unavailable`. Once the agent asks its first
+  question, the same address reads and answers it as any question. When the start's outcome is not
+  known, only the identical call is repeated, and it never starts the agent twice; after its record
+  is purged, this connection cannot start that agent again from that address.
+- `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
+  `start` note has a second value, for an agent's address. Its only new input is `submission_id`,
+  above; a start needs none.
+
 ## 0.11.1
 
 Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.11.0, as 0.11.0 does.

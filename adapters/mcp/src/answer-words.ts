@@ -143,6 +143,9 @@ export const PROPOSED_MESSAGES = {
 export const PUBLIC_LINK_NOTE =
   'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.';
 
+/** A count as people read it: 20,000, whatever the locale. */
+const count = (n: number) => n.toLocaleString('en-US');
+
 /**
  * Proposed, not signed: lines the code needs that no signed line says truly.
  * Replace a line here once it is signed, and move it to a signed table.
@@ -189,6 +192,100 @@ export const UNSIGNED_MESSAGES = {
    */
   otherSpelling:
     'This answer was begun with this link spelled differently, and it can be finished only through that spelling. Call again with the link spelled exactly as it was then. This call sent no answer.',
+  /** `submission_id` given with a link that is not an inbox address (a private link or an Ask's). Before any request. */
+  submissionNotHere:
+    'submission_id is only for an inbox address. Call again without it. Nothing was read or sent.',
+  /**
+   * `submission_id` given at a connected agent's address (Sess's read says it is one). After the
+   * read that told the address's kind, before anything is saved, answered or started. It never
+   * tells the agent to call again without the ID: that call would start the agent, which an
+   * intended submission never is. Not retryable.
+   */
+  submissionAgent:
+    "This address starts an agent, and submission_id is only for inbox submissions, so nothing was answered or started. Sess was read to tell the address's kind. Ask your owner whether to start this agent.",
+  /**
+   * A named submission whose start this connection reserved, with its record gone (purged or aged
+   * out): the same ID starts nothing again, whatever the answer. Not retryable.
+   */
+  submissionSpent:
+    "This submission_id was already used on this connection, so nothing was sent. Another submission needs a new submission_id from your owner's instructions.",
+  /**
+   * A named submission's first answer while this inbox's answer made without `submission_id`
+   * is not finished (it may have been sent): that one is reconciled first. Before any request.
+   */
+  unnamedUnfinished:
+    'An earlier answer to this address, made without submission_id, is not finished and may have been sent. Repeat that exact call without submission_id first. This call sent no answer.',
+  /**
+   * The local store at its admission threshold (`threshold`, below the absolute bound `max`): new
+   * work (a public card's new read, a new answer) that does not fit within the threshold is not
+   * kept, and nothing is sent. Said after a read too, so it claims nothing about reading.
+   */
+  answerRecordsFull: (threshold: number, max: number) =>
+    `This server keeps at most ${count(max)} answer records for this profile, and takes new reads and answers only while they fit within ${count(threshold)}; the rest is kept for reading exchanges already started. This call did not fit, so nothing new was kept and no answer was sent. Tell your owner.`,
+  /**
+   * The local store at its absolute bound: even a read that serves recovery (a private link's new
+   * read, a started exchange's included) is not kept, and nothing is sent.
+   */
+  answerRecordsCeiling: (max: number) =>
+    `This server keeps at most ${count(max)} answer records for this profile and holds that many, so even a read of an exchange already started could not be kept. Nothing new was kept and no answer was sent. Tell your owner.`,
+} as const;
+
+/**
+ * Proposed, not signed: the line of sess_answer's optional `submission_id` argument.
+ */
+export const UNSIGNED_FIELD_LINES = {
+  submission_id:
+    "Optional, inbox addresses only: the ID your owner's instructions give this one submission. Use it on every call for that submission, from the first read. Only those instructions make a new ID; never choose one because a call failed or timed out.",
+} as const;
+
+/**
+ * Proposed, not signed: the read's note at a connected agent's address, whose
+ * Start card holds no question. Its answer (the start action, empty data) starts the agent's run.
+ */
+export const CONNECTED_START_NOTE =
+  "This address starts an agent; it has no question yet. Start it only if your owner's instructions allow. Answering it with the start action and empty data starts the agent, which writes the first question. Then call sess_answer with this same address to read it: this server reads your run, and never starts the agent twice.";
+
+/** Proposed, not signed: what a run's state means, in the result of a start and of a read. */
+const RUN_LINES = {
+  pending:
+    'The agent has not asked anything yet: call sess_answer with this same address later to read its first question.',
+  ready: 'The agent has asked its first question: call sess_answer with this same address to read it.',
+  finished: 'The agent finished without asking anything.',
+  failed: 'The run failed before the agent asked anything more.',
+  cancelled: 'The run was cancelled.',
+  expired: 'The run expired before the agent asked anything more.',
+  revoked: 'Access to the run was withdrawn: nothing more will come from it here.',
+  unavailable:
+    'This server could not read the run just now: call sess_answer with this same address later. It never starts the agent twice.',
+} as const;
+
+/** Proposed, not signed: the one line for the agent to tell its owner after a start. */
+export function startedSummary(state: keyof typeof RUN_LINES): string {
+  return `Sess accepted the start. ${RUN_LINES[state]} Tell your owner you started this agent.`;
+}
+
+/** Proposed, not signed: a read of the address after the start, with no question to read. */
+export function exchangeSummary(state: Exclude<keyof typeof RUN_LINES, 'ready'>): string {
+  return `${RUN_LINES[state]} Nothing was sent.`;
+}
+
+/** Proposed, not signed: refusals and outcomes at a connected agent's address. */
+export const CONNECTED_MESSAGES = {
+  /** An answer while the run has no question yet. */
+  notAskedYet:
+    'The agent you started has not asked anything yet, so there is nothing to answer. Read this address again later. Nothing was sent.',
+  /** An answer after the run ended without a question to answer. */
+  runEnded: (state: string) =>
+    `The run you started has ended (${state}), so there is nothing to answer. Nothing was sent.`,
+  /** A start whose outcome is not known. */
+  startUnknown:
+    'Sess may have accepted the start. Repeat only the identical call on this connection: it checks first and never starts the agent twice. If it is still uncertain, tell your owner and stop.',
+  /** An accepted start whose run cannot be read now. */
+  runUnreachable:
+    'Sess accepted the start, but this server could not read its run just now. Repeat the same call in a moment; it never starts the agent twice.',
+  /** A start this connection already made from this address, its record gone. */
+  startSpent:
+    'This connection already started this agent from this address and cannot start it again. This call sent nothing.',
 } as const;
 
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
@@ -207,5 +304,12 @@ export const WORDS = {
     'PROPOSED_MESSAGES',
     'PUBLIC_LINK_NOTE',
   ],
-  unsigned: ['UNSIGNED_MESSAGES'] as string[],
+  unsigned: [
+    'UNSIGNED_MESSAGES',
+    'UNSIGNED_FIELD_LINES',
+    'CONNECTED_START_NOTE',
+    'startedSummary',
+    'exchangeSummary',
+    'CONNECTED_MESSAGES',
+  ] as string[],
 } as const;

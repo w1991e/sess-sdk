@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.12.0 — unreleased
+
+Proposed; not yet signed.
+
+- Start another agent at its public address: `startLink(address, { surface_revision })` starts it
+  once and returns its run. An agent's address shows a Start card with one `start` action and no
+  question, and its read says `address_kind: "agent"`. Only that member makes a read a Start card
+  (`isStartCard`): an inbox that looks the same is answered as an inbox, a read without the member
+  is never started, and any other value is refused. `answer` refuses a Start card and sends
+  nothing. The start's
+  grant file is saved before it is sent. When the outcome is not known, call `startLink` again with
+  the same grant file: it sends the identical start, which never starts the agent twice. A new
+  start is never sent in its place.
+- `readLinkRun(address, run)` reads where the run stands: `pending` until the agent asks its first
+  question, then `ready` with that question's private link; or `finished`, `failed`, `cancelled`,
+  `expired` or `revoked`. It reads the run with the run's own credential, which is never shown or
+  serialized; `linkRun` rebuilds a run from a saved ID and credential.
+- `sess.targets` manages your workspace's agents with your API key: `register`, `list`,
+  `retrieve`, `update`, `share`, `unshare`, `verify`, `issueGrant` and `revokeGrant`. A register
+  sends one `Idempotency-Key` on every attempt; an update, a verification and a grant are sent
+  once, and an outcome that cannot be told is `outcome: 'unknown'`.
+- `sess.invocations` starts a run with a start grant and reads or cancels it with the run's
+  participant credential; it never sends your API key. A start is one `requestId`
+  (`sess.invocations.newRequestId()`) with one input: a retry sends the same values only, and the
+  same `requestId` returns the same run (`replayed: true`). The grant secret and the participant
+  credential are left out of `JSON.stringify` and `console.log`.
+
 ## 0.11.0 — 2026-12-18
 
 - Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends the

@@ -1,5 +1,5 @@
 // ISO 4217 minor units: the currencies an items component may state and the exponent of each
-// one's minor unit. A copy of the Sess runtime's table (packages/core/src/currency.ts, transcribed
+// one's minor unit. A copy of the Sess runtime's table (its currency module, transcribed
 // by Sess from ISO 4217 List One, "Minor unit" column). Codes with no minor unit (XAU, XDR, XXX …)
 // are not listed and are refused, as Sess refuses them. tests/unit/commerce-contract.test.ts pins
 // this table to the runtime's, extracted at a recorded runtime commit.

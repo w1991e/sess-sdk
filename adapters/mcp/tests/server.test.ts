@@ -49,7 +49,7 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/9');
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/10');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -382,9 +382,21 @@ describe('MCP server', () => {
     // this list (listed only where answering is allowed, checked in answer-tool.test.ts); the six
     // tools change only by the version their meta names (with /8 in its place they hash to their
     // /8 pins, checked just below).
+    // Renewed for sess-mcp-tools/10: sess_agent and sess_invoke are AGENT_TOOL and INVOKE_TOOL,
+    // outside this list (listed only with their scopes, checked in agents.test.ts), and sess_answer
+    // (outside it too) gains its optional submission_id; the six tools change only by the version
+    // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
     const contract = hashes(TOOL_SCHEMA_VERSION);
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
     expect(contract).toEqual({
+      sess_request: '39037130e107637f89318e747eaa88ea0a30d74b71b92d71100b8bc998795873',
+      sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
+      sess_publish: 'db6e46a1315ad5ea198c53f428e37beeec8939f9efd5dc53130352b87be202c9',
+      sess_complete: '8984edf9f38a29658019abefa960cca01f10954f0f87b8040f60be6f1c7fd8f8',
+      sess_ask: 'f4f92551f358e366789da44cad97a586bf068d27099a0ea47965ca80392d6a66',
+      sess_inbox: 'a2c9769c973cc7c275dda8e0aaa3321bdb8c78c2f748b8969088c3822af08edd',
+    });
+    expect(hashes('sess-mcp-tools/9')).toEqual({
       sess_request: 'f9430353dbe789dd10a389503c72e811c5839497960e5d70fbdca4fc2b57ac22',
       sess_response: 'e12b5940e7bd1eef9c98d03b64239542fad1dc42704f16cb933eddc89bb29b50',
       sess_publish: '1a84c60028fc1fa4d16b5cde20e0d27087cf8da33595c4992b5c3946b516e8ce',
