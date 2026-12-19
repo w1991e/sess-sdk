@@ -6,6 +6,7 @@
 export * from './fakes.js';
 export * from './contract.js';
 export * from './scenarios.js';
+export * from './submissions.js';
 export {
   newOwnLinkReservation,
   ownLinkDigest,

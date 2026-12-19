@@ -9,6 +9,7 @@ import {
   LIMITS,
   RATING,
   RESPONDENTS_FLOOR,
+  SUBMISSION_ID_PATTERN,
   TEXT_LIMITS as L,
 } from './validate.js';
 import {
@@ -17,6 +18,7 @@ import {
   ANSWER_SCOPE,
   ANSWER_TITLE,
   PUBLIC_LINK_NOTE,
+  UNSIGNED_FIELD_LINES,
 } from './answer-words.js';
 
 /** Sess's rating field, on sess_request's `rating`: the runtime's RATING_DOCS, joined (Sess copy RT-08). */
@@ -49,8 +51,11 @@ const RATING_LINE = [
  * (ANSWER_TOOL), listed only where answering is allowed (on a hosted connection, a grant holding
  * ANSWER_SCOPE), and the refusals STALE_REVISION, NOT_ANSWERABLE and ANSWER_CONFLICT. The six
  * earlier tools change only by the version their meta names.
+ * sess-mcp-tools/10: sess_answer's optional `submission_id` (an inbox address only): one named
+ * submission per ID, bound through its read, answer, continuation and file; absent, every call is
+ * as in sess-mcp-tools/9. The six other tools change only by the version their meta names.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/9';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
 export const TOOL_NAMES = [
   'sess_request',
   'sess_response',
@@ -1140,6 +1145,13 @@ export const ANSWER_TOOL = {
       revision: { ...revision, description: ANSWER_FIELD_LINES.revision },
       action: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,31}$', description: ANSWER_FIELD_LINES.action },
       data: { type: 'object', description: ANSWER_FIELD_LINES.data },
+      submission_id: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 64,
+        pattern: SUBMISSION_ID_PATTERN,
+        description: UNSIGNED_FIELD_LINES.submission_id,
+      },
     },
   },
   outputSchema: answerResultSchema,

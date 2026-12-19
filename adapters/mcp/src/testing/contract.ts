@@ -15,7 +15,9 @@ import {
   ownLinkDigest,
   ownLinkKey,
   observeRead,
+  occurrenceDigest,
   requestDigest,
+  submissionOccurrence,
   type AnswerIntentRecord,
   type AnswerSaveContext,
   type AnswerStore,
@@ -1093,6 +1095,170 @@ export function answerStoreContract(
           a.withAnswerLock('sa_z', 100, async () => Promise.reject(new Error('stopped'))),
         ).rejects.toThrow('stopped');
         expect(await a.withAnswerLock('sa_z', 100, async () => 'free')).toBe('free');
+      }),
+    );
+
+    // Named inbox submissions (sess_answer's submission_id): ordinary records under the
+    // occurrence's digest, bound to their inbox; the claim of a named start spends the inbox's
+    // unnamed start in the same step.
+    const inbox = linkDigest(TEST_ORIGIN, '/a/weekly-reports');
+    const unnamedStart = (binding: Binding, readAt = READ_AT): AnswerIntentRecord => {
+      const base = intentFor(binding, 900);
+      return { ...base, key: answerKey(binding, inbox, 1), linkDigest: inbox, door: 'public', readAt };
+    };
+    const namedStart = (binding: Binding, id: string, readAt = READ_AT): AnswerIntentRecord => {
+      const occurrence = submissionOccurrence(binding, id);
+      const digest = occurrenceDigest(inbox, occurrence);
+      return {
+        ...unnamedStart(binding, readAt),
+        key: answerKey(binding, digest, 1),
+        linkDigest: digest,
+        inbox,
+        occurrence,
+      };
+    };
+    const addressContext: AnswerSaveContext = { publicLink: { kind: 'address', name: 'weekly-reports' } };
+    const claimOn = async (store: AnswerStore, intent: AnswerIntentRecord) => {
+      const read = readOf(intent);
+      await store.saveRead(
+        intent.inbox ? { ...read, inbox: intent.inbox, occurrence: intent.occurrence! } : read,
+        addressContext,
+        observeRead(await store.loadRead(read.linkDigest)),
+      );
+      return store.claimIntent(claimable(intent), addressContext);
+    };
+
+    it(
+      'keeps a named submission’s start under its own key, bound to its inbox, and never the ID',
+      withHarness(async (h, a) => {
+        const one = namedStart(h.bindings.a, 'report-1');
+        const two = namedStart(h.bindings.a, 'report-2');
+        expect(one.key).not.toBe(two.key);
+        expect((await claimOn(a, one)).clientEventId).toBe(one.clientEventId);
+        expect((await claimOn(a, two)).clientEventId).toBe(two.clientEventId);
+        const back = await (await h.open(h.bindings.a)).loadIntent(one.key);
+        expect([back?.inbox, back?.occurrence]).toEqual([inbox, one.occurrence]);
+        const dump = await h.dump();
+        expect(dump).not.toContain('report-1');
+        expect(dump).not.toContain('report-2');
+        // Another generation's occurrence of the same ID is another key.
+        expect(namedStart(h.bindings.aLater, 'report-1').key).not.toBe(one.key);
+      }),
+    );
+
+    it(
+      'a named start spends the inbox’s unnamed start (no intent there); an unnamed start decided before it is recovered',
+      withHarness(async (h, a) => {
+        await claimOn(a, namedStart(h.bindings.a, 'report-1'));
+        await expect(claimOn(a, unnamedStart(h.bindings.a))).rejects.toMatchObject({
+          name: 'AnswerStartSpent',
+        });
+        // Another authority: its own.
+        const b = await h.open(h.bindings.b);
+        await claimOn(b, unnamedStart(h.bindings.b));
+        await claimOn(b, namedStart(h.bindings.b, 'report-1'));
+        const recovered = await b.claimIntent(
+          claimable(unnamedStart(h.bindings.b, '2026-12-14T11:30:00.000Z')),
+          addressContext,
+        );
+        expect(recovered.state).toBe('pending');
+        expect(recovered.key).toBe(unnamedStart(h.bindings.b).key);
+      }),
+    );
+
+    it(
+      'a named start’s own refusal releases its own fact only; the inbox’s stays spent, also over an older refused unnamed start',
+      withHarness(async (h, a) => {
+        // An unnamed start refused first (its fact released), then a named start.
+        const unnamed = await claimOn(a, unnamedStart(h.bindings.a));
+        const refusedAt = later(unnamed);
+        await a.updateIntent(
+          {
+            ...unnamed,
+            state: 'refused',
+            refusal: 'NOT_ANSWERABLE',
+            sendBegun: true,
+            secret: undefined,
+            request: { revision: 1, action_id: 'approve' },
+            updatedAt: refusedAt,
+          },
+          unnamed.updatedAt,
+          addressContext,
+        );
+        const named = namedStart(h.bindings.a, 'report-1', '2026-12-14T11:10:00.000Z');
+        const decided = await claimOn(a, {
+          ...named,
+          createdAt: '2026-12-14T12:30:00.000Z',
+          updatedAt: '2026-12-14T12:30:00.000Z',
+        });
+        await a.updateIntent(
+          {
+            ...decided,
+            state: 'refused',
+            refusal: 'RATE_LIMITED',
+            sendBegun: true,
+            secret: undefined,
+            request: { revision: 1, action_id: 'approve' },
+            updatedAt: later(decided),
+          },
+          decided.updatedAt,
+          addressContext,
+        );
+        // The named one may be started again on a later read; the unnamed one may not.
+        const again = { ...named, readAt: '2026-12-14T11:20:00.000Z' };
+        expect(
+          (
+            await claimOn(a, {
+              ...again,
+              createdAt: '2026-12-14T12:40:00.000Z',
+              updatedAt: '2026-12-14T12:40:00.000Z',
+            })
+          ).clientEventId,
+        ).toBe(again.clientEventId);
+        await expect(
+          claimOn(a, {
+            ...unnamedStart(h.bindings.a, '2026-12-14T11:40:00.000Z'),
+            createdAt: '2026-12-14T12:50:00.000Z',
+            updatedAt: '2026-12-14T12:50:00.000Z',
+          }),
+        ).rejects.toMatchObject({ name: 'AnswerStartSpent' });
+      }),
+    );
+
+    it(
+      'associates a named read’s spelling with the inbox’s home, never with its occurrence',
+      withHarness(async (h, a) => {
+        const spelling = linkDigest(API_ORIGIN, '/a/Weekly-Reports');
+        const one = namedStart(h.bindings.a, 'report-1');
+        const read = { ...readOf(one), inbox, occurrence: one.occurrence! };
+        await a.saveRead(read, addressContext, null, spelling);
+        expect((await a.loadAlias(spelling))?.home).toBe(inbox);
+        // A second occurrence by the same spelling keeps the one association.
+        const two = namedStart(h.bindings.a, 'report-2');
+        await a.saveRead(
+          { ...readOf(two), inbox, occurrence: two.occurrence! },
+          addressContext,
+          null,
+          spelling,
+        );
+        expect((await a.loadAlias(spelling))?.home).toBe(inbox);
+        expect(await a.loadRead(two.linkDigest)).toBeDefined();
+      }),
+    );
+
+    it(
+      'refuses a named record whose digest is not its inbox’s and occurrence’s, before anything is written',
+      withHarness(async (h, a) => {
+        const one = namedStart(h.bindings.a, 'report-1');
+        const wrong = { ...one, inbox: linkDigest(TEST_ORIGIN, '/a/other-inbox') };
+        await expect(a.claimIntent(claimable(wrong), addressContext)).rejects.toMatchObject({
+          code: 'STATE_STORE_ERROR',
+        });
+        const half = { ...one, occurrence: undefined };
+        await expect(a.claimIntent(claimable(half), addressContext)).rejects.toMatchObject({
+          code: 'STATE_STORE_ERROR',
+        });
+        expect(await a.loadIntent(one.key)).toBeUndefined();
       }),
     );
   });

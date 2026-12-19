@@ -390,7 +390,8 @@ describe('sess_answer words and wiring', () => {
     // Changed expectation: PROPOSED_MESSAGES and PUBLIC_LINK_NOTE were signed on 15 December 2026
     // (developer lines, section 2), two with the signer's changes. Changed again: one line is
     // proposed for signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
-    expect([...words.WORDS.unsigned]).toEqual(['UNSIGNED_MESSAGES']);
+    // Added (named inbox submissions): the line of sess_answer's submission_id, proposed.
+    expect([...words.WORDS.unsigned]).toEqual(['UNSIGNED_MESSAGES', 'UNSIGNED_FIELD_LINES']);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
     // Added (the held address): the uncertain own address, a spelling that reads as another inbox,
@@ -403,6 +404,11 @@ describe('sess_answer words and wiring', () => {
       'ownAddressUncertain',
       'spellingConflict',
       'otherSpelling',
+      // Added (named inbox submissions): proposed, for signature.
+      'submissionNotHere',
+      'submissionSpent',
+      'unnamedUnfinished',
+      'answerRecordsFull',
     ]);
     expect(words.PROPOSED_MESSAGES).toEqual({
       notFoundRefused: 'Sess refused the answer: this link is unavailable.',

@@ -61,8 +61,8 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/9', () => {
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/10', () => {
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
     // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
     // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
     expect(ANSWER_TOOL.annotations).toEqual({

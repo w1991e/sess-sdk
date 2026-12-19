@@ -31,6 +31,7 @@ import {
   tokenSha256Of,
 } from './fakes.js';
 import { intentFor, seedIntent, type TestApi } from './contract.js';
+import { submissionScenarios } from './submissions.js';
 
 export interface AnswerHarness {
   /** Opens a view for `binding` as a new process would (a restart is another call). */
@@ -1791,6 +1792,8 @@ export function answerScenarios(
       }),
     );
   });
+  // Named inbox submissions (submission_id), on the same store.
+  submissionScenarios(label, makeHarness, { describe, it, expect });
 }
 
 /** True when `store` still holds an intent at `key`. */

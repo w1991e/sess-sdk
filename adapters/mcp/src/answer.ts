@@ -19,6 +19,8 @@ import {
   linkDigest,
   linkTokenSha256,
   observeRead,
+  occurrenceDigest,
+  submissionOccurrence,
   type ReadObservation,
   ownAddressDecision,
   ownFamilyDigest,
@@ -109,8 +111,15 @@ export interface LinkOperations {
 }
 
 export type AnswerToolArgs =
-  | { kind: 'read'; link: string }
-  | { kind: 'answer'; link: string; revision: number; action: string; data: JsonObject };
+  | { kind: 'read'; link: string; submissionId?: string }
+  | {
+      kind: 'answer';
+      link: string;
+      revision: number;
+      action: string;
+      data: JsonObject;
+      submissionId?: string;
+    };
 
 export interface LinkReadResult {
   link: {
@@ -444,8 +453,13 @@ export class LinkAnswering {
    * remembered for this authority (rememberOwnLink): not links made with the SDK, the API or another
    * connection, nor an earlier grant or key generation's.
    */
-  async #link(raw: string) {
+  async #link(raw: string, named = false) {
     const link = parseAnswerLink(raw, this.#o.apiOrigin, this.#o.allowInsecureLocalhost);
+    // A submission_id names an inbox submission only: never a private link's or an Ask's call.
+    if (named && !ADDRESS_PATH.test(link.path)) {
+      this.#o.diagnostics('answer_refused', { code: 'INVALID_ARGUMENTS', reason: 'submission_id' });
+      throw new AdapterError('INVALID_ARGUMENTS', U.submissionNotHere);
+    }
     const store = this.#o.store;
     const digest = ownLinkDigest(link.path);
     if (await store.hasOwnLink(digest)) {
@@ -495,6 +509,24 @@ export class LinkAnswering {
   }
 
   /**
+   * `#home`, for one named submission (`occurrence`, at an inbox address) or none. A named
+   * submission lives under its own digest (`occurrenceDigest`) of the inbox's home, which is found
+   * exactly as an unnamed start's is (its literal decision, else the spelling's association):
+   * `inbox` is that home, shared by every occurrence; `home` is this occurrence's own key. Its
+   * read, start, continuation and Keep are this occurrence's alone, never another's or the latest.
+   */
+  async #place(link: { origin: string; path: string }, revision: number, occurrence: string | undefined) {
+    if (occurrence === undefined) return { ...(await this.#home(link, revision)), inbox: undefined };
+    const at = await this.#home(link, 1);
+    return { ...at, inbox: at.home, home: occurrenceDigest(at.home, occurrence) };
+  }
+
+  /** The occurrence a call's `submission_id` names for this authority, or none. */
+  #occurrence(submissionId: string | undefined): string | undefined {
+    return submissionId === undefined ? undefined : submissionOccurrence(this.#o.store.binding, submissionId);
+  }
+
+  /**
    * Where a call on this link goes. A public link (an Ask's link or an inbox's address) whose answer
    * started this authority's own exchange goes to that exchange's private link, saved sealed in the
    * start's intent: the agent keeps the public link it was given and never holds the private one,
@@ -529,9 +561,11 @@ export class LinkAnswering {
   }
 
   /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
-  async read(raw: string, signal?: AbortSignal): Promise<LinkReadResult> {
-    const given = await this.#link(raw);
-    const at = await this.#home(given);
+  async read(raw: string, signal?: AbortSignal, submissionId?: string): Promise<LinkReadResult> {
+    const given = await this.#link(raw, submissionId !== undefined);
+    const occurrence = this.#occurrence(submissionId);
+    const at = await this.#place(given, 1, occurrence);
+    // A named submission's own start, if any, routes it to its own exchange; else it reads the card.
     const link = await this.#route(given, at.home);
     // What this read saw of the stored read before asking Sess. Its save is bound to it, so
     // a read that began before an answer was admitted cannot put the consumed read back.
@@ -577,6 +611,7 @@ export class LinkAnswering {
     let digest = link.digest;
     let observed: ReadObservation = early;
     let alias: string | undefined;
+    let inbox = at.inbox;
     if (!link.continued && ADDRESS_PATH.test(link.path)) {
       const held = view.heldPath;
       if (
@@ -587,16 +622,19 @@ export class LinkAnswering {
         throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
       const resolved = linkDigest(deploymentOrigin(this.#o.apiOrigin), held);
       const resolvedHome = (await this.#o.store.loadAlias(resolved))?.home ?? resolved;
+      // The inbox's home (an unnamed call's key; a named one's lives under its occurrence of it).
+      const inboxHome = at.inbox ?? at.home;
       if (at.known === 'literal') {
         // A decision is held at the spelling given: it stays there, and the resolved key is
         // associated with it (a conflict if that key holds or points to another).
         alias = resolved === at.literal ? undefined : resolved;
       } else if (at.known === 'alias') {
         // Associated before: it must still read as the same address, or it is another inbox's now.
-        if (resolvedHome !== at.home) throw this.#spellingConflict();
+        if (resolvedHome !== inboxHome) throw this.#spellingConflict();
       } else {
-        digest = resolvedHome;
-        alias = at.literal === digest ? undefined : at.literal;
+        inbox = resolvedHome;
+        digest = occurrence === undefined ? resolvedHome : occurrenceDigest(resolvedHome, occurrence);
+        alias = at.literal === resolvedHome ? undefined : at.literal;
         // A key not known before the request was observed at none: `'first'` (readSaveRecord).
         if (digest !== link.digest) observed = 'first';
       }
@@ -612,6 +650,8 @@ export class LinkAnswering {
       readAt,
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
       ...(card ? { door: 'public' as const } : {}),
+      // A named submission's card read: its inbox and occurrence (never the ID).
+      ...(card && occurrence !== undefined ? { inbox: inbox!, occurrence } : {}),
     });
     // Exactly one identity for the store: a private link's read (a continuation included) carries
     // its Session's token hash; a public card carries its Ask's or inbox's identity.
@@ -707,13 +747,15 @@ export class LinkAnswering {
 
   /** Call 2: answers the revision read, through the one saved intent for it. */
   async answer(
-    args: { link: string; revision: number; action: string; data: JsonObject },
+    args: { link: string; revision: number; action: string; data: JsonObject; submissionId?: string },
     signal?: AbortSignal,
   ): Promise<LinkAnswerResult> {
-    const given = await this.#link(args.link);
+    const given = await this.#link(args.link, args.submissionId !== undefined);
     // The literal's decision, else its association, before any request; a spelling with
     // neither finds no read, and nothing is sent (a miss is not proof that nothing was decided).
-    const link = await this.#route(given, (await this.#home(given, args.revision)).home, args.revision);
+    // A named submission: its own occurrence of that home, its own start and continuation.
+    const at = await this.#place(given, args.revision, this.#occurrence(args.submissionId));
+    const link = await this.#route(given, at.home, args.revision);
     const digest = link.digest;
     const request: AnswerRequest = { revision: args.revision, action_id: args.action, data: args.data };
     const key = answerKey(this.#o.store.binding, digest, args.revision);
@@ -768,6 +810,16 @@ export class LinkAnswering {
     if (!read.actions.includes(request.action_id))
       throw new AdapterError('INVALID_ARGUMENTS', M.noSuchAction);
     checkFields(read.fields, request.data);
+    // A named submission's first answer (its read names its inbox and occurrence): while this
+    // inbox's answer made without a submission_id is unfinished (it may have been sent), that one
+    // is reconciled first, never followed by another write that could repeat it.
+    if (read.inbox !== undefined) {
+      const unnamed = await store.loadIntent(answerKey(store.binding, read.inbox, 1));
+      if (unnamed !== undefined && (unnamed.state === 'pending' || unnamed.state === 'unknown')) {
+        this.#o.diagnostics('answer_refused', { code: 'OUTCOME_UNKNOWN', reason: 'unnamed_unfinished' });
+        throw new AdapterError('OUTCOME_UNKNOWN', U.unnamedUnfinished, false);
+      }
+    }
     const secret = freshSecret();
     const now = this.#now();
     const fresh: AnswerIntentRecord = {
@@ -787,6 +839,10 @@ export class LinkAnswering {
       ...(read.door === 'public' ? { door: 'public' as const } : {}),
       // The spelling its secret is sent to, when the decision lives under another key.
       ...(wireDigest(href) !== digest ? { wire: wireDigest(href) } : {}),
+      // A named submission's start: bound to its inbox and occurrence, as its read was.
+      ...(read.inbox !== undefined && read.occurrence !== undefined
+        ? { inbox: read.inbox, occurrence: read.occurrence }
+        : {}),
       state: 'pending',
       sendBegun: false,
       createdAt: now,
@@ -805,8 +861,13 @@ export class LinkAnswering {
       // gone (purged or aged out), and neither a new read nor a restart authorizes another start:
       // nothing is sent, and the refusal is not retryable.
       if (isStoreError(error, 'AnswerStartSpent')) {
-        this.#o.diagnostics('answer_refused', { code: 'NOT_ANSWERABLE', reason: 'public_start' });
-        throw new AdapterError('NOT_ANSWERABLE', U.publicStartSpent, false);
+        // A named submission's own start: that ID starts nothing again, whatever the answer.
+        const named = fresh.occurrence !== undefined;
+        this.#o.diagnostics('answer_refused', {
+          code: 'NOT_ANSWERABLE',
+          reason: named ? 'submission_spent' : 'public_start',
+        });
+        throw new AdapterError('NOT_ANSWERABLE', named ? U.submissionSpent : U.publicStartSpent, false);
       }
       // The read was consumed by an earlier admission (whose intent may since be gone), or
       // replaced: it admits nothing again. (At a private link a deliberate new read does, for the

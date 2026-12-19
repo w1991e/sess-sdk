@@ -264,7 +264,7 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/9`)
+## Tools (`sess-mcp-tools/10`)
 
 | Tool            | Input                                                                                                 | Result `interaction.state`                                                                      |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -291,6 +291,15 @@ signed file was saved, returned or is still pending. Calling it again with the s
 (`NOT_ANSWERABLE`). It is listed only where answering is allowed: always on a local server, and on
 a hosted connection only with the permission `sess:answer` beside `sess:interact`. It needs
 `@sess.si/sdk` 0.11.0 or later.
+
+At an inbox address, `sess_answer` starts one exchange per connection. When your instructions
+authorize more than one submission to the same inbox, such as a weekly report, give each one its
+own `submission_id` (up to 64 letters, digits, `.`, `_`, `:` or `-`), chosen before its first read
+and used on every call for it. The same ID with the same answer recovers that submission; a changed
+answer under it is `ANSWER_CONFLICT`. A new ID is a new submission, even with identical data, so
+never make one up because a call failed or timed out. Once an inbox has a named submission, a call
+without an ID starts nothing there. The ID is refused on private links and Ask links, and is kept
+only as a keyed hash.
 
 After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
 `answered` and the agent has no follow-up question for the person, it must call `sess_complete`
