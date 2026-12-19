@@ -1032,6 +1032,21 @@ describe('sess_verify on a server', () => {
         message: verifyTextTooLong(bounds.maxContentChars),
       });
       expect(net.sent).toEqual([]);
+      // Text over the text size that would not fit as base64 either is refused for its size, once,
+      // with where to check it, never sent on to a second refusal (parsed here: such a call is over
+      // the transport's own bound too).
+      expect(() => parseVerifyArgs({ content: 'é'.repeat(bounds.maxBytes / 2 + 1) }, bounds)).toThrow(
+        verifyTooLarge(bounds.maxBytes),
+      );
+      expect(() => parseVerifyArgs({ content: 'a'.repeat(bounds.maxBytes + 1) }, bounds)).toThrow(
+        verifyTooLarge(bounds.maxBytes),
+      );
+      expect(() => parseVerifyArgs({ content: 'a'.repeat(bounds.maxBytes) }, bounds)).toThrow(
+        verifyTextTooLong(bounds.maxContentChars),
+      );
+      expect(verifyTooLarge(bounds.maxBytes)).toContain('cannot be checked in this chat');
+      expect(verifyTooLarge(bounds.maxBytes)).toContain('https://sess.si/verify');
+      expect(verifyTooLarge(bounds.maxBytes)).toContain('npx @sess.si/sdk verify <file>');
       await client.close();
     } finally {
       await h.close();

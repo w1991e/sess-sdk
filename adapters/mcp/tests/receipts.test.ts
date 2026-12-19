@@ -4,11 +4,14 @@
 // reported, never retried with another key. A fake evidence API stands in for Sess; every ID and
 // credential here is made at run time.
 import { createHash, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Ajv } from 'ajv';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_RETURNED_FILE_BYTES } from '../src/answer.js';
+import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
 import {
   RECEIPTS_DESCRIPTION,
   RECEIPTS_FILE_LINE_BYTES,
@@ -16,7 +19,22 @@ import {
   RECEIPTS_SCOPE,
   RECEIPT_MESSAGES,
 } from '../src/receipt-words.js';
-import { RECEIPT_LIMITS, evidenceReads, parseReceiptsArgs } from '../src/receipts.js';
+import {
+  RECEIPT_LIMITS,
+  ReceiptTools,
+  evidenceReads,
+  parseReceiptsArgs,
+  verifiableHere,
+  type EvidenceReads,
+} from '../src/receipts.js';
+import {
+  LOCAL_VERIFY_BOUNDS,
+  ReceiptVerifier,
+  hostedVerifyBounds,
+  parseVerifyArgs,
+  type VerifyBounds,
+} from '../src/verify.js';
+import { VERIFY_NOTES, verifyTooLarge } from '../src/verify-words.js';
 import { createSessMcpServer } from '../src/server.js';
 import { RECEIPTS_TOOL, TOOL_CATALOG, listedTools, receiptsResultSchema } from '../src/tools.js';
 import { tempDir } from './helpers.js';
@@ -104,6 +122,15 @@ const pdfOf = (size: number) => {
   return bytes;
 };
 
+/** The repository root's SDK source, whose `checkReceiptFile` sess_verify runs (0.12.0). */
+let rootSdk: Record<string, unknown>;
+beforeAll(async () => {
+  const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
+  rootSdk = (await import(/* @vite-ignore */ join(root, 'src/index.ts'))) as Record<string, unknown>;
+});
+/** A hosted connection's sess_verify sizes at the transport's default body bound. */
+const HOSTED = hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!;
+
 let h: Harness | undefined;
 afterEach(async () => {
   await h?.close();
@@ -111,7 +138,10 @@ afterEach(async () => {
 });
 
 /** A hosted connection: its scopes, whether the deployment turned receipts on, and its credential. */
-async function hosted(scopes: string[], options: { enabled?: boolean; reads?: boolean } = {}) {
+async function hosted(
+  scopes: string[],
+  options: { enabled?: boolean; reads?: boolean; verify?: boolean } = {},
+) {
   const api = new FakeEvidence();
   const cred = credential();
   h = await startHttp({
@@ -138,6 +168,15 @@ async function hosted(scopes: string[], options: { enabled?: boolean; reads?: bo
             : { evidence: evidenceReads({ ...sessOptions, baseUrl: API }, api.fetch) }),
         }) as never,
       ...(options.enabled === false ? {} : { receipts: true }),
+      // sess_verify with the repository's own SDK (checkReceiptFile), at the sizes this
+      // transport's body bound gives it; `verify: false`, an SDK without it (not offered).
+      createVerifier: (bounds) =>
+        new ReceiptVerifier({
+          issuer: () => API,
+          fetch: api.fetch,
+          bounds,
+          ...(options.verify === false ? { sdk: {} } : { sdk: rootSdk }),
+        }),
     },
   });
   const client = await modernClient(h.url, 'mcp-token-alice');
@@ -471,6 +510,8 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
       bytes: Buffer.byteLength(text),
       sha256: `sha256:${createHash('sha256').update(text).digest('hex')}`,
       content: text,
+      // Added: within this connection's sess_verify text size, so it can be checked here.
+      verifiable_here: true,
     });
     // Nothing in it was acted on: the one read, and nothing else.
     expect(api.seen.map((s) => `${s.method} ${s.url.pathname}`)).toEqual([
@@ -484,11 +525,13 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
     const bytes = pdfOf(MAX_RETURNED_FILE_BYTES);
     api.replies.set(`GET /v1/evidence/records/${event}/pdf`, { bytes });
     const { result, payload } = await call({ operation: 'pdf', event_id: event });
+    // Changed expectation: a PDF at the returned bound is larger than a hosted sess_verify takes,
+    // so its note says so and where it can be checked, after the PDF's own note.
     expect(payload).toMatchObject({
       operation: 'pdf',
       state: 'ok',
       coverage: 'whole_session',
-      note: RECEIPTS_NOTES.pdf,
+      note: `${RECEIPTS_NOTES.pdf} ${RECEIPTS_NOTES.notCheckableHere('bytes', HOSTED)}`,
     });
     expect(payload.note).toContain('every answered round of the session');
     expect(payload.file).toMatchObject({
@@ -496,6 +539,7 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
       media_type: 'application/pdf',
       encoding: 'base64',
       bytes: bytes.byteLength,
+      verifiable_here: false,
     });
     expect(Buffer.from(payload.file.content, 'base64').equals(bytes)).toBe(true);
     // Measured: the result at the bound (its JSON text; structuredContent carries the same value).
@@ -675,6 +719,8 @@ describe('sess_receipts: export', () => {
       media_type: 'application/json',
       encoding: 'utf8',
       content: text,
+      // An export is not a file sess_verify reads, whatever its size.
+      verifiable_here: false,
     });
     // Continued with the cursor and the same range.
     await call({ operation: 'export', ...args, cursor: 'abc_DEF-1' });
@@ -719,6 +765,162 @@ describe('sess_receipts: export', () => {
     const { result, payload } = await call({ operation: 'export', from_sequence: 1, to_sequence: 4 });
     expect(result.isError).toBe(true);
     expect(payload.error.code).toBe('SESS_PROTOCOL_ERROR');
+  });
+});
+
+describe('sess_receipts: a returned file says whether sess_verify can check it here', () => {
+  // The sizes of the reproduced mismatch: a hosted sess_verify takes 184,320 bytes (180 KiB) as
+  // base64, its transport 262,144 bytes of request, and a result returns files up to 524,288.
+  const SIZES = [184_320, 184_321, 262_144, 524_288, 524_289] as const;
+
+  it('the bounds: a hosted connection checks up to 180 KiB as base64 and 40,960 characters as text; a result returns up to 512 KiB', () => {
+    expect(HOSTED).toEqual({ maxBytes: 184_320, maxContentChars: 40_960, maxBase64Chars: 245_760 });
+    expect(LOCAL_VERIFY_BOUNDS.maxBytes).toBe(2 * 1_048_576);
+    expect(RECEIPT_LIMITS.returnedFileBytes).toBe(524_288);
+    // The returned bound is not lowered: it stays above a hosted check's.
+    expect(RECEIPT_LIMITS.returnedFileBytes).toBeGreaterThan(HOSTED.maxBytes);
+  });
+
+  it.each(SIZES)(
+    'hosted, a %i-byte PDF: returned up to 512 KiB, checkable here only within sess_verify’s size, and sess_verify agrees',
+    async (size) => {
+      const { api, client, call } = await hosted([SCOPE, RECEIPTS_SCOPE]);
+      const event = evt();
+      const bytes = pdfOf(size);
+      api.replies.set(`GET /v1/evidence/records/${event}/pdf`, { bytes });
+      const { result, payload } = await call({ operation: 'pdf', event_id: event });
+      expect(result.isError).toBeFalsy();
+      if (size > MAX_RETURNED_FILE_BYTES) {
+        // Not returned at all: too_large, as before, with no file to check.
+        expect(payload).toMatchObject({ state: 'too_large', size_bytes: size });
+        expect(payload.file).toBeUndefined();
+        return;
+      }
+      const here = size <= HOSTED.maxBytes;
+      expect(payload.state).toBe('ok');
+      expect(payload.file).toMatchObject({ bytes: size, verifiable_here: here });
+      expect(Buffer.from(payload.file.content, 'base64').equals(bytes)).toBe(true);
+      expect(payload.note).toBe(
+        here
+          ? RECEIPTS_NOTES.pdf
+          : `${RECEIPTS_NOTES.pdf} ${RECEIPTS_NOTES.notCheckableHere('bytes', HOSTED)}`,
+      );
+      if (!here) {
+        expect(payload.note).toContain('cannot be checked in this chat');
+        expect(payload.note).toContain('https://sess.si/verify');
+        expect(payload.note).toContain('npx @sess.si/sdk verify <file>');
+      }
+      // The same file, passed as returned to sess_verify on this same connection.
+      const before = api.seen.length;
+      const verify = client.callTool({
+        name: 'sess_verify',
+        arguments: { content_base64: payload.file.content },
+      });
+      if (here) {
+        // It reaches the check: this made-up PDF holds no signed record, so it is unsupported,
+        // and nothing is sent for it.
+        const checked = await verify;
+        expect(checked.isError).toBeFalsy();
+        expect(
+          (checked.structuredContent as { verification: { outcome: string } }).verification.outcome,
+        ).toBe('unsupported');
+      } else if (Math.ceil(size / 3) * 4 <= HOSTED.maxBase64Chars + 4 * 1024) {
+        // Just over: the tool's own refusal, which says where the file can be checked.
+        const refused = await verify;
+        expect(refused.isError).toBe(true);
+        expect(toolPayload(refused as never).error).toMatchObject({
+          code: 'INVALID_ARGUMENTS',
+          message: verifyTooLarge(HOSTED.maxBytes),
+        });
+        expect(verifyTooLarge(HOSTED.maxBytes)).toContain(VERIFY_NOTES.tooLargeForTool);
+      } else {
+        // Far over: the request does not fit the transport, so it never reaches the tool.
+        await expect(verify).rejects.toThrow();
+      }
+      expect(api.seen.length).toBe(before);
+    },
+  );
+
+  it.each(SIZES.filter((s) => s <= MAX_RETURNED_FILE_BYTES))(
+    'the flag is exactly what sess_verify’s own check takes, hosted and local (%i bytes)',
+    (size) => {
+      const content = pdfOf(size).toString('base64');
+      const file = { encoding: 'base64' as const, bytes: size, content };
+      const takes = (bounds: VerifyBounds) => {
+        try {
+          parseVerifyArgs({ content_base64: content }, bounds);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      expect(verifiableHere(file, HOSTED)).toBe(size <= 184_320);
+      expect(verifiableHere(file, HOSTED)).toBe(takes(HOSTED));
+      // A local server checks every file a result returns (it lists no sess_receipts of its own).
+      expect(verifiableHere(file, LOCAL_VERIFY_BOUNDS)).toBe(true);
+      expect(verifiableHere(file, LOCAL_VERIFY_BOUNDS)).toBe(takes(LOCAL_VERIFY_BOUNDS));
+      // Where sess_verify is not offered, nothing can be checked here.
+      expect(verifiableHere(file, undefined)).toBe(false);
+    },
+  );
+
+  it('a bundle is checkable here as text only within sess_verify’s text size; the note says so otherwise', async () => {
+    for (const [chars, here] of [
+      [HOSTED.maxContentChars, true],
+      [HOSTED.maxContentChars + 1, false],
+    ] as const) {
+      const { api, call } = await hosted([SCOPE, RECEIPTS_SCOPE]);
+      const event = evt();
+      const session = ses();
+      const head = JSON.stringify({ type: 'sess.decision-bundle', pad: '' });
+      const doc = { type: 'sess.decision-bundle', pad: 'x'.repeat(chars - head.length) };
+      const text = JSON.stringify(doc);
+      expect(text.length).toBe(chars);
+      api.replies.set(`GET /v1/sessions/${session}/events/${event}/bundle`, { json: doc });
+      const { payload } = await call({ operation: 'bundle', session_id: session, event_id: event });
+      expect(payload.file).toMatchObject({ encoding: 'utf8', content: text, verifiable_here: here });
+      expect(payload.note).toBe(
+        here
+          ? RECEIPTS_NOTES.bundle
+          : `${RECEIPTS_NOTES.bundle} ${RECEIPTS_NOTES.notCheckableHere('text', HOSTED)}`,
+      );
+      let takes = true;
+      try {
+        parseVerifyArgs({ content: text }, HOSTED);
+      } catch {
+        takes = false;
+      }
+      expect(takes).toBe(here);
+      await h!.close();
+      h = undefined;
+    }
+  });
+
+  it('where sess_verify is not offered, no returned file is checkable here, and the note says where to check it', async () => {
+    const { api, client, call } = await hosted([SCOPE, RECEIPTS_SCOPE], { verify: false });
+    expect((await client.listTools()).tools.map((t) => t.name)).not.toContain('sess_verify');
+    const event = evt();
+    api.replies.set(`GET /v1/evidence/records/${event}/pdf`, { bytes: pdfOf(1024) });
+    const { payload } = await call({ operation: 'pdf', event_id: event });
+    expect(payload.file).toMatchObject({ bytes: 1024, verifiable_here: false });
+    expect(payload.note).toBe(`${RECEIPTS_NOTES.pdf} ${RECEIPTS_NOTES.notCheckableHere('bytes', undefined)}`);
+    expect(payload.note).toContain('This connection cannot check receipts with sess_verify');
+  });
+
+  it('the tool itself flags a file by the sizes it is given, and without them never', async () => {
+    const reads: EvidenceReads = {
+      async read() {
+        return { status: 200, contentType: 'application/pdf', body: pdfOf(1024), over: false };
+      },
+    };
+    const tools = (verify?: VerifyBounds) =>
+      new ReceiptTools({ reads, ...(verify ? { verify } : {}), diagnostics: () => undefined });
+    const small = await tools(HOSTED).receipts({ operation: 'pdf', eventId: evt() });
+    expect(small.file?.verifiable_here).toBe(true);
+    const local = await tools(LOCAL_VERIFY_BOUNDS).receipts({ operation: 'pdf', eventId: evt() });
+    expect(local.file?.verifiable_here).toBe(true);
+    const none = await tools().receipts({ operation: 'pdf', eventId: evt() });
+    expect(none.file?.verifiable_here).toBe(false);
   });
 });
 

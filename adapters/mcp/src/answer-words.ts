@@ -288,6 +288,19 @@ export const CONNECTED_MESSAGES = {
     'This connection already started this agent from this address and cannot start it again. This call sent nothing.',
 } as const;
 
+/**
+ * Proposed, not signed: the one line for the agent to tell its owner when the answer is accepted
+ * and its file verified, but the file is larger than a hosted result returns. That size does not
+ * change on a repeat, so the line never asks for one (where `acceptedSummary`'s pending line does).
+ */
+export function fileTooLargeSummary(action: string, revision: number, size: number, limit: number): string {
+  return (
+    `Sess accepted the answer "${action}" to revision ${revision}. Its signed file was checked, but it is ${count(size)} bytes, larger than this connection returns (${count(limit)} bytes), so it is not here. ` +
+    'Repeating the call will not change that, so do not repeat it. Tell your owner what you answered and that its signed file could not be returned here. ' +
+    'To keep the signed file of answers this large, answer on your own computer with `npx @sess.si/sdk answer` or the local Sess server, which save it there.'
+  );
+}
+
 /** Which exports are signed and which are proposed. A test refuses an export in neither list. */
 export const WORDS = {
   signed: [
@@ -311,5 +324,6 @@ export const WORDS = {
     'startedSummary',
     'exchangeSummary',
     'CONNECTED_MESSAGES',
+    'fileTooLargeSummary',
   ] as string[],
 } as const;

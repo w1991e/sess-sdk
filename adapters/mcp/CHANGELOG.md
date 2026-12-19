@@ -43,6 +43,15 @@ before anything is sent.
   explicit range, at most 100 records). Sess's limits, range labels and restricted, deleted or
   unavailable states are returned as Sess gives them. A file is returned in the result up to
   512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
+  Each returned file says whether `sess_verify` on the same connection can check it as returned
+  (`verifiable_here`). On a hosted connection that is a PDF up to 180 KB or a bundle up to 40,960
+  characters; an export never. For a file it cannot check, the note says so and points to Verify
+  (https://sess.si/verify) or `npx @sess.si/sdk verify <file>` on your own computer, as
+  `sess_verify`'s own refusal of a file too large now does.
+- `sess_answer` on a hosted connection: when the answer is accepted and its signed file verified
+  but larger than a result returns (512 KiB), the file's status is `too_large`, with its size and
+  the bound, instead of `pending`. A repeat fetches the same file, so the result no longer asks
+  for one.
 - `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
   nothing there (`NOT_ANSWERABLE`).
 - `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission

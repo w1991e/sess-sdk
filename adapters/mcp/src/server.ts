@@ -267,7 +267,10 @@ export function buildToolServer({
         return failure(new AdapterError('NOT_ALLOWED', RECEIPT_MESSAGES.notAllowed));
       }
       try {
-        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal));
+        // Each returned file says whether this server's sess_verify takes it (its own sizes), and
+        // none can be where sess_verify is not offered.
+        const verify = verifier && (await verifying()) ? verifier.bounds : undefined;
+        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal, verify));
       } catch (error) {
         return toolFailure(name, error);
       }

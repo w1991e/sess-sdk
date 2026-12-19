@@ -409,6 +409,8 @@ describe('sess_answer words and wiring', () => {
       'startedSummary',
       'exchangeSummary',
       'CONNECTED_MESSAGES',
+      // Added: the accepted answer whose verified file is larger than a hosted result returns.
+      'fileTooLargeSummary',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
