@@ -322,4 +322,29 @@ describe('the declaration admits the approved note and nothing else', () => {
       expect(validate(read({ help: { what: 'w', [member]: 'x' } })), member).toBe(false);
     expect(validate(read({ help: { what: 1 } }))).toBe(false);
   });
+
+  it('declares agent_result: its three statuses, never signed or trusted, the card within Sess’s limits', () => {
+    const given = (result: unknown, extra: Record<string, unknown> = {}) =>
+      read({ agent_result: { status: 'given', signed: false, trusted: false, result, note: 'n', ...extra } });
+    const row = { label: 'l'.repeat(24), value: 'v'.repeat(200) };
+    const full = { title: 't'.repeat(60), text: 't'.repeat(280), rows: Array(8).fill(row) };
+    for (const status of ['none', 'not_available'])
+      expect(validate(read({ agent_result: { status, note: 'n' } }))).toBe(true);
+    expect(validate(given({ title: 'T' }))).toBe(true);
+    expect(validate(given(full))).toBe(true);
+    for (const bad of [
+      given(full, { signed: true }),
+      given(full, { trusted: true }),
+      given(full, { receipt: 'x' }),
+      given({ ...full, title: 't'.repeat(61) }),
+      given({ ...full, text: 't'.repeat(281) }),
+      given({ ...full, rows: Array(9).fill(row) }),
+      given({ ...full, rows: [] }),
+      given({ title: 'T', status: 'done' }),
+      read({ agent_result: { status: 'unknown', note: 'n' } }),
+      read({ agent_result: { status: 'none' } }),
+      read({ result: { title: 'T' } }),
+    ])
+      expect(validate(bad), JSON.stringify(bad).slice(0, 120)).toBe(false);
+  });
 });

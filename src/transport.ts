@@ -40,6 +40,12 @@ export interface Operation<T> {
   /** The `Origin` request header: a start is sent from its grant's audience origin. */
   origin?: string;
   /**
+   * A Sess link's JSON read: the version of that JSON this SDK asks for (`Sess-Link-Version`). A
+   * server that does not know the header ignores it; one that does not serve the version answers
+   * 406, which is final and never retried.
+   */
+  linkVersion?: 2;
+  /**
    * The SDK's own message for a definite refusal of this route, by `"<status> <code>"`, in place
    * of the generic one (never Sess's text).
    */
@@ -436,6 +442,7 @@ export class Transport {
     const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': this.#userAgent };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (op.origin !== undefined) headers.Origin = op.origin;
+    if (op.linkVersion !== undefined) headers['Sess-Link-Version'] = String(op.linkVersion);
     const statuses: readonly number[] = typeof op.status === 'number' ? [op.status] : [...op.status];
     let idempotencyKey: string | undefined;
     if (op.retry === 'mutation') {

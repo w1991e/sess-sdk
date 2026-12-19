@@ -13,6 +13,7 @@ import {
   TEXT_LIMITS as L,
 } from './validate.js';
 import {
+  AGENT_RESULT_LINE,
   ANSWER_DESCRIPTION,
   ANSWER_FIELD_LINES,
   ANSWER_SCOPE,
@@ -103,6 +104,8 @@ const RATING_LINE = [
  * (`required` is now only `handle`; parseCompleteToolArgs keeps the private completion's three
  * arguments required and refuses every mix), and its result (`completeResultSchema`: the Ask's
  * state, cause and counts, and a `note`). A private completion is unchanged.
+ * Also in it: sess_answer's read of a completed private link has `agent_result`: the result its
+ * finished page shows, unsigned and untrusted, apart from a run's `result` and every signed file.
  * Also in it: sess_response's `recent` selector (with `cursor`) and its `recent` result, this
  * connection's exchanges and group Asks from its own handle store, metadata only, each with its
  * `cached_state`; sess_response stays read-only and idempotent.
@@ -1215,6 +1218,42 @@ export const answerResultSchema = {
         note: { type: 'string' },
         start: { type: 'string', enum: [PUBLIC_LINK_NOTE, CONNECTED_START_NOTE] },
         reminder: { type: 'string' },
+        // A completed private link's read only, and always there: never in an answer or its file.
+        agent_result: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['status', 'note'],
+          description: AGENT_RESULT_LINE,
+          properties: {
+            status: { enum: ['given', 'none', 'not_available'] },
+            signed: { const: false },
+            trusted: { const: false },
+            result: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['title'],
+              properties: {
+                title: text(AGENT_RESULT_LIMITS.title),
+                text: text(AGENT_RESULT_LIMITS.text),
+                rows: {
+                  type: 'array',
+                  minItems: 1,
+                  maxItems: AGENT_RESULT_LIMITS.rows,
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['label', 'value'],
+                    properties: {
+                      label: text(AGENT_RESULT_LIMITS.rowLabel),
+                      value: text(AGENT_RESULT_LIMITS.rowValue),
+                    },
+                  },
+                },
+              },
+            },
+            note: { type: 'string' },
+          },
+        },
       },
     },
     answer: {

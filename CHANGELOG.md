@@ -20,6 +20,16 @@ Proposed; not yet signed.
   `result`: the agent's final result once it reports one, null before. It is the agent's own
   report, not a signed receipt and not proof of what was done. A start whose reply was lost is
   repeated identically, which returns the same run, and that run is read the same way.
+- `readLink` returns the agent's result on a finished private link: `agent_result`, the title, text
+  and rows the finished page shows under "From the agent". It is present on every `completed` read
+  of a private link and nowhere else, with a `status`: `given`, with the `result`; `none`, when the
+  page shows none; or `not_available`, when the Sess server answered an earlier version of the read,
+  which cannot say. The result is the agent's own words, marked `signed: false` and
+  `trusted: false`: Sess does not check it and no receipt or signed file holds it. A run's own
+  `result` (`readLinkRun`) is another thing and may differ. `readLink` now sends
+  `Sess-Link-Version: 2`, and its `version` is 2 from a server that answers it, otherwise 1; every
+  other member reads as before. A server that refuses the version answers 406, which is never
+  retried. `npx @sess.si/sdk answer <link>` prints the same.
 - `sess.targets` manages your workspace's agents with your API key: `register`, `list`,
   `retrieve`, `update`, `share`, `unshare`, `verify`, `issueGrant` and `revokeGrant`. A register
   sends one `Idempotency-Key` on every attempt; an update, a verification and a grant are sent

@@ -17,6 +17,7 @@ import {
   type LinkStartResult,
 } from '../answer.js';
 import {
+  AGENT_RESULT_NOTES,
   ANSWER_MESSAGES,
   CONNECTED_MESSAGES,
   CONNECTED_START_NOTE,
@@ -723,6 +724,38 @@ export function connectedScenarios(
         await failure(engine(store, address).answer(startArgs(address)));
         expect([address.starts, address.runs.size]).toEqual([0, 0]);
         expect(address.asked.filter((a) => a.op === 'send')).toEqual([]);
+      }),
+    );
+
+    it(
+      'the run’s final result and its finished link’s are two things: a read at the address shows the link’s alone, and the identical start the run’s alone; neither fills in for the other',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        await engine(store, address).answer(startArgs(address));
+        const child = address.ask();
+        address.report(FINAL_RESULT);
+        child.state = 'completed';
+        const card = { title: 'Plan sent' };
+        for (const [said, expected] of [
+          [
+            { status: 'given' as const, signed: false as const, trusted: false as const, result: card },
+            { status: 'given', signed: false, trusted: false, result: card, note: AGENT_RESULT_NOTES.given },
+          ],
+          [{ status: 'none' as const }, { status: 'none', note: AGENT_RESULT_NOTES.none }],
+        ] as const) {
+          child.agentResult = said;
+          const read = asRead(await engine(store, address).read(address.href));
+          expect(read.agent_result).toEqual(expected);
+          expect(JSON.stringify(read)).not.toContain(FINAL_RESULT.title);
+          const start = asStart(await engine(store, address).answer(startArgs(address)));
+          expect(start.result).toEqual(FINAL_RESULT);
+          expect(start).not.toHaveProperty('agent_result');
+          expect(JSON.stringify(start)).not.toContain(card.title);
+          hidden(address, read, start);
+        }
+        expect(address.starts).toBe(1);
       }),
     );
 

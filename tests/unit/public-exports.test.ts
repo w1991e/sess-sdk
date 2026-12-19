@@ -221,6 +221,8 @@ const ADDED = {
     'linkRun',
     'readLinkRun',
     'startLink',
+    // Unreleased: the agent's result on a finished private link's read, a type only.
+    'LinkAgentResult',
     // Unreleased: the independent check of a supplied receipt file (the connector's sess_verify).
     'CheckReceiptFileOptions',
     'ReceiptFileAnswer',

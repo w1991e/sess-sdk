@@ -42,6 +42,7 @@ export {
   waitLink,
 } from './links.js';
 export type {
+  LinkAgentResult,
   LinkAnswerAcknowledgment,
   LinkAnswerInput,
   LinkGrant,

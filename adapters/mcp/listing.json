@@ -25,7 +25,8 @@
         "listings/plugin/skills/ask-a-group/SKILL.md, closing a group early and finding a group question again in a new conversation: step 7 and the rule on sess_complete that points to it, and the sentences added to step 5 (sha256 c792ee05…; the signed bytes were 05232bf4…)",
         "src/close-words.ts, the whole file: sess_complete's close_group paragraph of its description, argument lines, notes and refusals, and the title it proposes in place of \"Finish the Sess exchange\" (not yet in use); sess_response's sentence on the one sess_complete call an Ask takes (src/tools.ts ASK_READ_RULE); and README.md under Tools: the sess_complete row and the paragraph on closing a group",
         "src/recent-words.ts, the whole file: sess_response's recent selector, its description sentences, argument and result lines and refusals, new and not yet signed; README.md: the recent paragraph under Tools and the one-profile-per-host sentence; and CHANGELOG.md's recent line",
-        "listings/plugin/skills/ask-a-person/SKILL.md, finding an exchange again in a new conversation: the paragraph under step 3 and the last rule's added sentence (sha256 2220add5…; the signed bytes were 1674497b…)"
+        "listings/plugin/skills/ask-a-person/SKILL.md, finding an exchange again in a new conversation: the paragraph under step 3 and the last rule's added sentence (sha256 2220add5…; the signed bytes were 1674497b…)",
+        "listings/plugin/skills/answer-a-link/SKILL.md, a finished link's agent_result: the sentences added to step 1 (sha256 67628697…; the signed bytes were 3ca54475…); and sess_answer's agent_result words, its notes and its schema line (src/answer-words.ts AGENT_RESULT_NOTES and AGENT_RESULT_LINE), with its README.md paragraph under Tools and CHANGELOG.md line"
       ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
@@ -265,7 +266,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda",
+            "sha256": "676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],

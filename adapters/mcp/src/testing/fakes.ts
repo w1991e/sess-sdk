@@ -119,6 +119,11 @@ export class FakeLink {
     properties: { note: { type: 'string' } },
   };
   help: Record<string, string> = { what: 'A question for you.', future_member: 'ignored' };
+  /**
+   * What a read says of the agent's result, as the SDK reads it; undefined: an SDK that does not
+   * read it. Returned in every state as set, so a test can also play a faulty read.
+   */
+  agentResult: LinkReadView['agentResult'];
   /** Accepted answer Events, by client event ID. */
   events: { commitment: string; request: AnswerRequest; question: string }[] = [];
   /** Every answer request that reached the fake, accepted or not. */
@@ -173,8 +178,10 @@ export class FakeLink {
   #read(link: string): LinkReadView {
     this.reads++;
     this.#mine(link);
-    if (this.state !== 'active') return { state: this.state, revision: this.revision };
+    const result = this.agentResult === undefined ? {} : { agentResult: structuredClone(this.agentResult) };
+    if (this.state !== 'active') return { state: this.state, revision: this.revision, ...result };
     return {
+      ...result,
       state: 'active',
       revision: this.revision,
       interaction: structuredClone(this.interaction),

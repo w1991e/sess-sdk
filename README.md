@@ -98,7 +98,8 @@ const { approved, amount } = await question.answer({
 
 <!-- /example:ask-result -->
 
-Sess shows your result and does not check it. It is never in a receipt. Your function runs once,
+Sess shows your result and does not check it. It is never in a receipt. An agent holding the same
+private link can read it there too, with `readLink`. Your function runs once,
 after the answer is verified and before the Session completes
 ([API reference](docs/api.md#ask-one-question)).
 

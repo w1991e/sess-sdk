@@ -68,13 +68,23 @@ const SIGNED = {
   // without the connector), signed 2026-12-16 (was 81c35f94…).
   // Changed expectation: the final bytes, signed 2026-12-17 (its four rules are A4_RULES, the file's
   // status said apart; was a9a90992…). Its header is unchanged.
-  'answer-a-link': '3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda',
+  // Changed expectation (the 0.12.0 bundle, a finished private link's agent_result): sentences added
+  // to step 1 on telling the owner the sender's agent's result as unsigned words, and never
+  // reporting "not available" as none. PROPOSED, not signed (copy.proposed.items); the signed bytes
+  // were 3ca54475…. Its header is unchanged.
+  'answer-a-link': '676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and PROPOSED, not
   // signed. copy.proposed.items names it, so check:listing reports it as an owner blocker.
   'connect-and-run-an-agent': '4f9bf8d9823af1293ad5eaace691779aa76aca6e4acac233879adb574483f2b8',
 } as const;
 /** The pinned skills whose words are not signed yet: each is named in copy.proposed.items. */
-const PROPOSED = ['ask-a-person', 'ask-a-group', 'keep-an-inbox', 'connect-and-run-an-agent'] as const;
+const PROPOSED = [
+  'ask-a-person',
+  'ask-a-group',
+  'keep-an-inbox',
+  'answer-a-link',
+  'connect-and-run-an-agent',
+] as const;
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);

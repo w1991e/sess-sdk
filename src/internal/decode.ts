@@ -3,6 +3,7 @@ import { parseFullRevisionEnvelope } from '../receipts/envelope.js';
 import type {
   AcceptedResponse,
   AddressNames,
+  AgentResult,
   Inbox,
   InboxAckResponse,
   InboxAnswers,
@@ -430,6 +431,31 @@ function agentResult(value: unknown): void {
     string(row.label, undefined, AGENT_RESULT_LIMITS.rowLabel);
     string(row.value, undefined, AGENT_RESULT_LIMITS.rowValue);
   }
+}
+/**
+ * The agent's result on a finished private link's read (version 2 of the link's JSON), as its closed
+ * schema has it: no member but `title`, `text` and `rows` (`label` and `value`), every string within
+ * its limit and with a character that is not white space. The strings are kept exactly as sent.
+ */
+export function linkResult(value: unknown): AgentResult {
+  const L = AGENT_RESULT_LIMITS;
+  const closed = (v: Record<string, unknown>, names: readonly string[]) => {
+    if (Object.keys(v).some((name) => !names.includes(name))) protocol();
+  };
+  const v = object(value);
+  closed(v, ['title', 'text', 'rows']);
+  const result: AgentResult = { title: string(v.title, /\S/, L.title) };
+  if (v.text !== undefined) result.text = string(v.text, /\S/, L.text);
+  if (v.rows !== undefined) {
+    const rows = array(v.rows);
+    if (!rows.length || rows.length > L.rows) protocol();
+    result.rows = rows.map((item) => {
+      const row = object(item);
+      closed(row, ['label', 'value']);
+      return { label: string(row.label, /\S/, L.rowLabel), value: string(row.value, /\S/, L.rowValue) };
+    });
+  }
+  return result;
 }
 export function decodeSession(value: unknown, expectedId: string): Session {
   const v = object(value);
