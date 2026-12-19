@@ -303,7 +303,7 @@ receipts on; a local server never lists it. It reads with the connection's own p
 with an API key. A receipt records what Sess accepted, not who answered. `list` is metadata only;
 `bundle` is one decision; `pdf` is the PDF of the whole session, every answered round of it;
 `export` needs a range (`accepted_from` and `accepted_to`, or `from_sequence` and
-`to_sequence`) and returns at most 100 records. A file over 512 KiB is not returned
+`to_sequence`) and returns 100 records or fewer. A file over 512 KiB is not returned
 (`state: "too_large"`), and nothing is kept for later.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`

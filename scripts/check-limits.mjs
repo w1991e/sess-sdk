@@ -108,8 +108,7 @@ const FILES = {
       [S`the limit is (\d+)\. Shorten it to at most (\d+) characters\.",`, ['fieldLabel', 'fieldLabel']],
       [S`"limit": (\d+),\s+"length": 52`, ['fieldLabel']],
     ],
-    // sess_receipts' export: a record count, not a Surface text limit.
-    other: [S`at most 45 seconds`, S`at most once per`, S`at most 100 records`],
+    other: [S`at most 45 seconds`, S`at most once per`],
   },
   'adapters/openclaw/README.md': {
     rules: [
