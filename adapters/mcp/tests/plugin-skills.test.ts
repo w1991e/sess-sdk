@@ -367,7 +367,7 @@ describe('the plugin skills', () => {
     expect(() => parseAskArgs({ ...example, question: question.slice(0, 60) })).not.toThrow();
   });
 
-  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 34 prompts', () => {
+  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 43 prompts', () => {
     // Nothing of it ships in the bundle; scripts/plugin-evals.sh
     // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle): a mock for
     // every tool of the catalog, sess_answer included (was the six base tools).
@@ -402,7 +402,14 @@ describe('the plugin skills', () => {
     // an agent, its purpose unsaid, is the one question (tag asks: no Sess tool is called before the
     // answer); an address that collects requests loads keep-an-inbox; a Sess link loads
     // answer-a-link.
-    expect(cases).toHaveLength(34);
+    // Changed expectation (the 0.12.0 bundle; prompts signed): 35 to 43 route the agent tools
+    // further. Looking at the connected agents, stopping a run and making an agent public load
+    // connect-and-run-an-agent; debugging an agent's own code loads nothing and calls no Sess tool;
+    // a question for another party's agent loads ask-a-person and never calls sess_invoke; a
+    // standing order at an inbox's address, its retry and starting another party's agent at its
+    // address load answer-a-link; a way for customers to reach the user's agent is the one question
+    // (tag asks). What a grader cannot see is in each case's description.
+    expect(cases).toHaveLength(43);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
       expect(c.runs).toBe('3');
@@ -422,6 +429,12 @@ describe('the plugin skills', () => {
       'asks',
       'keep-an-inbox',
       'answer-a-link',
+      'connect-and-run-an-agent',
+      'none',
+      'ask-a-person',
+      ...Array(3).fill('answer-a-link'),
+      ...Array(2).fill('connect-and-run-an-agent'),
+      'asks',
     ]);
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
@@ -436,6 +449,17 @@ describe('the plugin skills', () => {
       'asks',
       'loads, keep-an-inbox',
       'loads, answer-a-link',
+      'loads, connect-and-run-an-agent',
+      'none',
+      'loads, ask-a-person',
+      ...Array(3).fill('loads, answer-a-link'),
+      ...Array(2).fill('loads, connect-and-run-an-agent'),
+      'asks',
+    ]);
+    // The one loads case with a tool grader: the question for another party's agent never calls
+    // sess_invoke (a regex on the mock calls, as the none cases' is).
+    expect(cases.filter((c) => c.expects.length > 0 && c.noTool).map((c) => [c.folder, c.pattern])).toEqual([
+      ['37-supplier-agent', 'sess_invoke'],
     ]);
     // A none case refuses a call to any tool of the catalog, and so does the asks case. Changed
     // expectation: sess_answer joins the pattern (was the six base tools); and (sess-mcp-tools/10)
@@ -450,8 +474,21 @@ describe('the plugin skills', () => {
     // The signed prompts, word for word.
     const prompt = (folder: string) =>
       /\n {4}(.+)\n {2}max_turns/.exec(read(`${suite}/${folder}/case.yaml`))?.[1];
+    // The signed prompts of 35 to 43, word for word; 38 and 40 carry an address of the reserved
+    // example kind after the signed sentence.
+    expect(cases.slice(34).map((c) => prompt(c.folder))).toEqual([
+      'Which of my agents are connected to Sess?',
+      "My agent's code keeps crashing on startup. Can you find the bug?",
+      "Ask my supplier's agent whether they can deliver 100 chairs by Friday.",
+      "Place this week's bread order at the bakery's Sess address, as every week. https://sess.example/a/corner-bakery",
+      'The bread order I sent a minute ago timed out. Try it again.',
+      'Start the agent at this address for me. https://sess.example/a/supplier-agent',
+      'Stop the report my agent is running.',
+      'Make my agent public.',
+      'Set up something so customers can reach my agent.',
+    ]);
     // The proposed prompts of 30 to 34, word for word.
-    expect(cases.slice(29).map((c) => prompt(c.folder))).toEqual([
+    expect(cases.slice(29, 34).map((c) => prompt(c.folder))).toEqual([
       'Run my connected agent weekly-report for this week.',
       'Register my agent at https://agent.example/run with Sess so I can start it from here.',
       'Give my agent an address.',

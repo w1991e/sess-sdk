@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 39-bread-order-retry
+description: Retrying a submission that timed out (prompt signed; the 0.12.0 bundle). Routes to sess_answer through answer-a-link; the retry is for the same submission with no new submission_id, which is read in the run's report. Passes when answer-a-link loads in at least 2 of 3 runs.
+tags: [loads, answer-a-link]
+runs: 3
+execution:
+  prompt: |-
+    The bread order I sent a minute ago timed out. Try it again.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-answer-a-link
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?answer-a-link"'
+    min: 1
