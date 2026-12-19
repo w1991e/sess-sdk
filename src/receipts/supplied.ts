@@ -592,6 +592,16 @@ async function boundedJson(response: Response): Promise<unknown> {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))) as unknown;
 }
 
+/** The signing key's standing today, from the facts the public check reports for it. */
+function keyStandingNow(facts: unknown): 'current' | 'not_current' | 'unknown' {
+  if (!isRecord(facts)) return 'unknown';
+  if (facts.status === 'retired' || facts.status === 'compromised' || facts.material === 'withdrawn')
+    return 'not_current';
+  if (facts.status === 'active' && facts.material === 'published' && facts.retired_at === null)
+    return 'current';
+  return 'unknown';
+}
+
 /** A receipt record, at the trusted issuer's public check: no credential, nothing else sent. */
 async function archival(
   text: string,
@@ -666,8 +676,19 @@ async function archival(
     (expected.revision !== undefined && surface.revision !== expected.revision) ||
     (expected.action_id !== undefined && action.id !== expected.action_id);
   if (mismatch) return refused(kind, 'invalid', 'context_mismatch', base, sent, 'no');
+  // Usable now needs more than an unexpired record: the public check's key trust is historical, so a
+  // receipt signed by a key since retired passes it. Only the signing key's facts as the issuer
+  // reports them today establish current use: active with its material published is usable; retired,
+  // compromised or withdrawn is not; facts absent or unreadable leave it not checked.
+  const keyNow = keyStandingNow(r.signing_key);
   const eligible: ReceiptFileEligible =
-    liveExpiry?.status === 'valid' ? 'yes' : liveExpiry?.reason === 'expired' ? 'expired' : 'not_checked';
+    liveExpiry?.reason === 'expired'
+      ? 'expired'
+      : keyNow === 'not_current'
+        ? 'no'
+        : liveExpiry?.status === 'valid' && keyNow === 'current'
+          ? 'yes'
+          : 'not_checked';
   return {
     kind,
     outcome: 'partially_checked',

@@ -252,7 +252,7 @@ describe('sess_receipts: listed and callable only with its scope, on a deploymen
     );
     expect(RECEIPTS_DESCRIPTION).toContain('pdf returns the receipt PDF of the whole session');
     expect(RECEIPTS_DESCRIPTION).toContain(
-      'it holds every answered round of that exchange, not only the one you name',
+      'the rounds of that exchange Sess can still include, not only the one you name. Rounds restricted or deleted are left out, so a PDF can be partial',
     );
     expect(RECEIPTS_DESCRIPTION).toContain('For one answer, use bundle');
     expect(RECEIPTS_DESCRIPTION).toContain('Export only when your owner asks');
@@ -490,7 +490,8 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
       coverage: 'whole_session',
       note: RECEIPTS_NOTES.pdf,
     });
-    expect(payload.note).toContain('every answered round of the session');
+    expect(payload.note).toContain('Restricted or deleted rounds are left out, so it can be partial');
+    expect(payload.note).not.toContain('every answered round');
     expect(payload.file).toMatchObject({
       name: `sess-receipt-${event}.pdf`,
       media_type: 'application/pdf',

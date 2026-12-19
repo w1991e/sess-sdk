@@ -1740,7 +1740,7 @@ export const receiptsResultSchema = {
     coverage: {
       enum: ['one_decision', 'whole_session', 'range'],
       description:
-        'What a file covers. whole_session: every answered round of the session, not only the one named.',
+        'What a file covers. whole_session: the rounds of the session Sess can still include, not only the one named; restricted or deleted rounds are left out.',
     },
     code: { type: 'string', description: "Sess's code for the receipt's state." },
     reason: { type: 'string' },

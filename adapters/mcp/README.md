@@ -301,7 +301,7 @@ Also in 0.12.0, not yet published: `sess_receipts` (Read and export your receipt
 listed only on a hosted connection that holds `sess:receipts`, where its host has turned reading
 receipts on; a local server never lists it. It reads with the connection's own permission and never
 with an API key. A receipt records what Sess accepted, not who answered. `list` is metadata only;
-`bundle` is one decision; `pdf` is the PDF of the whole session, every answered round of it;
+`bundle` is one decision; `pdf` is the PDF of the whole session, the rounds Sess can still include (restricted or deleted ones are left out, so it can be partial);
 `export` needs a range (`accepted_from` and `accepted_to`, or `from_sequence` and
 `to_sequence`) and returns 100 records or fewer. A file over 512 KiB is not returned
 (`state: "too_large"`), and nothing is kept for later.

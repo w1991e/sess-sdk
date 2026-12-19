@@ -721,6 +721,17 @@ describe('a receipt record (archival envelope)', () => {
     },
     evidence: [],
   });
+  const activeKey = {
+    kid: 'k',
+    status: 'active',
+    activated_at: '2026-01-01T00:00:00.000Z',
+    retired_at: null,
+    compromised_from: null,
+    compromise_published_at: null,
+    material: 'published',
+    withdrawn_at: null,
+  };
+  const retiredKey = { ...activeKey, status: 'retired', retired_at: '2026-12-10T00:00:00.000Z' };
   const answer = (over: Record<string, unknown> = {}) =>
     Response.json({
       checked_at: new Date().toISOString(),
@@ -742,7 +753,7 @@ describe('a receipt record (archival envelope)', () => {
         accepted_at: '2026-12-01T00:00:00.000Z',
         action: { id: 'approve' },
       },
-      signing_key: null,
+      signing_key: activeKey,
       ...over,
     });
 
@@ -797,11 +808,52 @@ describe('a receipt record (archival envelope)', () => {
       outcome: 'unsupported',
     });
     expect(await run(new Response('not json', { status: 200 }))).toMatchObject({ outcome: 'unavailable' });
+    expect(
+      await run(
+        answer({
+          signing_key: retiredKey,
+          live_expiry: { status: 'invalid', reason: 'expired', expires_at: null },
+        }),
+      ),
+    ).toMatchObject({ eligible_now: 'expired' });
     const mismatch = await check(
       { content: text, expected: { session_id: 'ses_other' } },
       network((url) => (url === archivalUrl() ? answer() : undefined)),
     );
     expect(mismatch.v).toMatchObject({ outcome: 'invalid', reason: 'context_mismatch' });
+  });
+
+  it('an unexpired record signed by a key since retired is genuine but not usable now, and the result says so', async () => {
+    const text = json(await envelope());
+    const run = async (r: Response) =>
+      (
+        await check(
+          { content: text },
+          network((url) => (url === archivalUrl() ? r : undefined)),
+        )
+      ).v;
+    // The public check's key trust is historical: valid for a retired signer, unexpired.
+    const retired = await run(answer({ signing_key: retiredKey }));
+    expect(retired).toMatchObject({
+      outcome: 'partially_checked',
+      genuine_at_signing: 'yes',
+      eligible_now: 'no',
+    });
+    expect(retired.answers[0]).toMatchObject({ genuine_at_signing: 'yes', eligible_now: 'no' });
+    expect(retired.summary).toContain(VERIFY_NOTES.notUsable);
+    for (const facts of [
+      { ...activeKey, status: 'compromised', compromised_from: '2026-12-01T00:00:00.000Z' },
+      { ...activeKey, material: 'withdrawn', withdrawn_at: '2026-12-11T00:00:00.000Z' },
+    ])
+      expect(await run(answer({ signing_key: facts }))).toMatchObject({ eligible_now: 'no' });
+    // No key facts, or facts it cannot read: current use is not established.
+    for (const facts of [null, { kid: 'k' }, 'active'])
+      expect(await run(answer({ signing_key: facts }))).toMatchObject({
+        genuine_at_signing: 'yes',
+        eligible_now: 'not_checked',
+      });
+    // Only an active, published key with an unexpired record is usable now.
+    expect(await run(answer())).toMatchObject({ eligible_now: 'yes' });
   });
 });
 
