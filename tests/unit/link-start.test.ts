@@ -11,7 +11,8 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type { components } from '../../src/generated/openapi.js';
 import {
   answer,
   answerLink,
@@ -22,6 +23,7 @@ import {
   readLinkRun,
   SessError,
   startLink,
+  type LinkRunRead,
   type LinkRunState,
 } from '../../src/index.js';
 import { json } from '../fixtures/api.js';
@@ -94,6 +96,8 @@ function connectedSess(
   const revoked = new Set<string>();
   let lose = over.lose ?? 0;
   let state: LinkRunState = over.exchange ?? 'pending';
+  /** The agent's final result as Sess holds it: null until the agent reports one. */
+  let result: Record<string, unknown> | null = null;
   const childLink = `${ORIGIN}/n/${'C'.repeat(22)}`;
   const fetch = vi.fn(async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const url = String(input);
@@ -157,7 +161,7 @@ function connectedSess(
           created_at: '2026-12-18T00:00:00.000Z',
           expires_at: '2026-12-18T01:00:00.000Z',
           finished_at: null,
-          result: null,
+          result,
           exchange: state === 'ready' ? { state, link: childLink, surface_revision: 1 } : { state },
         });
       }
@@ -174,6 +178,8 @@ function connectedSess(
     starts: () => calls.filter((c) => c.method === 'POST').length,
     revokeAll: () => runs.forEach((_, k) => revoked.add(k)),
     set: (next: LinkRunState) => (state = next),
+    /** The agent reports its final result (as `POST /v1/invocations/{id}/result` records it). */
+    report: (value: Record<string, unknown>) => (result = value),
   };
 }
 
@@ -540,7 +546,8 @@ describe('AL-21 readLinkRun', () => {
   it('refuses a ready link off the address’s origin, a link outside ready, another run’s body, and an unusable apiOrigin', async () => {
     const run = linkRun(runId(7), `sess_pc_${'r'.repeat(43)}`);
     const body = (exchange: unknown, id = runId(7)) => ({
-      fetch: (async () => json({ id, status: 'dispatched', exchange })) as typeof globalThis.fetch,
+      fetch: (async () =>
+        json({ id, status: 'dispatched', result: null, exchange })) as typeof globalThis.fetch,
       maxRetries: 0,
     });
     for (const [exchange, id] of [
@@ -559,7 +566,7 @@ describe('AL-21 readLinkRun', () => {
       readLinkRun(ADDRESS, run, { ...body({ state: 'pending' }), apiOrigin: 'http://api.sess.example' }),
     ).rejects.toMatchObject({ code: 'INVALID_API_ORIGIN' });
     const local = vi.fn(async () =>
-      json({ id: runId(7), status: 'admitted', exchange: { state: 'pending' } }),
+      json({ id: runId(7), status: 'admitted', result: null, exchange: { state: 'pending' } }),
     );
     await readLinkRun(ADDRESS, run, {
       fetch: local as unknown as typeof globalThis.fetch,
@@ -569,5 +576,73 @@ describe('AL-21 readLinkRun', () => {
     expect(String((local.mock.calls[0] as unknown[])[0])).toBe(
       `https://api.other.example/v1/invocations/${runId(7)}`,
     );
+  });
+});
+
+describe('AL-22 readLinkRun: the agent’s final result', () => {
+  const RESULT = { title: 'Your weekend', rows: [{ label: 'Saturday', value: 'Lakes' }] };
+
+  it('is null until the agent reports one, then that object, in every state of the exchange, ready included', async () => {
+    const s = connectedSess();
+    const { run } = await startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 });
+    const before = await readLinkRun(ADDRESS, run, { fetch: s.fetch, maxRetries: 0 });
+    expect(before.data.result).toBeNull();
+    expect(before.data.exchange).toEqual({ state: 'pending' });
+    s.report(RESULT);
+    for (const state of ['finished', 'failed', 'ready'] as const) {
+      s.set(state);
+      const { data } = await readLinkRun(ADDRESS, run, { fetch: s.fetch, maxRetries: 0 });
+      expect(data.result).toEqual(RESULT);
+      expect(data.exchange.state).toBe(state);
+    }
+    // Only reads: the one start, nothing else sent.
+    expect(s.starts()).toBe(1);
+    hidden(before, run.credential);
+  });
+
+  it('never invents one: a body without result, or with a result that is not an object, is a protocol error', async () => {
+    const run = linkRun(runId(7), `sess_pc_${'r'.repeat(43)}`);
+    const read = (body: Record<string, unknown>) =>
+      readLinkRun(ADDRESS, run, {
+        fetch: (async () =>
+          json({
+            id: runId(7),
+            status: 'completed',
+            exchange: { state: 'finished' },
+            ...body,
+          })) as typeof globalThis.fetch,
+        maxRetries: 0,
+      });
+    for (const body of [{}, { result: [] }, { result: 'done' }, { result: 1 }, { result: true }])
+      await expect(read(body)).rejects.toMatchObject({ kind: 'protocol' });
+    await expect(read({ result: null })).resolves.toMatchObject({ data: { result: null } });
+  });
+
+  it('after a lost start reply: the identical start returns the same run, and its read carries the result; no second start beyond the identical one', async () => {
+    const s = connectedSess({ lose: 1 });
+    const lost = await startLink(
+      ADDRESS,
+      { surface_revision: 3 },
+      { fetch: s.fetch, dir, maxRetries: 0 },
+    ).catch((x: unknown) => x as SessError);
+    expect(lost).toMatchObject({ kind: 'unknown_outcome' });
+    // Meanwhile the agent ran and reported its result.
+    s.report(RESULT);
+    s.set('finished');
+    const again = await startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 });
+    const { data } = await readLinkRun(ADDRESS, again.run, { fetch: s.fetch, maxRetries: 0 });
+    expect(data.result).toEqual(RESULT);
+    expect(data.exchange).toEqual({ state: 'finished' });
+    expect(s.runs.size, 'one run').toBe(1);
+    const posts = s.calls.filter((c) => c.method === 'POST');
+    expect(posts, 'the start and its identical resend only').toHaveLength(2);
+    expect(JSON.stringify(posts[1]!.body)).toBe(JSON.stringify(posts[0]!.body));
+    hidden(data, again.run.credential);
+  });
+
+  it('is typed as the published contract’s InvocationResponse.result', () => {
+    expectTypeOf<LinkRunRead['result']>().toEqualTypeOf<
+      components['schemas']['InvocationResponse']['result']
+    >();
   });
 });

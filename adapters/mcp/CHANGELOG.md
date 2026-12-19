@@ -102,7 +102,11 @@ before anything is sent.
   `failed`, `cancelled`, `expired`, `revoked` or `unavailable`. Once the agent asks its first
   question, the same address reads and answers it as any question. When the start's outcome is not
   known, only the identical call is repeated, and it never starts the agent twice; after its record
-  is purged, this connection cannot start that agent again from that address.
+  is purged, this connection cannot start that agent again from that address. `start` and
+  `exchange` carry `result`, the agent's final result as the run read gave it (null until it
+  reports one, at most 16,384 bytes); the identical start repeated later reads the run again and
+  sends nothing. A final result is the agent's own report, not a signed receipt and not proof of
+  what was done.
 - `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
   `start` note has a second value, for an agent's address. Its only new input is `submission_id`,
   above; a start needs none.
