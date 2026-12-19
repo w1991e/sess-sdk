@@ -25,11 +25,14 @@ export const ANSWER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_ANSWER_RECORD_BYTES = 256 * 1024;
 /**
  * The local store's bound on the answer records it keeps per profile (reads, intents, admission
- * facts and associations, every generation counted, so it errs towards full). New work (a public
- * card's new read, a new decision) is refused at `MAX_ANSWER_RECORDS - ANSWER_RECOVERY_HEADROOM`,
- * before anything is sent; only a private link's new read (a started exchange's included) may use
- * the headroom, up to the bound. Nothing is evicted to make room: only records past their existing
- * retention are removed first, and a public start's admission fact at an inbox address never is.
+ * facts and associations, every generation counted, so it errs towards full), named submissions
+ * and calls without one alike. New work (a public card's new read, a new decision) is taken only
+ * when every record it adds fits within `MAX_ANSWER_RECORDS - ANSWER_RECOVERY_HEADROOM` (the
+ * admission threshold), and is refused before anything is sent otherwise; only a private link's new
+ * read (a started exchange's included) may use the headroom, and never past the bound. A call that
+ * adds no record (a repeat, a recovery) is never refused for room. Nothing is evicted to make room:
+ * only records past their existing retention are removed first, and a public start's admission
+ * fact at an inbox address never is.
  */
 export const MAX_ANSWER_RECORDS = 20_000;
 /** The part of `MAX_ANSWER_RECORDS` that only a private link's new read may use. */
@@ -172,10 +175,17 @@ export interface AgentRun {
 export const INVOCATION_ID = /^inv_[0-9A-HJKMNP-TV-Z]{26}$/;
 export const PARTICIPANT_CREDENTIAL = /^sess_pc_[A-Za-z0-9_-]{43}$/;
 
-/** True for a read of a connected agent's Start card: a public card whose one action is `start`, with no fields. */
-export function agentCard(read: Pick<LinkReadRecord, 'door' | 'state' | 'actions' | 'fields'>): boolean {
+/**
+ * True for a read of a connected agent's Start card: one saved with `agent` (Sess said so, and the
+ * SDK classified it), a public card whose one action is `start`, with no fields. The shape is
+ * checked as well, never instead: a read without `agent` is never one, whatever it looks like.
+ */
+export function agentCard(
+  read: Pick<LinkReadRecord, 'door' | 'state' | 'actions' | 'fields'> & { agent?: unknown },
+): boolean {
   const properties = read.fields?.properties;
   return (
+    read.agent === true &&
     read.door === 'public' &&
     read.state === 'active' &&
     read.actions.length === 1 &&
@@ -205,6 +215,12 @@ export interface LinkReadRecord {
   readAt: string;
   /** `public`: a public link's card (its answer starts an exchange). Never on a private link's read. */
   door?: 'public';
+  /**
+   * A connected agent's Start card: the read said `address_kind: "agent"` and the SDK classified
+   * it as a Start card. Only with `door`, and only on a Start card's shape. A read saved without it
+   * (every inbox's, and every read an earlier version saved) is never answered as a start.
+   */
+  agent?: true;
   /**
    * Set by the store, in the same step that admitted the intent made on this read
    * (`claimIntent`). A consumed read admits nothing again: only a later read does. It is kept no
@@ -578,8 +594,6 @@ function checkOccurrence(r: Record<string, unknown>): void {
     !str(r.occurrence, OCCURRENCE) ||
     r.door !== 'public' ||
     r.agent !== undefined ||
-    (r.type === 'sess.answer-read' &&
-      agentCard(r as unknown as Pick<LinkReadRecord, 'door' | 'state' | 'actions' | 'fields'>)) ||
     r.linkDigest !== occurrenceDigest(r.inbox, r.occurrence)
   )
     corrupt();
@@ -723,6 +737,12 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   } else if (r.questionDigest !== undefined || r.fields !== undefined || r.actions.length !== 0) corrupt();
   if (!str(r.readAt, INSTANT)) corrupt();
   if (r.door !== undefined && r.door !== 'public') corrupt();
+  // A connected agent's Start card only, as it was saved: `true`, on its shape.
+  if (
+    r.agent !== undefined &&
+    !agentCard(r as unknown as Pick<LinkReadRecord, 'door' | 'state' | 'actions' | 'fields' | 'agent'>)
+  )
+    corrupt();
   if (r.consumed !== undefined && r.consumed !== true) corrupt();
   checkOccurrence(r);
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
@@ -1803,7 +1823,12 @@ export class ProfileAnswerStore implements AnswerStore {
     if ((await this.#records()) + grows <= limit) return;
     await this.#prune();
     if ((await this.#records()) + grows <= limit) return;
-    throw new AdapterError('STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsFull(this.#maxRecords));
+    throw new AdapterError(
+      'STATE_STORE_FULL',
+      newWork
+        ? UNSIGNED_MESSAGES.answerRecordsFull(limit, this.#maxRecords)
+        : UNSIGNED_MESSAGES.answerRecordsCeiling(this.#maxRecords),
+    );
   }
 
   /**
@@ -1835,12 +1860,22 @@ export class ProfileAnswerStore implements AnswerStore {
           // the longer). A refused one was no start: its fact, if a crash left one, goes with it.
           if (intent.door === 'public') {
             const admission = this.#admissionPath(intent.key);
+            const parent = parentAdmissionOf(intent);
+            // Replacing the intent by two facts it lacks (a crash left neither) adds a record:
+            // never past the bound. Then the intent is kept, as it is, until there is room.
+            if (
+              intent.state !== 'refused' &&
+              !existsSync(admission) &&
+              parent !== undefined &&
+              !existsSync(this.#admissionPath(parent.key)) &&
+              (await this.#records()) >= this.#maxRecords
+            )
+              continue;
             if (intent.state === 'refused') await rm(admission, { force: true });
             else if (!existsSync(admission)) {
               await atomicWrite(admission, this.#admitted, JSON.stringify(admissionOf(intent)));
             }
             // A named start's inbox fact, written with its claim, is never removed (here or anywhere).
-            const parent = parentAdmissionOf(intent);
             if (parent && !existsSync(this.#admissionPath(parent.key)))
               await atomicWrite(this.#admissionPath(parent.key), this.#admitted, JSON.stringify(parent));
           }

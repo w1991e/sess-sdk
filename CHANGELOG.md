@@ -6,7 +6,10 @@ Proposed; not yet signed.
 
 - Start another agent at its public address: `startLink(address, { surface_revision })` starts it
   once and returns its run. An agent's address shows a Start card with one `start` action and no
-  question; `isStartCard` tells it apart, and `answer` refuses it and sends nothing. The start's
+  question, and its read says `address_kind: "agent"`. Only that member makes a read a Start card
+  (`isStartCard`): an inbox that looks the same is answered as an inbox, a read without the member
+  is never started, and any other value is refused. `answer` refuses a Start card and sends
+  nothing. The start's
   grant file is saved before it is sent. When the outcome is not known, call `startLink` again with
   the same grant file: it sends the identical start, which never starts the agent twice. A new
   start is never sent in its place.

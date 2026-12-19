@@ -48,6 +48,8 @@ export interface LinkSdk {
     answer: { surface_revision: number; action_id: string; data: JsonObject; grant: Grant },
     options?: Options,
   ): Promise<{ data: { surface_revision: number; link?: string; run?: Run } }>;
+  /** A connected agent's Start card, by the read's `address_kind` (an SDK with `RUN_EXPORTS`). */
+  isStartCard?(read: Record<string, unknown>): boolean;
   /** A connected agent's run (an SDK with `RUN_EXPORTS`). */
   linkRun?(invocationId: string, credential: string): Run;
   readLinkRun?(
@@ -99,6 +101,11 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
         // A public link's card names its start (LT-J8): its answer starts an exchange.
         if (typeof view.help.start === 'string') view.door = 'public';
       }
+      // A connected agent's address: Sess's statement as the SDK decoded it (any other value was
+      // refused there), and the SDK's own classification, the only one sess_answer acts on. An SDK
+      // without `isStartCard` classifies nothing: then no read is a Start card and nothing starts.
+      if (data.address_kind !== undefined) view.addressKind = data.address_kind as 'agent';
+      if (typeof api.isStartCard === 'function' && api.isStartCard(data) === true) view.startCard = true;
       if (data.state === 'active') {
         view.interaction = data.interaction as JsonObject;
         view.responseSchema = data.response_schema as JsonObject;

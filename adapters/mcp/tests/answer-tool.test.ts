@@ -419,6 +419,8 @@ describe('sess_answer words and wiring', () => {
       'submissionSpent',
       'unnamedUnfinished',
       'answerRecordsFull',
+      // Added (the local capacity ruling): the absolute bound, apart from the admission threshold.
+      'answerRecordsCeiling',
     ]);
     expect(words.PROPOSED_MESSAGES).toEqual({
       notFoundRefused: 'Sess refused the answer: this link is unavailable.',

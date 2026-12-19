@@ -1035,7 +1035,9 @@ export async function answer(
         code: 'ACTION_NOT_FOUND',
         outcome: 'not_sent',
       });
-    if (path.startsWith('/a/') && isStartCard(read)) throw startCard();
+    // Only Sess's `address_kind` says an address starts an agent: such a read is never answered
+    // here, and one that is no Start card is not acted on at all.
+    if (read.address_kind === 'agent') throw isStartCard(read) ? startCard() : unclearAgentCard();
     if (read.help?.start !== undefined) run.public = true;
     stored = await createGrant(run, jsonDigest(read.interaction));
   }
@@ -1100,6 +1102,12 @@ const startCard = () =>
       code: 'START_CARD',
     },
   );
+
+/** An agent's address whose read is not a Start card this version knows: nothing is answered or started. */
+const unclearAgentCard = () =>
+  new SessError('protocol', 'This agent’s address did not read as a Start card. Nothing was sent.', {
+    outcome: 'not_sent',
+  });
 
 /** What a start decides: the Start card's revision, as it was read. */
 export interface StartInput {
@@ -1204,6 +1212,9 @@ export async function startLink(
           outcome: 'not_sent',
         },
       );
+    // Only Sess's `address_kind` makes a read a Start card: without it (an inbox, or a Sess that
+    // does not say) nothing is started, whatever the read looks like.
+    if (read.address_kind === 'agent' && !isStartCard(read)) throw unclearAgentCard();
     if (!isStartCard(read))
       throw configuration(
         'This link is not an agent’s Start card. Answer it with answer. Nothing was sent.',

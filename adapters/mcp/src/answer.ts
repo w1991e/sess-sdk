@@ -74,6 +74,17 @@ export interface LinkReadView {
   /** `public`: a public link's card (an Ask's link or an inbox's address): its answer starts an exchange. */
   door?: 'public';
   /**
+   * `agent`: Sess's own statement that the address read is a connected agent's (the read's
+   * `address_kind`, as the SDK decoded it). Absent on every other read.
+   */
+  addressKind?: 'agent';
+  /**
+   * The SDK's classification of the read as a connected agent's Start card (its `isStartCard`,
+   * which needs `address_kind`). The only thing that makes a read a Start card here: never the
+   * address's form, help, wording, labels, revision or actions.
+   */
+  startCard?: true;
+  /**
    * An inbox address's read only: the held address Sess read it by (the SDK's checked
    * `meta.heldAddressPath`), required there: `/a/` and the stored name. Never in a result.
    */
@@ -814,21 +825,33 @@ export class LinkAnswering {
     // A public card: an inbox's address always; an Ask's /n/ link says so in its read. A
     // continuation is a private exchange's read, never a card.
     const card = !link.continued && (view.door === 'public' || ADDRESS_PATH.test(link.path));
-    // A connected agent's Start card (an address with no question: one action, `start`, no fields)
-    // is at its agent's binding version; every other public card is at revision 1.
+    // A connected agent's Start card is what the SDK classifies as one (Sess's `address_kind`),
+    // at an address; the shape (one action, `start`, no fields) is checked as well, never instead.
+    // A read without Sess's statement is never a Start card, whatever it looks like (an inbox's
+    // question can look the same). A read that says `agent` but is no Start card, or a
+    // classification without the statement, is not acted on: nothing is saved, answered or started.
     const properties = view.responseSchema?.properties;
-    const startCard =
-      card &&
-      active &&
-      ADDRESS_PATH.test(link.path) &&
+    const agentShape =
       actions.length === 1 &&
       actions[0]!.id === 'start' &&
       (properties === undefined ||
-        (typeof properties === 'object' && properties !== null && Object.keys(properties).length === 0));
+        (typeof properties === 'object' &&
+          properties !== null &&
+          !Array.isArray(properties) &&
+          Object.keys(properties).length === 0));
+    const said = view.addressKind === 'agent';
+    if (
+      (view.addressKind !== undefined && !said) ||
+      (view.startCard !== undefined && (view.startCard !== true || !said)) ||
+      (said && (!card || !active || !ADDRESS_PATH.test(link.path) || view.startCard !== true || !agentShape))
+    )
+      throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
+    // It is at its agent's binding version; every other public card is at revision 1.
+    const startCard = said;
     if (card && view.revision !== 1 && !startCard)
       throw new AdapterError('SESS_PROTOCOL_ERROR', P.readProtocol);
     // A submission_id names an inbox submission only: at a connected agent's address it is refused
-    // before anything is saved (the card was read; nothing was sent).
+    // after the read that told its kind, before anything is saved, answered or started.
     if (startCard && occurrence !== undefined) {
       this.#o.diagnostics('answer_refused', { code: 'INVALID_ARGUMENTS', reason: 'submission_id' });
       throw new AdapterError('INVALID_ARGUMENTS', U.submissionAgent);
@@ -878,6 +901,9 @@ export class LinkAnswering {
       readAt,
       ...(active ? { questionDigest: view.questionDigest!, fields: view.responseSchema! } : {}),
       ...(card ? { door: 'public' as const } : {}),
+      // A connected agent's Start card, as Sess said and the SDK classified it: only this makes a
+      // later answer of this read a start (`agentCard`).
+      ...(startCard ? { agent: true as const } : {}),
       // A named submission's card read: its inbox and occurrence (never the ID).
       ...(card && occurrence !== undefined ? { inbox: inbox!, occurrence } : {}),
     });

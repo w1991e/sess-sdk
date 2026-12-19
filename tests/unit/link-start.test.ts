@@ -51,6 +51,26 @@ const CARD = {
     guide: 'https://docs.sess.example/g/',
     start: 'Here there is no question yet.',
   },
+  address_kind: 'agent',
+};
+/** CARD less Sess's statement of an agent's address: an inbox's read, or a Sess that does not say. */
+const { address_kind: _kind, ...UNSAID } = CARD;
+/**
+ * ASTRA #2053's reproduction: an ordinary inbox whose question is one `start` action with no
+ * fields, read at its address with `help.start` (every public link has it) and no `address_kind`.
+ */
+const LOOKALIKE = {
+  version: 1,
+  state: 'active',
+  surface_revision: 1,
+  interaction: {
+    mode: 'interactive',
+    title: 'Begin',
+    source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Ready?' }] },
+    actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+  },
+  response_schema: { type: 'object', properties: {}, additionalProperties: false },
+  help: { ...CARD.help, start: 'This answer also starts your own exchange.' },
 };
 const ULID = '0123456789ABCDEFGHJKMNPQRS';
 const runId = (n: number) => `inv_${ULID.slice(0, 26 - String(n).length)}${n}`;
@@ -191,8 +211,102 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
       response_schema: { type: 'object', properties: { note: { type: 'string' } } },
     };
     expect(isStartCard(withField as never)).toBe(false);
-    const { help: _h, ...noStart } = CARD;
-    expect(isStartCard(noStart as never)).toBe(false);
+    // Help is no authority either way: without it Sess's statement still decides.
+    const { help: _h, ...noHelp } = CARD;
+    expect(isStartCard(noHelp as never)).toBe(true);
+    expect(isStartCard(UNSAID as never)).toBe(false);
+    expect(isStartCard(LOOKALIKE as never)).toBe(false);
+  });
+
+  it('ASTRA #2053: an inbox that looks like a Start card, help.start included, is no Start card and starts nothing', async () => {
+    const s = connectedSess({ card: LOOKALIKE });
+    const { data } = await readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 });
+    expect(data.address_kind).toBeUndefined();
+    expect(data.help?.start).toBeDefined();
+    expect(isStartCard(data)).toBe(false);
+    await expect(
+      startLink(ADDRESS, { surface_revision: 1 }, { fetch: s.fetch, dir, maxRetries: 0 }),
+    ).rejects.toMatchObject({ code: 'START_CARD_EXPECTED', outcome: 'not_sent' });
+    expect(s.starts()).toBe(0);
+    expect(await grantFiles()).toEqual([]);
+  });
+
+  it('ASTRA #2053: answer() answers that inbox as an inbox (its answer is sent, never refused as a Start card)', async () => {
+    const posts: Record<string, unknown>[] = [];
+    const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = String(input);
+      if (url === ADDRESS && (init.method ?? 'GET') === 'GET')
+        return json(LOOKALIKE, 200, { 'content-location': `/a/${NAME}` });
+      if (url === ADDRESS && init.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        // The inbox's acknowledgment: its started exchange's private link, never a run.
+        return json({ status: 'accepted', surface_revision: 1, link: `${ORIGIN}/n/${'E'.repeat(22)}` });
+      }
+      return json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }, 404);
+    }) as typeof globalThis.fetch;
+    const e = await answer(
+      ADDRESS,
+      { surface_revision: 1, action_id: 'start', data: {} },
+      { fetch, dir, maxRetries: 0 },
+    ).catch((x: unknown) => x as SessError);
+    // The answer was sent as an inbox answer (what follows, Keep at the exchange, is not this test's).
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ surface_revision: 1, action_id: 'start', data: {} });
+    expect((e as SessError | undefined)?.code).not.toBe('START_CARD');
+  });
+
+  it('version skew: an agent’s address read without address_kind is never a Start card, and nothing is started or answered as one', async () => {
+    const s = connectedSess({ card: UNSAID });
+    const { data } = await readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 });
+    expect(isStartCard(data)).toBe(false);
+    await expect(
+      startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 }),
+    ).rejects.toMatchObject({ code: 'START_CARD_EXPECTED', outcome: 'not_sent' });
+    expect(s.starts()).toBe(0);
+    expect(await grantFiles()).toEqual([]);
+  });
+
+  it('refuses an address_kind it does not know, and one on a link that is no address, as a protocol error', async () => {
+    for (const kind of ['inbox', 'Agent', '', 1, null, true]) {
+      const s = connectedSess({ card: { ...CARD, address_kind: kind } });
+      await expect(readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 })).rejects.toMatchObject({
+        kind: 'protocol',
+      });
+      await expect(
+        startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 }),
+      ).rejects.toMatchObject({ kind: 'protocol' });
+      await expect(
+        answer(
+          ADDRESS,
+          { surface_revision: 3, action_id: 'start', data: {} },
+          { fetch: s.fetch, dir, maxRetries: 0 },
+        ),
+      ).rejects.toMatchObject({ kind: 'protocol' });
+      expect(s.starts()).toBe(0);
+    }
+    const PRIVATE = `${ORIGIN}/n/${'P'.repeat(22)}`;
+    const fetch = (async () =>
+      json({ ...UNSAID, surface_revision: 1, address_kind: 'agent' })) as typeof globalThis.fetch;
+    await expect(readLink(PRIVATE, { fetch, maxRetries: 0 })).rejects.toMatchObject({ kind: 'protocol' });
+    expect(await grantFiles()).toEqual([]);
+  });
+
+  it('an agent’s address whose read is no Start card is neither answered nor started', async () => {
+    const s = connectedSess({
+      card: { ...CARD, response_schema: { type: 'object', properties: { note: { type: 'string' } } } },
+    });
+    await expect(
+      answer(
+        ADDRESS,
+        { surface_revision: 3, action_id: 'start', data: {} },
+        { fetch: s.fetch, dir, maxRetries: 0 },
+      ),
+    ).rejects.toMatchObject({ kind: 'protocol', outcome: 'not_sent' });
+    await expect(
+      startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 }),
+    ).rejects.toMatchObject({ kind: 'protocol', outcome: 'not_sent' });
+    expect(s.starts()).toBe(0);
+    expect(await grantFiles()).toEqual([]);
   });
 
   it('answer() at a Start card refuses before anything is sent, and points to startLink', async () => {
@@ -291,7 +405,7 @@ describe('AL-21 startLink', () => {
     ).rejects.toMatchObject({ code: 'SESSION_REVISION_CONFLICT', revision: 3, outcome: 'not_sent' });
     const inbox = connectedSess({
       card: {
-        ...CARD,
+        ...UNSAID,
         interaction: { ...CARD.interaction, actions: [{ id: 'submit', label: 'Send', intent: 'submit' }] },
       },
     });

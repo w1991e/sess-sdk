@@ -19,6 +19,8 @@ import {
   ANSWER_MESSAGES,
   CONNECTED_MESSAGES,
   CONNECTED_START_NOTE,
+  PROPOSED_MESSAGES,
+  PUBLIC_LINK_NOTE,
   UNSIGNED_MESSAGES,
 } from '../answer-words.js';
 import {
@@ -31,7 +33,7 @@ import {
   type AnswerStore,
 } from '../answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../errors.js';
-import { API_ORIGIN, FakeAgentAddress, faultyStore, TEST_ORIGIN } from './fakes.js';
+import { API_ORIGIN, FakeAgentAddress, FakePublicLink, faultyStore, TEST_ORIGIN } from './fakes.js';
 import type { TestApi } from './contract.js';
 import type { AnswerHarness } from './scenarios.js';
 import type { JsonObject } from '../validate.js';
@@ -504,6 +506,11 @@ export function connectedScenarios(
         const store = await h.open(h.bindings.a);
         const named = await failure(engine(store, address).read(address.href, undefined, 'weekly-2026-W50'));
         expect([named.code, named.message]).toEqual(['INVALID_ARGUMENTS', UNSIGNED_MESSAGES.submissionAgent]);
+        // Never a retry without the ID (that call would start the agent), never "nothing was read"
+        // (the address was read to tell its kind), and not retryable.
+        expect(named.message).not.toMatch(/without it|call again|retry|nothing was read/i);
+        expect(named.retryable).toBe(false);
+        expect(address.reads).toBe(1);
         const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
         const occurrence = submissionOccurrence(h.bindings.a, 'weekly-2026-W50');
         const own = occurrenceDigest(home, occurrence);
@@ -532,6 +539,95 @@ export function connectedScenarios(
         // The same records without the occurrence decode (the refusal is the mix, not the shape).
         expect(decodeAnswerIntent(start, start!.key).agent).toBe(true);
         expect(decodeLinkRead(read, home).revision).toBe(3);
+        // A read saved as a Start card is one only on a Start card's shape.
+        expect(read?.agent).toBe(true);
+        expect(() => decodeLinkRead({ ...read, actions: ['submit'] }, home)).toThrow();
+        expect(() => decodeLinkRead({ ...read, agent: 'yes' }, home)).toThrow();
+      }),
+    );
+
+    it(
+      'ASTRA #2053: an inbox whose question looks like a Start card (one start action, no fields, help.start) is an inbox: answered as one, with or without a submission_id, and no run',
+      withHarness(async (h) => {
+        const inbox = new FakePublicLink('address');
+        inbox.card.interaction = {
+          mode: 'interactive',
+          title: 'Begin',
+          source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Ready?' }] },
+          actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+        };
+        inbox.card.responseSchema = { type: 'object', properties: {}, additionalProperties: false };
+        const store = await h.open(h.bindings.a);
+        const args = (submissionId?: string) => ({
+          link: inbox.href,
+          revision: 1,
+          action: 'start',
+          data: {},
+          ...(submissionId !== undefined ? { submissionId } : {}),
+        });
+        // Unnamed: its read is an inbox's (the public note, never the agent's), and its answer is sent.
+        const unnamed = asRead(await engine(store, inbox).read(inbox.href));
+        expect(unnamed).toMatchObject({ state: 'active', revision: 1, start: PUBLIC_LINK_NOTE });
+        expect(asAnswer(await engine(store, inbox).answer(args())).outcome).toBe('accepted');
+        // Named: the same, its submission_id accepted (never refused as at an agent's address).
+        const named = asRead(await engine(store, inbox).read(inbox.href, undefined, 'weekly-2026-W50'));
+        expect(named).toMatchObject({ state: 'active', revision: 1, start: PUBLIC_LINK_NOTE });
+        const answered = asAnswer(await engine(store, inbox).answer(args('weekly-2026-W50')));
+        expect(answered.outcome).toBe('accepted');
+        expect(inbox.children.size).toBe(2);
+        // No record says agent: neither read nor start.
+        const home = linkDigest(TEST_ORIGIN, new URL(inbox.href).pathname);
+        expect((await store.loadRead(home))?.agent).toBeUndefined();
+        expect((await store.loadIntent(answerKey(h.bindings.a, home, 1)))?.agent).toBeUndefined();
+      }),
+    );
+
+    it(
+      'version skew: an agent’s address read without address_kind is never a Start card: refused, nothing kept, nothing started',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        address.unsaid = true;
+        const store = await h.open(h.bindings.a);
+        const read = await failure(engine(store, address).read(address.href));
+        expect([read.code, read.message]).toEqual(['SESS_PROTOCOL_ERROR', PROPOSED_MESSAGES.readProtocol]);
+        const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
+        expect(await store.loadRead(home)).toBeUndefined();
+        // An answer finds no read to make a start on: nothing is sent.
+        await failure(engine(store, address).answer(startArgs(address)));
+        expect([address.starts, address.runs.size]).toEqual([0, 0]);
+        expect(address.asked.filter((a) => a.op === 'send')).toEqual([]);
+      }),
+    );
+
+    it(
+      'a read whose kind and classification disagree is not acted on: nothing kept, nothing started',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        const base = address.operations();
+        const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
+        const variants: ((v: Awaited<ReturnType<LinkOperations['read']>>) => object)[] = [
+          // Sess says agent, the SDK does not classify it (an SDK without isStartCard).
+          ({ startCard: _s, ...v }) => v,
+          // A classification without Sess's statement.
+          ({ addressKind: _k, ...v }) => v,
+          // Sess says agent on a read that is no Start card.
+          (v) => ({ ...v, responseSchema: { type: 'object', properties: { note: { type: 'string' } } } }),
+          // A kind this version does not know.
+          (v) => ({ ...v, addressKind: 'inbox' }),
+        ];
+        for (const change of variants) {
+          const ops: LinkOperations = {
+            ...base,
+            read: async (link, signal) => change(await base.read(link, signal)) as never,
+          };
+          const e = await failure(engine(store, address, [], ops).read(address.href, undefined, 'weekly-1'));
+          expect(e.code).toBe('SESS_PROTOCOL_ERROR');
+          const plain = await failure(engine(store, address, [], ops).read(address.href));
+          expect(plain.code).toBe('SESS_PROTOCOL_ERROR');
+        }
+        expect(await store.loadRead(home)).toBeUndefined();
+        expect([address.starts, address.runs.size]).toEqual([0, 0]);
       }),
     );
   });

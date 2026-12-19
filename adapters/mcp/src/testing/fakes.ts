@@ -381,6 +381,8 @@ export class FakeAgentAddress {
   revision = 3;
   /** Unshared: a new start is 404; an exact replay still recovers its run. */
   shared = true;
+  /** A Sess that does not say its address is an agent's (no `address_kind`): version skew. */
+  unsaid = false;
   readonly runs = new Map<string, FakeRun>();
   readonly revoked = new Set<string>();
   /** Every request that reached the address (reads and starts) and every run read. */
@@ -444,6 +446,9 @@ export class FakeAgentAddress {
           questionDigest: digestOf(interaction),
           door: 'public',
           heldPath: new URL(this.href).pathname,
+          // Sess's statement (`address_kind`) and the SDK's classification of it, unless a test
+          // plays a Sess that does not say (`unsaid`).
+          ...(this.unsaid ? {} : { addressKind: 'agent' as const, startCard: true as const }),
         };
       },
       send: async (link, request, secret) => {

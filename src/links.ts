@@ -79,6 +79,14 @@ export interface LinkRead {
   can_receive_next?: boolean;
   /** Sess's own instructions (optional until Sess's car c serves them). */
   help?: LinkHelp;
+  /**
+   * Only at a connected agent's address (`/a/` and its name): `agent`. Sess's own machine-readable
+   * statement that this read is an agent's Start card, whose answer starts the agent's run. Absent
+   * on every other read, an inbox's address and an Ask's link included; a read without it is never
+   * a Start card, whatever its help, actions or fields. Any other value, or the member on a link
+   * that is no address, is refused as a protocol error.
+   */
+  address_kind?: 'agent';
 }
 
 /** The acknowledgment of an accepted answer, or of an exact resend of it. */
@@ -363,21 +371,27 @@ function isRun(value: unknown): value is LinkRun {
 }
 
 /**
- * A connected agent's address's Start card, as `readLink` returns it: active, naming its start
- * (`help.start`), and holding no question: exactly one action, `start`, and an answer with no
- * fields. Its answer (that action, empty `data`) starts the agent's run; see `startLink`. An
- * inbox's question always has fields and its action is never `start`, so it is never one.
+ * A connected agent's address's Start card, as `readLink` returns it: Sess says so
+ * (`address_kind: 'agent'`), and it is also active and holds no question: exactly one action,
+ * `start`, and an answer with no fields. Its answer (that action, empty `data`) starts the agent's
+ * run; see `startLink`. Only `address_kind` tells a Start card apart: a read without it is never
+ * one, whatever its help, wording, actions or fields (an inbox's question can look the same). A
+ * read with it whose shape is not a Start card's is not one either; nothing is started or answered
+ * there.
  */
 export function isStartCard(read: LinkRead): boolean {
   const actions = read.interaction?.actions ?? [];
   const properties = (read.response_schema as { properties?: unknown } | undefined)?.properties;
   return (
+    read.address_kind === 'agent' &&
     read.state === 'active' &&
-    typeof read.help?.start === 'string' &&
     actions.length === 1 &&
     actions[0]?.id === 'start' &&
     (properties === undefined ||
-      (typeof properties === 'object' && properties !== null && Object.keys(properties).length === 0))
+      (typeof properties === 'object' &&
+        properties !== null &&
+        !Array.isArray(properties) &&
+        Object.keys(properties).length === 0))
   );
 }
 
@@ -394,9 +408,12 @@ const HELP_MEMBERS = [
   'start',
 ] as const;
 
-function decodeLinkRead(value: unknown): LinkRead {
+// `address`: the link read is an address (`/a/` and a name). Only there may Sess say what kind of
+// address it is, and only `agent` is known: anything else is refused, never guessed at.
+function decodeLinkRead(value: unknown, address: boolean): LinkRead {
   const v = object(value);
   if (v.version !== 1) protocol();
+  if (v.address_kind !== undefined && (!address || v.address_kind !== 'agent')) protocol();
   if (typeof v.state !== 'string' || !STATES.includes(v.state)) protocol();
   integer(v.surface_revision);
   if (v.action_expires_at !== undefined) {
@@ -465,7 +482,8 @@ function decodeAcknowledgment(
  * changes nothing. A link answered only on its page is refused `LINK_PAGE_ONLY`; an unknown,
  * closed or ineligible link is the API's 404 `NOT_FOUND`. A public link (an Ask's link, or an
  * inbox's address `/a/name`) reads as its stored question, with `help.start`: reading it starts
- * nothing.
+ * nothing. A connected agent's address reads as its Start card, with `address_kind: 'agent'`; only
+ * that member tells it apart (`isStartCard`).
  */
 export function readLink(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkRead>> {
   return linkRequest(
@@ -477,7 +495,7 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
       path,
       status: 200,
       retry: 'safe',
-      parse: decodeLinkRead,
+      parse: (value: unknown) => decodeLinkRead(value, ADDRESS_PATH.test(path)),
       pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
       // L-1030: an inbox's address reads with the held address Sess read it by, required and
       // checked (inbox-resolution.ts); a private link's or an Ask's read has none to require.

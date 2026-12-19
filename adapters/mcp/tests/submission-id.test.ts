@@ -1,11 +1,16 @@
 // Named inbox submissions (sess_answer's submission_id) on the local store: its bound on the answer
 // records it keeps, settled markers included, with room kept for recovery; and the argument's form.
 // The scenarios on both stores are in src/testing/submissions.ts (run by tests/answer.test.ts).
-import { readdir } from 'node:fs/promises';
+import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkAnswering } from '../src/answer.js';
-import { ProfileAnswerStore, SUBMISSION_ID } from '../src/answer-store.js';
+import {
+  ANSWER_RECOVERY_HEADROOM,
+  MAX_ANSWER_RECORDS,
+  ProfileAnswerStore,
+  SUBMISSION_ID,
+} from '../src/answer-store.js';
 import { UNSIGNED_FIELD_LINES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
 import type { ProfileBinding } from '../src/store.js';
 import { ANSWER_TOOL } from '../src/tools.js';
@@ -68,7 +73,7 @@ describe('the local store bounds the answer records it keeps, named submissions 
       await (await engine()).read(card.href, undefined, 'C');
       expect(await (await engine()).answer(args('C')).catch((e: unknown) => e)).toMatchObject({
         code: 'STATE_STORE_FULL',
-        message: UNSIGNED_MESSAGES.answerRecordsFull(10),
+        message: UNSIGNED_MESSAGES.answerRecordsFull(8, 10),
       });
       expect(card.starts).toBe(2);
       // A new submission's first read is new work too.
@@ -96,6 +101,187 @@ describe('the local store bounds the answer records it keeps, named submissions 
       expect(await readdir(join(answers, 'aliases'))).toHaveLength(0);
     } finally {
       dir.cleanup();
+    }
+  });
+});
+
+// The local capacity ruling (Sess L-1000): an absolute bound per profile (20,000), of which the last
+// part (1,000) only a private link's new read, which serves recovery, may use. New work must fit
+// within the admission threshold (19,000) with every record it adds, not merely start below it.
+// Scaled down here through the store's test seam: bound 10, headroom 2, threshold 8.
+describe('the local store’s admission threshold and absolute bound', () => {
+  const MAX = 10;
+  const HEADROOM = 2;
+  const THRESHOLD = MAX - HEADROOM;
+  const answersOf = (root: string) => join(root, 'profiles', 'default', 'answers');
+  /** Every answer record kept, as the store counts them (by name, every directory it bounds). */
+  const kept = async (root: string) => {
+    let n = 0;
+    for (const [dir, form] of [
+      ['intents', /^sa_[A-Za-z0-9_-]{43}\.json$/],
+      ['reads', /^sr_[A-Za-z0-9_-]{43}\.json$/],
+      ['admitted', /^sa_[A-Za-z0-9_-]{43}\.json$/],
+      ['aliases', /^sl_[A-Za-z0-9_-]{43}\.json$/],
+    ] as const)
+      n += (await readdir(join(answersOf(root), dir))).filter((f) => form.test(f)).length;
+    return n;
+  };
+  /** A record this version cannot read: kept for inspection and counted, never removed. */
+  const filler = async (root: string, i: number) =>
+    writeFile(join(answersOf(root), 'reads', `sr_${String(i).padStart(43, 'f')}.json`), '{', { mode: 0o600 });
+  const unfill = async (root: string, i: number) =>
+    rm(join(answersOf(root), 'reads', `sr_${String(i).padStart(43, 'f')}.json`));
+
+  function setup() {
+    const records = { max: MAX, headroom: HEADROOM };
+    const dir = tempDir();
+    const now = () => new Date('2026-12-19T06:30:00.000Z');
+    const card = new FakePublicLink('address');
+    // Each call opens the profile again, as a restarted server would: nothing is held in memory.
+    const engine = async (bound = records) =>
+      new LinkAnswering({
+        store: await ProfileAnswerStore.open(dir.path, 'default', binding, now, undefined, bound),
+        links: card.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        now,
+      });
+    const read = async (id?: string, bound?: { max: number; headroom: number }) => {
+      const r = await (await engine(bound)).read(card.href, undefined, id);
+      if (!('link' in r)) throw new Error('expected a read');
+      return r.link;
+    };
+    const answer = async (id: string, bound?: { max: number; headroom: number }) => {
+      const r = await (
+        await engine(bound)
+      ).answer({ link: card.href, revision: 1, action: 'approve', data: { note: 'w' }, submissionId: id });
+      if (!('answer' in r)) throw new Error('expected an answer');
+      return r.answer;
+    };
+    return { dir, card, read, answer };
+  }
+  const refusal = (e: unknown) => [(e as { code?: string }).code, (e as Error).message];
+  const full = ['STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsFull(THRESHOLD, MAX)];
+  const ceiling = ['STATE_STORE_FULL', UNSIGNED_MESSAGES.answerRecordsCeiling(MAX)];
+
+  it('crossing the threshold: one record below it takes a one-record read, never a two-record answer; recovery reads use the rest up to the bound, and at the bound are refused in their own words', async () => {
+    const { dir, card, read, answer } = setup();
+    try {
+      // A: its read, start, fact and the inbox's fact (4); B, C, D: their reads (7: one below).
+      await read('A');
+      expect((await answer('A')).outcome).toBe('accepted');
+      for (const id of ['B', 'C', 'D']) await read(id);
+      expect(await kept(dir.path)).toBe(THRESHOLD - 1);
+      // B's answer adds two records (its start and its fact): past the threshold, refused whole.
+      expect(refusal(await answer('B').catch((e: unknown) => e))).toEqual(full);
+      expect(await kept(dir.path)).toBe(THRESHOLD - 1);
+      expect(card.starts).toBe(1);
+      // A one-record read fits exactly.
+      await read('E');
+      expect(await kept(dir.path)).toBe(THRESHOLD);
+      // At the threshold, new work is refused, a read of a new submission included.
+      expect(refusal(await read('F').catch((e: unknown) => e))).toEqual(full);
+      expect(refusal(await answer('C').catch((e: unknown) => e))).toEqual(full);
+      expect(await kept(dir.path)).toBe(THRESHOLD);
+      // What it holds is recovered with no new record: the identical answer A.
+      expect((await answer('A')).outcome).toBe('accepted');
+      expect(card.starts).toBe(1);
+      // Two records nobody can read take the profile to its bound.
+      await filler(dir.path, 1);
+      await filler(dir.path, 2);
+      expect(await kept(dir.path)).toBe(MAX);
+      // At the bound, even A's exchange's first read (a private link's: recovery) is refused.
+      expect(refusal(await read('A').catch((e: unknown) => e))).toEqual(ceiling);
+      expect(await kept(dir.path)).toBe(MAX);
+      // One place free between threshold and bound: that read is kept, and the bound is reached.
+      await unfill(dir.path, 2);
+      expect((await read('A')).start).toBeUndefined();
+      expect(await kept(dir.path)).toBe(MAX);
+      // Read again at the bound: it adds nothing, so it is never refused.
+      expect((await read('A')).start).toBeUndefined();
+      expect((await answer('A')).outcome).toBe('accepted');
+      expect(await kept(dir.path)).toBe(MAX);
+      // Nothing was evicted for any of it, and nothing was started twice.
+      expect((await readdir(join(answersOf(dir.path), 'admitted'))).length).toBe(2);
+      expect([card.starts, card.children.size]).toEqual([1, 1]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('concurrent admission at the threshold: of two new reads for one last place, exactly one is kept', async () => {
+    const { dir, read, answer } = setup();
+    try {
+      await read('A');
+      await answer('A');
+      for (const id of ['B', 'C', 'D']) await read(id);
+      expect(await kept(dir.path)).toBe(THRESHOLD - 1);
+      const results = await Promise.allSettled([read('X'), read('Y')]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+      expect(rejected.map((r) => refusal(r.reason))).toEqual([full]);
+      expect(await kept(dir.path)).toBe(THRESHOLD);
+      // Two answers for one last place of two: neither fits, neither is sent.
+      const answers = await Promise.allSettled([answer('B'), answer('C')]);
+      expect(answers.every((r) => r.status === 'rejected')).toBe(true);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('a profile already past the threshold or at the bound (as a version without the bound left it) opens with every record, recovers where there is room, and takes no new work', async () => {
+    // Made with no effective bound, as 0.11.x kept records, then opened under the bound.
+    const loose = { max: 1_000, headroom: 0 };
+    const { dir, card, read, answer } = setup();
+    try {
+      // A and B started (4 + 3), C read (8), two unreadable records (10): at the bound of 10.
+      await read('A', loose);
+      await answer('A', loose);
+      await read('B', loose);
+      await answer('B', loose);
+      await read('C', loose);
+      await filler(dir.path, 1);
+      await filler(dir.path, 2);
+      expect(await kept(dir.path)).toBe(MAX);
+      // Under the bound: new work is refused, nothing is removed.
+      expect(refusal(await read('D').catch((e: unknown) => e))).toEqual(full);
+      expect(refusal(await answer('C').catch((e: unknown) => e))).toEqual(full);
+      // Recovery of what it holds needs no record and is made: the identical answers.
+      expect((await answer('A')).outcome).toBe('accepted');
+      expect((await answer('B')).outcome).toBe('accepted');
+      // A started exchange's first read needs one record: refused at the bound, in its own words.
+      expect(refusal(await read('A').catch((e: unknown) => e))).toEqual(ceiling);
+      expect(await kept(dir.path)).toBe(MAX);
+      // Past the bound (12 here): it opens and keeps all; still nothing new, nothing evicted.
+      await filler(dir.path, 3);
+      await filler(dir.path, 4);
+      expect(refusal(await read('A').catch((e: unknown) => e))).toEqual(ceiling);
+      expect((await answer('B')).outcome).toBe('accepted');
+      expect(await kept(dir.path)).toBe(MAX + 2);
+      // Below the bound again (between threshold and bound): the recovery read is made, new work not.
+      for (const i of [1, 2, 3, 4]) await unfill(dir.path, i);
+      expect(await kept(dir.path)).toBe(THRESHOLD);
+      expect((await read('A')).start).toBeUndefined();
+      expect((await read('B')).start).toBeUndefined();
+      expect(await kept(dir.path)).toBe(MAX);
+      expect(refusal(await read('D').catch((e: unknown) => e))).toEqual(full);
+      expect([card.starts, card.children.size]).toEqual([2, 2]);
+    } finally {
+      dir.cleanup();
+    }
+  });
+
+  it('the shipped bound is 20,000 with 1,000 for recovery, and its words say both numbers', () => {
+    expect([MAX_ANSWER_RECORDS, ANSWER_RECOVERY_HEADROOM]).toEqual([20_000, 1_000]);
+    const line = UNSIGNED_MESSAGES.answerRecordsFull(19_000, 20_000);
+    expect(line).toContain('20,000');
+    expect(line).toContain('19,000');
+    expect(UNSIGNED_MESSAGES.answerRecordsCeiling(20_000)).toContain('20,000');
+    // Neither says nothing was read (a read may have been made), nor promises removal by age.
+    for (const words of [line, UNSIGNED_MESSAGES.answerRecordsCeiling(20_000)]) {
+      expect(words).not.toMatch(/nothing (was )?read|30|days/i);
+      expect(words).toContain('no answer was sent');
     }
   });
 });

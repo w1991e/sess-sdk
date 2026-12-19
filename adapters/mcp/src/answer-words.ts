@@ -143,6 +143,9 @@ export const PROPOSED_MESSAGES = {
 export const PUBLIC_LINK_NOTE =
   'Answering this link starts your own exchange with its sender. To read it again, call sess_answer with this same link: this server reads your exchange, and never answers the public link twice.';
 
+/** A count as people read it: 20,000, whatever the locale. */
+const count = (n: number) => n.toLocaleString('en-US');
+
 /**
  * Proposed, not signed: lines the code needs that no signed line says truly.
  * Replace a line here once it is signed, and move it to a signed table.
@@ -193,11 +196,13 @@ export const UNSIGNED_MESSAGES = {
   submissionNotHere:
     'submission_id is only for an inbox address. Call again without it. Nothing was read or sent.',
   /**
-   * `submission_id` given at a connected agent's address (its read shows a Start card). After the
-   * card's read, before anything is saved or sent.
+   * `submission_id` given at a connected agent's address (Sess's read says it is one). After the
+   * read that told the address's kind, before anything is saved, answered or started. It never
+   * tells the agent to call again without the ID: that call would start the agent, which an
+   * intended submission never is. Not retryable.
    */
   submissionAgent:
-    'submission_id is only for an inbox address, and this address starts an agent. Call again without it. Nothing was kept or sent.',
+    "This address starts an agent, and submission_id is only for inbox submissions, so nothing was answered or started. Sess was read to tell the address's kind. Ask your owner whether to start this agent.",
   /**
    * A named submission whose start this connection reserved, with its record gone (purged or aged
    * out): the same ID starts nothing again, whatever the answer. Not retryable.
@@ -210,9 +215,19 @@ export const UNSIGNED_MESSAGES = {
    */
   unnamedUnfinished:
     'An earlier answer to this address, made without submission_id, is not finished and may have been sent. Repeat that exact call without submission_id first. This call sent no answer.',
-  /** The local store at its bound of kept answer records: nothing new is kept and nothing was sent. */
-  answerRecordsFull: (max: number) =>
-    `This server keeps at most ${max} answer records for this profile, and it is full, so nothing new was kept and no answer was sent. Tell your owner.`,
+  /**
+   * The local store at its admission threshold (`threshold`, below the absolute bound `max`): new
+   * work (a public card's new read, a new answer) that does not fit within the threshold is not
+   * kept, and nothing is sent. Said after a read too, so it claims nothing about reading.
+   */
+  answerRecordsFull: (threshold: number, max: number) =>
+    `This server keeps at most ${count(max)} answer records for this profile, and takes new reads and answers only while they fit within ${count(threshold)}; the rest is kept for reading exchanges already started. This call did not fit, so nothing new was kept and no answer was sent. Tell your owner.`,
+  /**
+   * The local store at its absolute bound: even a read that serves recovery (a private link's new
+   * read, a started exchange's included) is not kept, and nothing is sent.
+   */
+  answerRecordsCeiling: (max: number) =>
+    `This server keeps at most ${count(max)} answer records for this profile and holds that many, so even a read of an exchange already started could not be kept. Nothing new was kept and no answer was sent. Tell your owner.`,
 } as const;
 
 /**

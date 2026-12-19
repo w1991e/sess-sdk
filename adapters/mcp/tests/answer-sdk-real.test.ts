@@ -198,3 +198,67 @@ describe('over the SDK source: the held address and the inbox resolution reach t
     expect((await bare.retrieve(name, {})).name).toBe(name);
   });
 });
+
+// Sess AL-19/AL-21 (ASTRA #2053): only Sess's `address_kind`, as the SDK decodes and classifies
+// it, makes an address's read a connected agent's Start card; never help, wording or shape.
+describe('a connected agent’s Start card, over the SDK', () => {
+  const LOOKALIKE = {
+    version: 1,
+    state: 'active',
+    surface_revision: 1,
+    interaction: {
+      mode: 'interactive',
+      title: 'Begin',
+      source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Ready?' }] },
+      actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+    },
+    response_schema: { type: 'object', properties: {}, additionalProperties: false },
+    help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+  };
+  const serve = (body: unknown) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            headers: { 'content-type': 'application/json', 'content-location': '/a/begin' },
+          }),
+      ),
+    );
+  const ORIGIN = 'https://sess.example';
+
+  it('an inbox that looks like a Start card, help.start included, is an ordinary public card', async () => {
+    const { sdk } = await load();
+    serve(LOOKALIKE);
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
+    const view = await ops.read(`${ORIGIN}/a/begin`);
+    expect(view.door).toBe('public');
+    expect(view.addressKind).toBeUndefined();
+    expect(view.startCard).toBeUndefined();
+  });
+
+  it('a read that says address_kind "agent" is the SDK’s Start card; any other value is refused', async () => {
+    const { sdk } = await load();
+    serve({ ...LOOKALIKE, surface_revision: 3, address_kind: 'agent' });
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
+    const view = await ops.read(`${ORIGIN}/a/begin`);
+    expect([view.addressKind, view.startCard]).toEqual(['agent', true]);
+    for (const kind of ['inbox', 'AGENT', '', 0, null]) {
+      serve({ ...LOOKALIKE, address_kind: kind });
+      await expect(ops.read(`${ORIGIN}/a/begin`)).rejects.toMatchObject({ kind: 'protocol' });
+    }
+  });
+
+  it('an SDK without isStartCard classifies nothing, even where Sess says agent', async () => {
+    const { sdk } = await load();
+    serve({ ...LOOKALIKE, surface_revision: 3, address_kind: 'agent' });
+    const { isStartCard: _drop, ...older } = sdk as Record<string, unknown>;
+    const ops = sdkLinkOperations(
+      { allowInsecureLocalhost: false } as AdapterConfig,
+      older,
+    ) as LinkOperations;
+    const view = await ops.read(`${ORIGIN}/a/begin`);
+    expect(view.addressKind).toBe('agent');
+    expect(view.startCard).toBeUndefined();
+  });
+});
