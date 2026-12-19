@@ -8,7 +8,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdapterError } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
-import { RECENT_MESSAGES, RECENT_RULE } from '../src/recent-words.js';
+import { RECENT_MESSAGES, RECENT_RESULT, RECENT_RULE } from '../src/recent-words.js';
 import {
   ProfileHandleStore,
   RECENT_PAGE_SIZE,
@@ -186,6 +186,13 @@ describe('sess_response recent: the catalog', () => {
     expect((tool.outputSchema as { anyOf: unknown[] }).anyOf).toContainEqual({
       required: ['recent', 'next_cursor'],
     });
+  });
+
+  it('says what each kind is in the signed words, never as a person (signed 2026-12-19)', () => {
+    // Changed expectation: was "exchange: one person. group_ask: one link for many people."
+    expect(RECENT_RESULT.kind).toBe('exchange: one private link. group_ask: one link many can answer.');
+    const tool = TOOLS.find((t) => t.name === 'sess_response')!;
+    expect(JSON.stringify(tool.outputSchema)).toContain(JSON.stringify(RECENT_RESULT.kind));
   });
 });
 

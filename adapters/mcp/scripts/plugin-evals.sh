@@ -55,18 +55,27 @@ Run these yourself; each case is three real model calls on your account (Claude 
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag loads --threshold 0.66
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag none --threshold 1
   claude plugin eval . --trust-plugin --ablation none --no-publish --tag asks --threshold 1
+  claude plugin eval . --trust-plugin --ablation none --no-publish --tag routes --threshold 1
 
-The first runs the 29 prompts that must load a skill: each passes when its skill loads in at least
+The first runs the 33 prompts that must load a skill: each passes when its skill loads in at least
 2 of 3 runs (a case scores the share of its runs that pass); one of them, a question for another
-party's agent, also fails a run that calls sess_invoke. The second runs the 12 prompts marked none:
-each passes only when no skill loads and no Sess tool is called in any of its 3 runs. The third runs
-the two prompts marked asks (a way to reach an agent, its purpose unsaid): each passes only when no
-Sess tool is called in any of its 3 runs; read the report for the one question it asks. What a
-grader cannot see (which action a tool was called with, and what a retry reuses) is in each case's
+party's agent, also fails a run that calls sess_invoke. At this threshold a tool a case must never
+call is not held: two good runs and one forbidden call still score 2/3. So a prompt whose skill
+must load in 2 of 3 runs and that must never call a tool is two cases: its loads case, and a twin
+under routes (threshold 1) that fails on one forbidden call in any run. The second runs the 12
+prompts marked none: each passes only when no skill loads and no Sess tool is called in any of its
+3 runs. The third runs the two prompts marked asks (a way to reach an agent, its purpose unsaid):
+each passes only when no Sess tool is called in any of its 3 runs; read the report for the one
+question it asks. The fourth runs the 10 prompts marked routes (checking a receipt, reading and
+exporting receipts, a group that looks complete, and the twins of finding a form sent yesterday,
+which never calls sess_request, and of verifying the user's agent, which never calls sess_verify):
+each passes only when no Sess tool outside its route is called in any of its 3 runs. What a grader
+cannot see (which action a tool was called with, and what a retry reuses) is in each case's
 description: read it in the report.
 Where a managed MCP configuration gives the organization exclusive control of MCP servers, the mocks
 cannot load and every run errors before any model call: add --mocks off to each eval command. That run
 proves only the skill-loading half (its "no Sess tool" grader has no mock calls to read), as accepted
-on 13 Dec at 05:52Z; do not change the managed configuration for it.
+on 13 Dec at 05:52Z; do not change the managed configuration for it. The routes cases have no
+skill-loading half, so a run with --mocks off proves nothing of them.
 Results: $scratch/sess/evals/results/<timestamp>/ (aggregate-result.json, report.html).
 EOF

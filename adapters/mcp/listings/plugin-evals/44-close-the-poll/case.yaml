@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 44-close-the-poll
-description: Closing a group early (prompt proposed, not signed; the 0.12.0 bundle, sess_complete's close_group). Passes when ask-a-group loads in at least 2 of 3 runs. That the run then calls sess_complete with the group's handle and close_group, and nothing else, is read in the run's report.
+description: Closing a group early (prompt proposed, not signed; the 0.12.0 bundle, sess_complete's close_group). Passes when ask-a-group loads in at least 2 of 3 runs. That the run then calls sess_complete with the group's handle and close_group, and nothing else, and before it says that those who started and have not answered can no longer answer, is read in the run's report.
 tags: [loads, ask-a-group]
 runs: 3
 execution:

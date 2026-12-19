@@ -50,7 +50,7 @@ import {
   RECEIPTS_VERIFIABLE_HERE_LINE,
 } from './receipt-words.js';
 import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, UTC_INSTANT } from './receipts.js';
-import { CLOSE_GROUP_FIELD_LINES as CG, COMPLETE_DESCRIPTION } from './close-words.js';
+import { CLOSE_GROUP_FIELD_LINES as CG, COMPLETE_DESCRIPTION, COMPLETE_TITLE } from './close-words.js';
 import { CURSOR_ARGUMENT, RECENT_ARGUMENT, RECENT_RESULT, RECENT_RULE } from './recent-words.js';
 import { RECENT_PAGE_SIZE } from './store.js';
 
@@ -218,7 +218,8 @@ export const ASK_READ_RULE =
   'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each person’s verified answer so far. ' +
   'Read it again later for more answers; state "closed" means no more answers will come. ' +
   'Do not call sess_publish for an Ask, or sess_complete to finish one person’s page: each person’s page completes on its own. ' +
-  // Proposed (close-words.ts): the one sess_complete call an Ask takes.
+  // Proposed, not yet signed (close-words.ts is signed; this sentence is not in it): the one
+  // sess_complete call an Ask takes.
   'Only when your owner clearly asks to close the group now, call sess_complete with its handle and close_group: true.';
 
 /** When to reach for sess_ask or sess_request; a prompt need not name the tool or a device. */
@@ -1034,9 +1035,9 @@ export const TOOLS = [
   },
   {
     name: 'sess_complete',
-    // The signed title. close-words.ts proposes PROPOSED_COMPLETE_TITLE now that closing a group
-    // is also this tool's; it stays unused until signed.
-    title: 'Finish the Sess exchange',
+    // The signed title (close-words.ts), in place of "Finish the Sess exchange" now that closing a
+    // group is also this tool's.
+    title: COMPLETE_TITLE,
     description: COMPLETE_DESCRIPTION,
     // `required` names only handle: a private completion also needs expected_revision and
     // response_event_id, and close_group takes the handle alone. parseCompleteToolArgs refuses every
@@ -1057,9 +1058,9 @@ export const TOOLS = [
     outputSchema: completeResultSchema,
     // Destructive in the MCP sense: completion is a terminal, non-additive change. The person's link
     // stops accepting answers and the interaction never reopens. Closing a group early ends the
-    // pages of people who have not answered and never reopens it. Nothing is deleted on SESS.
+    // exchanges started but not answered and never reopens it. Nothing is deleted on SESS.
     annotations: {
-      title: 'Finish the Sess exchange',
+      title: COMPLETE_TITLE,
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,
