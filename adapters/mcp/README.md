@@ -473,7 +473,8 @@ Receipt verification proves a retained historical answer, not that it is still t
 so after verification the server makes one more authenticated read and releases the answer only if
 the Session is still at that revision with that answer (or completed at that same revision). A
 saved `answered` result is re-confirmed the same way on every `sess_response`. If that read
-fails, the call returns `SESS_UNAVAILABLE` and changes nothing; if the Session has moved on, the
+fails, the call returns `SESS_UNAVAILABLE` and changes nothing (in 0.12.0, not yet published:
+`NOT_FOUND` when Sess answers it not found, below); if the Session has moved on, the
 exchange is blocked (`RECOVERY_BLOCKED`), or a conflict is reported when another local call
 changed it first. A response that the SDK itself rejects while decoding (for example a lower
 revision that still lists later answers, or an `active` Session that already has an answer at its
@@ -521,10 +522,24 @@ package is updated, the same `sess_response` releases the answer. None of these 
 releases answer data or changes state. Every other verification failure blocks. Other SDK errors while reading, waiting or verifying
 change nothing: `api`, `transport`, `timeout` and `unknown_outcome` are retryable
 `SESS_UNAVAILABLE`, except Sess's `NOT_FOUND` on the read of a group's handle, which is
-`NOT_FOUND` and not retryable (above); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
+`NOT_FOUND` and not retryable (above), and (in 0.12.0, not yet published) Sess's not found on one
+of this server's own exchanges (below); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
 and `protocol` (`SESS_PROTOCOL_ERROR`) are not retryable. A saved publish/complete that the SDK
 refuses to send because of its own deterministic checks (`not_sent` with kind `configuration`)
 blocks like a definitive rejection.
+
+In 0.12.0, not yet published: when Sess answers 404 not found (`SESSION_NOT_FOUND` or
+`NOT_FOUND`) on one of this server's own exchanges, the call is `NOT_FOUND` and not retryable:
+this key (on a hosted connection, this connection) cannot read or change that exchange. The agent
+tells its owner and does not repeat the call unasked. On a read (`sess_response`, with or without
+a wait, including the receipt check and the read before an answer is released) nothing is released
+and nothing is changed. On the first send of a `sess_publish` or `sess_complete`, nothing was
+written: the saved request is dropped and the exchange is not blocked, so the same call can still
+succeed later. Repeating a publish or complete whose outcome was not confirmed is handled as
+before. When Sess has accepted a completion but the exchange cannot be read back, the call is
+`NOT_FOUND` and the completion stays pending; the same `sess_complete` settles it later. In a group
+or an inbox, an answer whose check Sess answers not found makes the read a retryable
+`SESS_UNAVAILABLE` with its own line, and no answer is released.
 
 ## Configuration (environment of the server process only)
 
@@ -558,7 +573,8 @@ blocks like a definitive rejection.
   reconciled by repeating the identical call, which replays the saved request. A replay of an
   already confirmed publish or complete succeeds only with the identical expected revision and
   body; anything else is refused without a request. A deterministic rejection (for example a
-  conflict or validation error) moves the record to `blocked`. `blocked` and `create_unknown`
+  conflict or validation error) moves the record to `blocked` (in 0.12.0, not yet published,
+  except Sess's not found to a first send, which changes nothing; see "Error classes"). `blocked` and `create_unknown`
   records need owner review; the server never leaves those states on its own (see below). If a
   confirmed create cannot be saved locally, `CREATED_NOT_SAVED` says not to repeat the request.
   After completion the link

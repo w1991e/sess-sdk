@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Sess, SessError, type AcceptedResponse } from '@sess.si/sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { rememberOwnLink } from '../src/answer.js';
 import { ProfileAnswerStore, ownLinkDigest, type AnswerStore } from '../src/answer-store.js';
@@ -1222,5 +1223,129 @@ describe('sdkClient', () => {
       ['create', { name: NAME }, { idempotencyKey: 'k' }],
       ['ack', NAME, [evt(1)]],
     ]);
+  });
+});
+
+/**
+ * The inbox was read, and the check of one answer meets Sess's not found on that answer's Session
+ * or revision: retryable, with its own line, and no answer of the read released.
+ */
+describe('sess_response with the inbox selector: one answer Sess will not show for checking', () => {
+  const NOT_CHECKED =
+    'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+  /** Every file under the state directory, by path, byte for byte. */
+  const savedFiles = () => {
+    const files = new Map<string, Buffer>();
+    for (const entry of readdirSync(dir.path, { recursive: true, withFileTypes: true }))
+      if (entry.isFile()) {
+        const path = join(entry.parentPath, entry.name);
+        files.set(path, readFileSync(path));
+      }
+    return files;
+  };
+  /** clientOver, with the next read of `sessionId` (or its check) failing with `error`. */
+  function failingOnce(
+    inboxes: FakeInboxes,
+    sessionId: string,
+    where: 'retrieve' | 'verify',
+    error: unknown,
+  ) {
+    const client = clientOver(inboxes);
+    let armed = true;
+    const retrieve = client.sessions.retrieve;
+    const verify = client.receipts.verifyResponse;
+    client.sessions.retrieve = (async (id: string, ...rest: unknown[]) => {
+      if (armed && where === 'retrieve' && id === sessionId) {
+        armed = false;
+        throw error;
+      }
+      return (retrieve as (...a: unknown[]) => unknown)(id, ...rest);
+    }) as unknown as SessClient['sessions']['retrieve'];
+    client.receipts.verifyResponse = (async (input: { sessionId: string }, ...rest: unknown[]) => {
+      if (armed && where === 'verify' && input.sessionId === sessionId) {
+        armed = false;
+        throw error;
+      }
+      return (verify as (...a: unknown[]) => unknown)(input, ...rest);
+    }) as unknown as SessClient['receipts']['verifyResponse'];
+    return client;
+  }
+  const notFound = (code: string, operation: string) =>
+    new SessError('api', 'The Sess API returned an error. See the status and code fields.', {
+      code,
+      status: 404,
+      operation,
+    });
+
+  it('an answer’s Session or revision answered 404 SESSION_NOT_FOUND or NOT_FOUND: retryable, the line, nothing released, marked or changed; a later read releases both', async () => {
+    for (const [name, where, error] of [
+      ['the Session read', 'retrieve', notFound('SESSION_NOT_FOUND', 'sessions.retrieve')],
+      ['the check’s read of the revision', 'verify', notFound('NOT_FOUND', 'sessions.retrieveSurface')],
+      ['the check’s read of the Session', 'verify', notFound('SESSION_NOT_FOUND', 'sessions.retrieve')],
+    ] as const) {
+      dir.cleanup();
+      dir = tempDir();
+      const inboxes = new FakeInboxes();
+      inboxes.answer(1, { topic: 'Moles' });
+      const { mcp } = await connect(failingOnce(inboxes, ses(2), where, error));
+      // A first read (the inbox's address is remembered then); a second answer arrives.
+      expect((await call(mcp, 'sess_response', { inbox: NAME })).isError, name).toBeFalsy();
+      inboxes.calls = [];
+      inboxes.answer(2, { topic: 'Titration' });
+      const before = savedFiles();
+      const result = await call(mcp, 'sess_response', { inbox: NAME });
+      expect(result.isError, name).toBe(true);
+      expect(errorOf(result), name).toEqual({
+        code: 'SESS_UNAVAILABLE',
+        message: NOT_CHECKED,
+        retryable: true,
+      });
+      expect(result.structuredContent, name).toBeUndefined();
+      expect(result.content[0]!.text, name).not.toMatch(/Moles|Titration/);
+      expect(
+        inboxes.calls.map((c) => c.op),
+        name,
+      ).toEqual(['retrieve', 'read']);
+      expect(savedFiles(), name).toEqual(before);
+
+      const later = await call(mcp, 'sess_response', { inbox: NAME });
+      expect(later.isError, name).toBeFalsy();
+      expect(
+        later.structuredContent.answers.map((a: { response: { data: unknown } }) => a.response.data),
+        name,
+      ).toEqual([{ topic: 'Moles' }, { topic: 'Titration' }]);
+    }
+  });
+
+  it('every other failure of that read keeps its earlier answer', async () => {
+    for (const [name, error, code] of [
+      [
+        '500',
+        new SessError('api', 'x', { code: 'INTERNAL_ERROR', status: 500, operation: 'sessions.retrieve' }),
+        'INTERNAL_ERROR',
+      ],
+      [
+        'a 404 with another code',
+        new SessError('api', 'x', { code: 'OTHER_CODE', status: 404, operation: 'sessions.retrieve' }),
+        'OTHER_CODE',
+      ],
+      [
+        'a 404 from another route',
+        new SessError('api', 'x', { code: 'NOT_FOUND', status: 404, operation: 'receipts.keys' }),
+        'NOT_FOUND',
+      ],
+      ['a network failure', new SessError('transport', 'x', { operation: 'sessions.retrieve' }), undefined],
+    ] as const) {
+      const inboxes = new FakeInboxes();
+      inboxes.answer(1, { topic: 'Moles' });
+      const { mcp } = await connect(failingOnce(inboxes, ses(1), 'retrieve', error));
+      const result = await call(mcp, 'sess_response', { inbox: NAME });
+      expect(errorOf(result), name).toEqual({
+        code: 'SESS_UNAVAILABLE',
+        message: `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`,
+        retryable: true,
+      });
+      expect(result.content[0]!.text, name).not.toContain('Moles');
+    }
   });
 });
