@@ -416,7 +416,11 @@ describe('sess_answer words and wiring', () => {
       // Changed expectation: the agent's result on a finished private link's read, its notes and
       // its schema line, were added here as proposed, then signed as written on 19 December 2026.
     ]);
-    expect([...words.WORDS.signed].slice(-2)).toEqual(['AGENT_RESULT_NOTES', 'AGENT_RESULT_LINE']);
+    expect([...words.WORDS.signed].slice(-3)).toEqual([
+      'AGENT_RESULT_NOTES',
+      'AGENT_RESULT_LINE',
+      'STORE_FULL_MESSAGES',
+    ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
     // Added (the held address): the uncertain own address, a spelling that reads as another inbox,
@@ -435,10 +439,11 @@ describe('sess_answer words and wiring', () => {
       'submissionAgent',
       'submissionSpent',
       'unnamedUnfinished',
-      'answerRecordsFull',
-      // Added (the local capacity ruling): the absolute bound, apart from the admission threshold.
-      'answerRecordsCeiling',
+      // Changed expectation: answerRecordsFull and answerRecordsCeiling (the absolute bound, apart
+      // from the admission threshold) were proposed here, then signed as they read on 19 December
+      // 2026 and moved, word for word, to STORE_FULL_MESSAGES.
     ]);
+    expect(Object.keys(words.STORE_FULL_MESSAGES)).toEqual(['answerRecordsFull', 'answerRecordsCeiling']);
     expect(words.PROPOSED_MESSAGES).toEqual({
       notFoundRefused: 'Sess refused the answer: this link is unavailable.',
       notAnswerableRefused:

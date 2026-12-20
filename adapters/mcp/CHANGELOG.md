@@ -40,7 +40,7 @@ before anything is sent.
   and listed only where the connection allows `sess:receipts` and its host turned reading receipts
   on (`receipts: true` on `createSessMcpHttpHandler`); a local server never lists it, and a refusal
   is never retried with another key. `list` (metadata only, paged), `status` (no decision),
-  `bundle` (one decision), `pdf` (the whole session's PDF, the rounds Sess can still include, possibly partial) and `export` (an
+  `bundle` (one decision), `pdf` (the whole exchange's PDF, the rounds Sess can still include, possibly partial) and `export` (an
   explicit range, at most 100 records). Sess's limits, range labels and restricted, deleted or
   unavailable states are returned as Sess gives them. A file is returned in the result up to
   512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
