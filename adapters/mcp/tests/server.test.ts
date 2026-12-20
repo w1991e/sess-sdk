@@ -6,7 +6,16 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
-import { TOOLS, TOOL_SCHEMA_VERSION, resultSchema } from '../src/tools.js';
+import {
+  TOOLS,
+  TOOL_CATALOG,
+  TOOL_SCHEMA_VERSION,
+  resultSchema,
+  verifyTool,
+  type CatalogEntry,
+} from '../src/tools.js';
+import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
+import { hostedVerifyBounds } from '../src/verify.js';
 import { ASK_LIMITS } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir } from './helpers.js';
 
@@ -414,15 +423,17 @@ describe('MCP server', () => {
     };
     // Each selector is taken out unless asked for: close_group by default at every version (its
     // renewed /10 pin is checked on its own below), recent at every version before the current one.
+    // `tools` is the list hashed: the six by default; the catalog's later tools are pinned below.
     const hashes = (
       version: string,
       {
         closeGroup = false,
         recent = version === TOOL_SCHEMA_VERSION,
       }: { closeGroup?: boolean; recent?: boolean } = {},
+      tools: readonly CatalogEntry['tool'][] = TOOLS,
     ) =>
       Object.fromEntries(
-        TOOLS.map(({ name, description: _, ...listed }) => {
+        tools.map(({ name, description: _, ...listed }) => {
           const withRecent = recent ? listed : withoutRecent(name, listed);
           const pinned = closeGroup ? withRecent : beforeCloseGroup(name, withRecent);
           const current = withoutStartedDescription(asPinned(name, pinned)) as typeof pinned;
@@ -476,6 +487,32 @@ describe('MCP server', () => {
       sess_ask: 'f4f92551f358e366789da44cad97a586bf068d27099a0ea47965ca80392d6a66',
       sess_inbox: 'a2c9769c973cc7c275dda8e0aaa3321bdb8c78c2f748b8969088c3822af08edd',
     });
+    // The catalog's five later tools (TOOL_CATALOG, beyond the six), pinned the same way at the
+    // current version: each as the catalog declares it, which is how a connection that lists it
+    // lists it (sess_verify as a local server lists it, with LOCAL_VERIFY_BOUNDS; its hosted form is
+    // pinned just after). None of the adjustments above touches them. A different hash is a contract
+    // change: renew the pin deliberately, with the sess-mcp-tools version the change needs.
+    const later = TOOL_CATALOG.map((e) => e.tool).filter((t) => !(TOOLS as readonly object[]).includes(t));
+    expect(hashes(TOOL_SCHEMA_VERSION, {}, later)).toEqual({
+      sess_answer: '5ce6b8ba1d39ee22d94a5a456d30581d8d3728177e3c80035e7093d4ec9fa57d',
+      sess_agent: '302bedf2266cef6c7f4169817a09994a47873f7f09d7a2594fc89cebf94b5cbc',
+      sess_invoke: '8185cc0635d2c49c05022b989e2494af05670a76ed537b6eb9d25b610360c9e7',
+      sess_verify: '234ab7f965d86ed300c413658f8335908850e26d479c2dcfc540f639c30cf51c',
+      sess_receipts: '38eeacd382a187c880c395f27fde734d1d65677f313f46ed60ddba2f75fa99f2',
+    });
+    // sess_verify as a hosted connection lists it at the default request body bound
+    // (DEFAULT_MAX_BODY_BYTES): only its sizes differ from the local declaration.
+    expect(
+      hashes(TOOL_SCHEMA_VERSION, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)]),
+    ).toEqual({ sess_verify: '683fab0845c6efe99ef69b45cd9048f8c31da87e109bddcbb19118ca3e32c648' });
+    // Every tool the catalog has is pinned, and nothing else is: the six above and the five later
+    // ones, against the full catalog (TOOL_CATALOG: what a hosted connection lists with every scope
+    // and option on; any one connection lists a subset of it). A twelfth tool cannot be added
+    // without a pin, and a pin cannot outlive its tool.
+    expect(new Set([...Object.keys(contract), ...later.map((t) => t.name)])).toEqual(
+      new Set(TOOL_CATALOG.map((e) => e.tool.name)),
+    );
+    expect(Object.keys(contract).length + later.length).toBe(TOOL_CATALOG.length);
     expect(hashes('sess-mcp-tools/9')).toEqual({
       sess_request: 'f9430353dbe789dd10a389503c72e811c5839497960e5d70fbdca4fc2b57ac22',
       sess_response: 'e12b5940e7bd1eef9c98d03b64239542fad1dc42704f16cb933eddc89bb29b50',
