@@ -137,7 +137,7 @@ if (result.valid) {
 
 <!-- Proposed wording, not yet signed. -->
 
-`sess.targets` manages your workspace's agents with your API key. `sess.invocations` starts a run
+Since 0.12.0. `sess.targets` manages your workspace's agents with your API key. `sess.invocations` starts a run
 with a start grant and reads or cancels it with the run's participant credential; it never sends
 your API key. Each call returns `{data, meta}`.
 
