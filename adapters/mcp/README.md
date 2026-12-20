@@ -533,11 +533,9 @@ In 0.12.0, not yet published: when Sess answers 404 not found (`SESSION_NOT_FOUN
 this key (on a hosted connection, this connection) cannot read or change that exchange. The agent
 tells its owner and does not repeat the call unasked. On a read (`sess_response`, with or without
 a wait, including the receipt check and the read before an answer is released) nothing is released
-and nothing is changed. On the first send of a `sess_publish` or `sess_complete`, nothing was
-written: the saved request is dropped and the exchange is not blocked, so the same call can still
-succeed later. A repeat of a publish or completion whose outcome was not confirmed is `NOT_FOUND`
-too, says an earlier attempt may have gone through, and keeps the pending change without blocking
-the exchange. When Sess has accepted a completion but the exchange cannot be read back, the call is
+and nothing is changed. On a `sess_publish` or `sess_complete`, first send or repeat, the call says
+an earlier attempt may have gone through, the pending change is kept and the exchange is not
+blocked, so the same call can still succeed later. When Sess has accepted a completion but the exchange cannot be read back, the call is
 `NOT_FOUND` and the completion stays pending; the same `sess_complete` settles it later. In a group
 or an inbox, an answer whose check Sess answers not found makes the read a retryable
 `SESS_UNAVAILABLE` with its own line, and no answer is released.
@@ -575,8 +573,7 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   already confirmed publish or complete succeeds only with the identical expected revision and
   body; anything else is refused without a request. A deterministic rejection (for example a
   conflict or validation error) moves the record to `blocked` (in 0.12.0, not yet published,
-  except Sess's not found, which never blocks: a first send drops the saved request, a repeat
-  keeps it; see "Error classes"). `blocked` and `create_unknown`
+  except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). `blocked` and `create_unknown`
   records need owner review; the server never leaves those states on its own (see below). If a
   confirmed create cannot be saved locally, `CREATED_NOT_SAVED` says not to repeat the request.
   After completion the link

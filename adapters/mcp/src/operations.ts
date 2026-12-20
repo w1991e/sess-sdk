@@ -619,21 +619,11 @@ export const EXCHANGE_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
   key: 'This key cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
 };
 /**
- * A first send of a publish or a sess_complete that Sess answers 404 not found, as a definite
- * refusal of that request: Sess checks it before writing anything, so nothing was written. Sess gives
- * no reason; the line names none. The pending change is dropped and the record is as it was before
- * the call, so the exchange is not blocked.
- */
-export const EXCHANGE_NOT_CHANGEABLE_LINES: Readonly<Record<Actor, string>> = {
-  connection:
-    'This connection cannot change that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
-  key: 'This key cannot change that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
-};
-/**
- * A repeat of a publish or a sess_complete whose earlier outcome was not confirmed, when Sess
- * answers it 404 not found. The earlier call's write may have landed, so the line does not say that
- * nothing changed. Sess gives no reason; the line names none. The pending change is kept exactly as
- * it is and the exchange is not blocked.
+ * A publish or a sess_complete that Sess answers 404 not found, on its first send or a repeat.
+ * Another send of the same saved request (an earlier call whose outcome was not confirmed, or an
+ * identical call running at the same time) may have landed, so the line does not say that nothing
+ * changed. Sess gives no reason; the line names none. The pending change is kept exactly as it is
+ * and the exchange is not blocked.
  */
 export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> = {
   connection:
@@ -679,8 +669,8 @@ function exchangeNotFound(error: unknown, operations: readonly string[]): boolea
 
 /**
  * Sess's not found to a publish or a complete, which the SDK reports as a definite rejection
- * (`outcome` `rejected`): no attempt of that SDK call can have written. After an attempt whose
- * outcome was uncertain, the SDK reports any later answer as `unknown`, which this never matches.
+ * (`outcome` `rejected`). After an attempt of the same SDK call whose outcome was uncertain, the SDK
+ * reports any later answer as `unknown`, which this never matches.
  */
 function changeNotFound(error: unknown, operation: 'publish' | 'complete'): boolean {
   return exchangeNotFound(error, [`sessions.${operation}`]) && (error as SessError).outcome === 'rejected';
@@ -2210,18 +2200,7 @@ export class SessMcpAdapter {
     operation: 'publish' | 'complete',
     args: CompleteArgs,
     body?: JsonObject,
-  ): Promise<
-    | {
-        record: HandleRecord;
-        pending: PendingMutation;
-        /**
-         * Only when this call saved the pending change (its first send): the record as it was before.
-         * A replay of a change already pending has none, since an earlier send may have landed.
-         */
-        before?: HandleRecord;
-      }
-    | { done: AdapterResult }
-  > {
+  ): Promise<{ record: HandleRecord; pending: PendingMutation } | { done: AdapterResult }> {
     const { store } = await this.#ctx();
     return store.withLock(args.handle, async () => {
       const record = await this.#load(store, args.handle);
@@ -2311,11 +2290,10 @@ export class SessMcpAdapter {
         responseEventId: args.responseEventId,
         ...(body !== undefined ? { body } : {}),
       };
-      const before = JSON.parse(JSON.stringify(record)) as HandleRecord;
       Object.assign(record, { state: pendingState, pending, updatedAt: this.#now() });
       // Persisted before dispatch: replay uses exactly these values, never a regenerated identity.
       await store.save(record);
-      return { record, pending, before };
+      return { record, pending };
     });
   }
 
@@ -2323,21 +2301,14 @@ export class SessMcpAdapter {
     record: HandleRecord,
     operation: 'publish' | 'complete',
     error: unknown,
-    before?: HandleRecord,
   ): Promise<never> {
     this.#options.diagnostics(`${operation}_failed`, { code: sessCode(error) });
     const code = safeCode(error);
-    // Sess's not found to the first send of this change, as a definite rejection: Sess looks for
-    // the exchange before it writes or replays anything, and no attempt of this send can have
-    // landed, so nothing was written. The pending change is dropped and the record is put back as
-    // it was before this call, unblocked.
-    if (before !== undefined && changeNotFound(error, operation)) {
-      await this.#dropPending(record, before);
-      throw new AdapterError('NOT_FOUND', EXCHANGE_NOT_CHANGEABLE_LINES[this.#actor()]);
-    }
-    // A repeat of a change already pending (no `before`): an earlier send may have landed before
-    // Sess began to answer not found. Nothing is written locally: the pending change is kept as it
-    // is, so a later identical call that Sess accepts still reconciles it, and nothing is blocked.
+    // Sess's not found to this send, first or repeat. A refusal of this send does not show that no
+    // other send of the same saved request landed (an earlier call whose outcome was not confirmed,
+    // or an identical call running now with the same idempotency key). So nothing is written
+    // locally: the pending change is kept exactly as saved, for that identical call to reconcile
+    // later with the same identity, and nothing is blocked.
     if (changeNotFound(error, operation))
       throw new AdapterError('NOT_FOUND', EXCHANGE_CHANGE_UNCONFIRMED_LINES[this.#actor()]);
     // The SDK reports `rejected` only for a definitive coded 4xx from its rejection table with no
@@ -2368,28 +2339,6 @@ export class SessMcpAdapter {
     );
   }
 
-  /**
-   * Puts back the record as it was before this call saved its pending change, only while the record
-   * still holds exactly that change (compare-and-apply, like #block); otherwise it is left alone.
-   *
-   * What the guard checks: under the store's lock for this handle, the saved record is still in the
-   * pending state this call wrote and holds the same idempotency key. What it cannot see: another
-   * call that is repeating this same pending change at the same moment (it read the saved change and
-   * sent the same request). If that other call's write lands, and Sess then answers this call not
-   * found, this call still puts the record back while the change exists on Sess; the other call's
-   * success then finds the record changed and reports INVALID_STATE. Nothing on disk records that a
-   * call is in flight, so no check here can tell, and calls in other processes are never visible.
-   */
-  async #dropPending(record: HandleRecord, before: HandleRecord): Promise<void> {
-    const { store } = await this.#ctx();
-    const key = record.pending!.idempotencyKey;
-    await store.withLock(record.handle, async () => {
-      const current = await this.#load(store, record.handle);
-      if (current.state !== record.state || current.pending?.idempotencyKey !== key) return;
-      await store.save(before);
-    });
-  }
-
   async complete(args: CompleteArgs): Promise<AdapterResult> {
     const { store, client } = await this.#ctx();
     const prepared = await this.#prepare(
@@ -2398,7 +2347,7 @@ export class SessMcpAdapter {
       args.result !== undefined ? { result: args.result } : undefined,
     );
     if ('done' in prepared) return prepared.done;
-    const { record, pending, before } = prepared;
+    const { record, pending } = prepared;
     // The result sent with the completion, if any: Sess returns it on the completed Session, so a
     // completion is confirmed only when the Session carries exactly that result (or none, if none
     // was sent). A Session completed with another result was not completed by this call.
@@ -2440,7 +2389,7 @@ export class SessMcpAdapter {
           );
         }
       } else {
-        return this.#mutationFailed(record, 'complete', error, before);
+        return this.#mutationFailed(record, 'complete', error);
       }
     }
     if (!confirmed) return this.#block(record, 'COMPLETE_NOT_CONFIRMED');
@@ -2562,7 +2511,7 @@ export class SessMcpAdapter {
     const body = { interaction: args.interaction };
     const prepared = await this.#prepare('publish', args, body);
     if ('done' in prepared) return prepared.done;
-    const { record, pending, before } = prepared;
+    const { record, pending } = prepared;
     const nextRevision = pending.expectedRevision + 1;
     let result;
     try {
@@ -2575,7 +2524,7 @@ export class SessMcpAdapter {
         },
       );
     } catch (error) {
-      return this.#mutationFailed(record, 'publish', error, before);
+      return this.#mutationFailed(record, 'publish', error);
     }
     if (result.data.id !== pending.sessionId || result.data.revision !== nextRevision)
       return this.#block(record, 'PUBLISH_NOT_CONFIRMED');

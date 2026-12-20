@@ -6,7 +6,6 @@ import { AdapterError } from '../src/errors.js';
 import {
   COMPLETION_NOT_READABLE_LINES,
   EXCHANGE_CHANGE_UNCONFIRMED_LINES,
-  EXCHANGE_NOT_CHANGEABLE_LINES,
   EXCHANGE_NOT_READABLE_LINES,
   RECEIPT_CHECK_DEFERRED_LINE,
   SessMcpAdapter,
@@ -422,12 +421,8 @@ describe('an own exchange Sess answers not found', () => {
     connection:
       'This connection cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
   };
+  // One line for every change Sess answers not found, first send or repeat.
   const CHANGE = {
-    key: 'This key cannot change that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
-    connection:
-      'This connection cannot change that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
-  };
-  const REPEAT = {
     key: 'This key cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
     connection:
       'This connection cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
@@ -447,9 +442,8 @@ describe('an own exchange Sess answers not found', () => {
 
   it('the exported lines are the words written out here', () => {
     expect(EXCHANGE_NOT_READABLE_LINES).toEqual(READ);
-    expect(EXCHANGE_NOT_CHANGEABLE_LINES).toEqual(CHANGE);
+    expect(EXCHANGE_CHANGE_UNCONFIRMED_LINES).toEqual(CHANGE);
     expect(COMPLETION_NOT_READABLE_LINES).toEqual(READBACK);
-    expect(EXCHANGE_CHANGE_UNCONFIRMED_LINES).toEqual(REPEAT);
   });
 
   /** A response Sess could give: a JSON error with this status and code (or none). */
@@ -475,10 +469,13 @@ describe('an own exchange Sess answers not found', () => {
   function scripted(fake: FakeSess) {
     const rules: { method: string; suffix: string; respond: Respond }[] = [];
     const sent: string[] = [];
+    /** The Idempotency-Key of every request sent, beside `sent` (null when none). */
+    const keys: (string | null)[] = [];
     const fetch = async (input: string | URL | Request, init: RequestInit = {}) => {
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
       const method = init.method ?? 'GET';
       sent.push(`${method} ${url.pathname}`);
+      keys.push(new Headers(init.headers).get('idempotency-key'));
       const i = rules.findIndex((r) => r.method === method && url.pathname.endsWith(r.suffix));
       if (i >= 0) {
         const [rule] = rules.splice(i, 1);
@@ -490,6 +487,7 @@ describe('an own exchange Sess answers not found', () => {
     return {
       fetch,
       sent,
+      keys,
       on(method: string, suffix: string, respond: Respond) {
         rules.push({ method, suffix, respond });
       },
@@ -823,7 +821,23 @@ describe('an own exchange Sess answers not found', () => {
         ? (['PATCH', sessionPath] as const)
         : (['POST', `${sessionPath}/complete`] as const);
 
-    it('a first send Sess answers not found: NOT_FOUND, not retryable; the record is as before the call, unblocked, and the same change goes through later', async () => {
+    const reconciled = (operation: Change) =>
+      operation === 'publish' ? { revision: 2, state: 'waiting' } : { revision: 1, state: 'completed' };
+    /** The idempotency keys of every send of this change, in order. */
+    const keysSent = (script: Script, operation: Change) => {
+      const [method, path] = route(operation);
+      return script.keys.filter((_, i) => script.sent[i] === `${method} ${path}`);
+    };
+    const until = async (condition: () => boolean) => {
+      while (!condition()) await new Promise((resolve) => setTimeout(resolve, 2));
+    };
+    const gate = () => {
+      let open!: () => void;
+      const opened = new Promise<void>((resolve) => (open = resolve));
+      return { opened, open };
+    };
+
+    it('a first send Sess answers not found: NOT_FOUND, not retryable; the pending change is kept with its key, nothing blocked, and the same call later goes through with that key', async () => {
       for (const operation of ['publish', 'complete'] as const)
         for (const code of ['SESSION_NOT_FOUND', 'NOT_FOUND']) {
           fresh();
@@ -832,28 +846,124 @@ describe('an own exchange Sess answers not found', () => {
           const script = scripted(fake);
           const { adapter, saved } = local(script, { verify: acceptingVerifier(fake) });
           const { handle, eventId } = await answeredWith(adapter, fake);
-          const before = saved();
           const sent = script.sent.length;
           const [method, path] = route(operation);
-          script.on(method, path, answer(404, code));
+          let atSend: Map<string, Buffer> | undefined;
+          script.on(method, path, () => {
+            atSend = saved();
+            return answer(404, code)();
+          });
 
           const error = await failure(change(adapter, operation, handle, eventId));
           expect(shape(error), label).toEqual({ code: 'NOT_FOUND', message: CHANGE.key, retryable: false });
-          // Only the one request was sent, and the record is byte for byte as before the call.
+          // Only the one request was sent; the record is exactly as saved before the send.
           expect(script.sent.slice(sent), label).toEqual([`${method} ${path}`]);
-          expect(saved(), label).toEqual(before);
-          expect(record(handle), label).toMatchObject({ state: 'answered' });
-          expect(record(handle).pending, label).toBeUndefined();
+          expect(saved(), label).toEqual(atSend);
+          const kept = record(handle);
+          expect(kept, label).toMatchObject({ state: `${operation}_pending`, pending: { operation } });
+          expect(kept.blockedReason, label).toBeUndefined();
+          const key = kept.pending.idempotencyKey;
+          expect(keysSent(script, operation), label).toEqual([key]);
 
-          // Usable afterwards: a read is not MUTATION_PENDING or RECOVERY_BLOCKED.
-          const read = await adapter.response({ handle, revision: 1, waitMs: 0 });
-          expect(read.interaction.state, label).toBe('answered');
-          // The same change, once Sess accepts it, goes through.
+          // The same call, once Sess accepts it, goes through with the same saved identity.
           const done = await change(adapter, operation, handle, eventId);
-          expect(done.interaction, label).toMatchObject(
-            operation === 'publish' ? { revision: 2, state: 'waiting' } : { revision: 1, state: 'completed' },
-          );
+          expect(done.interaction, label).toMatchObject(reconciled(operation));
+          expect(keysSent(script, operation), label).toEqual([key, key]);
         }
+    });
+
+    it('two identical calls at once: one answered not found while the other lands; the saved identity survives and the other reconciles, not INVALID_STATE', async () => {
+      for (const operation of ['publish', 'complete'] as const) {
+        fresh();
+        const fake = new FakeSess();
+        const script = scripted(fake);
+        const { adapter, saved } = local(script, { verify: acceptingVerifier(fake) });
+        const { handle, eventId } = await answeredWith(adapter, fake);
+        const [method, path] = route(operation);
+        const refuseA = gate();
+        const answerB = gate();
+        let landed = false;
+        // Call A's send waits, then is answered not found.
+        script.on(method, path, async () => {
+          await refuseA.opened;
+          return answer(404, 'SESSION_NOT_FOUND')();
+        });
+        // Call B's send (the same saved request) lands at once; its answer waits.
+        script.on(method, path, async (init) => {
+          const response = await fake.fetch(`${ORIGIN}${path}`, init);
+          landed = true;
+          await answerB.opened;
+          return response;
+        });
+
+        const callA = failure(change(adapter, operation, handle, eventId));
+        await until(() => script.sent.filter((s) => s === `${method} ${path}`).length === 1);
+        const pendingSaved = saved();
+        const key = record(handle).pending.idempotencyKey;
+        const callB = change(adapter, operation, handle, eventId);
+        await until(() => landed);
+
+        refuseA.open();
+        const refused = await callA;
+        expect(shape(refused), operation).toEqual({
+          code: 'NOT_FOUND',
+          message: CHANGE.key,
+          retryable: false,
+        });
+        // The pending identity, key and saved request bytes, survives A's refusal.
+        expect(saved(), operation).toEqual(pendingSaved);
+        expect(record(handle).pending.idempotencyKey, operation).toBe(key);
+
+        answerB.open();
+        const done = await callB;
+        expect(done.interaction, operation).toMatchObject(reconciled(operation));
+        expect(keysSent(script, operation), operation).toEqual([key, key]);
+      }
+    });
+
+    it('two identical calls at once, the other’s answer lost: a later identical call reuses the same key and recovers', async () => {
+      for (const operation of ['publish', 'complete'] as const) {
+        fresh();
+        const fake = new FakeSess();
+        const script = scripted(fake);
+        const { adapter } = local(script, { verify: acceptingVerifier(fake) });
+        const { handle, eventId } = await answeredWith(adapter, fake);
+        const [method, path] = route(operation);
+        const refuseA = gate();
+        const answerB = gate();
+        let landed = false;
+        script.on(method, path, async () => {
+          await refuseA.opened;
+          return answer(404, 'SESSION_NOT_FOUND')();
+        });
+        // Call B's send lands, but its answer is lost.
+        script.on(method, path, async (init) => {
+          await fake.fetch(`${ORIGIN}${path}`, init);
+          landed = true;
+          await answerB.opened;
+          throw new TypeError('fetch failed');
+        });
+
+        const callA = failure(change(adapter, operation, handle, eventId));
+        await until(() => script.sent.filter((s) => s === `${method} ${path}`).length === 1);
+        const key = record(handle).pending.idempotencyKey;
+        const callB = failure(change(adapter, operation, handle, eventId));
+        await until(() => landed);
+        refuseA.open();
+        expect((await callA).code, operation).toBe('NOT_FOUND');
+        answerB.open();
+        expect(shape(await callB), operation).toEqual({
+          code: 'OUTCOME_UNKNOWN',
+          message: unknownLine(operation),
+          retryable: true,
+        });
+        expect(record(handle).pending.idempotencyKey, operation).toBe(key);
+
+        // The later identical call sends the same key and Sess's replay of it reconciles.
+        const done = await change(adapter, operation, handle, eventId);
+        expect(done.interaction, operation).toMatchObject(reconciled(operation));
+        expect(keysSent(script, operation), operation).toEqual([key, key, key]);
+      }
     });
 
     it('a repeat of a change whose outcome was not confirmed, answered not found: NOT_FOUND, not retryable, the pending change kept byte for byte, nothing blocked; the same call later goes through', async () => {
@@ -885,7 +995,7 @@ describe('an own exchange Sess answers not found', () => {
           const repeat = await failure(change(adapter, operation, handle, eventId));
           expect(shape(repeat), label).toEqual({
             code: 'NOT_FOUND',
-            message: REPEAT.key,
+            message: CHANGE.key,
             retryable: false,
           });
           expect(script.sent.slice(sent), label).toEqual([`${method} ${path}`]);
@@ -1129,13 +1239,16 @@ describe('an own exchange Sess answers not found', () => {
       script = scripted(fake);
       ({ adapter, saved } = hosted(script, { verify: acceptingVerifier(fake) }));
       let answered = await answeredWith(adapter, fake);
-      before = saved();
-      script.on('PATCH', sessionPath, answer(404, 'SESSION_NOT_FOUND'));
+      script.on('PATCH', sessionPath, () => {
+        before = saved();
+        return answer(404, 'SESSION_NOT_FOUND')();
+      });
       expect(shape(await failure(adapter.publish(publishArgs(answered.handle, answered.eventId))))).toEqual({
         code: 'NOT_FOUND',
         message: CHANGE.connection,
         retryable: false,
       });
+      // The saved request is kept exactly as it was when sent.
       expect(saved()).toEqual(before);
       const published = await adapter.publish(publishArgs(answered.handle, answered.eventId));
       expect(published.interaction.state).toBe('waiting');
@@ -1163,7 +1276,7 @@ describe('an own exchange Sess answers not found', () => {
       script.on('PATCH', sessionPath, answer(404, 'SESSION_NOT_FOUND'));
       expect(shape(await failure(adapter.publish(publishArgs(answered.handle, answered.eventId))))).toEqual({
         code: 'NOT_FOUND',
-        message: REPEAT.connection,
+        message: CHANGE.connection,
         retryable: false,
       });
       expect(saved()).toEqual(before);
