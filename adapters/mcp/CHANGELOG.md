@@ -64,9 +64,8 @@ before anything is sent.
   ask-a-group skill say when to close a group. `sess_complete` is now titled "Finish an exchange or
   close a group" (was "Finish the Sess exchange").
 - `sess_response` on a group's handle: when Sess answers that this connection cannot read the
-  group (`NOT_FOUND`), the call is now `NOT_FOUND`, not retryable: the group was made through
-  another connection or before this one was authorized again, or Sess no longer keeps it, and the
-  agent tells its owner and does not repeat it unasked. It was a retryable `SESS_UNAVAILABLE`.
+  group (`NOT_FOUND`), the call is now `NOT_FOUND`, not retryable; the agent tells its owner and
+  does not repeat it unasked. It was a retryable `SESS_UNAVAILABLE`.
   Nothing is changed and the handle is kept, so a later read of it can still succeed.
 - `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
   from an earlier conversation (proposed, not yet signed): this server's or connection's own,
