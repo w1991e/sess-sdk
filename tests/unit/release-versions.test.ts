@@ -4,8 +4,8 @@
 // openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
 // published SDK versions, so the template's and the adapters' dependency stayed on the published pin
-// (release/sdk-candidate.json) while 0.11.0 was a prepared successor (release/sdk-next-candidate.json),
-// and moved to 0.11.0 at the registry transition (`npm run pin:update`, docs/releasing.md).
+// (release/sdk-candidate.json) while 0.12.0 was a prepared successor (release/sdk-next-candidate.json),
+// and moved to 0.12.0 at the registry transition (`npm run pin:update`, docs/releasing.md).
 // These tests hold both states. They name this release's numbers on purpose: the next release's
 // version bump updates them (was the SDK 0.10.0 with @sess.si/mcp 0.10.0 released with it; mcp's
 // test below now holds it to the published pin instead of to the package version, since this

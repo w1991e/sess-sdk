@@ -30,7 +30,7 @@ Or run it on your machine. Put your Sess API key in `SESS_API_KEY` (from your Se
 keys), run this, then start Claude Code from that same terminal. Never paste the key into a chat.
 
 ```sh
-claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.11.1
+claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.12.0
 ```
 
 ## claude.ai
@@ -108,7 +108,7 @@ keys), then use this entry instead. Never paste the key into a chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.11.1"],
+      "args": ["-y", "@sess.si/mcp@0.12.0"],
       "env": { "SESS_API_KEY": "${env:SESS_API_KEY}" }
     }
   }
@@ -121,7 +121,7 @@ Put your Sess API key in `SESS_API_KEY` (from your Sess account, under API keys)
 your terminal:
 
 ```sh
-agy mcp add sess npx -y @sess.si/mcp@0.11.1
+agy mcp add sess npx -y @sess.si/mcp@0.12.0
 ```
 
 Antigravity asks before it uses a Sess tool, usually once or twice the first time. Choose Allow,
@@ -182,7 +182,7 @@ chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.11.1"],
+      "args": ["-y", "@sess.si/mcp@0.12.0"],
       "env": { "SESS_API_KEY": "your Sess API key" }
     }
   }
@@ -201,7 +201,7 @@ https://mcp.sess.si/mcp
 Or add this as a local MCP server in your agent:
 
 ```sh
-npx -y @sess.si/mcp@0.11.1
+npx -y @sess.si/mcp@0.12.0
 ```
 
 Your agent asks before it starts the server. The server reads your Sess API key from the
@@ -277,12 +277,12 @@ line breaks are kept in multiline fields.
 | `sess_invoke`   | `action`: `list`, `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`), `run` or `cancel` (with `start_id`)                                                         | No `interaction`: `agents`, the permission made or ended, or the `run`                          |
 | `sess_receipts` | `operation`: `list` (optional `custody`, `target_id`, `accepted_from`, `accepted_to`, `limit`, `cursor`), `status` or `pdf` (with `event_id`), `bundle` (with `session_id`, `event_id`), `export` (with a range) | No `interaction`: `records` and `next_cursor`, one `record`'s state, or a `file` up to 512 KiB  |
 
-In 0.12.0, not yet published: `sess_agent` (Manage your connected agents) and `sess_invoke` (Run
+Since 0.12.0. `sess_agent` (Manage your connected agents) and `sess_invoke` (Run
 agents in your workspace) are listed only on a hosted connection that holds `sess:agents` or
 `sess:invoke`; a local server lists neither. Repeat an uncertain `start` with the same `start_id`
 and `input`: you get the same run, never a second one.
 
-In 0.12.0, not yet published: `sess_verify` (Check a Sess receipt)
+Since 0.12.0. `sess_verify` (Check a Sess receipt)
 checks a receipt you give it: a decision bundle, a kept file, a receipt PDF from Sess, a closing
 receipt or a receipt record. Give the file as `content` (text) or `content_base64` (its bytes, for
 a PDF), up to 2 MiB on a local server; a hosted connection takes up to 180 KiB as `content_base64`
@@ -319,7 +319,7 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
 free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
 
-In 0.12.0, not yet published: to find an exchange or a group
+Since 0.12.0. To find an exchange or a group
 question from an earlier conversation, `sess_response` takes `recent: true` (optional `cursor`)
 instead of a handle. It returns `recent`, the ones made through this server or connection, newest
 first and ten at a time, each with its `handle`, `kind` (`exchange` or `group_ask`), `created_at`,
@@ -392,12 +392,12 @@ counts, and each person's verified answer so far. Its state is `waiting` while a
 come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
 `sess_complete` with a private completion's arguments.
 
-In 0.12.0, not yet published: when Sess answers the read of a group's handle `NOT_FOUND`,
+Since 0.12.0. When Sess answers the read of a group's handle `NOT_FOUND`,
 `sess_response` returns `NOT_FOUND`, not retryable: this connection cannot read that group. The
 agent tells its owner and does not repeat the call unasked. Nothing is changed and the handle is
 kept, so a later read of it can still succeed.
 
-In 0.12.0, not yet published: to close a group early, call
+Since 0.12.0. To close a group early, call
 `sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
 owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
 only a group this connection created; it never takes an Ask ID. No one new can start, and exchanges
@@ -528,7 +528,7 @@ and `protocol` (`SESS_PROTOCOL_ERROR`) are not retryable. A saved publish/comple
 refuses to send because of its own deterministic checks (`not_sent` with kind `configuration`)
 blocks like a definitive rejection.
 
-In 0.12.0, not yet published: when Sess answers 404 not found (`SESSION_NOT_FOUND` or
+Since 0.12.0. When Sess answers 404 not found (`SESSION_NOT_FOUND` or
 `NOT_FOUND`) on one of this server's own exchanges, the call is `NOT_FOUND` and not retryable:
 this key (on a hosted connection, this connection) cannot read or change that exchange. The agent
 tells its owner and does not repeat the call unasked. On a read (`sess_response`, with or without

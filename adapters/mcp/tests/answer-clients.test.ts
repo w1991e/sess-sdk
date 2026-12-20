@@ -14,7 +14,7 @@ import { TOOL_NAMES, answerResultSchema } from '../src/tools.js';
 import { verifyingAvailable } from '../src/verify.js';
 
 // Changed expectation (sess_verify): a hosted grant also lists sess_verify (no scope of its own)
-// when the installed SDK has checkReceiptFile (0.12.0; the pinned 0.11.0 has none).
+// when the installed SDK has checkReceiptFile (0.12.0, the pin; 0.11.0 has none).
 const VERIFY = verifyingAvailable() ? ['sess_verify'] : [];
 import { FakeLink, FakePublicLink, MemoryAnswerBackend, checkFile } from './answer-fakes.js';
 import { ANSWER_1, ROUND_1, tempDir } from './helpers.js';

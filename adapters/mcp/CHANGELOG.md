@@ -2,8 +2,6 @@
 
 ## 0.12.0
 
-Prepared, not yet published.
-
 Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are four new tools,
 eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted connection that
 holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
@@ -15,6 +13,11 @@ by the version their meta names. Starting a connected agent at its address needs
 with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
 before anything is sent.
 
+- This release depends on `@sess.si/sdk` 0.12.0, up from 0.11.0, installed from the npm registry.
+  The SDK package's SHA-256 is `44740e58467e03a36938ed42622d184d9281f28b999f0b64b2942288a5b26301`.
+  The adapter uses the SDK to check a receipt file, to start another agent at its address and read
+  its run, to manage and run your workspace's agents, and to read a finished link's result from the
+  agent.
 - `sess_verify` checks a receipt you give it, as text or base64 (up to
   2 MiB on a local server; up to 180 KiB as base64 or 40,960 characters as text on a hosted
   connection, so that its request always fits): a decision bundle, a kept file, a receipt PDF from
