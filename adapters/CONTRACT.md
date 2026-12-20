@@ -139,7 +139,10 @@ observation reports a conflict.
   cached `answered` result, the adapter performs a fresh authenticated read of the Session and
   releases answer data only if the Session is still at the requested revision with that accepted
   event, or completed at that same revision with the event retained. Order: verify, then the fresh
-  read, then persist `answered`; a failed read → retryable unavailable with no state change; observed
+  read, then persist `answered`; a failed read → no state change: retryable unavailable, or, where
+  an adapter documents it, a non-retryable not-found for Sess's definite not found (the MCP
+  connector documents its exceptions to this contract in `adapters/mcp/README.md`, section "Error
+  classes"; the OpenClaw adapter keeps the default); observed
   progress or any other observation (event missing or different, unexpected status or revision) →
   `blocked`; in every such case no answer data is released. Local
   generation, revision and state are re-checked with compare-and-apply after every await; a stale
@@ -148,7 +151,9 @@ observation reports a conflict.
   includes `UNKNOWN_KEY_ID`, which fails closed: during a signing-key rotation inside the SDK's key
   refresh cooldown a valid answer can block and needs operator review (documented limitation).
 - Other SDK errors during the read, wait or verification (`api`, `transport`, `timeout`,
-  `unknown_outcome`) → retryable unavailable, no state change. `aborted` → local cancellation
+  `unknown_outcome`) → no state change: retryable unavailable, except that an adapter may report
+  Sess's definite not found as a non-retryable not-found, as it documents (for the MCP connector,
+  its README's "Error classes", above). `aborted` → local cancellation
   above. `protocol` and `configuration` → non-retryable error, no state change.
 - While a publish or complete is pending, `response` returns a conflict telling the caller to
   repeat the pending call.
@@ -156,10 +161,14 @@ observation reports a conflict.
 ## Mutation outcomes
 
 - `SessError.outcome === 'rejected'` (a definitive coded 4xx from the SDK rejection table with no
-  possible earlier write) → `blocked`, not retryable.
+  possible earlier write) → not retryable, and `blocked` unless the adapter documents an exception
+  for Sess's not found (which never blocks: the saved request is kept pending). The MCP connector
+  documents this exception in its README's "Error classes" (above); the OpenClaw adapter keeps the
+  default and blocks.
 - Exception: `SESSION_COMPLETED` on complete. Read the Session; if it is completed at
   `expected_revision`, record and report `completed`; if the read fails, keep the mutation pending
-  (retryable); otherwise block.
+  (retryable, or not retryable when the adapter reports Sess's not found to that read); otherwise
+  block.
 - A `not_sent` failure caused by the SDK's own deterministic input or configuration checks (kind
   `configuration`, for example a corrupt saved `If-Match`) → `blocked`, because an identical replay
   can never succeed.
