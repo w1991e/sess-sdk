@@ -585,6 +585,22 @@ function unavailable(error: unknown): AdapterError {
   );
 }
 
+/**
+ * sess_response on a group's handle, when Sess answers the read of its Ask 404 NOT_FOUND. Sess
+ * does not say why, and the line names no cause. It is final for this call, so it is not
+ * retryable; nothing local changes, so the line stays true when a later sess_response on the same
+ * handle, asked for by the owner, reads the group.
+ */
+export const ASK_NOT_READABLE_LINE =
+  'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
+
+/** Exactly Sess's 404 NOT_FOUND to a read: no other status, code or SDK error kind. */
+function notFound(error: unknown): boolean {
+  return (
+    error instanceof SessError && error.kind === 'api' && error.status === 404 && error.code === 'NOT_FOUND'
+  );
+}
+
 // ---- The inbox (sess-mcp-tools/8) --------------------------------------------------------------
 
 /**
@@ -1580,6 +1596,8 @@ export class SessMcpAdapter {
         cursor = page.next_cursor;
       }
     } catch (error) {
+      // On any page: nothing of the read is returned, and the saved handle is left as it was.
+      if (notFound(error)) throw new AdapterError('NOT_FOUND', ASK_NOT_READABLE_LINE);
       throw unavailable(error);
     }
     const respondents: NonNullable<AskResult['respondents']> = [];
