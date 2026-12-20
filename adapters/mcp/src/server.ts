@@ -194,7 +194,7 @@ export interface ToolServerOptions {
 }
 
 /**
- * The MCP server for the five tools over one adapter. Both compositions use it: stdio connects one
+ * The MCP server for the listed tools over one adapter. Both compositions use it: stdio connects one
  * instance for the process; HTTP builds one per request from a per-request adapter.
  */
 export function buildToolServer({
