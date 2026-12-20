@@ -666,7 +666,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
         expect(result.isError).toBe(true);
         expect(errorOf(result)).toMatchObject({ code: 'CREATED_NOT_SAVED', retryable: true });
         expect(errorOf(result).message).toBe(
-          'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
+          'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
         );
         expect(result.content[0]!.text).not.toContain(asks.link);
         expect(errorOf(result).message).not.toContain('sess_request');

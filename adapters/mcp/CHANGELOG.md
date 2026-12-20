@@ -136,6 +136,10 @@ before anything is sent.
   own `result` in `start` and `exchange`; it is returned only by the read and never stored. A 406
   on a read is now `SESS_PROTOCOL_ERROR`, not a retryable `SESS_UNAVAILABLE`. The answer-a-link
   skill says how to tell the owner.
+- When Sess creates an exchange or an Ask but this server cannot save its record (or cannot save a
+  create whose outcome is unknown), `sess_request` and `sess_ask` now say "this server could not
+  save its record". Before, they said it "could not be saved locally", which is not where a hosted
+  server keeps it.
 
 ## 0.11.1
 

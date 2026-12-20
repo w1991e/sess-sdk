@@ -555,7 +555,7 @@ function receiptNewer(): AdapterError {
 function createdNotSaved(): AdapterError {
   return new AdapterError(
     'CREATED_NOT_SAVED',
-    'Sess created the exchange, but it could not be saved locally. Do not call sess_request again for this question; ask the owner to check the local state directory and Sess.',
+    'Sess created the exchange, but this server could not save its record. Do not call sess_request again for this question; ask the owner to check the local state directory and Sess.',
   );
 }
 
@@ -1531,7 +1531,7 @@ export class SessMcpAdapter {
       await store.save(record).catch(() => {
         throw new AdapterError(
           'CREATE_OUTCOME_UNKNOWN',
-          'The create outcome is unknown and could not be saved locally; a Session may exist. Do not call sess_request again for this question; ask the owner to check Sess and the local state directory.',
+          'The create outcome is unknown and this server could not save its record; a Session may exist. Do not call sess_request again for this question; ask the owner to check Sess and the local state directory.',
         );
       });
       this.#options.diagnostics('create_unknown', { code: sessCode(error) });
@@ -1638,7 +1638,7 @@ export class SessMcpAdapter {
       // unused Ask reserves nothing. Signed 15 December 2026 (developer lines, section 3).
       throw new AdapterError(
         'CREATED_NOT_SAVED',
-        'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
+        'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
         true,
       );
     });
