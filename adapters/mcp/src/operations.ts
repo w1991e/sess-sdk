@@ -586,15 +586,13 @@ function unavailable(error: unknown): AdapterError {
 }
 
 /**
- * sess_response on a group's handle, when Sess answers the read of its Ask 404 NOT_FOUND. That one
- * answer covers several causes Sess does not tell apart (the group was made through another
- * connection or with the owner key, this connection was authorized again after it made the group,
- * Sess no longer keeps it, or an older group not yet checked), so the line names none of them.
- * Repeating the call now cannot change the answer, so it is not retryable; nothing local changes
- * either, so a later sess_response on the same handle may still read it.
+ * sess_response on a group's handle, when Sess answers the read of its Ask 404 NOT_FOUND. Sess
+ * does not say why, and the line names no cause. It is final for this call, so it is not
+ * retryable; nothing local changes, so the line stays true when a later sess_response on the same
+ * handle, asked for by the owner, reads the group.
  */
 export const ASK_NOT_READABLE_LINE =
-  'This connection cannot read that group. It was made through another connection or before this one was authorized again, or Sess no longer keeps it. Nothing was changed. Do not repeat the call; tell your owner.';
+  'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
 
 /** Exactly Sess's 404 NOT_FOUND to a read: no other status, code or SDK error kind. */
 function notFound(error: unknown): boolean {
@@ -603,7 +601,7 @@ function notFound(error: unknown): boolean {
   );
 }
 
-// ---- The inbox (sess-mcp-tools/8)--------------------------------------------------------------
+// ---- The inbox (sess-mcp-tools/8) --------------------------------------------------------------
 
 /**
  * (a), the signed line of 7 Dec, standing on 12 Dec: the connection has no permission for inboxes, or

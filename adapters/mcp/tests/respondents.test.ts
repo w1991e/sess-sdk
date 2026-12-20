@@ -871,7 +871,7 @@ describe('sess_ask with respondents: through the SDK against a synthetic runtime
  */
 describe('sess_response on a group Sess will not show this connection', () => {
   const NOT_READABLE =
-    'This connection cannot read that group. It was made through another connection or before this one was authorized again, or Sess no longer keeps it. Nothing was changed. Do not repeat the call; tell your owner.';
+    'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
   const unavailableLine = (code?: string) =>
     `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`;
   const handlesDir = () => join(dir.path, 'profiles', 'default', 'handles');

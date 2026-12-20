@@ -392,11 +392,11 @@ counts, and each person's verified answer so far. Its state is `waiting` while a
 come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
 `sess_complete` with a private completion's arguments.
 
-In 0.12.0, not yet published (proposed words, not yet signed): when Sess answers the read of a
-group's handle `NOT_FOUND`, `sess_response` returns `NOT_FOUND`, not retryable: this connection
-cannot read that group, because it was made through another connection or before this one was
-authorized again, or Sess no longer keeps it. Do not repeat the call; tell the owner. Nothing is
-changed and the handle is kept, so a later read of it can still succeed.
+In 0.12.0, not yet published: when Sess answers the read of a group's handle `NOT_FOUND`,
+`sess_response` returns `NOT_FOUND`, not retryable: this connection cannot read that group, because
+it was made through another connection or before this one was authorized again, or Sess no longer
+keeps it. The agent tells its owner and does not repeat the call unasked. Nothing is changed and the
+handle is kept, so a later read of it can still succeed.
 
 In 0.12.0, not yet published (proposed words, not yet signed): to close a group early, call
 `sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
