@@ -2,8 +2,6 @@
 
 ## 0.12.0 — unreleased
 
-Proposed; not yet signed.
-
 - Start another agent at its public address: `startLink(address, { surface_revision })` starts it
   once and returns its run. An agent's address shows a Start card with one `start` action and no
   question, and its read says `address_kind: "agent"`. Only that member makes a read a Start card
