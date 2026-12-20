@@ -166,35 +166,14 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/listing copy is PROPOSED/);
     // Changed expectation (the 0.12.0 bundle): three unsigned items, each an owner blocker: the fifth
     // skill whole, keep-an-inbox's routing to it, and the README's two agent tool rows (was none).
+    // Later items, each unsigned and an owner blocker, followed: sess_verify, sess_receipts,
+    // close_group, recent, ask-a-group, ask-a-person and answer-a-link's additions (ten in all).
+    // Changed expectation (signed 20 December 2026, as quoted): every one is signed, so the list is
+    // empty again and nothing of it is a blocker.
     const items = inputs().listing.copy.proposed.items as string[];
-    expect(items.map((item) => item.split(/[,:]/)[0])).toEqual([
-      'listings/plugin/skills/connect-and-run-an-agent/SKILL.md',
-      'listings/plugin/skills/keep-an-inbox/SKILL.md',
-      'README.md under Tools',
-      // Changed expectation (sess_verify): its new words, unsigned, are a fourth owner blocker.
-      // Changed again (signed 2026-12-19): src/verify-words.ts is signed; its README paragraph
-      // and CHANGELOG line are not, so the blocker now names only them.
-      'sess_verify',
-      // Changed expectation (sess_receipts): its words and README row, unsigned, a fifth blocker.
-      // Changed again (signed 2026-12-19): src/receipt-words.ts is signed; its README row and
-      // paragraph are not.
-      'sess_receipts',
-      // Changed expectation (sess_complete's close_group): ask-a-group's step 7 and its rule, and
-      // the close words with the sess_response sentence and README lines, unsigned: two more.
-      // Changed expectation (sess_response's `recent`): ask-a-group's step 5 sentences (in the same
-      // one item as its step 7), its words and ask-a-person's new lines, unsigned: two more again.
-      // Changed again (signed 2026-12-19): src/close-words.ts and src/recent-words.ts are signed;
-      // what is left of each (the ASK_READ_RULE sentence, README and CHANGELOG lines) is not.
-      'listings/plugin/skills/ask-a-group/SKILL.md',
-      "sess_complete's close_group",
-      "sess_response's recent selector",
-      'listings/plugin/skills/ask-a-person/SKILL.md',
-      // Changed expectation (a finished private link's agent_result): answer-a-link's step 1
-      // sentences and sess_answer's agent_result words, unsigned: one more.
-      'listings/plugin/skills/answer-a-link/SKILL.md',
-    ]);
+    expect(items).toEqual([]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
-    expect(text.match(/PROPOSED/g)).toHaveLength(items.length);
+    expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(

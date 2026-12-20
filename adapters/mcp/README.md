@@ -282,7 +282,7 @@ agents in your workspace) are listed only on a hosted connection that holds `ses
 `sess:invoke`; a local server lists neither. Repeat an uncertain `start` with the same `start_id`
 and `input`: you get the same run, never a second one.
 
-In 0.12.0, not yet published (proposed words, not yet signed): `sess_verify` (Check a Sess receipt)
+In 0.12.0, not yet published: `sess_verify` (Check a Sess receipt)
 checks a receipt you give it: a decision bundle, a kept file, a receipt PDF from Sess, a closing
 receipt or a receipt record. Give the file as `content` (text) or `content_base64` (its bytes, for
 a PDF), up to 2 MiB on a local server; a hosted connection takes up to 180 KiB as `content_base64`
@@ -319,7 +319,7 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
 free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
 
-In 0.12.0, not yet published (proposed words, not yet signed): to find an exchange or a group
+In 0.12.0, not yet published: to find an exchange or a group
 question from an earlier conversation, `sess_response` takes `recent: true` (optional `cursor`)
 instead of a handle. It returns `recent`, the ones made through this server or connection, newest
 first and ten at a time, each with its `handle`, `kind` (`exchange` or `group_ask`), `created_at`,
@@ -397,7 +397,7 @@ In 0.12.0, not yet published: when Sess answers the read of a group's handle `NO
 agent tells its owner and does not repeat the call unasked. Nothing is changed and the handle is
 kept, so a later read of it can still succeed.
 
-In 0.12.0, not yet published (proposed words, not yet signed): to close a group early, call
+In 0.12.0, not yet published: to close a group early, call
 `sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
 owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
 only a group this connection created; it never takes an Ask ID. No one new can start, and exchanges
@@ -575,7 +575,7 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   conflict or validation error) moves the record to `blocked` (in 0.12.0, not yet published,
   except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). `blocked` and `create_unknown`
   records need owner review; the server never leaves those states on its own (see below). If a
-  confirmed create cannot be saved locally, `CREATED_NOT_SAVED` says not to repeat the request.
+  confirmed create cannot be saved, `CREATED_NOT_SAVED` says not to repeat the request.
   After completion the link
   and answer data are removed from this server's own local record; that clears its copy only, and
   the hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per

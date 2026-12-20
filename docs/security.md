@@ -123,8 +123,6 @@ checks it against the authorized Session's retained response. Application busine
 data still needs application validation before use. Verification does not infer your
 domain schema or coerce a string into a number.
 
-<!-- Proposed wording for this section, not yet signed. -->
-
 ## Closing receipt
 
 When a Session ends with at least one accepted answer, Sess signs one closing receipt
