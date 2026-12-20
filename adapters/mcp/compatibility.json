@@ -152,11 +152,11 @@
   ],
   "sessSdk": {
     "name": "@sess.si/sdk",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "status": "published (registry)",
-    "sha256": "5ee56d86fef796849d4e07dba8b2ef29a46509dbafbc6dae3330608632b7bd99",
-    "integrity": "sha512-/y2prcoIfE1SQS2j7vKg2cKC1CcWehdAyTDLxVz0sF+8GlhCTOYRlCvwaUtFENKqphcfqMHkcAM0WTvtSoQ5VA==",
-    "candidatePath": ".candidate/sess.si-sdk-0.11.0.tgz",
+    "sha256": "44740e58467e03a36938ed42622d184d9281f28b999f0b64b2942288a5b26301",
+    "integrity": "sha512-u8FxcBMdwJ3M28VkTzhYzzMGTzeq85mGtWwmkspmUwit58S/T9pIN2J/8oirXlGJFcixQuWTjWMpRZOD5AmkBg==",
+    "candidatePath": ".candidate/sess.si-sdk-0.12.0.tgz",
     "source": "https://registry.npmjs.org/@sess.si/sdk/-/sdk-0.11.0.tgz",
     "releaseHold": "none for the SDK dependency; review the regenerated package-lock.json",
     "history": "0.1.0-rc.3 (sha256 b4d29d8ff01fe8f21d2c7d72e1a8c7ed08ec7cf903efd98715a55a308daa0502) was the earlier approved candidate. It is held by owner decision (2026-10-14) and not published. 0.1.0-rc.4 is the first SDK candidate to be published."
