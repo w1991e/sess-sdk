@@ -98,8 +98,8 @@
   },
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
-    "status": "unpublished",
-    "note": "@sess.si/mcp@0.12.0 (package.json's version) is prepared, not on npm: it is staged by the tag mcp-v0.12.0 and approved by the owner, now that @sess.si/sdk 0.12.0 is published (2026-12-20) and the registry transition has moved the dependency to it. 0.11.1 stays on latest until then: @sess.si/mcp@0.11.1 is on npm latest since 2026-12-18T19:09:52Z, from the tag mcp-v0.11.1 (release run 50366036724, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.11.0. A registry read on 2026-12-18 read dist-tags latest 0.11.1, next 0.1.0-rc.4, and mcpName si.sess/sess. 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. The MCP Registry entry si.sess/sess lists 0.9.0 as latest (submitted about 21:24Z on 2026-12-09; the Registry's public API read on 2026-12-13 at 15:06Z: isLatest true, packages [@sess.si/mcp 0.9.0]; see providers.mcpRegistry.npmPackage.note); the entry takes 0.11.1 only when the owner submits server.json, after the hosted server runs it and the listings are checked. Published is not host qualification.",
+    "status": "published",
+    "note": "@sess.si/mcp@0.12.0 (package.json's version) is on npm latest since 2026-12-20T20:21:25Z, from the tag mcp-v0.12.0 (release run 50674564775, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.12.0. A registry read on 2026-12-20 read dist-tags latest 0.12.0, next 0.1.0-rc.4, and mcpName si.sess/sess. 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. The MCP Registry entry si.sess/sess lists 0.9.0 as latest (submitted about 21:24Z on 2026-12-09; the Registry's public API read on 2026-12-13 at 15:06Z: isLatest true, packages [@sess.si/mcp 0.9.0]; see providers.mcpRegistry.npmPackage.note); the entry takes 0.12.0 only when the owner submits server.json, after the hosted server runs it and the listings are checked. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {
@@ -181,10 +181,10 @@
       },
       "npmPackage": {
         "status": "listed",
-        "publishedVersion": "0.11.1",
+        "publishedVersion": "0.12.0",
         "publishedMcpName": "si.sess/sess",
-        "read": "2026-12-18",
-        "note": "Listed. The Registry's public API read back on 2026-12-13 at 15:06Z: si.sess/sess 0.9.0, status active, publishedAt 2026-12-09T21:24:18Z, isLatest true, packages [@sess.si/mcp 0.9.0]; 0.6.0 (2026-11-29T01:18:29Z), 0.3.0 (2026-11-10T23:09:20Z), 0.2.0 (2026-11-07T20:37:46Z), 0.1.1 (2026-11-06T02:49:36Z) and 0.1.0 (remote-only, 2026-11-05T00:33:45Z) stay active as prior versions, not latest. 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. publishedVersion and publishedMcpName are npm's readback on 2026-12-18: @sess.si/mcp@0.11.1, on latest since 2026-12-18T19:09:52Z, declares mcpName si.sess/sess."
+        "read": "2026-12-20",
+        "note": "Listed. The Registry's public API read back on 2026-12-13 at 15:06Z: si.sess/sess 0.9.0, status active, publishedAt 2026-12-09T21:24:18Z, isLatest true, packages [@sess.si/mcp 0.9.0]; 0.6.0 (2026-11-29T01:18:29Z), 0.3.0 (2026-11-10T23:09:20Z), 0.2.0 (2026-11-07T20:37:46Z), 0.1.1 (2026-11-06T02:49:36Z) and 0.1.0 (remote-only, 2026-11-05T00:33:45Z) stay active as prior versions, not latest. 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. publishedVersion and publishedMcpName are npm's readback on 2026-12-20: @sess.si/mcp@0.12.0, on latest since 2026-12-20T20:21:25Z, declares mcpName si.sess/sess."
       },
       "schema": {
         "id": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",

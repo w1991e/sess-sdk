@@ -7,12 +7,14 @@ tarball only after a maintainer approves the protected environment, and nothing 
 until a maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`) go to
 `next`, never to `latest`; a stable version (no `-rc.N`) goes to `latest`.
 
-The current release, `0.11.1`, is published on `latest` (tag `mcp-v0.11.1`, on `@sess.si/sdk`
-0.11.0, tool schemas `sess-mcp-tools/9`, unchanged, since 2026-12-18T19:09:52Z; release run
-50366036724), replacing `0.11.0`. Its contents are the `0.11.1` entry in
-[CHANGELOG.md](CHANGELOG.md); its release record is kept by the maintainers; its published facts
-are on npm, and its tag is in this repository. `0.11.0` (on `@sess.si/sdk` 0.11.0, tool schemas
-`sess-mcp-tools/9`, since 2026-12-18T04:05:07Z; release run 50220830452; not deprecated),
+The current release, `0.12.0`, is published on `latest` (tag `mcp-v0.12.0`, on `@sess.si/sdk`
+0.12.0, tool schemas `sess-mcp-tools/10`, since 2026-12-20T20:21:25Z; release run 50674564775),
+replacing `0.11.1`. Its contents are the `0.12.0` entry in [CHANGELOG.md](CHANGELOG.md); its
+release record is kept by the maintainers; its published facts are on npm, and its tag is in this
+repository. `0.11.1` (on `@sess.si/sdk` 0.11.0, tool schemas `sess-mcp-tools/9`, unchanged, since
+2026-12-18T19:09:52Z; release run 50366036724; not deprecated), `0.11.0` (on `@sess.si/sdk`
+0.11.0, tool schemas `sess-mcp-tools/9`, since 2026-12-18T04:05:07Z; release run 50220830452; not
+deprecated),
 `0.10.0` (on `@sess.si/sdk` 0.10.0, tool schemas `sess-mcp-tools/8`, since 2026-12-14T22:35:36Z;
 not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 `sess-mcp-tools/7`, since 2026-12-04T23:09:03Z; not deprecated), `0.8.0` (on `@sess.si/sdk`
@@ -23,17 +25,8 @@ not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 2026-11-10T22:12:00Z), `0.2.0` and `0.1.1` were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
-2026-12-13). As read on 2026-12-18, Sess's hosted server runs 0.10.0 and answering on a hosted
-connection is disabled in Sess. Publishing this release changes neither.
-
-`0.12.0` is prepared, not published (tag `mcp-v0.12.0`, on `@sess.si/sdk` 0.12.0, tool schemas
-`sess-mcp-tools/10`: four new tools, eleven in all, `sess_agent`, `sess_invoke`, `sess_verify` and
-`sess_receipts`). Its contents are
-the `0.12.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships only on `@sess.si/sdk` 0.12.0,
-published on 2026-12-20. `0.11.1` stays on `latest` until it is published. `@sess.si/mcp` 0.12.0
-must never ship on `@sess.si/sdk` 0.11.0, and the release guard refuses it: `compatibility.json`
-names 0.12.0 as the SDK it ships on (`release.prepared.sessSdkVersion`), and the registry
-transition moved the dependency, the lock and `sessSdk` to the published 0.12.0.
+2026-12-13). As read on 2026-12-20, Sess's hosted server runs 0.11.1 and answering on a hosted
+connection is disabled in Sess. Publishing this release changes neither. No version is prepared.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in its release record and `compatibility.json`). `0.1.0-rc.3`, `0.1.0-rc.2` and
