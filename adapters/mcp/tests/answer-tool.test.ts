@@ -431,7 +431,7 @@ describe('sess_answer words and wiring', () => {
       'ownAddressUncertain',
       'spellingConflict',
       'otherSpelling',
-      // Added (named inbox submissions): proposed, for signature.
+      // Added (named inbox submissions): proposed, for signature; signed 20 December 2026.
       'submissionNotHere',
       // Added (the 0.12.0 integration): a submission_id at a connected agent's address.
       'submissionAgent',
