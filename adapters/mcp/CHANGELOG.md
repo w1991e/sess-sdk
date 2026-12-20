@@ -138,8 +138,9 @@ before anything is sent.
   skill says how to tell the owner.
 - When Sess creates an exchange or an Ask but this server cannot save its record (or cannot save a
   create whose outcome is unknown), `sess_request` and `sess_ask` now say "this server could not
-  save its record". Before, they said it "could not be saved locally", which is not where a hosted
-  server keeps it.
+  save its record" and, in place of the local state directory, tell the owner that on a server they
+  run its state folder is the place to check. Before, they said it "could not be saved locally",
+  which is not where a hosted server keeps it.
 
 ## 0.11.1
 

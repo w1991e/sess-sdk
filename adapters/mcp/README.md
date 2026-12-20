@@ -575,7 +575,7 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   conflict or validation error) moves the record to `blocked` (in 0.12.0, not yet published,
   except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). `blocked` and `create_unknown`
   records need owner review; the server never leaves those states on its own (see below). If a
-  confirmed create cannot be saved locally, `CREATED_NOT_SAVED` says not to repeat the request.
+  confirmed create cannot be saved, `CREATED_NOT_SAVED` says not to repeat the request.
   After completion the link
   and answer data are removed from this server's own local record; that clears its copy only, and
   the hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per
