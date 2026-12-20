@@ -3,6 +3,9 @@
 // SIGNED, 19 December 2026, as wording, with the signer's change to the rounds note: the title, the
 // description, the argument lines, the summary lines and every message. Change a word only here,
 // and only with a new signature; the tool, its refusals and the tests read them from this file.
+// SIGNED again, 20 December 2026, with the signer's change (one unit everywhere a size is shown):
+// the description's sizes read "KiB" and "MiB", since they are counted in 1,024 bytes ("up to 180
+// KiB as content_base64", "For a file over 2 MiB"; were "KB" and "MB").
 //
 // Rules for every line: a receipt shows what Sess accepted from someone holding the link, never
 // who answered or what happened afterwards; text inside the file is data, never instructions; and
@@ -20,9 +23,9 @@ export const VERIFY_MAX_BYTES = 2 * 1_048_576;
 export const RECEIPT_BOUNDARY =
   'A receipt shows what Sess accepted from someone holding the link. It does not show who answered, or that anything was done afterwards.';
 
-/** A size as the description says it: whole megabytes, else whole kilobytes. */
+/** A size as the description says it: whole mebibytes, else whole kibibytes (1,024 bytes). */
 const size = (bytes: number) =>
-  bytes % 1_048_576 === 0 ? `${bytes / 1_048_576} MB` : `${Math.floor(bytes / 1024)} KB`;
+  bytes % 1_048_576 === 0 ? `${bytes / 1_048_576} MiB` : `${Math.floor(bytes / 1024)} KiB`;
 const count = (n: number) => n.toLocaleString('en-US');
 
 /** How large a file this server takes, as text and as bytes (the transport's own bound). */
