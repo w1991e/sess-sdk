@@ -392,6 +392,12 @@ counts, and each person's verified answer so far. Its state is `waiting` while a
 come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
 `sess_complete` with a private completion's arguments.
 
+In 0.12.0, not yet published (proposed words, not yet signed): when Sess answers the read of a
+group's handle `NOT_FOUND`, `sess_response` returns `NOT_FOUND`, not retryable: this connection
+cannot read that group, because it was made through another connection or before this one was
+authorized again, or Sess no longer keeps it. Do not repeat the call; tell the owner. Nothing is
+changed and the handle is kept, so a later read of it can still succeed.
+
 In 0.12.0, not yet published (proposed words, not yet signed): to close a group early, call
 `sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
 owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
@@ -515,7 +521,8 @@ it. No answer data was returned." It is not a verification failure and never blo
 package is updated, the same `sess_response` releases the answer. None of these records anything,
 releases answer data or changes state. Every other verification failure blocks. Other SDK errors while reading, waiting or verifying
 change nothing: `api`, `transport`, `timeout` and `unknown_outcome` are retryable
-`SESS_UNAVAILABLE`; `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
+`SESS_UNAVAILABLE`, except Sess's `NOT_FOUND` on the read of a group's handle, which is
+`NOT_FOUND` and not retryable (above); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
 and `protocol` (`SESS_PROTOCOL_ERROR`) are not retryable. A saved publish/complete that the SDK
 refuses to send because of its own deterministic checks (`not_sent` with kind `configuration`)
 blocks like a definitive rejection.
