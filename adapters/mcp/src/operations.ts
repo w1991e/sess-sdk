@@ -630,6 +630,17 @@ export const EXCHANGE_NOT_CHANGEABLE_LINES: Readonly<Record<Actor, string>> = {
   key: 'This key cannot change that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
 };
 /**
+ * A repeat of a publish or a sess_complete whose earlier outcome was not confirmed, when Sess
+ * answers it 404 not found. The earlier call's write may have landed, so the line does not say that
+ * nothing changed. Sess gives no reason; the line names none. The pending change is kept exactly as
+ * it is and the exchange is not blocked.
+ */
+export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'This connection cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+  key: 'This key cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
  * The read-back after Sess answered a completion SESSION_COMPLETED, when that read is answered 404
  * not found. Sess gives no reason; the line names none. The pending completion is kept as it is.
  */
@@ -2319,13 +2330,16 @@ export class SessMcpAdapter {
     // Sess's not found to the first send of this change, as a definite rejection: Sess looks for
     // the exchange before it writes or replays anything, and no attempt of this send can have
     // landed, so nothing was written. The pending change is dropped and the record is put back as
-    // it was before this call, unblocked. A replay of a change already pending (no `before`) is not
-    // this case: an earlier send may have landed before Sess began to answer not found, so it is
-    // handled below as before.
+    // it was before this call, unblocked.
     if (before !== undefined && changeNotFound(error, operation)) {
       await this.#dropPending(record, before);
       throw new AdapterError('NOT_FOUND', EXCHANGE_NOT_CHANGEABLE_LINES[this.#actor()]);
     }
+    // A repeat of a change already pending (no `before`): an earlier send may have landed before
+    // Sess began to answer not found. Nothing is written locally: the pending change is kept as it
+    // is, so a later identical call that Sess accepts still reconciles it, and nothing is blocked.
+    if (changeNotFound(error, operation))
+      throw new AdapterError('NOT_FOUND', EXCHANGE_CHANGE_UNCONFIRMED_LINES[this.#actor()]);
     // The SDK reports `rejected` only for a definitive coded 4xx from its rejection table with no
     // possible earlier write; such a saved request cannot succeed by replay. Everything else
     // (not_sent, unknown, 408/429/5xx, transport, timeout, abort) stays pending and retryable.
@@ -2357,6 +2371,14 @@ export class SessMcpAdapter {
   /**
    * Puts back the record as it was before this call saved its pending change, only while the record
    * still holds exactly that change (compare-and-apply, like #block); otherwise it is left alone.
+   *
+   * What the guard checks: under the store's lock for this handle, the saved record is still in the
+   * pending state this call wrote and holds the same idempotency key. What it cannot see: another
+   * call that is repeating this same pending change at the same moment (it read the saved change and
+   * sent the same request). If that other call's write lands, and Sess then answers this call not
+   * found, this call still puts the record back while the change exists on Sess; the other call's
+   * success then finds the record changed and reports INVALID_STATE. Nothing on disk records that a
+   * call is in flight, so no check here can tell, and calls in other processes are never visible.
    */
   async #dropPending(record: HandleRecord, before: HandleRecord): Promise<void> {
     const { store } = await this.#ctx();

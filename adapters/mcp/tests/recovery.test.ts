@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdapterError } from '../src/errors.js';
 import {
   COMPLETION_NOT_READABLE_LINES,
+  EXCHANGE_CHANGE_UNCONFIRMED_LINES,
   EXCHANGE_NOT_CHANGEABLE_LINES,
   EXCHANGE_NOT_READABLE_LINES,
   RECEIPT_CHECK_DEFERRED_LINE,
@@ -426,6 +427,11 @@ describe('an own exchange Sess answers not found', () => {
     connection:
       'This connection cannot change that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
   };
+  const REPEAT = {
+    key: 'This key cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+    connection:
+      'This connection cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+  };
   const READBACK = {
     key: 'Sess accepted the completion, but this key cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
     connection:
@@ -443,6 +449,7 @@ describe('an own exchange Sess answers not found', () => {
     expect(EXCHANGE_NOT_READABLE_LINES).toEqual(READ);
     expect(EXCHANGE_NOT_CHANGEABLE_LINES).toEqual(CHANGE);
     expect(COMPLETION_NOT_READABLE_LINES).toEqual(READBACK);
+    expect(EXCHANGE_CHANGE_UNCONFIRMED_LINES).toEqual(REPEAT);
   });
 
   /** A response Sess could give: a JSON error with this status and code (or none). */
@@ -849,41 +856,86 @@ describe('an own exchange Sess answers not found', () => {
         }
     });
 
-    it('a replay of a change already pending is handled as before: an earlier send may have landed', async () => {
-      for (const operation of ['publish', 'complete'] as const) {
-        fresh();
-        const fake = new FakeSess();
-        const script = scripted(fake);
-        const { adapter } = local(script, { verify: acceptingVerifier(fake) });
-        const { handle, eventId } = await answeredWith(adapter, fake);
-        const [method, path] = route(operation);
-        // The first send lands, but its answer is lost.
-        fake.failNext = {
-          method,
-          pathSuffix: operation === 'complete' ? '/complete' : SESSION_ID,
-          apply: true,
-        };
-        const first = await failure(change(adapter, operation, handle, eventId));
-        expect(shape(first), operation).toEqual({
-          code: 'OUTCOME_UNKNOWN',
-          message: unknownLine(operation),
-          retryable: true,
-        });
-        expect(record(handle).state, operation).toBe(`${operation}_pending`);
-        // Sess now answers the replay not found, which cannot show that nothing was written.
-        script.on(method, path, answer(404, 'SESSION_NOT_FOUND'));
-        const replay = await failure(change(adapter, operation, handle, eventId));
-        expect(shape(replay), operation).toEqual({
-          code: 'MUTATION_REJECTED',
-          message: rejectedLine(operation, 'SESSION_NOT_FOUND'),
-          retryable: false,
-        });
-        expect(record(handle), operation).toMatchObject({
-          state: 'blocked',
-          blockedReason: 'SESSION_NOT_FOUND',
-          pending: { operation },
-        });
-      }
+    it('a repeat of a change whose outcome was not confirmed, answered not found: NOT_FOUND, not retryable, the pending change kept byte for byte, nothing blocked; the same call later goes through', async () => {
+      for (const operation of ['publish', 'complete'] as const)
+        for (const code of ['SESSION_NOT_FOUND', 'NOT_FOUND']) {
+          fresh();
+          const label = `${operation} ${code}`;
+          const fake = new FakeSess();
+          const script = scripted(fake);
+          const { adapter, saved } = local(script, { verify: acceptingVerifier(fake) });
+          const { handle, eventId } = await answeredWith(adapter, fake);
+          const [method, path] = route(operation);
+          // The first send lands, but its answer is lost.
+          fake.failNext = {
+            method,
+            pathSuffix: operation === 'complete' ? '/complete' : SESSION_ID,
+            apply: true,
+          };
+          const first = await failure(change(adapter, operation, handle, eventId));
+          expect(shape(first), label).toEqual({
+            code: 'OUTCOME_UNKNOWN',
+            message: unknownLine(operation),
+            retryable: true,
+          });
+          const pendingSaved = saved();
+          const sent = script.sent.length;
+          // Sess now answers the repeat not found, which cannot show that nothing was written.
+          script.on(method, path, answer(404, code));
+          const repeat = await failure(change(adapter, operation, handle, eventId));
+          expect(shape(repeat), label).toEqual({
+            code: 'NOT_FOUND',
+            message: REPEAT.key,
+            retryable: false,
+          });
+          expect(script.sent.slice(sent), label).toEqual([`${method} ${path}`]);
+          expect(saved(), label).toEqual(pendingSaved);
+          expect(record(handle), label).toMatchObject({
+            state: `${operation}_pending`,
+            pending: { operation },
+          });
+          expect(record(handle).blockedReason, label).toBeUndefined();
+          // Other calls answer as they do for any pending change.
+          const read = await failure(adapter.response({ handle, revision: 1, waitMs: 0 }));
+          expect(read.code, label).toBe('MUTATION_PENDING');
+          // The same call, once Sess answers it, reconciles the change that landed.
+          const done = await change(adapter, operation, handle, eventId);
+          expect(done.interaction, label).toMatchObject(
+            operation === 'publish' ? { revision: 2, state: 'waiting' } : { revision: 1, state: 'completed' },
+          );
+          const keys = script.sent.filter((s) => s === `${method} ${path}`);
+          expect(keys, label).toHaveLength(3);
+        }
+    });
+
+    it('a repeat answered 401 or 403 still blocks, as before', async () => {
+      for (const operation of ['publish', 'complete'] as const)
+        for (const [status, code] of [
+          [401, 'UNAUTHORIZED'],
+          [403, 'ACTION_NOT_ALLOWED'],
+        ] as const) {
+          fresh();
+          const label = `${operation} ${status}`;
+          const fake = new FakeSess();
+          const script = scripted(fake);
+          const { adapter } = local(script, { verify: acceptingVerifier(fake) });
+          const { handle, eventId } = await answeredWith(adapter, fake);
+          const [method, path] = route(operation);
+          fake.failNext = {
+            method,
+            pathSuffix: operation === 'complete' ? '/complete' : SESSION_ID,
+            apply: true,
+          };
+          await failure(change(adapter, operation, handle, eventId));
+          script.on(method, path, answer(status, code));
+          const repeat = await failure(change(adapter, operation, handle, eventId));
+          expect(shape(repeat), label).toEqual({
+            code: 'MUTATION_REJECTED',
+            message: rejectedLine(operation, code),
+            retryable: false,
+          });
+          expect(record(handle), label).toMatchObject({ state: 'blocked', blockedReason: code });
+        }
     });
 
     it('a not found after a retried attempt whose outcome was uncertain is an unknown outcome, as before: the change stays pending', async () => {
@@ -1099,6 +1151,22 @@ describe('an own exchange Sess answers not found', () => {
         adapter.complete({ handle: answered.handle, expectedRevision: 1, responseEventId: answered.eventId }),
       );
       expect(shape(readback)).toEqual({ code: 'NOT_FOUND', message: READBACK.connection, retryable: false });
+
+      // A repeat of a publish whose outcome was not confirmed.
+      fake = new FakeSess();
+      script = scripted(fake);
+      ({ adapter, saved } = hosted(script, { verify: acceptingVerifier(fake) }));
+      answered = await answeredWith(adapter, fake);
+      fake.failNext = { method: 'PATCH', pathSuffix: SESSION_ID, apply: true };
+      await failure(adapter.publish(publishArgs(answered.handle, answered.eventId)));
+      before = saved();
+      script.on('PATCH', sessionPath, answer(404, 'SESSION_NOT_FOUND'));
+      expect(shape(await failure(adapter.publish(publishArgs(answered.handle, answered.eventId))))).toEqual({
+        code: 'NOT_FOUND',
+        message: REPEAT.connection,
+        retryable: false,
+      });
+      expect(saved()).toEqual(before);
     });
   });
 });

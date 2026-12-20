@@ -67,18 +67,23 @@ before anything is sent.
   group (`NOT_FOUND`), the call is now `NOT_FOUND`, not retryable; the agent tells its owner and
   does not repeat it unasked. It was a retryable `SESS_UNAVAILABLE`.
   Nothing is changed and the handle is kept, so a later read of it can still succeed.
-- `sess_response`, `sess_publish` and `sess_complete` on one of your own exchanges: when Sess
-  answers not found (`SESSION_NOT_FOUND` or `NOT_FOUND`), the call is now `NOT_FOUND`, not
-  retryable, saying that this key (on a hosted connection, this connection) cannot read or change
-  that exchange; the agent tells its owner and does not repeat it unasked. A read was a retryable
-  `SESS_UNAVAILABLE`, and still releases nothing and changes nothing. A first publish or completion
-  was `MUTATION_REJECTED` and blocked the exchange for good; now nothing is changed and the
-  exchange is not blocked, so the same call can still succeed later. Repeating a publish or
-  completion whose outcome was not confirmed is handled as before. When Sess has accepted a
-  completion but the exchange cannot be read back, the call is `NOT_FOUND` (was a retryable
-  `OUTCOME_UNKNOWN`) and the completion stays pending. In a group or an inbox, an answer whose
-  check Sess answers not found now has its own line, still a retryable `SESS_UNAVAILABLE`, and no
-  answer is released.
+- `sess_response` on one of your own exchanges: when Sess answers not found (`SESSION_NOT_FOUND`
+  or `NOT_FOUND`), the call is now `NOT_FOUND`, not retryable, saying that this key (on a hosted
+  connection, this connection) cannot read that exchange; the agent tells its owner and does not
+  repeat it unasked. It was a retryable `SESS_UNAVAILABLE`, and still releases nothing and changes
+  nothing.
+- `sess_publish` and `sess_complete` on one of your own exchanges: when Sess answers not found
+  (`SESSION_NOT_FOUND` or `NOT_FOUND`), the call is now `NOT_FOUND`, not retryable, saying that this
+  key (on a hosted connection, this connection) cannot change that exchange; the agent tells its
+  owner and does not repeat it unasked. A first publish or completion was `MUTATION_REJECTED` and
+  blocked the exchange for good; now nothing is changed and the exchange is not blocked, so the
+  same call can still succeed later. A repeat of a publish or completion whose outcome was not
+  confirmed is `NOT_FOUND` too, says an earlier attempt may have gone through, and keeps the
+  pending change without blocking the exchange. When Sess has accepted a completion but the
+  exchange cannot be read back, the call is `NOT_FOUND` (was a retryable `OUTCOME_UNKNOWN`) and the
+  completion stays pending.
+- `sess_response` on a group or an inbox: an answer whose check Sess answers not found now has its
+  own line, still a retryable `SESS_UNAVAILABLE`, and no answer is released.
 - `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
   from an earlier conversation (proposed, not yet signed): this server's or connection's own,
   newest first, ten at a time, each with its `handle`, `kind`, `created_at`, `revision` and
