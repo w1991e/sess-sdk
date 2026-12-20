@@ -565,6 +565,46 @@ describe('MCP server', () => {
     });
   });
 
+  it('leaves every tool description as it was: the words a host shows, pinned for all eleven tools', () => {
+    // sha256 of each tool's top-level description exactly as listed (the string's UTF-8 bytes, no
+    // normalisation); the contract pins above leave descriptions out. A different hash means the
+    // words a host shows for that tool changed. They are signed wording (or, where a words file still
+    // marks them proposed, wording awaiting its signature): renew a pin only with the signed text.
+    // Only sess_verify's description varies by configuration: it names the sizes the server takes
+    // (verifyDescription of its bounds), so it is pinned in the catalog's (local) form and in the
+    // hosted form at the default request body bound (DEFAULT_MAX_BODY_BYTES). Every other
+    // description is one constant, listed alike wherever its tool is listed.
+    const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+    const PINNED: Readonly<Record<string, string>> = {
+      sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
+      sess_response: '340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034',
+      sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
+      sess_complete: 'fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6',
+      sess_ask: 'd153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda',
+      sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
+      sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
+      sess_agent: 'bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647',
+      sess_invoke: '3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276',
+      sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
+      sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
+    };
+    const descriptions = Object.fromEntries(
+      TOOL_CATALOG.map(({ tool }) => [tool.name, digest(tool.description)]),
+    );
+    expect(descriptions, 'a tool description changed: renew its pin only with the signed text').toEqual(
+      PINNED,
+    );
+    const hostedVerify = verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!).description;
+    expect(
+      digest(hostedVerify),
+      'sess_verify’s hosted description changed: renew its pin only with the signed text',
+    ).toBe('680d07b47348e8976b395a18f8853c85bd97138d63dc50cd4024da9dfe3c1d00');
+    // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
+    // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
+    expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());
+    expect(Object.keys(PINNED)).toHaveLength(TOOL_CATALOG.length);
+  });
+
   it.each(['sess_request', 'sess_ask'] as const)(
     '%s result text begins with the signed share lines for its own link, then the same JSON result (F15)',
     async (tool) => {
