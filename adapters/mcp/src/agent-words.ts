@@ -1,8 +1,9 @@
 // sess_agent's and sess_invoke's words, in one place.
 //
-// The two titles are approved subject to accuracy (TITLES). SIGNED, as wording: the descriptions,
-// the argument lines, the notes and every message in AGENT_MESSAGES. Change a word only here, and
-// only with a new signature; the tools, their refusals and the tests read them from this file.
+// SIGNED, as wording: the descriptions, the argument lines, the notes and every message in
+// AGENT_MESSAGES. The two titles (TITLES), approved subject to accuracy, were confirmed by name on
+// 20 December 2026 and are signed too. Change a word only here, and only with a new signature; the
+// tools, their refusals and the tests read them from this file.
 //
 // One rule for every message: "Nothing was sent" only where no request left the connector, and an
 // outcome Sess did not confirm is never reported as a success or as a refusal.
@@ -15,7 +16,7 @@ export const INVOKE_SCOPE = 'sess:invoke';
 export const AGENT_TOOL_NAME = 'sess_agent';
 export const INVOKE_TOOL_NAME = 'sess_invoke';
 
-/** The tools' titles (also their annotation titles). */
+/** Signed. The tools' titles (also their annotation titles). */
 export const AGENT_TITLE = 'Manage your connected agents';
 export const INVOKE_TITLE = 'Run agents in your workspace';
 
