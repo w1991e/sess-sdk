@@ -1342,7 +1342,7 @@ export const answerResultSchema = {
   ],
 };
 
-/** sess_answer. Its words are proposals (src/answer-words.ts). */
+/** sess_answer. Its words are in src/answer-words.ts, whose WORDS says which are signed. */
 export const ANSWER_TOOL = {
   name: ANSWER_TOOL_NAME,
   title: ANSWER_TITLE,
@@ -1586,7 +1586,7 @@ export const invokeResultSchema = {
   ],
 };
 
-/** sess_agent. Its words are proposals (src/agent-words.ts), its title approved subject to accuracy. */
+/** sess_agent. Its words are signed (src/agent-words.ts), its title approved subject to accuracy. */
 export const AGENT_TOOL = {
   name: AGENT_TOOL_NAME,
   title: AGENT_TITLE,
@@ -1646,7 +1646,7 @@ export const AGENT_TOOL = {
   _meta: meta,
 } as const;
 
-/** sess_invoke. Its words are proposals (src/agent-words.ts), its title approved subject to accuracy. */
+/** sess_invoke. Its words are signed (src/agent-words.ts), its title approved subject to accuracy. */
 export const INVOKE_TOOL = {
   name: INVOKE_TOOL_NAME,
   title: INVOKE_TITLE,
@@ -1771,7 +1771,7 @@ export const verifyResultSchema = {
 /**
  * sess_verify with the sizes a server takes (VerifyBounds): a local server's (VERIFY_TOOL), or a
  * hosted connection's, which its transport's request body bound decides (hostedVerifyBounds). Its
- * words are proposals (src/verify-words.ts).
+ * words are signed (src/verify-words.ts).
  */
 export function verifyTool(bounds: VerifyBounds) {
   return {
@@ -1929,7 +1929,7 @@ export const receiptsResultSchema = {
   },
 };
 
-/** sess_receipts. Its words are proposals (src/receipt-words.ts). */
+/** sess_receipts. Its words are signed (src/receipt-words.ts). */
 export const RECEIPTS_TOOL = {
   name: RECEIPTS_TOOL_NAME,
   title: RECEIPTS_TITLE,

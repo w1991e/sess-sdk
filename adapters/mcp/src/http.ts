@@ -290,7 +290,7 @@ function validPrincipal(p: unknown): p is PrincipalContext {
 }
 
 /**
- * Stateless Streamable HTTP composition of the five tools: one `createMcpHandler` factory with its
+ * Stateless Streamable HTTP composition of the listed tools: one `createMcpHandler` factory with its
  * default stateless legacy fallback serves 2026-07-28 and 2025-era clients from one endpoint, with
  * a fresh server and adapter per request. In front of the SDK entry: Host/Origin validation, the
  * required `authenticate` hook (401/403 challenges), a bounded body, the raw-body unsafe-key

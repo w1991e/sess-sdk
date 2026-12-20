@@ -1,8 +1,8 @@
 // sess_agent's and sess_invoke's words, in one place.
 //
-// SIGNED, as wording: the two titles, the descriptions, the argument lines, the notes and every
-// message in AGENT_MESSAGES. Change a word only here, and only with a new signature; the tools,
-// their refusals and the tests read them from this file.
+// The two titles are approved subject to accuracy (TITLES). SIGNED, as wording: the descriptions,
+// the argument lines, the notes and every message in AGENT_MESSAGES. Change a word only here, and
+// only with a new signature; the tools, their refusals and the tests read them from this file.
 //
 // One rule for every message: "Nothing was sent" only where no request left the connector, and an
 // outcome Sess did not confirm is never reported as a success or as a refusal.
