@@ -1,7 +1,7 @@
 // sess_agent's and sess_invoke's operations over the SDK: `sess.targets` and `sess.invocations`
 // (@sess.si/sdk 0.12.0). They are looked up on the client at run time, as sess_answer's link
-// operations are: on an SDK without them (the pinned 0.11.0 has neither) neither tool is listed,
-// and a call is refused before anything is sent.
+// operations are: on an SDK without them (0.11.0 has neither; the pinned 0.12.0 has both) neither
+// tool is listed, and a call is refused before anything is sent.
 //
 // One read has no SDK method: a connection that may run agents but not manage them reads Sess's
 // run-only view of its agents (GET /v1/targets answers it with the invoke scope alone), which the

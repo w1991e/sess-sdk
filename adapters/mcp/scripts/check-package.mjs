@@ -213,8 +213,11 @@ process.env = env;
           'sess_ask',
           'sess_inbox',
           // The local server lists sess_answer whenever its SDK has the link operations
-          // (server.ts, answeringAvailable): the published @sess.si/sdk 0.11.0 it installs does.
+          // (server.ts, answeringAvailable): the published @sess.si/sdk 0.12.0 it installs does.
           'sess_answer',
+          // and sess_verify whenever its SDK has checkReceiptFile (verify.ts, ReceiptVerifier.ready):
+          // 0.12.0 does. sess_agent, sess_invoke and sess_receipts are hosted only (server.ts, main).
+          'sess_verify',
         ]),
       'tool list drift',
     );
@@ -316,7 +319,9 @@ process.stdout.write(JSON.stringify({
   );
   const httpSmoke = JSON.parse(run(process.execPath, ['http-smoke.mjs'], consumer));
   // The smoke grant holds no sess:answer (ANSWER_SCOPE), so the hosted list is the local one
-  // without sess_answer: a hosted connection lists it only with that permission.
+  // without sess_answer: a hosted connection lists it only with that permission. sess_verify needs
+  // no scope, so the hosted list keeps it; the smoke grant holds none of sess_agent's, sess_invoke's
+  // or sess_receipts' scopes.
   assert(
     httpSmoke.listStatus === 200 &&
       JSON.stringify(httpSmoke.tools) ===

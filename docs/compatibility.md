@@ -1,6 +1,6 @@
 # Compatibility and evidence
 
-SDK version: 0.11.0 is published on npm as `latest` with provenance; release/sdk-candidate.json pins 0.11.0 for this repository's consumers. 0.8.0 added `checkReceiptAuthenticity` and `checkClosingAuthenticity`, which ask whether a record is genuine, before or after a receipt's expiry, and can check the signing key against Sess's key history. `purchaseOrder()` offers Request changes once a quantity is changed.
+SDK version: 0.12.0 is published on npm as `latest` with provenance; release/sdk-candidate.json pins 0.12.0 for this repository's consumers. 0.8.0 added `checkReceiptAuthenticity` and `checkClosingAuthenticity`, which ask whether a record is genuine, before or after a receipt's expiry, and can check the signing key against Sess's key history. `purchaseOrder()` offers Request changes once a quantity is changed.
 **0.3.0** remains published: receipt v2 and bundle-v2 verification, with receipt
 v1 and bundle-v1 verified as before; it cannot read an issued receipt v2.
 **0.2.0** remains published: the rating field and respondents (the

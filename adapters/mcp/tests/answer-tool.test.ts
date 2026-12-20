@@ -296,7 +296,7 @@ describe('sess_answer on a hosted connection', () => {
         const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
         const listed = (await client.listTools()).tools;
         // Changed expectation (sess_verify): it has no scope of its own and is listed whenever the
-        // installed SDK has checkReceiptFile (0.12.0; the pinned 0.11.0 has none).
+        // installed SDK has checkReceiptFile (0.12.0, the pin; 0.11.0 has none).
         const allowed = TOOL_CATALOG.filter(
           (e) =>
             (e.listedWith === undefined || scopes.includes(e.listedWith)) &&

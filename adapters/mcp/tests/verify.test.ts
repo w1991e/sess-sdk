@@ -1,6 +1,6 @@
 // sess_verify: an independent check of a receipt the user supplies. The check is the SDK's own
-// `checkReceiptFile`, from the repository root's source (no stub; the pinned 0.11.0 has none, so
-// there the tool is not listed); every receipt, kept file, closing receipt and PDF is
+// `checkReceiptFile`, from the repository root's source (no stub; 0.11.0 has none, so there the
+// tool is not listed; the pinned 0.12.0 has it); every receipt, kept file, closing receipt and PDF is
 // signed or built at run time with the SDK repository's test-only corpus keys and its crafted-PDF
 // builder (tests/fixtures at the repository root). The network is a recording fake: the only
 // requests allowed are the issuer's published keys (and, for a receipt record, its public check),
@@ -185,10 +185,12 @@ describe('the SDK it checks with', () => {
     expect(new ReceiptVerifier({ issuer: () => corpus.CORPUS_ISSUER, sdk: rootSdk }).ready()).toBe(true);
   });
 
-  it('an SDK without it (the pinned 0.11.0) is not used: the tool is not ready and a call sends nothing', async () => {
-    // The installed package is the pinned 0.11.0, which has no checkReceiptFile.
-    expect(verifyingAvailable()).toBe(false);
-    expect(new ReceiptVerifier({ issuer: () => corpus.CORPUS_ISSUER }).ready()).toBe(false);
+  // Changed expectation (the SDK 0.12.0 registry transition): the installed package is now the
+  // pinned, published 0.12.0, which has checkReceiptFile, so the default SDK is ready (was the pinned
+  // 0.11.0, which had none). An SDK without it (0.11.0's shape, below) is still not used.
+  it('the pinned 0.12.0 has it; an SDK without it is not used: the tool is not ready and a call sends nothing', async () => {
+    expect(verifyingAvailable()).toBe(true);
+    expect(new ReceiptVerifier({ issuer: () => corpus.CORPUS_ISSUER }).ready()).toBe(true);
     const net = network();
     const v = new ReceiptVerifier({
       issuer: () => corpus.CORPUS_ISSUER,

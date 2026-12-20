@@ -29,11 +29,11 @@ connection is disabled in Sess. Publishing this release changes neither.
 `0.12.0` is prepared, not published (tag `mcp-v0.12.0`, on `@sess.si/sdk` 0.12.0, tool schemas
 `sess-mcp-tools/10`: four new tools, eleven in all, `sess_agent`, `sess_invoke`, `sess_verify` and
 `sess_receipts`). Its contents are
-the `0.12.0` entry in [CHANGELOG.md](CHANGELOG.md). `@sess.si/mcp` 0.12.0 must never ship on
-`@sess.si/sdk` 0.11.0, and the release guard refuses it: `compatibility.json` names 0.12.0 as the
-SDK it ships on (`release.prepared.sessSdkVersion`), while the dependency, the lock and `sessSdk`
-stay on the published 0.11.0 until the SDK's registry transition moves them to the published
-0.12.0. Until it is published, npm `latest` is `0.11.1`.
+the `0.12.0` entry in [CHANGELOG.md](CHANGELOG.md). It ships only on `@sess.si/sdk` 0.12.0,
+published on 2026-12-20. `0.11.1` stays on `latest` until it is published. `@sess.si/mcp` 0.12.0
+must never ship on `@sess.si/sdk` 0.11.0, and the release guard refuses it: `compatibility.json`
+names 0.12.0 as the SDK it ships on (`release.prepared.sessSdkVersion`), and the registry
+transition moved the dependency, the lock and `sessSdk` to the published 0.12.0.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in its release record and `compatibility.json`). `0.1.0-rc.3`, `0.1.0-rc.2` and

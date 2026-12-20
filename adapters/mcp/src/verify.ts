@@ -10,8 +10,8 @@
 // saved file to the answer it sent) is a separate check, unchanged.
 //
 // `checkReceiptFile` is looked up on the SDK at run time, as sess_answer's link operations are: on
-// an SDK without it (the pinned 0.11.0 has none) sess_verify is not listed, and a call is refused
-// before anything is read or sent.
+// an SDK without it (0.11.0 has none; the pinned 0.12.0 has it) sess_verify is not listed, and a
+// call is refused before anything is read or sent.
 import * as sdk from '@sess.si/sdk';
 import { AdapterError } from './errors.js';
 import { USER_AGENT } from './user-agent.js';

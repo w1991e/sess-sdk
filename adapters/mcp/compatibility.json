@@ -5,7 +5,7 @@
     "version": "0.12.0",
     "toolSchema": "sess-mcp-tools/10"
   },
-  "status": "At this artifact's preparation (2026-12-19), 0.12.0 was prepared on @sess.si/sdk 0.12.0 for npm dist-tag latest, not yet published, with tool schema sess-mcp-tools/10 (the SDK dependency stays 0.11.0 until the SDK's registry transition; release.prepared). It was not yet published when this file was packed. 0.11.1 published on npm dist-tag latest on 2026-12-18 from the tag mcp-v0.11.1, on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9, unchanged (release.published, read back 2026-12-18). Before it, 0.11.0 (on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9, from 2026-12-18T04:05:07Z; not deprecated), 0.10.0 (on @sess.si/sdk 0.10.0, with tool schema sess-mcp-tools/8, from 2026-12-14T22:35:36Z; not deprecated), 0.9.0 (on @sess.si/sdk 0.9.0, with tool schema sess-mcp-tools/7, from 2026-12-04T23:09:03Z; not deprecated), 0.8.0 (on @sess.si/sdk 0.8.0, with tool schema sess-mcp-tools/6, from 2026-12-04T01:26:44Z; not deprecated), 0.7.0 (from 2026-11-29T21:23:26Z), 0.6.0 (from 2026-11-24T01:00:55Z), 0.5.0 (from 2026-11-22T01:26:29Z), 0.4.0 (from 2026-11-19T19:25:40Z), 0.3.0 (from 2026-11-10T22:12:00Z), 0.2.0 (from 2026-11-07T20:30:24Z) and 0.1.1 (from 2026-11-05) were latest (release.earlier); next is at 0.1.0-rc.4. Recorded 2026-12-18; the npm registry is the live record.",
+  "status": "At this artifact's preparation (2026-12-20), 0.12.0 was prepared on @sess.si/sdk 0.12.0 for npm dist-tag latest, with tool schema sess-mcp-tools/10 (its SDK dependency, @sess.si/sdk 0.12.0, is on the npm registry since 2026-12-20; release.prepared). It was not yet published when this file was packed. 0.11.1 published on npm dist-tag latest on 2026-12-18 from the tag mcp-v0.11.1, on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9, unchanged (release.published, read back 2026-12-18). Before it, 0.11.0 (on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9, from 2026-12-18T04:05:07Z; not deprecated), 0.10.0 (on @sess.si/sdk 0.10.0, with tool schema sess-mcp-tools/8, from 2026-12-14T22:35:36Z; not deprecated), 0.9.0 (on @sess.si/sdk 0.9.0, with tool schema sess-mcp-tools/7, from 2026-12-04T23:09:03Z; not deprecated), 0.8.0 (on @sess.si/sdk 0.8.0, with tool schema sess-mcp-tools/6, from 2026-12-04T01:26:44Z; not deprecated), 0.7.0 (from 2026-11-29T21:23:26Z), 0.6.0 (from 2026-11-24T01:00:55Z), 0.5.0 (from 2026-11-22T01:26:29Z), 0.4.0 (from 2026-11-19T19:25:40Z), 0.3.0 (from 2026-11-10T22:12:00Z), 0.2.0 (from 2026-11-07T20:30:24Z) and 0.1.1 (from 2026-11-05) were latest (release.earlier); next is at 0.1.0-rc.4. Recorded 2026-12-18; the npm registry is the live record.",
   "recordedAt": "2026-11-07",
   "node": {
     "engines": ">=22.14.0 <25",
@@ -152,12 +152,12 @@
   ],
   "sessSdk": {
     "name": "@sess.si/sdk",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "status": "published (registry)",
-    "sha256": "5ee56d86fef796849d4e07dba8b2ef29a46509dbafbc6dae3330608632b7bd99",
-    "integrity": "sha512-/y2prcoIfE1SQS2j7vKg2cKC1CcWehdAyTDLxVz0sF+8GlhCTOYRlCvwaUtFENKqphcfqMHkcAM0WTvtSoQ5VA==",
-    "candidatePath": ".candidate/sess.si-sdk-0.11.0.tgz",
-    "source": "https://registry.npmjs.org/@sess.si/sdk/-/sdk-0.11.0.tgz",
+    "sha256": "44740e58467e03a36938ed42622d184d9281f28b999f0b64b2942288a5b26301",
+    "integrity": "sha512-u8FxcBMdwJ3M28VkTzhYzzMGTzeq85mGtWwmkspmUwit58S/T9pIN2J/8oirXlGJFcixQuWTjWMpRZOD5AmkBg==",
+    "candidatePath": ".candidate/sess.si-sdk-0.12.0.tgz",
+    "source": "https://registry.npmjs.org/@sess.si/sdk/-/sdk-0.12.0.tgz",
     "releaseHold": "none for the SDK dependency; review the regenerated package-lock.json",
     "history": "0.1.0-rc.3 (sha256 b4d29d8ff01fe8f21d2c7d72e1a8c7ed08ec7cf903efd98715a55a308daa0502) was the earlier approved candidate. It is held by owner decision (2026-10-14) and not published. 0.1.0-rc.4 is the first SDK candidate to be published."
   },
@@ -174,16 +174,16 @@
     "workflow": ".github/workflows/mcp-release.yml",
     "tag": "mcp-v<version>",
     "environment": "npm-mcp-release",
-    "status": "At this artifact's preparation (2026-12-19), 0.12.0 was prepared on @sess.si/sdk 0.12.0, not yet published; the tag mcp-v0.12.0 is to stage it for npm dist-tag latest (release.prepared), only after @sess.si/sdk 0.12.0 is published and the dependency moves to it. @sess.si/mcp@0.11.1 published on npm dist-tag latest on 2026-12-18 from the tag mcp-v0.11.1, on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9, unchanged (staged by the release workflow, approved by a maintainer with npm 2FA; release.published). 0.11.0 (from the tag mcp-v0.11.0, 2026-12-18; not deprecated), 0.10.0 (from the tag mcp-v0.10.0, 2026-12-14; not deprecated), 0.9.0 (from the tag mcp-v0.9.0, 2026-12-04; not deprecated), 0.8.0 (from the tag mcp-v0.8.0, 2026-12-04; not deprecated), 0.7.0 (2026-11-29), 0.6.0 (2026-11-24), 0.5.0 (2026-11-22), 0.4.0 (2026-11-19), 0.3.0 (2026-11-10), 0.2.0 (2026-11-07) and 0.1.1 (2026-11-05) were latest before it (release.earlier). next is at 0.1.0-rc.4. The SDK dependency is in registry mode, on the published 0.11.0. Recorded 2026-12-18; the npm registry is the live record.",
+    "status": "At this artifact's preparation (2026-12-20), 0.12.0 was prepared on @sess.si/sdk 0.12.0; the tag mcp-v0.12.0 stages it for npm dist-tag latest (release.prepared), now that @sess.si/sdk 0.12.0 is published (2026-12-20) and the dependency, the lock and sessSdk are on it. It was not yet published when this file was packed. @sess.si/mcp@0.11.1 published on npm dist-tag latest on 2026-12-18 from the tag mcp-v0.11.1, on @sess.si/sdk 0.11.0, with tool schema sess-mcp-tools/9, unchanged (staged by the release workflow, approved by a maintainer with npm 2FA; release.published). 0.11.0 (from the tag mcp-v0.11.0, 2026-12-18; not deprecated), 0.10.0 (from the tag mcp-v0.10.0, 2026-12-14; not deprecated), 0.9.0 (from the tag mcp-v0.9.0, 2026-12-04; not deprecated), 0.8.0 (from the tag mcp-v0.8.0, 2026-12-04; not deprecated), 0.7.0 (2026-11-29), 0.6.0 (2026-11-24), 0.5.0 (2026-11-22), 0.4.0 (2026-11-19), 0.3.0 (2026-11-10), 0.2.0 (2026-11-07) and 0.1.1 (2026-11-05) were latest before it (release.earlier). next is at 0.1.0-rc.4. The SDK dependency is in registry mode, on the published 0.12.0. Recorded 2026-12-18; the npm registry is the live record.",
     "prepared": {
       "version": "0.12.0",
       "distTag": "latest",
       "tag": "mcp-v0.12.0",
       "toolSchema": "sess-mcp-tools/10",
-      "sessSdk": "0.12.0 (registry, dist-tag latest), once published; 0.11.0 until the SDK's registry transition",
+      "sessSdk": "0.12.0 (registry, dist-tag latest; published 2026-12-20T19:17:00Z by the SDK release run 50667874133 on tag v0.12.0, whose readback verified the registry integrity, the latest dist-tag and provenance; sha256 44740e58467e03a36938ed42622d184d9281f28b999f0b64b2942288a5b26301, integrity sha512-u8FxcBMdwJ3M28VkTzhYzzMGTzeq85mGtWwmkspmUwit58S/T9pIN2J/8oirXlGJFcixQuWTjWMpRZOD5AmkBg==)",
       "sessSdkVersion": "0.12.0",
       "mcpName": "si.sess/sess",
-      "note": "At this artifact's preparation (2026-12-19), prepared and not yet published. The release guard derives latest for a version without -rc.N. @sess.si/mcp 0.12.0 must never ship on @sess.si/sdk 0.11.0: the release guard refuses to prepare it, and records the packed artifact as not releasable, until package.json, package-lock.json and sessSdk all resolve sessSdkVersion. Once the stage is approved and read back, the record update makes this entry release.published, and the published 0.11.1 moves to the front of release.earlier."
+      "note": "At this artifact's preparation (2026-12-20), prepared. It was not yet published when this file was packed. The release guard derives latest for a version without -rc.N. @sess.si/mcp 0.12.0 must never ship on @sess.si/sdk 0.11.0: the release guard refuses to prepare it, and records the packed artifact as not releasable, unless package.json, package-lock.json and sessSdk all resolve sessSdkVersion; at this preparation all three resolve @sess.si/sdk 0.12.0 from the npm registry. Once the stage is approved and read back, the record update makes this entry release.published, and the published 0.11.1 moves to the front of release.earlier."
     },
     "published": {
       "version": "0.11.1",
