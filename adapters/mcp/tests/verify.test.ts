@@ -1043,7 +1043,7 @@ describe('sess_verify on a server', () => {
 
   it('hosted: the sizes it lists are what the transport lets through; one over is the tool’s refusal, never the transport’s', async () => {
     const bounds = hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!;
-    // 256 KiB less 16 KiB of envelope room: 245,760 base64 characters (180 KB), or 40,960
+    // 256 KiB less 16 KiB of envelope room: 245,760 base64 characters (180 KiB decoded), or 40,960
     // characters of text (six bytes a character at worst once written as JSON).
     expect(DEFAULT_MAX_BODY_BYTES).toBe(262_144);
     expect(bounds).toEqual({ maxBytes: 184_320, maxContentChars: 40_960, maxBase64Chars: 245_760 });
@@ -1067,9 +1067,12 @@ describe('sess_verify on a server', () => {
       expect(tool).toEqual(JSON.parse(JSON.stringify(verifyTool(bounds))));
       expect(tool.inputSchema.properties!.content).toMatchObject({ maxLength: 40_960 });
       expect(tool.inputSchema.properties!.content_base64).toMatchObject({ maxLength: 245_760 });
+      // Changed expectation (signed 20 December 2026): sizes in one unit, "KiB" (was "180 KB").
       expect(tool.description).toContain(
-        'up to 180 KB as content_base64, or up to 40,960 characters as content',
+        'up to 180 KiB as content_base64, or up to 40,960 characters as content',
       );
+      // A local server's, likewise in MiB (was "2 MB").
+      expect(verifyTool(LOCAL_VERIFY_BOUNDS).description).toContain('For a file over 2 MiB, ');
       const call = (args: Record<string, unknown>) =>
         client.callTool({ name: 'sess_verify', arguments: args });
       // At the bounds, at their worst: reaches the tool (a result, not a transport refusal).

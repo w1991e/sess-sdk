@@ -285,7 +285,7 @@ and `input`: you get the same run, never a second one.
 In 0.12.0, not yet published (proposed words, not yet signed): `sess_verify` (Check a Sess receipt)
 checks a receipt you give it: a decision bundle, a kept file, a receipt PDF from Sess, a closing
 receipt or a receipt record. Give the file as `content` (text) or `content_base64` (its bytes, for
-a PDF), up to 2 MiB on a local server; a hosted connection takes up to 180 KB as `content_base64`
+a PDF), up to 2 MiB on a local server; a hosted connection takes up to 180 KiB as `content_base64`
 or 40,960 characters as `content`, so that its request always fits. Optionally give `expected`
 (`workspace_id`, `session_id`, `event_id`, `revision`, `action_id`). It returns `verification`: the
 `outcome` (`verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`) and, each on
@@ -395,8 +395,8 @@ come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so 
 In 0.12.0, not yet published (proposed words, not yet signed): to close a group early, call
 `sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
 owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
-only a group this connection created; it never takes an Ask ID. No one new can start, and the pages
-of people who started but have not answered end; accepted answers are kept. Closing reads no answer
+only a group this connection created; it never takes an Ask ID. No one new can start, and exchanges
+started but not answered end; accepted answers are kept. Closing reads no answer
 and makes no receipt. The result is `interaction.ask` with what closed it (`closedBy`) and the
 counts, and a `note`. If the group had already closed itself, full or past its deadline, nothing
 changes and the result names that cause; a full group's people may still be answering, so its state
