@@ -402,24 +402,22 @@ describe('sess_answer words and wiring', () => {
     // proposed for signature, the crossed read's (UNSIGNED_MESSAGES); nothing else is unsigned.
     // Added (named inbox submissions): the line of sess_answer's submission_id, proposed.
     // Changed again: the connected agent's address's lines are proposed too.
-    expect([...words.WORDS.unsigned]).toEqual([
+    // Changed expectation (signed 20 December 2026, as quoted for signature): every line that was
+    // unsigned is signed, so the unsigned list is empty and they follow the earlier signed ones.
+    // UNSIGNED_MESSAGES and UNSIGNED_FIELD_LINES keep their names, which are historical.
+    expect([...words.WORDS.unsigned]).toEqual([]);
+    expect([...words.WORDS.signed].slice(-11)).toEqual([
+      'AGENT_RESULT_NOTES',
+      'AGENT_RESULT_LINE',
+      'STORE_FULL_MESSAGES',
       'UNSIGNED_MESSAGES',
       'UNSIGNED_FIELD_LINES',
       'CONNECTED_START_NOTE',
       'startedSummary',
       'exchangeSummary',
       'CONNECTED_MESSAGES',
-      // Added: the accepted answer whose verified file is larger than a hosted result returns.
       'fileTooLargeSummary',
-      // Added: a connected agent's run read that carries its final result.
       'FINAL_RESULT_LINE',
-      // Changed expectation: the agent's result on a finished private link's read, its notes and
-      // its schema line, were added here as proposed, then signed as written on 19 December 2026.
-    ]);
-    expect([...words.WORDS.signed].slice(-3)).toEqual([
-      'AGENT_RESULT_NOTES',
-      'AGENT_RESULT_LINE',
-      'STORE_FULL_MESSAGES',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
@@ -433,7 +431,7 @@ describe('sess_answer words and wiring', () => {
       'ownAddressUncertain',
       'spellingConflict',
       'otherSpelling',
-      // Added (named inbox submissions): proposed, for signature.
+      // Added (named inbox submissions): proposed, for signature; signed 20 December 2026.
       'submissionNotHere',
       // Added (the 0.12.0 integration): a submission_id at a connected agent's address.
       'submissionAgent',

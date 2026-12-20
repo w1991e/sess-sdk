@@ -568,8 +568,8 @@ describe('MCP server', () => {
   it('leaves every tool description as it was: the words a host shows, pinned for all eleven tools', () => {
     // sha256 of each tool's top-level description exactly as listed (the string's UTF-8 bytes, no
     // normalisation); the contract pins above leave descriptions out. A different hash means the
-    // words a host shows for that tool changed. They are signed wording (or, where a words file still
-    // marks them proposed, wording awaiting its signature): renew a pin only with the signed text.
+    // words a host shows for that tool changed. They are signed wording: renew a pin only with the
+    // signed text.
     // Only sess_verify's description varies by configuration: it names the sizes the server takes
     // (verifyDescription of its bounds), so it is pinned in the catalog's (local) form and in the
     // hosted form at the default request body bound (DEFAULT_MAX_BODY_BYTES). Every other

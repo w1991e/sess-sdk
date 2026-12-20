@@ -218,8 +218,7 @@ export const ASK_READ_RULE =
   'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each person’s verified answer so far. ' +
   'Read it again later for more answers; state "closed" means no more answers will come. ' +
   'Do not call sess_publish for an Ask, or sess_complete to finish one person’s page: each person’s page completes on its own. ' +
-  // Proposed, not yet signed (close-words.ts is signed; this sentence is not in it): the one
-  // sess_complete call an Ask takes.
+  // Signed, 20 December 2026 (it is not in close-words.ts): the one sess_complete call an Ask takes.
   'Only when your owner clearly asks to close the group now, call sess_complete with its handle and close_group: true.';
 
 /** When to reach for sess_ask or sess_request; a prompt need not name the tool or a device. */
@@ -1192,7 +1191,7 @@ const RUN_STATES = [
   'unavailable',
 ] as const;
 
-/** A connected agent's run's final result, as its run read gave it (proposed words). */
+/** A connected agent's run's final result, as its run read gave it (signed words). */
 const RUN_RESULT = {
   type: ['object', 'null'],
   description:
@@ -1342,7 +1341,7 @@ export const answerResultSchema = {
   ],
 };
 
-/** sess_answer. Its words are proposals (src/answer-words.ts). */
+/** sess_answer. Its words are in src/answer-words.ts, whose WORDS says which are signed. */
 export const ANSWER_TOOL = {
   name: ANSWER_TOOL_NAME,
   title: ANSWER_TITLE,
@@ -1586,7 +1585,7 @@ export const invokeResultSchema = {
   ],
 };
 
-/** sess_agent. Its words are proposals (src/agent-words.ts), its title approved subject to accuracy. */
+/** sess_agent. Its words and its title are signed (src/agent-words.ts). */
 export const AGENT_TOOL = {
   name: AGENT_TOOL_NAME,
   title: AGENT_TITLE,
@@ -1646,7 +1645,7 @@ export const AGENT_TOOL = {
   _meta: meta,
 } as const;
 
-/** sess_invoke. Its words are proposals (src/agent-words.ts), its title approved subject to accuracy. */
+/** sess_invoke. Its words and its title are signed (src/agent-words.ts). */
 export const INVOKE_TOOL = {
   name: INVOKE_TOOL_NAME,
   title: INVOKE_TITLE,
@@ -1771,7 +1770,7 @@ export const verifyResultSchema = {
 /**
  * sess_verify with the sizes a server takes (VerifyBounds): a local server's (VERIFY_TOOL), or a
  * hosted connection's, which its transport's request body bound decides (hostedVerifyBounds). Its
- * words are proposals (src/verify-words.ts).
+ * words are signed (src/verify-words.ts).
  */
 export function verifyTool(bounds: VerifyBounds) {
   return {
@@ -1929,7 +1928,7 @@ export const receiptsResultSchema = {
   },
 };
 
-/** sess_receipts. Its words are proposals (src/receipt-words.ts). */
+/** sess_receipts. Its words are signed (src/receipt-words.ts). */
 export const RECEIPTS_TOOL = {
   name: RECEIPTS_TOOL_NAME,
   title: RECEIPTS_TITLE,

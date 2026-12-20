@@ -4,8 +4,6 @@
 
 Prepared, not yet published.
 
-Proposed; not yet signed.
-
 Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are four new tools,
 eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted connection that
 holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
@@ -17,7 +15,7 @@ by the version their meta names. Starting a connected agent at its address needs
 with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
 before anything is sent.
 
-- `sess_verify` (proposed, not yet signed) checks a receipt you give it, as text or base64 (up to
+- `sess_verify` checks a receipt you give it, as text or base64 (up to
   2 MiB on a local server; up to 180 KiB as base64 or 40,960 characters as text on a hosted
   connection, so that its request always fits): a decision bundle, a kept file, a receipt PDF from
   Sess, a closing receipt or a receipt record. It reports separately whether the record was genuine
@@ -49,7 +47,7 @@ before anything is sent.
   characters; an export never. For a file it cannot check, the note says so and points to Verify
   (https://sess.si/verify) or `npx @sess.si/sdk verify <file>` on your own computer, as
   `sess_verify`'s own refusal of a file too large now does.
-- `sess_complete` closes a group early (proposed, not yet signed): pass an Ask's `handle` and
+- `sess_complete` closes a group early: pass an Ask's `handle` and
   `close_group: true`, and nothing else, only when the owner clearly asks. The connector finds the
   Ask through its own record of the handle (on a hosted connection, only one this connection
   created), never from an Ask ID, and sends one close with this connection's credential. No one
@@ -83,7 +81,7 @@ before anything is sent.
 - `sess_response` on a group or an inbox: an answer whose check Sess answers not found now has its
   own line, still a retryable `SESS_UNAVAILABLE`, and no answer is released.
 - `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
-  from an earlier conversation (proposed, not yet signed): this server's or connection's own,
+  from an earlier conversation: this server's or connection's own,
   newest first, ten at a time, each with its `handle`, `kind`, `created_at`, `revision` and
   `cached_state` (what this server last saw, at `cached_at`), and `next_cursor`. It sends nothing
   to Sess and changes nothing; the read of the chosen one, by `handle` and `revision`, is the
@@ -102,8 +100,7 @@ before anything is sent.
   nothing else changes. The ID is refused on private links, Ask links and a connected
   agent's address (`INVALID_ARGUMENTS`). At an agent's address the address is read to tell its
   kind, and nothing is answered or started under the ID.
-- (Proposed, except the sentence on the last 1,000 places, which is signed; the bound itself is
-  approved.) A local server now keeps at most 20,000 answer records
+- A local server now keeps at most 20,000 answer records
   per profile, for calls with and without
   `submission_id` alike. A new read of a public link, or a new answer, is taken only if every
   record it adds fits within 19,000. Otherwise it is refused with `STATE_STORE_FULL`: nothing new
@@ -130,7 +127,7 @@ before anything is sent.
 - `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
   `start` note has a second value, for an agent's address. Its only new input is `submission_id`,
   above; a start needs none.
-- `sess_answer`'s read of a `completed` private link has `agent_result` (proposed, not yet signed):
+- `sess_answer`'s read of a `completed` private link has `agent_result`:
   the result the sender's agent gave, as the finished page shows it. Its `status` is `given`, with
   the `result` (a title, and optionally a text and rows), `signed: false` and `trusted: false`;
   `none`, when that page shows none; or `not_available`, when this read cannot say (a Sess server
@@ -139,6 +136,11 @@ before anything is sent.
   own `result` in `start` and `exchange`; it is returned only by the read and never stored. A 406
   on a read is now `SESS_PROTOCOL_ERROR`, not a retryable `SESS_UNAVAILABLE`. The answer-a-link
   skill says how to tell the owner.
+- When Sess creates an exchange or an Ask but this server cannot save its record (or cannot save a
+  create whose outcome is unknown), `sess_request` and `sess_ask` now say "this server could not
+  save its record" and, in place of the local state directory, tell the owner that on a server they
+  run its state folder is the place to check. Before, they said it "could not be saved locally",
+  which is not where a hosted server keeps it.
 
 ## 0.11.1
 
