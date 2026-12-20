@@ -601,6 +601,81 @@ function notFound(error: unknown): boolean {
   );
 }
 
+/**
+ * Who the connector acts as, in the not-found lines below: a hosted connector acts through the
+ * person's connection, a local server through its API key.
+ */
+type Actor = 'connection' | 'key';
+
+/**
+ * sess_response on one of this connector's own exchanges (its read, a wait's polling, the read
+ * after a link ended, the currentness read before a release, and the receipt check's reads), when
+ * Sess answers 404 not found. Sess gives no reason; the line names none. Nothing is released and the
+ * saved record is left as it was, so a later sess_response that Sess answers returns normally.
+ */
+export const EXCHANGE_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'This connection cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
+  key: 'This key cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
+ * A publish or a sess_complete that Sess answers 404 not found, on its first send or a repeat.
+ * Another send of the same saved request (an earlier call whose outcome was not confirmed, or an
+ * identical call running at the same time) may have landed, so the line does not say that nothing
+ * changed. Sess gives no reason; the line names none. The pending change is kept exactly as it is
+ * and the exchange is not blocked.
+ */
+export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'This connection cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+  key: 'This key cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
+ * The read-back after Sess answered a completion SESSION_COMPLETED, when that read is answered 404
+ * not found. Sess gives no reason; the line names none. The pending completion is kept as it is.
+ */
+export const COMPLETION_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'Sess accepted the completion, but this connection cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
+  key: 'Sess accepted the completion, but this key cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
+ * The check of one respondent's answer in a group, or of one inbox answer, when the group or inbox
+ * was just read and that answer's Session or revision is answered 404 not found. Sess gives no
+ * reason; the line names none. No answer of the read is released and nothing is recorded; it stays
+ * retryable, as the other checks that could not be made now are (RECEIPT_CHECK_DEFERRED_LINE).
+ */
+export const ANSWER_NOT_CHECKED_LINE =
+  'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+
+/** The SDK operations that read one exchange: its Session, and one of its revisions. */
+const EXCHANGE_READS: readonly string[] = ['sessions.retrieve', 'sessions.retrieveSurface'];
+
+/**
+ * Exactly Sess's not found to one of the named SDK operations: kind `api`, status 404, code
+ * SESSION_NOT_FOUND or NOT_FOUND. Any other kind, status or code, and a 404 from another route (a
+ * receipt check's public reads), is not this case.
+ */
+function exchangeNotFound(error: unknown, operations: readonly string[]): boolean {
+  return (
+    error instanceof SessError &&
+    error.kind === 'api' &&
+    error.status === 404 &&
+    (error.code === 'SESSION_NOT_FOUND' || error.code === 'NOT_FOUND') &&
+    typeof error.operation === 'string' &&
+    operations.includes(error.operation)
+  );
+}
+
+/**
+ * Sess's not found to a publish or a complete, which the SDK reports as a definite rejection
+ * (`outcome` `rejected`). After an attempt of the same SDK call whose outcome was uncertain, the SDK
+ * reports any later answer as `unknown`, which this never matches.
+ */
+function changeNotFound(error: unknown, operation: 'publish' | 'complete'): boolean {
+  return exchangeNotFound(error, [`sessions.${operation}`]) && (error as SessError).outcome === 'rejected';
+}
+
 // ---- The inbox (sess-mcp-tools/8) --------------------------------------------------------------
 
 /**
@@ -862,6 +937,14 @@ export class SessMcpAdapter {
 
   #now(): string {
     return (this.#options.now?.() ?? new Date()).toISOString();
+  }
+
+  /**
+   * A hosted composition (`context`) acts through the person's connection; the local one (`env`,
+   * SESS_API_KEY) through its API key.
+   */
+  #actor(): Actor {
+    return this.#options.context ? 'connection' : 'key';
   }
 
   /**
@@ -1219,6 +1302,9 @@ export class SessMcpAdapter {
             'An answer in this inbox has a Sess receipt that did not verify. No answers were released. Tell the user.',
             sessCode(error),
           );
+        // The inbox was just read; one answer's Session or revision was not found. Nothing released.
+        if (exchangeNotFound(error, EXCHANGE_READS))
+          throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
         throw unavailable(error);
       }
       const response = verified.response;
@@ -1697,6 +1783,10 @@ export class SessMcpAdapter {
             'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released; ask the owner to review the Ask.',
           );
         }
+        // The group was just read; one respondent's Session or revision was not found. Nothing
+        // of this read is released.
+        if (exchangeNotFound(error, EXCHANGE_READS))
+          throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
         throw unavailable(error);
       }
       const response = verified.response;
@@ -1794,6 +1884,7 @@ export class SessMcpAdapter {
           try {
             session = (await client.sessions.retrieve(sessionId, signal ? { signal } : {})).data;
           } catch (readError) {
+            if (exchangeNotFound(readError, EXCHANGE_READS)) throw this.#exchangeNotReadable();
             throw unavailable(readError);
           }
           const answered =
@@ -1811,6 +1902,8 @@ export class SessMcpAdapter {
         // MCP cancellation ends only this local wait. The Session stays open for a later call.
         return await this.#transition(record, 'needs_resume');
       }
+      // The read or a wait's polling: nothing is released and the record is left as it was.
+      if (exchangeNotFound(error, EXCHANGE_READS)) throw this.#exchangeNotReadable();
       throw unavailable(error);
     }
     if (found.currentRevision !== args.revision) return await this.#block(record, 'UNEXPECTED_PROGRESS');
@@ -1850,6 +1943,9 @@ export class SessMcpAdapter {
       }
       if (error instanceof SessError && error.kind === 'aborted')
         return await this.#transition(record, 'needs_resume');
+      // The receipt check's read of this exchange (its Session or the revision), not a verification
+      // failure: nothing is recorded or released and the record is left as it was.
+      if (exchangeNotFound(error, EXCHANGE_READS)) throw this.#exchangeNotReadable();
       throw unavailable(error);
     }
     const response = verified.response;
@@ -1979,6 +2075,7 @@ export class SessMcpAdapter {
     } catch (error) {
       if (error instanceof SessError && error.kind === 'aborted') return { kind: 'aborted' };
       this.#options.diagnostics('currentness_read_failed', { code: sessCode(error) });
+      if (exchangeNotFound(error, EXCHANGE_READS)) throw this.#exchangeNotReadable();
       throw unavailable(error);
     }
     const session = current.data;
@@ -2033,6 +2130,11 @@ export class SessMcpAdapter {
     await this.#block(record, LINK_EXPIRED, false);
     this.#options.diagnostics('expired', { revision: record.revision });
     return this.#result(record, 'expired');
+  }
+
+  /** Sess answered a read of this connector's own exchange not found. Nothing local changes. */
+  #exchangeNotReadable(): AdapterError {
+    return new AdapterError('NOT_FOUND', EXCHANGE_NOT_READABLE_LINES[this.#actor()]);
   }
 
   #revisionMismatch(record: HandleRecord): AdapterError {
@@ -2202,6 +2304,13 @@ export class SessMcpAdapter {
   ): Promise<never> {
     this.#options.diagnostics(`${operation}_failed`, { code: sessCode(error) });
     const code = safeCode(error);
+    // Sess's not found to this send, first or repeat. A refusal of this send does not show that no
+    // other send of the same saved request landed (an earlier call whose outcome was not confirmed,
+    // or an identical call running now with the same idempotency key). So nothing is written
+    // locally: the pending change is kept exactly as saved, for that identical call to reconcile
+    // later with the same identity, and nothing is blocked.
+    if (changeNotFound(error, operation))
+      throw new AdapterError('NOT_FOUND', EXCHANGE_CHANGE_UNCONFIRMED_LINES[this.#actor()]);
     // The SDK reports `rejected` only for a definitive coded 4xx from its rejection table with no
     // possible earlier write; such a saved request cannot succeed by replay. Everything else
     // (not_sent, unknown, 408/429/5xx, transport, timeout, abort) stays pending and retryable.
@@ -2271,6 +2380,8 @@ export class SessMcpAdapter {
         } catch (readError) {
           // The read-back failed: the completion stays pending and the same call reconciles later.
           this.#options.diagnostics('complete_readback_failed', { code: sessCode(readError) });
+          if (exchangeNotFound(readError, EXCHANGE_READS))
+            throw new AdapterError('NOT_FOUND', COMPLETION_NOT_READABLE_LINES[this.#actor()]);
           throw new AdapterError(
             'OUTCOME_UNKNOWN',
             'Sess reports the exchange completed, but it could not be read back to confirm. Repeat the same sess_complete call later.',
