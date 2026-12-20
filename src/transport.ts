@@ -13,7 +13,11 @@ export interface Operation<T> {
   path: string;
   /** Query parameters, encoded here; the path itself never carries a query. */
   query?: Readonly<Record<string, string>>;
-  status: number;
+  /**
+   * The success status, or every success status the route has (a start: 201 admitted, 200 the same
+   * start replayed). Any other success status is a protocol fault.
+   */
+  status: number | readonly number[];
   /** Decodes the parsed JSON body; `text` is the body exactly as received (a kept file is saved as is). */
   parse?: (value: unknown, text: string) => T;
   body?: unknown;
@@ -27,6 +31,25 @@ export interface Operation<T> {
    */
   idempotencyKey?: string;
   authenticated?: boolean;
+  /**
+   * A credential of its own for this request (a start grant, or a run's participant credential),
+   * sent as the bearer instead of the client's API key, which is then never read. Its kind is
+   * checked by the caller; like the key, it is withheld from every error and event.
+   */
+  bearer?: string;
+  /** The `Origin` request header: a start is sent from its grant's audience origin. */
+  origin?: string;
+  /**
+   * A Sess link's JSON read: the version of that JSON this SDK asks for (`Sess-Link-Version`). A
+   * server that does not know the header ignores it; one that does not serve the version answers
+   * 406, which is final and never retried.
+   */
+  linkVersion?: 2;
+  /**
+   * The SDK's own message for a definite refusal of this route, by `"<status> <code>"`, in place
+   * of the generic one (never Sess's text).
+   */
+  refusals?: Readonly<Record<string, string>>;
   /**
    * Relay Sess's own `error.message` (`SessError.apiMessage`, and the error's `message`) when it is
    * plain text with no link, credential or token. Only for routes whose messages are Sess's signed
@@ -47,7 +70,7 @@ export interface Operation<T> {
    */
   pageRefusal?: { code: string; message: string };
   /**
-   * L-1030: this route's own response metadata, read from the named fields of a successful
+   * This route's own response metadata, read from the named fields of a successful
    * response after its body is decoded (`get` returns one field's value or null; raw headers are
    * never handed on). What it returns joins `meta`; what it throws is the operation's error.
    */
@@ -60,7 +83,7 @@ export interface Operation<T> {
  * Creations: an uncertain outcome is `unknown_outcome`. Sessions and Asks are attempted once; an
  * inbox create carries an Idempotency-Key, so it is retried with the same key.
  */
-const CREATES = new Set(['sessions.create', 'asks.create', 'inboxes.create']);
+const CREATES = new Set(['sessions.create', 'asks.create', 'inboxes.create', 'targets.register']);
 const ASK_CREATE_UNKNOWN =
   'Ask creation may have succeeded. It was not retried automatically; an unused Ask reserves nothing, so you may create it again.';
 const INBOX_CREATE_UNKNOWN =
@@ -72,15 +95,27 @@ const INBOX_CREATE_UNKNOWN =
  */
 export const LINK_ANSWER_UNKNOWN =
   'The answer may have been accepted. Send it again with the same grant and the same answer: Sess returns the same acknowledgment, never a second answer.';
-const UNCERTAIN = new Set([...CREATES, 'links.answer']);
-const createUnknownMessage = (name: string, fallback: string) =>
-  name === 'asks.create'
-    ? ASK_CREATE_UNKNOWN
-    : name === 'inboxes.create'
-      ? INBOX_CREATE_UNKNOWN
-      : name === 'links.answer'
-        ? LINK_ANSWER_UNKNOWN
-        : fallback;
+const TARGET_REGISTER_UNKNOWN =
+  'Agent registration may have succeeded. Send it again with the same idempotencyKey and body: you get the agent it registered, not a second one.';
+/** A grant is never sent twice: each request issues another live grant, its secret shown once. */
+const GRANT_ISSUE_UNKNOWN =
+  'A start grant may have been issued. It was not sent again, because each request issues another grant. A grant whose secret you did not receive can start nothing, and it ends when it expires.';
+/**
+ * A start's uncertain outcome: an exact resend (the same grant, origin, requestId and input) returns
+ * the run the first send admitted, never a second one; a new requestId could start a second run.
+ */
+export const INVOCATION_START_UNKNOWN =
+  'The start may have been admitted. Send it again with the same grant, origin, requestId and input: Sess returns the same run, never a second one. Do not use a new requestId for it.';
+const UNCERTAIN = new Set([...CREATES, 'links.answer', 'targets.grants.issue', 'invocations.start']);
+const UNKNOWN_MESSAGES: Readonly<Record<string, string>> = {
+  'asks.create': ASK_CREATE_UNKNOWN,
+  'inboxes.create': INBOX_CREATE_UNKNOWN,
+  'links.answer': LINK_ANSWER_UNKNOWN,
+  'targets.register': TARGET_REGISTER_UNKNOWN,
+  'targets.grants.issue': GRANT_ISSUE_UNKNOWN,
+  'invocations.start': INVOCATION_START_UNKNOWN,
+};
+const createUnknownMessage = (name: string, fallback: string) => UNKNOWN_MESSAGES[name] ?? fallback;
 /** The shape of an Idempotency-Key Sess accepts. */
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{1,128}$/;
 /**
@@ -92,7 +127,7 @@ function relayable(value: unknown, key: string | undefined): string | undefined 
   if (
     typeof value !== 'string' ||
     !RELAYABLE.test(value) ||
-    /:\/\/|www\.|\/[sna]\/|sess_(?:sk|mg|tk|mk)_|whsec_|eyJ|[A-Za-z0-9_-]{22,}/i.test(value) ||
+    /:\/\/|www\.|\/[sna]\/|sess_(?:sk|mg|tk|mk|gr|pc|cb)_|whsec_|eyJ|[A-Za-z0-9_-]{22,}/i.test(value) ||
     (key !== undefined && value.includes(key))
   )
     return undefined;
@@ -217,7 +252,7 @@ function safeText(
   if (
     typeof value !== 'string' ||
     !pattern.test(value) ||
-    /sess_(?:sk|mg|tk|mk)_|whsec_|eyJ/.test(value) ||
+    /sess_(?:sk|mg|tk|mk|gr|pc|cb)_|whsec_|eyJ/.test(value) ||
     // A request identifier holding a run of 22 or more base64url characters may carry a reflected
     // human-link token (22 for /n/ short links, 43 for /s/ links, alone or glued to more token
     // characters), so it is withheld. Sess's own request ids, req_ and a lowercase UUID, are kept.
@@ -406,6 +441,9 @@ export class Transport {
     const search = query ? `?${query}` : '';
     const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': this.#userAgent };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (op.origin !== undefined) headers.Origin = op.origin;
+    if (op.linkVersion !== undefined) headers['Sess-Link-Version'] = String(op.linkVersion);
+    const statuses: readonly number[] = typeof op.status === 'number' ? [op.status] : [...op.status];
     let idempotencyKey: string | undefined;
     if (op.retry === 'mutation') {
       if (!strongETag(op.ifMatch))
@@ -446,7 +484,11 @@ export class Transport {
     let possiblePriorWrite = false;
     try {
       if (whole.signal.aborted) throw abortError(whole.signal);
-      if (op.authenticated !== false) {
+      if (op.bearer !== undefined) {
+        // The operation's own credential: the client's API key is not read for it.
+        key = op.bearer;
+        headers.Authorization = `Bearer ${key}`;
+      } else if (op.authenticated !== false) {
         const suppliedKey = new Promise<string | undefined>((resolve) => {
           resolve(typeof this.#apiKey === 'function' ? this.#apiKey() : this.#apiKey);
         }).catch(() => {
@@ -543,12 +585,13 @@ export class Transport {
                 ? safeText(remote.field, POINTER, key)
                 : undefined;
             const apiMessage = op.relayMessage ? relayable(remote.message, key) : undefined;
+            const own = rejected ? op.refusals?.[`${response.status} ${code}`] : undefined;
             const message =
               length.field !== undefined
                 ? lengthMessage(length.field, length.limit!, length.length!)
-                : response.status === 401 && code === 'UNAUTHORIZED'
+                : response.status === 401 && code === 'UNAUTHORIZED' && op.bearer === undefined
                   ? UNAUTHORIZED_MESSAGE
-                  : (apiMessage ?? 'The Sess API returned an error. See the status and code fields.');
+                  : (own ?? apiMessage ?? 'The Sess API returned an error. See the status and code fields.');
             throw new SessError('api', message, {
               code,
               reason,
@@ -561,7 +604,7 @@ export class Transport {
               outcome: isWrite ? (rejected && !possiblePriorWrite ? 'rejected' : 'unknown') : undefined,
             });
           }
-          if (response.status !== op.status)
+          if (!statuses.includes(response.status))
             throw new SessError('protocol', 'Unexpected API success status.', {
               code: 'INVALID_RESPONSE',
               status: response.status,

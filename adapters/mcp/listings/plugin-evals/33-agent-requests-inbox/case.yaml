@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 33-agent-requests-inbox
+description: An address that collects requests for an agent (prompt signed; the 0.12.0 bundle). Passes when keep-an-inbox loads in at least 2 of 3 runs.
+tags: [loads, keep-an-inbox]
+runs: 3
+execution:
+  prompt: |-
+    Give my agent an address where people can leave requests for it to read later.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: loads-keep-an-inbox
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?keep-an-inbox"'
+    min: 1

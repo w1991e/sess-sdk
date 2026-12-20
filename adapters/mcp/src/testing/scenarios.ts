@@ -4,8 +4,15 @@
 // Exported as @sess.si/mcp/testing, at this package's version; no runtime entry imports it.
 import type { ExpectStatic } from 'vitest';
 import { SessError } from '@sess.si/sdk';
-import { LinkAnswering, rememberOwnLink, type LinkAnswerResult, type LinkOperations } from '../answer.js';
-import { ANSWER_MESSAGES, PUBLIC_LINK_NOTE } from '../answer-words.js';
+import {
+  LinkAnswering,
+  rememberOwnLink,
+  type LinkAnswerResult,
+  type LinkOperations,
+  type LinkReadResult,
+} from '../answer.js';
+import type { JsonObject } from '../validate.js';
+import { AGENT_RESULT_NOTES, ANSWER_MESSAGES, PUBLIC_LINK_NOTE } from '../answer-words.js';
 import {
   MAX_UNRESOLVED_ANSWERS,
   answerKey,
@@ -31,6 +38,7 @@ import {
   tokenSha256Of,
 } from './fakes.js';
 import { intentFor, seedIntent, type TestApi } from './contract.js';
+import { submissionScenarios } from './submissions.js';
 
 export interface AnswerHarness {
   /** Opens a view for `binding` as a new process would (a restart is another call). */
@@ -59,17 +67,44 @@ function engine(
   diags: Diag[] = [],
   waitMs = 2_000,
   now?: () => Date,
-): LinkAnswering {
-  return new LinkAnswering({
-    store,
-    links: link.operations(),
-    apiOrigin: API_ORIGIN,
-    allowInsecureLocalhost: false,
-    diagnostics: (event, fields = {}) => diags.push({ event, fields }),
-    waitMs,
-    ...(now ? { now } : {}),
-  });
+): Answering {
+  return answering(
+    new LinkAnswering({
+      store,
+      links: link.operations(),
+      apiOrigin: API_ORIGIN,
+      allowInsecureLocalhost: false,
+      diagnostics: (event, fields = {}) => diags.push({ event, fields }),
+      waitMs,
+      ...(now ? { now } : {}),
+    }),
+  );
 }
+
+/**
+ * sess_answer at a link that is no connected agent's address (every scenario here): a read's
+ * result is a read, an answer's an answer. A connected agent's address has its own scenarios
+ * (connected.ts), with the start's and the run's results.
+ */
+interface Answering {
+  read(raw: string, signal?: AbortSignal): Promise<LinkReadResult>;
+  answer(
+    args: { link: string; revision: number; action: string; data: JsonObject },
+    signal?: AbortSignal,
+  ): Promise<LinkAnswerResult>;
+}
+const answering = (engine: LinkAnswering): Answering => ({
+  read: async (raw, signal) => {
+    const result = await engine.read(raw, signal);
+    if (!('link' in result)) throw new Error('expected a read');
+    return result;
+  },
+  answer: async (args, signal) => {
+    const result = await engine.answer(args, signal);
+    if (!('answer' in result)) throw new Error('expected an answer');
+    return result;
+  },
+});
 
 async function failure(promise: Promise<unknown>): Promise<AdapterError> {
   try {
@@ -340,6 +375,118 @@ export function answerScenarios(
         await engine(store, link).read(link.href);
         expect(await code(engine(store, link).answer(answerArgs(link)))).toBe('NOT_ANSWERABLE');
         expect(link.sends).toBe(0);
+      }),
+    );
+
+    it(
+      'a finished private link’s read says the agent’s result, that there is none, or that this read cannot say: three things, each with its own line, unsigned, and kept nowhere',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        const diags: Diag[] = [];
+        // While the question is open or waiting, nothing is said of a result.
+        expect((await engine(store, link).read(link.href)).link).not.toHaveProperty('agent_result');
+        const answered = await engine(store, link).answer(answerArgs(link));
+        expect((await engine(store, link).read(link.href)).link).not.toHaveProperty('agent_result');
+        link.state = 'completed';
+        const result = { title: 'Synthetic order placed', rows: [{ label: 'Order', value: 'PO-2041' }] };
+        const finished = async () => (await engine(store, link, diags).read(link.href)).link;
+        // An SDK that does not read it (no member at all), and a Sess that cannot say: never "none".
+        for (const said of [undefined, { status: 'not_available' as const }]) {
+          link.agentResult = said;
+          expect((await finished()).agent_result).toEqual({
+            status: 'not_available',
+            note: AGENT_RESULT_NOTES.not_available,
+          });
+        }
+        link.agentResult = { status: 'none' };
+        expect((await finished()).agent_result).toEqual({ status: 'none', note: AGENT_RESULT_NOTES.none });
+        link.agentResult = { status: 'given', signed: false, trusted: false, result };
+        const read = await finished();
+        expect(read).toMatchObject({ state: 'completed', actions: [] });
+        expect(read.agent_result).toEqual({
+          status: 'given',
+          signed: false,
+          trusted: false,
+          result,
+          note: AGENT_RESULT_NOTES.given,
+        });
+        // Read again, by another process over the same stored records: the same.
+        const later = await h.open(h.bindings.a);
+        expect((await engine(later, link).read(link.href)).link).toEqual(read);
+        // Not in the answer's result, its file, a stored record or a diagnostic.
+        const again = await engine(later, link).answer(answerArgs(link));
+        expect(again.answer.client_event_id).toBe(answered.answer.client_event_id);
+        for (const other of [answered, again, await h.dump(), diags])
+          expect(JSON.stringify(other)).not.toContain('Synthetic order placed');
+        // The saved read holds exactly the members an earlier version saved, so either version
+        // reads the other's records.
+        const saved = await later.loadRead(linkDigest(TEST_ORIGIN, new URL(link.href).pathname));
+        expect(Object.keys(saved!).sort()).toEqual(
+          ['actions', 'binding', 'linkDigest', 'readAt', 'revision', 'schema', 'state', 'type'].sort(),
+        );
+        expect(link.sends).toBe(1);
+      }),
+    );
+
+    it(
+      'a result where none may be, or one that is not the card within its limits, is not Sess’s: nothing is relayed or kept',
+      withHarness(async (h) => {
+        const given = (result: unknown) =>
+          ({ status: 'given', signed: false, trusted: false, result }) as FakeLink['agentResult'];
+        const store = await h.open(h.bindings.a);
+        const refusedRead = async (link: FakeLink | FakePublicLink) => {
+          const e = await failure(engine(store, link as FakeLink).read(link.href));
+          expect([e.code, e.retryable]).toEqual(['SESS_PROTOCOL_ERROR', false]);
+          expect(await store.loadRead(linkDigest(TEST_ORIGIN, new URL(link.href).pathname))).toBeUndefined();
+        };
+        for (const state of ['active', 'waiting'] as const) {
+          const link = new FakeLink();
+          link.state = state;
+          link.agentResult = given({ title: 'T' });
+          await refusedRead(link);
+        }
+        for (const kind of ['ask', 'address'] as const) {
+          const link = new FakePublicLink(kind);
+          link.card.state = 'completed';
+          link.card.agentResult = given({ title: 'T' });
+          await refusedRead(link);
+        }
+        for (const bad of [
+          { title: 't'.repeat(61) },
+          { title: 'T', text: 't'.repeat(281) },
+          { title: 'T', rows: [] },
+          { title: 'T', rows: Array(9).fill({ label: 'l', value: 'v' }) },
+          { title: 'T', rows: [{ label: 'l'.repeat(25), value: 'v' }] },
+          { title: 'T', rows: [{ label: 'l', value: 'v'.repeat(201) }] },
+          { title: ' ' },
+          { title: 'T', receipt: 'x' },
+          null,
+        ]) {
+          const link = new FakeLink();
+          link.state = 'completed';
+          link.agentResult = given(bad);
+          await refusedRead(link);
+        }
+      }),
+    );
+
+    it(
+      'a read refused 406 is final: a protocol error, never reported as Sess being out of reach',
+      withHarness(async (h) => {
+        const link = new FakeLink();
+        const store = await h.open(h.bindings.a);
+        let reads = 0;
+        const ops: LinkOperations = {
+          ...link.operations(),
+          read: async () => {
+            reads++;
+            throw new SessError('api', 'The Sess API returned an error.', { status: 406 });
+          },
+        };
+        const e = await failure(engine(store, { operations: () => ops }).read(link.href));
+        expect([e.code, e.retryable, reads]).toEqual(['SESS_PROTOCOL_ERROR', false, 1]);
+        expect(JSON.stringify(e)).not.toContain(link.href.split('/').pop()!);
       }),
     );
 
@@ -1791,6 +1938,8 @@ export function answerScenarios(
       }),
     );
   });
+  // Named inbox submissions (submission_id), on the same store.
+  submissionScenarios(label, makeHarness, { describe, it, expect });
 }
 
 /** True when `store` still holds an intent at `key`. */

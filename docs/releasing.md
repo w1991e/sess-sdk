@@ -56,7 +56,8 @@ at that tag and publishes only those bytes.
 
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
-published pin until the registry transition. No SDK version is prepared now. The last published
+published pin until the registry transition. `0.12.0` is prepared now, with `@sess.si/mcp` 0.12.0
+to follow it; consumers stay on 0.11.0 until its registry transition. The last published
 version is `0.11.0`: its release record is kept by the maintainers; its published facts are on
 npm, and its tag is in this repository. Before it, `0.10.1` (2026-12-16), a patch of the 0.10.0
 line for the webhook route member (`accepted_through`), was released from its own line, cut from

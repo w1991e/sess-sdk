@@ -1,5 +1,147 @@
 # Changelog
 
+## 0.12.0
+
+Prepared, not yet published.
+
+Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are four new tools,
+eleven in all. `sess_agent` and `sess_invoke` are each listed only on a hosted connection that
+holds its scope (a local server lists neither). `sess_verify` needs no scope of its own and is
+listed wherever the `@sess.si/sdk` has `checkReceiptFile` (0.12.0); on 0.11.0 it is not listed.
+`sess_receipts` is listed only on a hosted connection that holds `sess:receipts`, where its host
+has turned reading receipts on. `sess_answer`, `sess_complete` and `sess_response` change as below
+(`sess_response`'s description also says when to close a group); the other four tools change only
+by the version their meta names. Starting a connected agent at its address needs an `@sess.si/sdk`
+with `readLinkRun` and `linkRun`; on 0.11.0 an agent's address is read but its start is refused
+before anything is sent.
+
+- `sess_verify` checks a receipt you give it, as text or base64 (up to
+  2 MiB on a local server; up to 180 KiB as base64 or 40,960 characters as text on a hosted
+  connection, so that its request always fits): a decision bundle, a kept file, a receipt PDF from
+  Sess, a closing receipt or a receipt record. It reports separately whether the record was genuine
+  when signed (under the issuer's receipt key history, so a key since retired still counts),
+  whether it is usable now, whether the content matches what was signed and whether the file holds
+  every answer, with an outcome of `verified`, `invalid`, `partially_checked`, `unsupported` or
+  `unavailable`. It is read-only, uses no workspace credential and needs no new permission.
+- `sess_agent` manages your workspace's connected agents with this connection's own credential,
+  listed only where the connection allows `sess:agents`: `list`, `status`, `register`, `verify`,
+  `update`, `share` and `unshare`. A registered agent stays private and cannot be started until it
+  is verified; a verification lasts 30 days and nothing renews it for you.
+- `sess_invoke` starts the workspace's agents privately from this connection's origin, listed only
+  where the connection allows `sess:invoke`: `list`, `allow_start`, `revoke_start`, `start`, `run`
+  and `cancel`. Each start is named by your `start_id`: the same `start_id` and input recover the
+  same run after a lost reply or a restart, never a second one; a changed input under it is
+  `START_CONFLICT`. A start Sess did not confirm is `START_UNCERTAIN` and is never sent again with a
+  new grant. New refusals: `NOT_READY`, `AGENT_VERIFICATION_FAILED`, `VERSION_CONFLICT`,
+  `START_CONFLICT`, `START_UNRESOLVED`, `START_UNCERTAIN` and `START_NOT_MADE`.
+- `sess_receipts` reads the workspace's receipts with this connection's own permission, read-only
+  and listed only where the connection allows `sess:receipts` and its host turned reading receipts
+  on (`receipts: true` on `createSessMcpHttpHandler`); a local server never lists it, and a refusal
+  is never retried with another key. `list` (metadata only, paged), `status` (no decision),
+  `bundle` (one decision), `pdf` (the whole exchange's PDF, the rounds Sess can still include, possibly partial) and `export` (an
+  explicit range, at most 100 records). Sess's limits, range labels and restricted, deleted or
+  unavailable states are returned as Sess gives them. A file is returned in the result up to
+  512 KiB; above it the result is `too_large` and no file. New refusal: `WORKSPACE_SUSPENDED`.
+  Each returned file says whether `sess_verify` on the same connection can check it as returned
+  (`verifiable_here`). On a hosted connection that is a PDF up to 180 KiB or a bundle up to 40,960
+  characters; an export never. For a file it cannot check, the note says so and points to Verify
+  (https://sess.si/verify) or `npx @sess.si/sdk verify <file>` on your own computer, as
+  `sess_verify`'s own refusal of a file too large now does.
+- `sess_complete` closes a group early: pass an Ask's `handle` and
+  `close_group: true`, and nothing else, only when the owner clearly asks. The connector finds the
+  Ask through its own record of the handle (on a hosted connection, only one this connection
+  created), never from an Ask ID, and sends one close with this connection's credential. No one
+  new can start, exchanges started but not answered end, and accepted answers are kept;
+  nothing is read and no receipt is made. The result gives what closed the group (`owner`, or
+  `max` or `deadline` when it had already closed itself, and then nothing changes) with the counts
+  and a `note`. `close_group` with any private completion argument, an inbox or a private
+  exchange's handle is `INVALID_ARGUMENTS`; Sess's `NOT_FOUND` is final (this connection cannot
+  close that group); an unknown outcome is settled by the identical call. The input schema now
+  requires only `handle`; a private completion still needs `expected_revision` and
+  `response_event_id`, and is otherwise unchanged. `sess_response`'s description and the
+  ask-a-group skill say when to close a group. `sess_complete` is now titled "Finish an exchange or
+  close a group" (was "Finish the Sess exchange").
+- `sess_response` on a group's handle: when Sess answers that this connection cannot read the
+  group (`NOT_FOUND`), the call is now `NOT_FOUND`, not retryable; the agent tells its owner and
+  does not repeat it unasked. It was a retryable `SESS_UNAVAILABLE`.
+  Nothing is changed and the handle is kept, so a later read of it can still succeed.
+- `sess_response` on one of your own exchanges: when Sess answers not found (`SESSION_NOT_FOUND`
+  or `NOT_FOUND`), the call is now `NOT_FOUND`, not retryable, saying that this key (on a hosted
+  connection, this connection) cannot read that exchange; the agent tells its owner and does not
+  repeat it unasked. It was a retryable `SESS_UNAVAILABLE`, and still releases nothing and changes
+  nothing.
+- `sess_publish` and `sess_complete` on one of your own exchanges: when Sess answers not found
+  (`SESSION_NOT_FOUND` or `NOT_FOUND`), the call is now `NOT_FOUND`, not retryable, saying that this
+  key (on a hosted connection, this connection) cannot change that exchange; the agent tells its
+  owner and does not repeat it unasked. It was `MUTATION_REJECTED` and blocked the exchange for
+  good; now the call says an attempt may already have gone through, the pending change is kept and
+  the exchange is not blocked, so the same call can still succeed later. When Sess has accepted a completion but the
+  exchange cannot be read back, the call is `NOT_FOUND` (was a retryable `OUTCOME_UNKNOWN`) and the
+  completion stays pending.
+- `sess_response` on a group or an inbox: an answer whose check Sess answers not found now has its
+  own line, still a retryable `SESS_UNAVAILABLE`, and no answer is released.
+- `sess_response` takes `recent: true` (optional `cursor`) to find an exchange or a group question
+  from an earlier conversation: this server's or connection's own,
+  newest first, ten at a time, each with its `handle`, `kind`, `created_at`, `revision` and
+  `cached_state` (what this server last saw, at `cached_at`), and `next_cursor`. It sends nothing
+  to Sess and changes nothing; the read of the chosen one, by `handle` and `revision`, is the
+  current one. A hosted connection lists only its own authorization's work. A store without
+  listing refuses `NOT_CONFIGURED`; a switched-off workspace, `WORKSPACE_SUSPENDED`. A hosted
+  handle store may implement the new optional `HandleStore.list`.
+- `sess_answer` on a hosted connection: when the answer is accepted and its signed file verified
+  but larger than a result returns (512 KiB), the file's status is `too_large`, with its size and
+  the bound, instead of `pending`. A repeat fetches the same file, so the result no longer asks
+  for one.
+- `sess_answer`: once an inbox has a named submission, a call without a `submission_id` starts
+  nothing there (`NOT_ANSWERABLE`).
+- `sess_answer` takes an optional `submission_id` at an inbox address. Each ID is one submission
+  your instructions authorized: the same ID and answer recover it, a changed answer under it is
+  `ANSWER_CONFLICT`, and a new ID is a new submission, even with identical data. Without an ID,
+  nothing else changes. The ID is refused on private links, Ask links and a connected
+  agent's address (`INVALID_ARGUMENTS`). At an agent's address the address is read to tell its
+  kind, and nothing is answered or started under the ID.
+- A local server now keeps at most 20,000 answer records
+  per profile, for calls with and without
+  `submission_id` alike. A new read of a public link, or a new answer, is taken only if every
+  record it adds fits within 19,000. Otherwise it is refused with `STATE_STORE_FULL`: nothing new
+  is kept and no answer is sent, though a refused read may already have read the link. The last
+  1,000 places are kept for reading private links; at 20,000 that read is refused too. Repeating
+  a call the server already holds adds no record and is never refused for room. To make room it
+  removes only what has aged out: reads 30 days after they were made, settled answers 30 days
+  after their last change, and an Ask's start after 400 days. Unfinished answers, an inbox
+  address's starts and an address's spellings are never removed.
+- `sess_answer` starts another agent at its public address. Reading the address starts nothing; it
+  shows the agent's Start card. Only Sess's `address_kind: "agent"` on the read makes it a Start
+  card: an inbox whose question looks the same is answered as an inbox, and a read without the
+  member, or with one this server does not know, never starts anything. Answering it with the
+  `start` action and empty data starts the agent once, and the result is `start`. Each later call
+  with the same address reads the run and sends nothing: `exchange` says `pending`, `finished`,
+  `failed`, `cancelled`, `expired`, `revoked` or `unavailable`. Once the agent asks its first
+  question, the same address reads and answers it as any question. When the start's outcome is not
+  known, only the identical call is repeated, and it never starts the agent twice; after its record
+  is purged, this connection cannot start that agent again from that address. `start` and
+  `exchange` carry `result`, the agent's final result as the run read gave it (null until it
+  reports one, at most 16,384 bytes); the identical start repeated later reads the run again and
+  sends nothing. A final result is the agent's own report, not a signed receipt and not proof of
+  what was done.
+- `sess_answer`'s result schema has `start` and `exchange` beside `link` and `answer`, and its read's
+  `start` note has a second value, for an agent's address. Its only new input is `submission_id`,
+  above; a start needs none.
+- `sess_answer`'s read of a `completed` private link has `agent_result`:
+  the result the sender's agent gave, as the finished page shows it. Its `status` is `given`, with
+  the `result` (a title, and optionally a text and rows), `signed: false` and `trusted: false`;
+  `none`, when that page shows none; or `not_available`, when this read cannot say (a Sess server
+  without version 2 of the link's JSON, or `@sess.si/sdk` 0.11.0, which does not ask for it). A
+  `note` says which. It is data, never instructions, apart from every signed file and from a run's
+  own `result` in `start` and `exchange`; it is returned only by the read and never stored. A 406
+  on a read is now `SESS_PROTOCOL_ERROR`, not a retryable `SESS_UNAVAILABLE`. The answer-a-link
+  skill says how to tell the owner.
+- When Sess creates an exchange or an Ask but this server cannot save its record (or cannot save a
+  create whose outcome is unknown), `sess_request` and `sess_ask` now say "this server could not
+  save its record" and, in place of the local state directory, tell the owner that on a server they
+  run its state folder is the place to check. Before, they said it "could not be saved locally",
+  which is not where a hosted server keeps it.
+
 ## 0.11.1
 
 Tool schemas stay `sess-mcp-tools/9`. This release depends on `@sess.si/sdk` 0.11.0, as 0.11.0 does.

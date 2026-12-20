@@ -77,7 +77,7 @@ export interface InboxReadOptions extends RequestOptions {
 }
 
 /**
- * Advanced (L-1030): a single-inbox operation with `{ withMeta: true }` returns `{ data, meta }`
+ * Advanced: a single-inbox operation with `{ withMeta: true }` returns `{ data, meta }`
  * instead of the bare inbox; `meta.inboxResolution` is how Sess's resolver holds its address, when
  * Sess sent it. A connector uses it to recognise its own addresses before it reads one.
  */
@@ -201,7 +201,7 @@ export function createInboxResource(transport: Transport): InboxResource {
     relayMessage: true,
   });
   /**
-   * L-1030: with `{ withMeta: true }` the single-inbox result is `{ data, meta }`, and `meta` carries
+   * With `{ withMeta: true }` the single-inbox result is `{ data, meta }`, and `meta` carries
    * the checked Sess-Inbox-Resolution (inbox-resolution.ts) when Sess sent it; without, the bare
    * inbox exactly as before, and the field is not read at all.
    */

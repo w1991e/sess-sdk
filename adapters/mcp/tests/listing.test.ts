@@ -18,12 +18,16 @@ import {
 } from '../scripts/listing.mjs';
 import { ENV } from '../src/config.js';
 import {
+  AGENT_TOOL,
   ANSWER_TOOL,
+  INVOKE_TOOL,
+  RECEIPTS_TOOL,
   RECEIPT_CHECK,
   TOOLS,
   TOOL_CATALOG,
   TOOL_NAMES,
   TOOL_SCHEMA_VERSION,
+  VERIFY_TOOL,
 } from '../src/tools.js';
 
 const base = join(import.meta.dirname, '..');
@@ -61,8 +65,10 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/9', () => {
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/10', () => {
+    // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
+    // audited per action in agents.test.ts).
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
     // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
     // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
     expect(ANSWER_TOOL.annotations).toEqual({
@@ -158,8 +164,16 @@ describe('listing.json artifacts', () => {
     // copy.proposed.items is empty and nothing of it is PROPOSED; an unsigned item is still an owner
     // blocker.
     expect(text).not.toMatch(/listing copy is PROPOSED/);
-    expect(inputs().listing.copy.proposed.items).toEqual([]);
-    expect(text).not.toMatch(/PROPOSED/);
+    // Changed expectation (the 0.12.0 bundle): three unsigned items, each an owner blocker: the fifth
+    // skill whole, keep-an-inbox's routing to it, and the README's two agent tool rows (was none).
+    // Later items, each unsigned and an owner blocker, followed: sess_verify, sess_receipts,
+    // close_group, recent, ask-a-group, ask-a-person and answer-a-link's additions (ten in all).
+    // Changed expectation (signed 20 December 2026, as quoted): every one is signed, so the list is
+    // empty again and nothing of it is a blocker.
+    const items = inputs().listing.copy.proposed.items as string[];
+    expect(items).toEqual([]);
+    for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
+    expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
@@ -186,14 +200,13 @@ describe('listing.json artifacts', () => {
     expect(text).toMatch(/Docker: OAuth through Docker's Toolkit is untested/);
     // Production serves the icon URLs, so that is no blocker. Cline's 400x400 is served at a
     // read-back URL, so it is no blocker either.
-    // Changed expectation (0.11.1 published 2026-12-18 from the tag mcp-v0.11.1, read back the
-    // same day; as at 0.11.0's publication): package.json's version is on npm latest, and the
-    // listing's npm readback names it, so neither npm blocker stands (the unpublished blocker keeps
-    // its own test below, with stdio.status forced back). The Registry's own latest (0.9.0, read
-    // 2026-12-13) is the owner's submission.
+    // Changed expectation (0.12.0 prep, as at the 0.11.1 prep): package.json's version, 0.12.0, is
+    // prepared and not on npm yet, and the listing's npm readback is 0.11.1's (published
+    // 2026-12-18, mcpName si.sess/sess), so both npm blockers stand until 0.12.0 is published and
+    // read back. The Registry's own latest (0.9.0, read 2026-12-13) is the owner's submission.
     expect(text).not.toMatch(/icon URLs/);
-    expect(text).not.toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
-    expect(text).not.toMatch(/MCP Registry: @sess\.si\/mcp@[0-9.]+ on npm declares mcpName/);
+    expect(text).toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
+    expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.11\.1 on npm declares mcpName si\.sess\/sess;/);
     expect(text).not.toMatch(/MCP Registry npm package:/);
     expect(text).not.toMatch(/Cline: needs a 400x400 PNG/);
     const unserved = inputs();
@@ -408,9 +421,32 @@ describe('listing.json artifacts', () => {
     // tools); sess_answer says it is listed only where the connection allows answering.
     const names = TOOL_CATALOG.map((e) => e.tool.name);
     expect(listed).toEqual(['sess_ask', ...names.filter((n) => n !== 'sess_ask')]);
-    expect(names).toEqual([...TOOL_NAMES, ANSWER_TOOL.name]);
+    // Changed expectation (sess-mcp-tools/10): sess_agent and sess_invoke follow sess_answer, each
+    // listed only where the connection holds its scope.
+    // Changed expectation (sess_verify): sess_verify follows sess_invoke, listed on every
+    // connection (no scope of its own), read-only.
+    // Changed expectation (sess-mcp-tools/10, receipts): sess_receipts follows sess_verify, listed
+    // only where the connection holds its scope.
+    expect(names).toEqual([
+      ...TOOL_NAMES,
+      ANSWER_TOOL.name,
+      AGENT_TOOL.name,
+      INVOKE_TOOL.name,
+      VERIFY_TOOL.name,
+      RECEIPTS_TOOL.name,
+    ]);
+    expect(readme).toContain('\n- `sess_verify`: Check a Sess receipt (read-only, safe to repeat)\n');
+    expect(readme).toContain(
+      '\n- `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
+    );
     expect(readme).toContain(
       '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_invoke`: Run agents in your workspace (writes, cannot be undone; listed only where the connection allows `sess:invoke`)\n',
     );
   });
 
@@ -503,10 +539,15 @@ describe('listing.json artifacts', () => {
     // Claude's connector form: its tool row and its scope.
     const claude = JSON.parse(files.get('listings/claude-connector.json')!);
     expect(claude.tools.at(-1)).toMatchObject({ name: 'sess_synthetic', title, readOnlyHint: true });
+    // Changed expectation (sess-mcp-tools/10): the two scopes of sess_agent and sess_invoke, and
+    // the scope of sess_receipts.
     expect(claude.authentication.scopes).toEqual([
       'sess:interact',
       'sess:inboxes',
       'sess:answer',
+      'sess:agents',
+      'sess:invoke',
+      'sess:receipts',
       'sess:synthetic',
     ]);
     // A synthetic skill naming it is accepted in the bundle by its declaration alone.
@@ -1048,9 +1089,13 @@ describe('listing.json artifacts', () => {
     const pins = [...readme.matchAll(/@sess\.si\/mcp@([^\s"`')]+)/g)].map((m) => m[1]);
     expect(pins.length).toBeGreaterThanOrEqual(4);
     for (const pin of pins) expect(pin).toBe(version);
+    // Changed expectation (the 0.12.0 prep): the mark is on `sess_agent` and `sess_invoke`, which
+    // the published 0.11.1 lacks (was on `sess_answer`, which 0.11.0 published).
     if (beforeTransition)
-      expect(readme).toContain(`In ${manifest.version}, not yet published: \`sess_answer\` reads`);
-    else expect(readme).not.toContain(', not yet published: `sess_answer`');
+      expect(readme.replace(/\s+/g, ' ')).toContain(
+        `In ${manifest.version}, not yet published: \`sess_agent\` (Manage your connected agents) and \`sess_invoke\``,
+      );
+    else expect(readme).not.toMatch(/, not yet published: `sess_(?:answer|agent)`/);
     // The OpenClaw install line names the OpenClaw release that is published (its
     // compatibility.json publication record), never an earlier one (0.5.0's packed README still
     // said 0.1.0).
@@ -1069,9 +1114,9 @@ describe('listing.json artifacts', () => {
     expect(claude().status).toBe('qualified');
     expect(cursor().entries.map((e: any) => [e.transport, e.status])).toEqual([
       ['streamable-http', 'qualified'],
-      // The round used the remote link. Changed expectation (0.11.1 published 2026-12-18): the
-      // stdio link names 0.11.1, now on npm latest, so it is published.
-      ['stdio', 'published'],
+      // The round used the remote link. Changed expectation (0.12.0 prep): the stdio link names
+      // 0.12.0, prepared and not yet on npm, so it is unpublished (was published, for 0.11.1).
+      ['stdio', 'unpublished'],
     ]);
     // Cursor's evidence is the owner's production round, and it claims no outside user.
     const cursorProvider = inputs().listing.providers.cursorInstall;
@@ -1170,9 +1215,9 @@ describe('listing.json artifacts', () => {
     expect(issue).toContain('https://mcp.sess.si/mcp');
     expect(issue).toContain('https://sess.si');
     expect(issue).toContain('https://www.npmjs.com/package/@sess.si/mcp');
-    // package.json's version. 0.11.1 is on npm latest (published 2026-12-18 from the tag
-    // mcp-v0.11.1; was 0.11.0); the issue is a draft.
-    expect(issue).toContain('/@sess.si/mcp, version 0.11.1 (stdio;');
+    // package.json's version. 0.12.0 prep: 0.12.0 is prepared, not yet on npm (0.11.1 stays on
+    // latest); the issue is a draft, filed only after 0.12.0 is published (was 0.11.1).
+    expect(issue).toContain('/@sess.si/mcp, version 0.12.0 (stdio;');
   });
 
   it('the mcp.so draft fills the Remote Server form, quotes only signed copy and marks owner steps', () => {
@@ -1266,9 +1311,9 @@ describe('listing.json artifacts', () => {
     );
     expect(draft('punkpeye/awesome-mcp-servers')).not.toContain('badges/score.svg');
     expect(draft('punkpeye/awesome-mcp-servers')).not.toMatch(/^OWNER: .*(markers|🎖️)/m);
-    // The draft names package.json's version (was 0.11.0); "on npm" holds: 0.11.1 is on npm latest
-    // (published 2026-12-18 from the tag mcp-v0.11.1).
-    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.11.1 on npm');
+    // 0.12.0 prep: the draft names package.json's version (was 0.11.1); "on npm" holds only once
+    // 0.12.0 is published, before the draft is posted.
+    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.12.0 on npm');
     // The remote list: three lines, homepage link, endpoint, connector badge, OAuth marker.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
       [

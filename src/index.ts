@@ -21,8 +21,28 @@ export type {
   WithMeta,
 } from './inboxes.js';
 export * from './types.js';
-export { answerLink, keepLink, linkGrant, linkStatus, newLinkGrant, readLink, waitLink } from './links.js';
 export type {
+  IssuedStartGrant,
+  TargetRegisterInput,
+  TargetRegisterOptions,
+  TargetSharingSettings,
+  Targets,
+} from './targets.js';
+export type { InvocationStart, InvocationStartInput, Invocations } from './invocations.js';
+export {
+  answerLink,
+  isStartCard,
+  keepLink,
+  linkGrant,
+  linkRun,
+  linkStatus,
+  newLinkGrant,
+  readLink,
+  readLinkRun,
+  waitLink,
+} from './links.js';
+export type {
+  LinkAgentResult,
   LinkAnswerAcknowledgment,
   LinkAnswerInput,
   LinkGrant,
@@ -31,16 +51,34 @@ export type {
   LinkOptions,
   LinkRead,
   LinkReadState,
+  LinkRun,
+  LinkRunOptions,
+  LinkRunRead,
+  LinkRunState,
   LinkStatus,
   WaitLinkOptions,
 } from './links.js';
-export { answer, checkKeptAnswer } from './link-answer.js';
+export { answer, checkKeptAnswer, startLink } from './link-answer.js';
+export { checkReceiptFile } from './receipts/supplied.js';
+export type {
+  CheckReceiptFileOptions,
+  ReceiptFileAnswer,
+  ReceiptFileCheck,
+  ReceiptFileEligible,
+  ReceiptFileExpectation,
+  ReceiptFileGenuine,
+  ReceiptFileKind,
+  ReceiptFileOutcome,
+} from './receipts/supplied.js';
 export type {
   AnswerInput,
   AnswerOptions,
   AnswerResult,
   KeptAnswerCheck,
   KeptAnswerExpectation,
+  StartInput,
+  StartOptions,
+  StartResult,
 } from './link-answer.js';
 export { ITEMS_DEFAULT_LABELS, ITEMS_LIMITS, items, money } from './commerce/items.js';
 export type {

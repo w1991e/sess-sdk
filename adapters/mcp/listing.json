@@ -98,8 +98,8 @@
   },
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
-    "status": "published",
-    "note": "@sess.si/mcp@0.11.1 (package.json's version) is on npm latest since 2026-12-18T19:09:52Z, from the tag mcp-v0.11.1 (release run 50366036724, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.11.0. A registry read on 2026-12-18 read dist-tags latest 0.11.1, next 0.1.0-rc.4, and mcpName si.sess/sess. 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. The MCP Registry entry si.sess/sess lists 0.9.0 as latest (submitted about 21:24Z on 2026-12-09; the Registry's public API read on 2026-12-13 at 15:06Z: isLatest true, packages [@sess.si/mcp 0.9.0]; see providers.mcpRegistry.npmPackage.note); the entry takes 0.11.1 only when the owner submits server.json, after the hosted server runs it and the listings are checked. Published is not host qualification.",
+    "status": "unpublished",
+    "note": "@sess.si/mcp@0.12.0 (package.json's version) is prepared, not on npm: it is staged by the tag mcp-v0.12.0 only after @sess.si/sdk 0.12.0 is published and the registry transition moves the dependency to it. 0.11.1 stays on latest until then: @sess.si/mcp@0.11.1 is on npm latest since 2026-12-18T19:09:52Z, from the tag mcp-v0.11.1 (release run 50366036724, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.11.0. A registry read on 2026-12-18 read dist-tags latest 0.11.1, next 0.1.0-rc.4, and mcpName si.sess/sess. 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. The MCP Registry entry si.sess/sess lists 0.9.0 as latest (submitted about 21:24Z on 2026-12-09; the Registry's public API read on 2026-12-13 at 15:06Z: isLatest true, packages [@sess.si/mcp 0.9.0]; see providers.mcpRegistry.npmPackage.note); the entry takes 0.11.1 only when the owner submits server.json, after the hosted server runs it and the listings are checked. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {
@@ -230,12 +230,12 @@
           "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
           "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess and answer-a-link-with-sess, and only production's bytes are copied (preview's ask-a-person-with-sess carries preview's origins). When another skill reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
         },
-        "note": "The bundle's skills, committed byte for byte as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
+        "note": "The bundle's skills, committed byte for byte, as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives; connect-and-run-an-agent, for sess_agent and sess_invoke, connects and starts the user's own agent. All five are signed. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "1674497b0565f469fbb3344d3171d5e94a83d270eee79d37a4e3023407556d60",
+            "sha256": "2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24",
             "published": {
               "name": "ask-a-person-with-sess",
               "on": ["production", "preview"],
@@ -245,22 +245,27 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "05232bf4534621c15495ca8c6d60467447b9d50299b3b6f18048900c0d433836"
+            "sha256": "9fc665205103240e85ea9d5a7dfb72d8884ba8985e5a77ba4673e64b098a32ce"
           },
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "2e78d5112f302ae1c92e6546258f28f18d8be4f7cf26a09fcb8bafc7ca384cb8"
+            "sha256": "7afa7c416f71e3c34c7710c4ad85d610d8c571e2988d4996ecf4002b3f446ad6"
           },
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "3ca54475fe3f16fda6dd2de428d2fad586a9825c7c056f95e9ec755875408eda",
+            "sha256": "676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
               "copies": { "production": "skills/answer-a-link-with-sess/SKILL.md" }
             }
+          },
+          {
+            "name": "connect-and-run-an-agent",
+            "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
+            "sha256": "4f9bf8d9823af1293ad5eaace691779aa76aca6e4acac233879adb574483f2b8"
           }
         ]
       },

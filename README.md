@@ -14,7 +14,7 @@ terminal with a verified receipt.
 **Install** the SDK in your own server project:
 
 ```sh
-npm install --save-exact @sess.si/sdk@0.11.0
+npm install --save-exact @sess.si/sdk@0.12.0
 ```
 
 ## Ask a person
@@ -98,7 +98,8 @@ const { approved, amount } = await question.answer({
 
 <!-- /example:ask-result -->
 
-Sess shows your result and does not check it. It is never in a receipt. Your function runs once,
+Sess shows your result and does not check it. It is never in a receipt. An agent holding the same
+private link can read it there too, with `readLink`. Your function runs once,
 after the answer is verified and before the Session completes
 ([API reference](docs/api.md#ask-one-question)).
 
@@ -169,10 +170,7 @@ async function askShort(question: string) {
 }
 ```
 
-<!-- Proposed wording, not yet signed: the first two sentences (0.10.0); the rest is 0.9.0's
-     paragraph as it stood. -->
-
-**Release status:** `0.11.0` is the current release, served under the `latest` dist-tag. An inbox is a permanent address that asks one question and collects what people send. When
+**Release status:** `0.12.0` is the current release, served under the `latest` dist-tag. An inbox is a permanent address that asks one question and collects what people send. When
 you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
@@ -301,9 +299,9 @@ kept file (`.json`), a decision bundle (one answer and its content) or a closing
 inside the file are never trusted.
 
 ```sh
-npx @sess.si/sdk@0.11.0 verify receipt.pdf
-npx @sess.si/sdk@0.11.0 verify kept-conversation.json
-npx @sess.si/sdk@0.11.0 verify bundle.json --keys sess-receipt-keys.json
+npx @sess.si/sdk@0.12.0 verify receipt.pdf
+npx @sess.si/sdk@0.12.0 verify kept-conversation.json
+npx @sess.si/sdk@0.12.0 verify bundle.json --keys sess-receipt-keys.json
 ```
 
 Without `--keys`, it fetches Sess's published receipt keys once, from

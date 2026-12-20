@@ -6,7 +6,16 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
-import { TOOLS, TOOL_SCHEMA_VERSION } from '../src/tools.js';
+import {
+  TOOLS,
+  TOOL_CATALOG,
+  TOOL_SCHEMA_VERSION,
+  resultSchema,
+  verifyTool,
+  type CatalogEntry,
+} from '../src/tools.js';
+import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
+import { hostedVerifyBounds } from '../src/verify.js';
 import { ASK_LIMITS } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir } from './helpers.js';
 
@@ -49,7 +58,7 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/9');
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/10');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -262,6 +271,8 @@ describe('MCP server', () => {
     // sess_complete's title changed from "Finish the Sess interaction" to "Finish the Sess exchange"
     // and nothing else did. The hashes are taken with the title it had when they were pinned, so a
     // change to any schema, annotation or meta still breaks them; the new title is asserted below.
+    // It changed again (signed 2026-12-19), to "Finish an exchange or close a group", with nothing
+    // else of the tool changed by the title; the hashes still take the pinned title.
     // Likewise sess_response's title: "Read the person’s Sess answer" became "Read Sess answers and
     // inboxes" and nothing else of it changed; the new title is asserted below.
     const PINNED_TITLES: Readonly<Record<string, string>> = {
@@ -364,9 +375,67 @@ describe('MCP server', () => {
       inboxOutput.properties.inbox.properties.started,
     ])
       expect(started).toEqual({ type: 'integer', minimum: 0, description: STARTED_DESCRIPTION });
-    const hashes = (version: string) =>
+    // sess_complete's close_group (in the unreleased sess-mcp-tools/10): the argument, the handle's
+    // line naming the group's handle, `required` naming only handle, and the result with the Ask
+    // and the note. Without exactly those, the tool hashes to its earlier pins, so the private
+    // completion's contract is otherwise unchanged; with them, to its renewed /10 pin.
+    const beforeCloseGroup = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_complete') return tool;
+      const current = tool as Record<string, any>;
+      const { close_group: _closeGroup, ...properties } = current.inputSchema.properties;
+      return {
+        ...current,
+        inputSchema: {
+          ...current.inputSchema,
+          required: ['handle', 'expected_revision', 'response_event_id'],
+          properties: {
+            ...properties,
+            handle: { ...properties.handle, description: 'Opaque handle from sess_request.' },
+          },
+        },
+        outputSchema: resultSchema,
+      } as T;
+    };
+    // sess_response's `recent` selector (in the unreleased sess-mcp-tools/10): its argument, the
+    // shared cursor line that now names it, and its result. The earlier versions' pins are taken
+    // without them, so that they prove nothing else of sess_response changed.
+    const PINNED_CURSOR_DESCRIPTION =
+      'With inbox or list_inboxes: next_cursor from the page before, to read the next page.';
+    const withoutRecent = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_response') return tool;
+      const current = tool as Record<string, any>;
+      const { recent: _recent, ...inputs } = current.inputSchema.properties;
+      const { recent: _out, ...outputs } = current.outputSchema.properties;
+      return {
+        ...current,
+        inputSchema: {
+          ...current.inputSchema,
+          properties: { ...inputs, cursor: { ...inputs.cursor, description: PINNED_CURSOR_DESCRIPTION } },
+        },
+        outputSchema: {
+          ...current.outputSchema,
+          properties: outputs,
+          anyOf: current.outputSchema.anyOf.filter(
+            (a: { required: string[] }) => !a.required.includes('recent'),
+          ),
+        },
+      } as T;
+    };
+    // Each selector is taken out unless asked for: close_group by default at every version (its
+    // renewed /10 pin is checked on its own below), recent at every version before the current one.
+    // `tools` is the list hashed: the six by default; the catalog's later tools are pinned below.
+    const hashes = (
+      version: string,
+      {
+        closeGroup = false,
+        recent = version === TOOL_SCHEMA_VERSION,
+      }: { closeGroup?: boolean; recent?: boolean } = {},
+      tools: readonly CatalogEntry['tool'][] = TOOLS,
+    ) =>
       Object.fromEntries(
-        TOOLS.map(({ name, description: _, ...pinned }) => {
+        tools.map(({ name, description: _, ...listed }) => {
+          const withRecent = recent ? listed : withoutRecent(name, listed);
+          const pinned = closeGroup ? withRecent : beforeCloseGroup(name, withRecent);
           const current = withoutStartedDescription(asPinned(name, pinned)) as typeof pinned;
           const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
           const tool = { ...rest, _meta: { ...rest._meta, 'si.sess/toolSchema': version } };
@@ -382,9 +451,69 @@ describe('MCP server', () => {
     // this list (listed only where answering is allowed, checked in answer-tool.test.ts); the six
     // tools change only by the version their meta names (with /8 in its place they hash to their
     // /8 pins, checked just below).
+    // Renewed for sess-mcp-tools/10: sess_agent and sess_invoke are AGENT_TOOL and INVOKE_TOOL,
+    // outside this list (listed only with their scopes, checked in agents.test.ts), and sess_answer
+    // (outside it too) gains its optional submission_id; the six tools change only by the version
+    // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
+    // Renewed within the unreleased sess-mcp-tools/10 for sess_complete's close_group: only
+    // sess_complete changes (before it, the pins below, unchanged, still hold for every tool).
+    expect(hashes(TOOL_SCHEMA_VERSION, { closeGroup: true })).toEqual({
+      ...hashes(TOOL_SCHEMA_VERSION),
+      sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
+    });
+    // Changed expectation (sess_response's `recent`, in the same unreleased version): sess_response's
+    // pin is renewed; without the selector it hashes to its earlier /10 pin, so nothing else changed.
     const contract = hashes(TOOL_SCHEMA_VERSION);
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/9');
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
+    expect(hashes(TOOL_SCHEMA_VERSION, { recent: false })).toEqual({
+      ...contract,
+      sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
+    });
+    // The tools as listed, with both selectors: exactly the two renewed pins, each independent of
+    // the other selector.
+    expect(hashes(TOOL_SCHEMA_VERSION, { closeGroup: true, recent: true })).toEqual({
+      ...contract,
+      sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
+    });
+    // Renewed again for the signed words of 2026-12-19: sess_response's pin only, for the recent
+    // result's kind line in its output schema ("exchange: one person. group_ask: one link for many
+    // people." became "exchange: one private link. group_ask: one link many can answer."); without
+    // the selector it still hashes to its earlier /10 pin above, so nothing else changed.
     expect(contract).toEqual({
+      sess_request: '39037130e107637f89318e747eaa88ea0a30d74b71b92d71100b8bc998795873',
+      sess_response: '76679cad434de06da10927593cb5898afa62d3d303d5ae01bdd3b917fb5d3d78',
+      sess_publish: 'db6e46a1315ad5ea198c53f428e37beeec8939f9efd5dc53130352b87be202c9',
+      sess_complete: '8984edf9f38a29658019abefa960cca01f10954f0f87b8040f60be6f1c7fd8f8',
+      sess_ask: 'f4f92551f358e366789da44cad97a586bf068d27099a0ea47965ca80392d6a66',
+      sess_inbox: 'a2c9769c973cc7c275dda8e0aaa3321bdb8c78c2f748b8969088c3822af08edd',
+    });
+    // The catalog's five later tools (TOOL_CATALOG, beyond the six), pinned the same way at the
+    // current version: each as the catalog declares it, which is how a connection that lists it
+    // lists it (sess_verify as a local server lists it, with LOCAL_VERIFY_BOUNDS; its hosted form is
+    // pinned just after). None of the adjustments above touches them. A different hash is a contract
+    // change: renew the pin deliberately, with the sess-mcp-tools version the change needs.
+    const later = TOOL_CATALOG.map((e) => e.tool).filter((t) => !(TOOLS as readonly object[]).includes(t));
+    expect(hashes(TOOL_SCHEMA_VERSION, {}, later)).toEqual({
+      sess_answer: '5ce6b8ba1d39ee22d94a5a456d30581d8d3728177e3c80035e7093d4ec9fa57d',
+      sess_agent: '302bedf2266cef6c7f4169817a09994a47873f7f09d7a2594fc89cebf94b5cbc',
+      sess_invoke: '8185cc0635d2c49c05022b989e2494af05670a76ed537b6eb9d25b610360c9e7',
+      sess_verify: '234ab7f965d86ed300c413658f8335908850e26d479c2dcfc540f639c30cf51c',
+      sess_receipts: '38eeacd382a187c880c395f27fde734d1d65677f313f46ed60ddba2f75fa99f2',
+    });
+    // sess_verify as a hosted connection lists it at the default request body bound
+    // (DEFAULT_MAX_BODY_BYTES): only its sizes differ from the local declaration.
+    expect(
+      hashes(TOOL_SCHEMA_VERSION, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)]),
+    ).toEqual({ sess_verify: '683fab0845c6efe99ef69b45cd9048f8c31da87e109bddcbb19118ca3e32c648' });
+    // Every tool the catalog has is pinned, and nothing else is: the six above and the five later
+    // ones, against the full catalog (TOOL_CATALOG: what a hosted connection lists with every scope
+    // and option on; any one connection lists a subset of it). A twelfth tool cannot be added
+    // without a pin, and a pin cannot outlive its tool.
+    expect(new Set([...Object.keys(contract), ...later.map((t) => t.name)])).toEqual(
+      new Set(TOOL_CATALOG.map((e) => e.tool.name)),
+    );
+    expect(Object.keys(contract).length + later.length).toBe(TOOL_CATALOG.length);
+    expect(hashes('sess-mcp-tools/9')).toEqual({
       sess_request: 'f9430353dbe789dd10a389503c72e811c5839497960e5d70fbdca4fc2b57ac22',
       sess_response: 'e12b5940e7bd1eef9c98d03b64239542fad1dc42704f16cb933eddc89bb29b50',
       sess_publish: '1a84c60028fc1fa4d16b5cde20e0d27087cf8da33595c4992b5c3946b516e8ce',
@@ -425,14 +554,55 @@ describe('MCP server', () => {
       openWorldHint: true,
     });
     // The hint a host reads for sess_complete: terminal, so marked destructive (ruled on w1991e/sess-sdk#43).
-    expect(TOOLS.find((t) => t.name === 'sess_complete')!.title).toBe('Finish the Sess exchange');
+    // Changed expectation (the title signed on 2026-12-19): was "Finish the Sess exchange".
+    expect(TOOLS.find((t) => t.name === 'sess_complete')!.title).toBe('Finish an exchange or close a group');
     expect(TOOLS.find((t) => t.name === 'sess_complete')!.annotations).toEqual({
-      title: 'Finish the Sess exchange',
+      title: 'Finish an exchange or close a group',
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,
       openWorldHint: true,
     });
+  });
+
+  it('leaves every tool description as it was: the words a host shows, pinned for all eleven tools', () => {
+    // sha256 of each tool's top-level description exactly as listed (the string's UTF-8 bytes, no
+    // normalisation); the contract pins above leave descriptions out. A different hash means the
+    // words a host shows for that tool changed. They are signed wording: renew a pin only with the
+    // signed text.
+    // Only sess_verify's description varies by configuration: it names the sizes the server takes
+    // (verifyDescription of its bounds), so it is pinned in the catalog's (local) form and in the
+    // hosted form at the default request body bound (DEFAULT_MAX_BODY_BYTES). Every other
+    // description is one constant, listed alike wherever its tool is listed.
+    const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+    const PINNED: Readonly<Record<string, string>> = {
+      sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
+      sess_response: '340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034',
+      sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
+      sess_complete: 'fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6',
+      sess_ask: 'd153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda',
+      sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
+      sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
+      sess_agent: 'bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647',
+      sess_invoke: '3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276',
+      sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
+      sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
+    };
+    const descriptions = Object.fromEntries(
+      TOOL_CATALOG.map(({ tool }) => [tool.name, digest(tool.description)]),
+    );
+    expect(descriptions, 'a tool description changed: renew its pin only with the signed text').toEqual(
+      PINNED,
+    );
+    const hostedVerify = verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!).description;
+    expect(
+      digest(hostedVerify),
+      'sess_verify’s hosted description changed: renew its pin only with the signed text',
+    ).toBe('680d07b47348e8976b395a18f8853c85bd97138d63dc50cd4024da9dfe3c1d00');
+    // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
+    // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
+    expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());
+    expect(Object.keys(PINNED)).toHaveLength(TOOL_CATALOG.length);
   });
 
   it.each(['sess_request', 'sess_ask'] as const)(

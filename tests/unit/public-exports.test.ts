@@ -187,12 +187,52 @@ const ADDED = {
     'checkKeptAnswer',
     // Unreleased: the type of an owner's exported decision bundle, the generated body.
     'ExportedDecisionBundle',
+    // Unreleased: agents and their runs (`sess.targets`, `sess.invocations`), types only.
+    'Invocation',
+    'InvocationStart',
+    'InvocationStartInput',
+    'Invocations',
+    'IssuedStartGrant',
+    'StartGrant',
+    'Target',
+    'TargetList',
+    'TargetRegisterInput',
+    'TargetRegisterOptions',
+    'TargetRegisterRequest',
+    'TargetSharingRequest',
+    'TargetSharingSettings',
+    'TargetUpdateRequest',
+    'Targets',
     'keepLink',
     'linkGrant',
     'linkStatus',
     'newLinkGrant',
     'readLink',
     'waitLink',
+    // Unreleased: starting another agent at its address, and reading its run.
+    'LinkRun',
+    'LinkRunOptions',
+    'LinkRunRead',
+    'LinkRunState',
+    'StartInput',
+    'StartOptions',
+    'StartResult',
+    'isStartCard',
+    'linkRun',
+    'readLinkRun',
+    'startLink',
+    // Unreleased: the agent's result on a finished private link's read, a type only.
+    'LinkAgentResult',
+    // Unreleased: the independent check of a supplied receipt file (the connector's sess_verify).
+    'CheckReceiptFileOptions',
+    'ReceiptFileAnswer',
+    'ReceiptFileCheck',
+    'ReceiptFileEligible',
+    'ReceiptFileExpectation',
+    'ReceiptFileGenuine',
+    'ReceiptFileKind',
+    'ReceiptFileOutcome',
+    'checkReceiptFile',
     'invoice',
     'items',
     'lintText',
@@ -323,12 +363,18 @@ describe('public exports', () => {
       'answer',
       'answerLink',
       'checkKeptAnswer',
+      // Unreleased: the independent check of a supplied receipt file. It holds no key and sends
+      // nothing but a request for the trusted issuer's published keys (and a receipt record to its
+      // public check).
+      'checkReceiptFile',
       'invoice',
       'isInteractiveSession',
       'isInteractiveSurface',
+      'isStartCard',
       'items',
       'keepLink',
       'linkGrant',
+      'linkRun',
       'linkStatus',
       'lintText',
       'money',
@@ -336,8 +382,10 @@ describe('public exports', () => {
       'purchaseOrder',
       'quote',
       'readLink',
+      'readLinkRun',
       'receipt',
       'refund',
+      'startLink',
       'waitLink',
     ]);
     expect(Object.keys(receipts).sort()).toEqual([
@@ -363,11 +411,41 @@ describe('public exports', () => {
     expect(Object.keys(qrHelper).sort()).toEqual(['QR_HEADING', 'QR_TITLE', 'printQr', 'qr']);
   });
 
-  it('keep every existing client resource and add only the ask method, the Ask read/close and the inbox', () => {
+  it('keep every existing client resource and add only the ask method, the Ask read/close, the inbox, agents and runs', () => {
     const sess = new Sess({ apiKey: API_KEY, fetch: () => Promise.reject(new Error('no network')) });
     // `asks` reads and closes an Ask by ID; it has no create (one verb: ask).
     // `inbox` creates one when called, and manages and reads it.
-    expect(Object.keys(sess)).toEqual(['sessions', 'webhooks', 'receipts', 'asks', 'inbox']);
+    // Unreleased: `targets` (the owner's agents and grants) and `invocations` (runs, with a grant
+    // or a participant credential, never the owner key).
+    expect(Object.keys(sess)).toEqual([
+      'sessions',
+      'webhooks',
+      'receipts',
+      'asks',
+      'inbox',
+      'targets',
+      'invocations',
+    ]);
+    expect(Object.getOwnPropertyNames(Object.getPrototypeOf(sess.targets)).sort()).toEqual([
+      'constructor',
+      'issueGrant',
+      'list',
+      'register',
+      'retrieve',
+      'revokeGrant',
+      'share',
+      'unshare',
+      'update',
+      'verify',
+    ]);
+    expect(Object.getOwnPropertyNames(Object.getPrototypeOf(sess.invocations)).sort()).toEqual([
+      'cancel',
+      'constructor',
+      'newRequestId',
+      'retrieve',
+      'start',
+    ]);
+    expect(Object.isFrozen(sess.targets) && Object.isFrozen(sess.invocations)).toBe(true);
     expect(typeof sess.inbox).toBe('function');
     expect(Object.keys(sess.inbox).sort()).toEqual([
       'ack',

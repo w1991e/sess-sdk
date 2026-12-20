@@ -6,7 +6,13 @@ import { Sess, SessError, type AcceptedResponse } from '@sess.si/sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import { isUnsafeToolCall } from '../src/guard.js';
-import { sdkClient, type AskOperations, type AskPage, type SessClient } from '../src/operations.js';
+import {
+  ANSWER_NOT_CHECKED_LINE,
+  sdkClient,
+  type AskOperations,
+  type AskPage,
+  type SessClient,
+} from '../src/operations.js';
 import { createSessMcpServer } from '../src/server.js';
 import { TOOLS } from '../src/tools.js';
 import { parseAskArgs, parseRequestArgs, type JsonObject } from '../src/validate.js';
@@ -97,9 +103,12 @@ class FakeAsks implements AskOperations {
     this.onCreate?.();
     return { askId: ASK_ID, link: this.link, expiresAt: this.page.action_expires_at, max: 3 };
   }
+  /** When set, the read with this number (counted from the first) fails with this error. */
+  readFailure: { read: number; error: unknown } | undefined;
   async retrieve(id: string, options: { cursor?: string } = {}) {
     this.reads++;
     expect(id).toBe(ASK_ID);
+    if (this.readFailure?.read === this.reads) throw this.readFailure.error;
     const from = options.cursor ? Number(options.cursor) : 0;
     const sessions = this.page.sessions.slice(from, from + this.pageSize);
     const more = from + this.pageSize < this.page.sessions.length;
@@ -657,7 +666,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
         expect(result.isError).toBe(true);
         expect(errorOf(result)).toMatchObject({ code: 'CREATED_NOT_SAVED', retryable: true });
         expect(errorOf(result).message).toBe(
-          'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
+          'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again. Tell your owner: on a server they run, its state folder is the place to check.',
         );
         expect(result.content[0]!.text).not.toContain(asks.link);
         expect(errorOf(result).message).not.toContain('sess_request');
@@ -858,5 +867,374 @@ describe('sess_ask with respondents: through the SDK against a synthetic runtime
     const result = await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 1 } });
     expect(result.isError).toBe(true);
     expect(runtime.requests).toEqual([]);
+  });
+});
+
+/**
+ * sess_response on a group's handle when Sess answers the read of its Ask 404 NOT_FOUND: a refusal
+ * that is not retryable and names no cause, with nothing local changed, so a later read of the same
+ * handle can still succeed. Every other failure of the same read keeps its earlier answer.
+ */
+describe('sess_response on a group Sess will not show this connection', () => {
+  const NOT_READABLE =
+    'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
+  const unavailableLine = (code?: string) =>
+    `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`;
+  const handlesDir = () => join(dir.path, 'profiles', 'default', 'handles');
+  /** Every saved handle file, by name, byte for byte. */
+  const savedFiles = () =>
+    Object.fromEntries(
+      readdirSync(handlesDir()).map((name) => [name, readFileSync(join(handlesDir(), name))]),
+    );
+
+  it('a 404 NOT_FOUND is NOT_FOUND, not retryable, with the line; nothing is sent or changed, and a later read works', async () => {
+    const asks = new FakeAsks();
+    const { client, fake } = await connect(asks, verifierFor(asks));
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+      .structuredContent.interaction;
+    asks.answer(asks.start(), { understood: 'Yes' });
+    const before = savedFiles();
+    expect(Object.keys(before)).toHaveLength(1);
+    asks.readFailure = {
+      read: 1,
+      error: new SessError('api', 'The Sess API returned an error.', { code: 'NOT_FOUND', status: 404 }),
+    };
+
+    const refused = await call(client, 'sess_response', { handle, revision: 1 });
+    expect(refused.isError).toBe(true);
+    expect(errorOf(refused)).toEqual({ code: 'NOT_FOUND', message: NOT_READABLE, retryable: false });
+    expect(refused.structuredContent).toBeUndefined();
+    expect(refused.content[0]!.text).not.toContain('understood');
+    // Only the read was sent: no create, close or write.
+    expect(asks.reads).toBe(1);
+    expect(asks.inputs).toHaveLength(1);
+    expect(fake.calls).toEqual([]);
+    // The saved handle is exactly as it was: not removed, not blocked, not changed.
+    expect(savedFiles()).toEqual(before);
+
+    // The same handle, read again once Sess shows it: the answer as usual.
+    asks.readFailure = undefined;
+    const later = await call(client, 'sess_response', { handle, revision: 1 });
+    expect(later.isError).toBeFalsy();
+    const [respondent] = later.structuredContent.interaction.ask.respondents;
+    expect(respondent.response).toMatchObject({ data: { understood: 'Yes' }, verified: true });
+    expect(asks.inputs).toHaveLength(1);
+  });
+
+  it('a 404 NOT_FOUND on a later page of the read is the same refusal, with nothing half returned', async () => {
+    const asks = new FakeAsks();
+    asks.pageSize = 2;
+    asks.page.max = 10;
+    const verified: string[] = [];
+    const { client, fake } = await connect(asks, verifierFor(asks, verified));
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 10 } }))
+      .structuredContent.interaction;
+    for (let i = 0; i < 5; i++) asks.answer(asks.start(), { understood: i % 2 ? 'No' : 'Yes' });
+    const before = savedFiles();
+    asks.readFailure = { read: 2, error: new SessError('api', 'x', { code: 'NOT_FOUND', status: 404 }) };
+
+    const refused = await call(client, 'sess_response', { handle, revision: 1 });
+    expect(errorOf(refused)).toEqual({ code: 'NOT_FOUND', message: NOT_READABLE, retryable: false });
+    expect(refused.structuredContent).toBeUndefined();
+    expect(refused.content[0]!.text).not.toContain('understood');
+    expect(asks.reads).toBe(2);
+    expect(verified).toEqual([]);
+    expect(fake.calls).toEqual([]);
+    expect(savedFiles()).toEqual(before);
+
+    asks.readFailure = undefined;
+    const later = (await call(client, 'sess_response', { handle, revision: 1 })).structuredContent
+      .interaction;
+    expect(later.ask.respondents).toHaveLength(5);
+  });
+
+  it('every other failure of the same read keeps its earlier answer: retryable unavailability, or configuration and protocol', async () => {
+    const asks = new FakeAsks();
+    const { client, fake } = await connect(asks, verifierFor(asks));
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+      .structuredContent.interaction;
+    const before = savedFiles();
+    const cases: [string, SessError, { code: string; message: string; retryable: boolean }][] = [
+      [
+        '500',
+        new SessError('api', 'x', { code: 'INTERNAL_ERROR', status: 500 }),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine('INTERNAL_ERROR'), retryable: true },
+      ],
+      [
+        'a network failure',
+        new SessError('transport', 'x'),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine(), retryable: true },
+      ],
+      [
+        'a timeout',
+        new SessError('timeout', 'x'),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine(), retryable: true },
+      ],
+      [
+        'an unknown outcome',
+        new SessError('unknown_outcome', 'x', { outcome: 'unknown' }),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine(), retryable: true },
+      ],
+      [
+        '401',
+        new SessError('api', 'x', { code: 'UNAUTHORIZED', status: 401 }),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine('UNAUTHORIZED'), retryable: true },
+      ],
+      [
+        '403',
+        new SessError('api', 'x', { code: 'ACTION_NOT_ALLOWED', status: 403 }),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine('ACTION_NOT_ALLOWED'), retryable: true },
+      ],
+      // A 404 that is not Sess's NOT_FOUND (another code, or none, as from a proxy) is not this case.
+      [
+        '404 with another code',
+        new SessError('api', 'x', { code: 'SESSION_NOT_FOUND', status: 404 }),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine('SESSION_NOT_FOUND'), retryable: true },
+      ],
+      [
+        '404 with no code',
+        new SessError('api', 'x', { status: 404 }),
+        { code: 'SESS_UNAVAILABLE', message: unavailableLine(), retryable: true },
+      ],
+      [
+        'NOT_FOUND from the client itself',
+        new SessError('configuration', 'x', { code: 'NOT_FOUND' }),
+        {
+          code: 'NOT_CONFIGURED',
+          message:
+            'The Sess client rejected the request before sending it (NOT_FOUND). Check the MCP server configuration. Nothing was changed.',
+          retryable: false,
+        },
+      ],
+      [
+        'a protocol fault',
+        new SessError('protocol', 'x', { code: 'INVALID_RESPONSE', status: 404 }),
+        {
+          code: 'SESS_PROTOCOL_ERROR',
+          message:
+            'Sess returned a response this client cannot accept (INVALID_RESPONSE). Check that SESS_API_ORIGIN is a compatible Sess API. Nothing was changed.',
+          retryable: false,
+        },
+      ],
+    ];
+    for (const [name, error, expected] of cases) {
+      asks.reads = 0;
+      asks.readFailure = { read: 1, error };
+      const result = await call(client, 'sess_response', { handle, revision: 1 });
+      expect(result.isError, name).toBe(true);
+      expect(errorOf(result), name).toEqual(expected);
+    }
+    expect(fake.calls).toEqual([]);
+    expect(asks.inputs).toHaveLength(1);
+    expect(savedFiles()).toEqual(before);
+  });
+
+  describe('through the SDK against a synthetic runtime', () => {
+    async function connectRuntime(runtime: FakeRuntime, timeoutMs?: number) {
+      const created = createSessMcpServer({
+        env: env(dir.path),
+        createClient: () =>
+          sdkClient(
+            new Sess({
+              apiKey: API_KEY,
+              fetch: runtime.fetch,
+              maxRetries: 0,
+              ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            }),
+          ),
+        diagnostics: stderrDiagnostics(
+          () => {},
+          () => [],
+        ),
+      });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await created.connect(serverTransport);
+      const client = new Client({ name: 'test-client', version: '0.0.0' });
+      await client.connect(clientTransport);
+      return client;
+    }
+    const askRead = `GET /v1/asks/${FAKE_ASK_ID}`;
+    const paths = (runtime: FakeRuntime) => runtime.requests.map((r) => `${r.method} ${r.path}`);
+    const failure = (status: number, code?: string) =>
+      new Response(JSON.stringify({ error: { ...(code ? { code } : {}), message: 'synthetic' } }), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    /** Answers the Ask's read with `answer`; every other request goes to the runtime. */
+    const onRead =
+      (answer: (init: RequestInit) => Promise<Response> | Response) =>
+      ({ method, path, init }: { method: string; path: string; init: RequestInit }) =>
+        method === 'GET' && path === `/v1/asks/${FAKE_ASK_ID}` ? answer(init) : undefined;
+
+    it('Sess’s 404 NOT_FOUND is the refusal; the handle is kept and the next read, answered, returns the result', async () => {
+      const runtime = createFakeRuntime();
+      const client = await connectRuntime(runtime);
+      const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+        .structuredContent.interaction;
+      runtime.answerRespondent(runtime.start()!, { understood: 'Yes' });
+      const before = savedFiles();
+      runtime.setHook(onRead(() => failure(404, 'NOT_FOUND')));
+
+      const refused = await call(client, 'sess_response', { handle, revision: 1 });
+      expect(errorOf(refused)).toEqual({ code: 'NOT_FOUND', message: NOT_READABLE, retryable: false });
+      expect(paths(runtime)).toEqual(['POST /v1/asks', askRead]);
+      expect(savedFiles()).toEqual(before);
+
+      runtime.setHook(undefined);
+      const later = await call(client, 'sess_response', { handle, revision: 1 });
+      expect(later.isError).toBeFalsy();
+      expect(later.structuredContent.interaction.ask.respondents[0].response).toMatchObject({
+        data: { understood: 'Yes' },
+        verified: true,
+      });
+      expect(paths(runtime).filter((p) => !p.startsWith('GET '))).toEqual(['POST /v1/asks']);
+    });
+
+    it('a 500, a 401, a network failure and a timeout stay retryable unavailability, nothing changed', async () => {
+      const runtime = createFakeRuntime();
+      const client = await connectRuntime(runtime, 200);
+      const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+        .structuredContent.interaction;
+      const before = savedFiles();
+      const cases: [string, (init: RequestInit) => Promise<Response> | Response, string | undefined][] = [
+        ['500', () => failure(500, 'INTERNAL_ERROR'), 'INTERNAL_ERROR'],
+        ['401', () => failure(401, 'UNAUTHORIZED'), 'UNAUTHORIZED'],
+        ['a 404 with no code', () => failure(404), undefined],
+        [
+          'a network failure',
+          () => {
+            throw new TypeError('fetch failed');
+          },
+          undefined,
+        ],
+        [
+          'a timeout',
+          (init) =>
+            new Promise<Response>((_, reject) =>
+              init.signal?.addEventListener('abort', () => reject(init.signal!.reason)),
+            ),
+          undefined,
+        ],
+      ];
+      for (const [name, answer, code] of cases) {
+        runtime.setHook(onRead(answer));
+        const result = await call(client, 'sess_response', { handle, revision: 1 });
+        expect(errorOf(result), name).toMatchObject({ code: 'SESS_UNAVAILABLE', retryable: true });
+        expect(errorOf(result).message, name).toBe(unavailableLine(code));
+      }
+      expect(paths(runtime).filter((p) => p !== askRead)).toEqual(['POST /v1/asks']);
+      expect(savedFiles()).toEqual(before);
+    });
+  });
+});
+
+/**
+ * The group was read, and the check of one respondent's answer meets Sess's not found on that
+ * respondent's Session or revision: retryable, with its own line, and no answer of the read released.
+ */
+describe('sess_response on a group: one answer Sess will not show for checking', () => {
+  const NOT_CHECKED =
+    'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+  const handlesDir = () => join(dir.path, 'profiles', 'default', 'handles');
+  const savedFiles = () =>
+    Object.fromEntries(
+      readdirSync(handlesDir()).map((name) => [name, readFileSync(join(handlesDir(), name))]),
+    );
+  const failure = (status: number, code?: string) =>
+    new Response(JSON.stringify({ error: { ...(code ? { code } : {}), message: 'synthetic' } }), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+  async function connectRuntime(runtime: FakeRuntime) {
+    const created = createSessMcpServer({
+      env: env(dir.path),
+      createClient: () => sdkClient(new Sess({ apiKey: API_KEY, fetch: runtime.fetch, maxRetries: 0 })),
+      diagnostics: stderrDiagnostics(
+        () => {},
+        () => [],
+      ),
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await created.connect(serverTransport);
+    const client = new Client({ name: 'test-client', version: '0.0.0' });
+    await client.connect(clientTransport);
+    return client;
+  }
+
+  it('the exported line is the words written out here', () => {
+    expect(ANSWER_NOT_CHECKED_LINE).toBe(NOT_CHECKED);
+  });
+
+  it('a respondent’s Session or revision answered 404 SESSION_NOT_FOUND or NOT_FOUND: retryable, the line, nothing released or changed; a later read releases both', async () => {
+    for (const [code, suffix] of [
+      ['SESSION_NOT_FOUND', ''],
+      ['NOT_FOUND', '/surfaces/1'],
+    ] as const) {
+      dir.cleanup();
+      dir = tempDir();
+      const runtime = createFakeRuntime();
+      const client = await connectRuntime(runtime);
+      const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+        .structuredContent.interaction;
+      runtime.answerRespondent(runtime.start()!, { understood: 'Yes' });
+      const second = runtime.start()!;
+      runtime.answerRespondent(second, { understood: 'No' });
+      const before = savedFiles();
+      runtime.setHook(({ method, path }) =>
+        method === 'GET' && path === `/v1/sessions/${second}${suffix}` ? failure(404, code) : undefined,
+      );
+
+      const result = await call(client, 'sess_response', { handle, revision: 1 });
+      expect(result.isError, code).toBe(true);
+      expect(errorOf(result), code).toEqual({
+        code: 'SESS_UNAVAILABLE',
+        message: NOT_CHECKED,
+        retryable: true,
+      });
+      expect(result.structuredContent, code).toBeUndefined();
+      expect(result.content[0]!.text, code).not.toMatch(/"(Yes|No)"/);
+      expect(
+        runtime.requests.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path}`),
+        code,
+      ).toEqual(['POST /v1/asks']);
+      expect(savedFiles(), code).toEqual(before);
+
+      runtime.setHook(undefined);
+      const later = await call(client, 'sess_response', { handle, revision: 1 });
+      expect(later.isError, code).toBeFalsy();
+      expect(
+        later.structuredContent.interaction.ask.respondents.map(
+          (r: { response?: { data: unknown } }) => r.response?.data,
+        ),
+        code,
+      ).toEqual([{ understood: 'Yes' }, { understood: 'No' }]);
+    }
+  });
+
+  it('every other failure of that read keeps its earlier answer', async () => {
+    const runtime = createFakeRuntime();
+    const client = await connectRuntime(runtime);
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+      .structuredContent.interaction;
+    const id = runtime.start()!;
+    runtime.answerRespondent(id, { understood: 'Yes' });
+    const before = savedFiles();
+    for (const [name, status, code] of [
+      ['500', 500, 'INTERNAL_ERROR'],
+      ['a 404 with another code', 404, 'OTHER_CODE'],
+      ['a 404 with no code', 404, undefined],
+      ['403', 403, 'ACTION_NOT_ALLOWED'],
+    ] as const) {
+      runtime.setHook(({ method, path }) =>
+        method === 'GET' && path === `/v1/sessions/${id}` ? failure(status, code) : undefined,
+      );
+      const result = await call(client, 'sess_response', { handle, revision: 1 });
+      expect(errorOf(result), name).toEqual({
+        code: 'SESS_UNAVAILABLE',
+        message: `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`,
+        retryable: true,
+      });
+    }
+    expect(savedFiles()).toEqual(before);
   });
 });

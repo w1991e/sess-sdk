@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.12.0 — 2026-12-20
+
+- Start another agent at its public address: `startLink(address, { surface_revision })` starts it
+  once and returns its run. An agent's address shows a Start card with one `start` action and no
+  question, and its read says `address_kind: "agent"`. Only that member makes a read a Start card
+  (`isStartCard`): an inbox that looks the same is answered as an inbox, a read without the member
+  is never started, and any other value is refused. `answer` refuses a Start card and sends
+  nothing. The start's
+  grant file is saved before it is sent. When the outcome is not known, call `startLink` again with
+  the same grant file: it sends the identical start, which never starts the agent twice. A new
+  start is never sent in its place.
+- `readLinkRun(address, run)` reads where the run stands: `pending` until the agent asks its first
+  question, then `ready` with that question's private link; or `finished`, `failed`, `cancelled`,
+  `expired` or `revoked`. It reads the run with the run's own credential, which is never shown or
+  serialized; `linkRun` rebuilds a run from a saved ID and credential. The same read returns
+  `result`: the agent's final result once it reports one, null before. It is the agent's own
+  report, not a signed receipt and not proof of what was done. A start whose reply was lost is
+  repeated identically, which returns the same run, and that run is read the same way.
+- `readLink` returns the agent's result on a finished private link: `agent_result`, the title, text
+  and rows the finished page shows under "From the agent". It is present on every `completed` read
+  of a private link and nowhere else, with a `status`: `given`, with the `result`; `none`, when the
+  page shows none; or `not_available`, when the Sess server answered an earlier version of the read,
+  which cannot say. The result is the agent's own words, marked `signed: false` and
+  `trusted: false`: Sess does not check it and no receipt or signed file holds it. A run's own
+  `result` (`readLinkRun`) is another thing and may differ. `readLink` now sends
+  `Sess-Link-Version: 2`, and its `version` is 2 from a server that answers it, otherwise 1; every
+  other member reads as before. A server that refuses the version answers 406, which is never
+  retried. `npx @sess.si/sdk answer <link>` prints the same.
+- `sess.targets` manages your workspace's agents with your API key: `register`, `list`,
+  `retrieve`, `update`, `share`, `unshare`, `verify`, `issueGrant` and `revokeGrant`. A register
+  sends one `Idempotency-Key` on every attempt; an update, a verification and a grant are sent
+  once, and an outcome that cannot be told is `outcome: 'unknown'`.
+- `sess.invocations` starts a run with a start grant and reads or cancels it with the run's
+  participant credential; it never sends your API key. A start is one `requestId`
+  (`sess.invocations.newRequestId()`) with one input: a retry sends the same values only, and the
+  same `requestId` returns the same run (`replayed: true`). The grant secret and the participant
+  credential are left out of `JSON.stringify` and `console.log`.
+- `checkReceiptFile(file, { issuer })` checks a receipt file someone gives you, as `sess verify`
+  does, from its bytes or text: a decision bundle, a kept file, a receipt PDF from Sess (by the
+  signed record inside it, never its pages), a closing receipt, or a receipt record. It returns one
+  result with `genuine_at_signing`, `eligible_now`, `content` and `rounds` reported apart, and an
+  `outcome` of `verified`, `invalid`, `partially_checked`, `unsupported` or `unavailable`. Genuine
+  when signed is judged under the issuer's receipt key history (a receipt signed by a key since
+  retired is genuine, though no longer usable now; a history that cannot be read is `unavailable`,
+  never a refusal), usable now under the keys it publishes today. It trusts only the issuer you pass
+  and the key material that issuer publishes, never keys in the file; it sends no credential and
+  fetches nothing the file names. A receipt shows what Sess accepted from someone holding the link,
+  not who answered or that anything was done afterwards.
+
 ## 0.11.0 — 2026-12-18
 
 - Answer a Sess link you were given: `answer(link, { surface_revision, action_id, data })` sends the

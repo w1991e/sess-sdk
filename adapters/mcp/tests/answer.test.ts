@@ -2,8 +2,19 @@
 // contract and the design's scenarios, for the local profile store and a hosted-style store.
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Ajv } from 'ajv';
 import { describe, expect, it } from 'vitest';
-import { LinkAnswering, parseAnswerLink, type LinkOperations } from '../src/answer.js';
+import {
+  MAX_RETURNED_FILE_BYTES,
+  LinkAnswering,
+  parseAnswerLink,
+  type LinkExchangeResult,
+  type LinkOperations,
+  type LinkReadResult,
+} from '../src/answer.js';
+
+/** A read's state: a link's, or (a connected agent's address after its start) its run's. */
+const stateOf = (r: LinkReadResult | LinkExchangeResult) => ('link' in r ? r.link.state : r.exchange.state);
 import {
   ANSWER_RETENTION_MS,
   OWN_LINK_RETENTION_MS,
@@ -15,12 +26,19 @@ import {
   ownLinkKey,
   readKey,
 } from '../src/answer-store.js';
-import { PROPOSED_MESSAGES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
+import {
+  PROPOSED_MESSAGES,
+  UNSIGNED_MESSAGES,
+  acceptedSummary,
+  fileTooLargeSummary,
+} from '../src/answer-words.js';
+import { answerResultSchema } from '../src/tools.js';
 import { claimable, intentFor } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
 import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
+import { connectedScenarios } from '../src/testing/connected.js';
 import { tempDir } from './helpers.js';
 
 const profile = (name: string, generation: string): ProfileBinding => ({
@@ -105,6 +123,105 @@ answerStoreContract('local profile store', localHarness, vitest);
 answerStoreContract('hosted-style store', hostedHarness, vitest);
 answerScenarios('local profile store', localHarness, vitest);
 answerScenarios('hosted-style store', hostedHarness, vitest);
+connectedScenarios('local profile store', localHarness, vitest);
+connectedScenarios('hosted-style store', hostedHarness, vitest);
+
+// The one-grant Keep file's size. sess_answer asks Keep with one secret, and a grant covers one
+// round. Sess's own bounds do not keep that file under MAX_RETURNED_FILE_BYTES: a round carries
+// its Surface (up to 131,072 bytes), its answer (up to the 262,144-byte request body, which a
+// revision stored with the older field limits, 50 fields of 10,000 characters, can fill) and, at
+// their format bounds, the receipt twice (32,768 each), the person's archival envelope (65,536,
+// itself holding the receipt), the closing receipt (8,192), two revision envelopes and the keys:
+// 131,072 + 262,144 + 2 x 32,768 + 65,536 + 8,192 = 532,480 bytes before the envelopes, the keys,
+// the inventory and the file's own members, over 524,288. So a hosted result can meet a verified
+// file it cannot return, and Keep serves that same file to every repeat: it is reported as
+// too_large, the answer still accepted, and never as pending with a repeat to make.
+describe('a hosted answer whose verified file is larger than a result returns', () => {
+  const setup = (maxReturnedFileBytes?: number) => {
+    const backend = new MemoryAnswerBackend();
+    const link = new FakeLink();
+    const engine = () =>
+      new LinkAnswering({
+        store: backend.view(grant('grant_large', 'g1')),
+        links: link.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        ...(maxReturnedFileBytes === undefined ? {} : { maxReturnedFileBytes }),
+      });
+    return { link, engine };
+  };
+  const validate = new Ajv({ strict: false }).compile(answerResultSchema);
+
+  it.each([
+    ['at the default bound, one byte over', undefined, MAX_RETURNED_FILE_BYTES + 1],
+    ['far over the default bound', undefined, 2 * MAX_RETURNED_FILE_BYTES],
+    ['over a smaller configured bound', 4_096, 8_192],
+  ])(
+    '%s: accepted and too_large, never pending, and a repeat sends nothing and says the same',
+    async (_l, limit, target) => {
+      const { link, engine } = setup(limit);
+      await engine().read(link.href);
+      // A note long enough that the signed file is `target` bytes or a little more.
+      const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'x'.repeat(target) } };
+      const first = await engine().answer(args);
+      if (!('answer' in first)) throw new Error('expected an answer');
+      const bound = limit ?? MAX_RETURNED_FILE_BYTES;
+      const a = first.answer;
+      expect(a.outcome).toBe('accepted');
+      expect(a.file_verified).toBe(true);
+      expect([a.file_saved, a.file_returned]).toEqual([false, false]);
+      expect(a.file.status).toBe('too_large');
+      if (a.file.status !== 'too_large') return;
+      expect(a.file.limit_bytes).toBe(bound);
+      expect(a.file.size_bytes).toBeGreaterThan(bound);
+      expect(a.summary).toBe(fileTooLargeSummary('approve', 1, a.file.size_bytes, bound));
+      // Never the pending line, and never a repeat to make.
+      expect(a.summary).not.toBe(acceptedSummary('approve', 1, 'pending'));
+      expect(a.summary).not.toMatch(/repeat the identical call|call again|try again/i);
+      expect(a.summary).toContain('do not repeat it');
+      expect(a.summary).toContain('npx @sess.si/sdk answer');
+      expect(validate(first), JSON.stringify(validate.errors)).toBe(true);
+      // A repeat anyway: no second answer, the same verified file, the same permanent report.
+      const again = await engine().answer(args);
+      if (!('answer' in again)) throw new Error('expected an answer');
+      expect(again.answer.file).toEqual(a.file);
+      expect(again.answer.summary).toBe(a.summary);
+      expect(link.sends).toBe(1);
+      expect(link.events).toHaveLength(1);
+    },
+  );
+
+  it('a file at the bound is still returned, as before', async () => {
+    const { link, engine } = setup(4_096);
+    await engine().read(link.href);
+    const result = await engine().answer({
+      link: link.href,
+      revision: 1,
+      action: 'approve',
+      data: { note: 'ok' },
+    });
+    if (!('answer' in result)) throw new Error('expected an answer');
+    expect(result.answer.file.status).toBe('returned');
+    expect(result.answer.summary).toBe(acceptedSummary('approve', 1, 'returned'));
+  });
+
+  it('a Keep that fails now is still pending with its repeat: only a size is permanent', async () => {
+    const { link, engine } = setup();
+    await engine().read(link.href);
+    link.keepFails = true;
+    const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'ok' } };
+    const result = await engine().answer(args);
+    if (!('answer' in result)) throw new Error('expected an answer');
+    expect(result.answer.file).toEqual({ status: 'pending' });
+    expect(result.answer.summary).toBe(acceptedSummary('approve', 1, 'pending'));
+    link.keepFails = false;
+    const later = await engine().answer(args);
+    if (!('answer' in later)) throw new Error('expected an answer');
+    expect(later.answer.file.status).toBe('returned');
+    expect(link.sends).toBe(1);
+  });
+});
 
 describe('the local answer store’s refusal of an inconsistent record', () => {
   it('says the signed storeInconsistent message, from its one source', async () => {
@@ -249,7 +366,7 @@ describe('an inbox opening is not fresh authority to repeat a submission', () =>
           await expect(open().answer(submit())).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
         } else {
           const first = await open().answer(submit());
-          expect(first.answer.outcome).toBe('accepted');
+          expect('answer' in first && first.answer.outcome).toBe('accepted');
         }
         expect(link.children.size).toBe(1);
         expect(store.intents.size).toBe(1);
@@ -319,7 +436,7 @@ describe('the local store keeps a public start past the answer records’ retent
       await age(ANSWER_RETENTION_MS + DAY);
       const left = await readdir(join(answers, 'intents'));
       expect(left).toHaveLength(1); // only the other link's: the public start's intent aged out
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       await expect((await engine()).answer(args(card.href))).rejects.toMatchObject({
         code: 'NOT_ANSWERABLE',
         retryable: false,
@@ -449,7 +566,7 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       await rm(join(own, `${mark.key}.json`));
       expect(await store.hasOwnLink(digest)).toBe(false);
       expect(await store.ownAddresses(family)).toEqual({ marks: [], digestOnly: false });
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       // The owner operation is repeated: the mark is written and found.
       await store.markOwnLink(mark);
       expect(await store.hasOwnLink(digest)).toBe(true);
@@ -469,7 +586,7 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       const key = await legacyMark(other, '/a/someone');
       const text = await readFile(join(own, `${key}.json`), 'utf8');
       await writeFile(join(own, `${key}.json`), text.replace('"kind":"address"', '"kind":"broken"'));
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       // A file no authority can be read from, found when the index is built (as at an upgrade):
       // reported, never silently "uncertain" for ever.
       await rm(join(dir.path, 'profiles', 'default', 'answers', 'addresses'), { recursive: true });
@@ -482,7 +599,7 @@ describe('the local store’s own inbox addresses across upgrade, interruption a
       });
       // The owner removes it: rechecked on the next call, nothing stays set.
       await rm(join(own, stray));
-      expect((await (await engine()).read(card.href)).link.state).toBe('active');
+      expect(stateOf(await (await engine()).read(card.href))).toBe('active');
       expect(binding).not.toEqual(other);
     } finally {
       dir.cleanup();

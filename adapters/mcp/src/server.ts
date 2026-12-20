@@ -22,14 +22,22 @@ import {
   REWAIT_RULE,
   TOOL_NAMES,
   listedTools,
+  verifyTool,
   type ToolName,
 } from './tools.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
 import { answeringAvailable } from './answer-sdk.js';
+import { AGENT_MESSAGES, AGENT_TOOL_NAME, INVOKE_TOOL_NAME } from './agent-words.js';
+import { parseAgentArgs, parseInvokeArgs } from './agents.js';
+import { trustedReceiptIssuer } from './config.js';
+import { ReceiptVerifier, parseVerifyArgs } from './verify.js';
+import { VERIFY_MESSAGES, VERIFY_TOOL_NAME } from './verify-words.js';
+import { RECEIPT_MESSAGES, RECEIPTS_TOOL_NAME } from './receipt-words.js';
+import { parseReceiptsArgs } from './receipts.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
-  parseCompleteArgs,
+  parseCompleteToolArgs,
   parseInboxArgs,
   parsePublishArgs,
   parseRequestArgs,
@@ -96,6 +104,14 @@ function created(result: AdapterResult): CallToolResult {
   };
 }
 
+/** A result with a note (sess_complete's close_group): the note first, then the same JSON result. */
+function noted(result: AdapterResult & { note: string }): CallToolResult {
+  return {
+    content: [{ type: 'text', text: `${result.note}\n\n${JSON.stringify(result)}` }],
+    structuredContent: result as unknown as Record<string, unknown>,
+  };
+}
+
 /** A sess_response result: with no answer yet, the re-wait line first, then the same JSON result. */
 function read(result: AdapterResult): CallToolResult {
   const { state } = result.interaction;
@@ -151,10 +167,34 @@ export interface ToolServerOptions {
    * refused NOT_ALLOWED before anything is read or sent.
    */
   answering?: boolean;
+  /**
+   * Whether sess_agent is listed and callable: a hosted connection only when its grant holds
+   * AGENTS_SCOPE and the SDK has the agent operations. Without it the tool is not listed, and a
+   * call is refused NOT_ALLOWED before anything is read or sent.
+   */
+  agents?: boolean;
+  /**
+   * Whether sess_invoke is listed and callable: a hosted connection only when its grant holds
+   * INVOKE_SCOPE, the SDK has the run operations and the composition names the origin it starts
+   * from. Otherwise as `agents`.
+   */
+  invoking?: boolean;
+  /**
+   * sess_verify: checks a receipt the user supplies, with the trusted issuer's published keys and
+   * no workspace credential. Listed when given and its SDK pieces are there; otherwise not listed,
+   * and a call is refused before anything is read or sent. It never opens the adapter's context.
+   */
+  verifier?: ReceiptVerifier;
+  /**
+   * Whether sess_receipts is listed and callable: a hosted connection only where reading receipts
+   * is turned on, its grant holds RECEIPTS_SCOPE and the client has the evidence reads. Otherwise
+   * as `agents`; the local server never lists it.
+   */
+  receipts?: boolean;
 }
 
 /**
- * The MCP server for the five tools over one adapter. Both compositions use it: stdio connects one
+ * The MCP server for the listed tools over one adapter. Both compositions use it: stdio connects one
  * instance for the process; HTTP builds one per request from a per-request adapter.
  */
 export function buildToolServer({
@@ -163,19 +203,38 @@ export function buildToolServer({
   shutdown,
   flagged,
   answering = false,
+  agents = false,
+  invoking = false,
+  verifier,
+  receipts = false,
 }: ToolServerOptions): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
     { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS },
   );
+  const verifying = async () => (verifier ? verifier.ready() : false);
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
-    tools: listedTools({ answering }).map((tool) => structuredClone(tool)) as never,
+    // sess_verify with the sizes this server takes (a hosted connection's are its transport's).
+    tools: listedTools({ answering, agents, invoking, receipts, verifying: await verifying() }).map((tool) =>
+      structuredClone(tool.name === VERIFY_TOOL_NAME && verifier ? verifyTool(verifier.bounds) : tool),
+    ) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;
     const isAnswer = name === ANSWER_TOOL_NAME;
-    if (!isAnswer && !(TOOL_NAMES as readonly string[]).includes(name)) {
+    const isAgent = name === AGENT_TOOL_NAME;
+    const isInvoke = name === INVOKE_TOOL_NAME;
+    const isVerify = name === VERIFY_TOOL_NAME;
+    const isReceipts = name === RECEIPTS_TOOL_NAME;
+    if (
+      !isAnswer &&
+      !isAgent &&
+      !isInvoke &&
+      !isVerify &&
+      !isReceipts &&
+      !(TOOL_NAMES as readonly string[]).includes(name)
+    ) {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, UNKNOWN_TOOL_MESSAGE);
     }
     const signal = shutdown ? AbortSignal.any([ctx.mcpReq.signal, shutdown]) : ctx.mcpReq.signal;
@@ -183,6 +242,18 @@ export function buildToolServer({
     if (flagged?.delete(ctx.mcpReq.id)) {
       diagnostics('tool_error', { tool: name, code: 'INVALID_ARGUMENTS' });
       return failure(new AdapterError('INVALID_ARGUMENTS', UNSAFE_KEY_MESSAGE));
+    }
+    if (isVerify) {
+      // No adapter context is opened: no workspace credential, store or lookup is ever involved.
+      if (!verifier || !(await verifying())) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_CONFIGURED' });
+        return failure(new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notAvailable));
+      }
+      try {
+        return structured(await verifier.verify(parseVerifyArgs(raw, verifier.bounds)));
+      } catch (error) {
+        return toolFailure(name, error);
+      }
     }
     if (isAnswer) {
       // Checked before the arguments are read: a connection without the permission reads nothing.
@@ -196,6 +267,43 @@ export function buildToolServer({
         return toolFailure(name, error);
       }
     }
+    if (isReceipts) {
+      // Checked before the arguments are read: a connection without the permission reads nothing,
+      // and no other credential is tried in its place.
+      if (!receipts) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_ALLOWED' });
+        return failure(new AdapterError('NOT_ALLOWED', RECEIPT_MESSAGES.notAllowed));
+      }
+      try {
+        // Each returned file says whether this server's sess_verify takes it (its own sizes), and
+        // none can be where sess_verify is not offered.
+        const verify = verifier && (await verifying()) ? verifier.bounds : undefined;
+        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal, verify));
+      } catch (error) {
+        return toolFailure(name, error);
+      }
+    }
+    if (isAgent || isInvoke) {
+      // Checked before the arguments are read: a connection without the permission reads nothing.
+      if (isAgent ? !agents : !invoking) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_ALLOWED' });
+        return failure(
+          new AdapterError(
+            'NOT_ALLOWED',
+            isAgent ? AGENT_MESSAGES.agentsNotAllowed : AGENT_MESSAGES.invokeNotAllowed,
+          ),
+        );
+      }
+      try {
+        return structured(
+          isAgent
+            ? await adapter.agent(parseAgentArgs(raw), signal)
+            : await adapter.invoke(parseInvokeArgs(raw), signal),
+        );
+      } catch (error) {
+        return toolFailure(name, error);
+      }
+    }
     try {
       switch (name as ToolName) {
         case 'sess_request':
@@ -205,6 +313,8 @@ export function buildToolServer({
           return created(await adapter.request(parseAskArgs(raw)));
         case 'sess_response': {
           const query = parseResponseQuery(raw);
+          // recent: this connection's own records, metadata only; no Sess request.
+          if ('kind' in query && query.kind === 'recent') return structured(await adapter.recent(query));
           // The inbox selector: one read-only, bounded page, returned as it is.
           if ('kind' in query) return structured(await adapter.inboxQuery(query, signal));
           return read(await adapter.response(query, signal));
@@ -213,8 +323,12 @@ export function buildToolServer({
           return structured(await adapter.inbox(parseInboxArgs(raw)));
         case 'sess_publish':
           return success(await adapter.publish(parsePublishArgs(raw)));
-        case 'sess_complete':
-          return success(await adapter.complete(parseCompleteArgs(raw)));
+        case 'sess_complete': {
+          const parsed = parseCompleteToolArgs(raw);
+          // close_group: the group's early close, its note first, then the same JSON result.
+          if ('kind' in parsed) return noted(await adapter.closeGroup(parsed));
+          return success(await adapter.complete(parsed));
+        }
       }
     } catch (error) {
       return toolFailure(name, error);
@@ -245,6 +359,14 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   shutdown?: AbortSignal;
   /** Lists and allows sess_answer (ToolServerOptions.answering). Default false. */
   answering?: boolean;
+  /** Lists and allows sess_agent (ToolServerOptions.agents). Default false. */
+  agents?: boolean;
+  /** Lists and allows sess_invoke (ToolServerOptions.invoking). Default false. */
+  invoking?: boolean;
+  /** Lists and allows sess_verify (ToolServerOptions.verifier). Default none. */
+  verifier?: ReceiptVerifier;
+  /** Lists and allows sess_receipts (ToolServerOptions.receipts). Default false. */
+  receipts?: boolean;
 };
 
 export interface SessMcpServer {
@@ -264,13 +386,24 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
       (line) => process.stderr.write(line),
       () => adapter?.secrets() ?? [],
     );
-  const { answering = false, ...adapterOptions } = options;
+  const {
+    answering = false,
+    agents = false,
+    invoking = false,
+    receipts = false,
+    verifier,
+    ...adapterOptions
+  } = options;
   adapter = new SessMcpAdapter({ ...adapterOptions, diagnostics } as AdapterOptions);
   const server = buildToolServer({
     adapter,
     diagnostics,
     flagged,
     answering,
+    agents,
+    invoking,
+    ...(verifier ? { verifier } : {}),
+    receipts,
     ...(options.shutdown ? { shutdown: options.shutdown } : {}),
   });
   return { server, adapter, connect: (transport) => server.connect(guardTransport(transport, flagged)) };
@@ -284,6 +417,9 @@ export async function main(): Promise<void> {
     env: process.env,
     shutdown: shutdown.signal,
     answering: answeringAvailable(),
+    // sess_verify: listed once the SDK's verifiers load; its issuer is read on each call, from this
+    // process's environment only, and it needs no API key.
+    verifier: new ReceiptVerifier({ issuer: () => trustedReceiptIssuer(process.env) }),
   });
   const end = () => shutdown.abort();
   process.stdin.once('end', end);

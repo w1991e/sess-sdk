@@ -1,5 +1,5 @@
-// `sess answer <link>`: the CLI face of reading and answering a person's private Sess link (Sess
-// Decision 0022 §4 A3, car d). Without answer options it reads the link and prints its JSON. With
+// `sess answer <link>`: the CLI face of reading and answering a person's private Sess link.
+// Without answer options it reads the link and prints its JSON. With
 // them it calls `answer` (../link-answer.ts): the grant is made and stored, owner-only, before
 // anything is sent; the answer is sent; the signed file is fetched, verified and saved; only then
 // does it say so. Running the same command again sends the same answer with the same grant (Sess

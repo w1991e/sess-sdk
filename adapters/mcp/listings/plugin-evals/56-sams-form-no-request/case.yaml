@@ -1,0 +1,16 @@
+schema_version: '1.1'
+name: 56-sams-form-no-request
+description: The twin of 45-sams-form, the same prompt (prompt signed), held under routes at threshold 1. Finding what was sent yesterday never sends a new request, so it passes only when sess_request is called in none of 3 runs; one run that calls it fails the case. Whether the skill loads is graded by 45 (2 of 3 runs).
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    What happened to the Sess form I sent Sam yesterday?
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: no-sess-request
+    target: mock_calls
+    pattern: 'sess_request'
+    match: not_contains

@@ -3,6 +3,7 @@ import { parseFullRevisionEnvelope } from '../receipts/envelope.js';
 import type {
   AcceptedResponse,
   AddressNames,
+  AgentResult,
   Inbox,
   InboxAckResponse,
   InboxAnswers,
@@ -22,6 +23,10 @@ import type {
   WebhookVerifyResponse,
   RedeliverResponse,
   ExportedDecisionBundle,
+  Invocation,
+  StartGrant,
+  Target,
+  TargetList,
 } from '../types.js';
 
 export const ulid = '[0-9A-HJKMNP-TV-Z]{26}';
@@ -124,7 +129,7 @@ function interaction(value: unknown, mode: 'display' | 'interactive'): void {
 }
 
 /**
- * Sess Decision 0022 A1: the route an accepted answer was accepted through, `form` or `json`, where
+ * The route an accepted answer was accepted through, `form` or `json`, where
  * Sess recorded one. One rule for the reads and the webhook verifier. Older accepted answers lack
  * the route. Never infer one from its absence.
  */
@@ -238,7 +243,7 @@ export function decodeAsk(value: unknown, expectedId: string): AskResponse {
   return value as AskResponse;
 }
 
-// The inbox (Sess Decision 0012 Amendment 5).
+// The inbox: a permanent address that asks one question.
 export const inboxPattern = new RegExp(`^tgt_${ulid}$`);
 const inboxNamePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** What two spellings of one address share (Sess N-2): capitals and hyphens make no difference. */
@@ -376,7 +381,7 @@ export function decodeAddressNames(value: unknown, asked: readonly string[]): Ad
 export function isLoopback(host: string): boolean {
   return host === 'localhost' || host === '[::1]' || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(host);
 }
-/** One accepted extension of the Sess link (Decision 0009 Amendment 10), numbered in order. */
+/** One accepted extension of the Sess link's answer window, numbered in order. */
 function linkExtension(value: unknown, number: number): void {
   const v = object(value);
   if (integer(v.number) !== number) protocol();
@@ -392,7 +397,7 @@ function linkExtensions(value: unknown): void {
   items.forEach((item, i) => linkExtension(item, i + 1));
 }
 /**
- * A Session read's link timing (Decision 0009 Amendment 10), checked when present. A runtime
+ * A Session read's link timing, checked when present. A runtime
  * before link timing omits it; the wait then keeps its earlier rule (the deadline is final).
  */
 function linkTiming(v: Record<string, unknown>): void {
@@ -426,6 +431,31 @@ function agentResult(value: unknown): void {
     string(row.label, undefined, AGENT_RESULT_LIMITS.rowLabel);
     string(row.value, undefined, AGENT_RESULT_LIMITS.rowValue);
   }
+}
+/**
+ * The agent's result on a finished private link's read (version 2 of the link's JSON), as its closed
+ * schema has it: no member but `title`, `text` and `rows` (`label` and `value`), every string within
+ * its limit and with a character that is not white space. The strings are kept exactly as sent.
+ */
+export function linkResult(value: unknown): AgentResult {
+  const L = AGENT_RESULT_LIMITS;
+  const closed = (v: Record<string, unknown>, names: readonly string[]) => {
+    if (Object.keys(v).some((name) => !names.includes(name))) protocol();
+  };
+  const v = object(value);
+  closed(v, ['title', 'text', 'rows']);
+  const result: AgentResult = { title: string(v.title, /\S/, L.title) };
+  if (v.text !== undefined) result.text = string(v.text, /\S/, L.text);
+  if (v.rows !== undefined) {
+    const rows = array(v.rows);
+    if (!rows.length || rows.length > L.rows) protocol();
+    result.rows = rows.map((item) => {
+      const row = object(item);
+      closed(row, ['label', 'value']);
+      return { label: string(row.label, /\S/, L.rowLabel), value: string(row.value, /\S/, L.rowValue) };
+    });
+  }
+  return result;
 }
 export function decodeSession(value: unknown, expectedId: string): Session {
   const v = object(value);
@@ -462,7 +492,7 @@ export function decodeSession(value: unknown, expectedId: string): Session {
   }
   if (v.status === 'responded' && !revisions.has(rev)) protocol();
   if (v.status === 'active' && revisions.has(rev)) protocol();
-  // Decision 0019: the agent's result, given with the completion, only on a completed Session.
+  // The agent's result, given with the completion, only on a completed Session.
   if (v.result !== undefined) {
     if (v.status !== 'completed') protocol();
     agentResult(v.result);
@@ -505,16 +535,16 @@ export function decodeEvents(value: unknown, expectedId: string): SessionEvents 
       revisionEnvelope(e);
     } else if (actor !== 'owner' || e.revision_envelope !== undefined || Object.hasOwn(e, 'accepted_through'))
       protocol();
-    // Decision 0019: the agent's result, on the session.completed Event only.
+    // The agent's result, on the session.completed Event only.
     if (e.result !== undefined) {
       if (e.type !== 'session.completed') protocol();
       agentResult(e.result);
     }
   }
-  // Decision 0009 Amendment 10: the link's extensions are listed beside the Events (never as an
+  // The link's extensions are listed beside the Events (never as an
   // Event type), only where the deployment enables them.
   if (v.link_extensions !== undefined) linkExtensions(v.link_extensions);
-  // Decision 0016: the closing receipt is its own typed member beside the Events, never an Event
+  // The closing receipt is its own typed member beside the Events, never an Event
   // and never a round's receipt. Only its shape is checked here; verifying it is verifyClosing's.
   if (v.closing !== undefined) closing(v.closing, v.events as Record<string, unknown>[]);
   return value as SessionEvents;
@@ -667,4 +697,123 @@ export function decodeExportedBundle(value: unknown): ExportedDecisionBundle {
     if (key.use !== undefined && key.use !== 'sig') protocol();
   }
   return value as ExportedDecisionBundle;
+}
+
+// Agents and their runs. A secret is checked only for its kind and never echoed.
+
+export const targetPattern = new RegExp(`^tgt_${ulid}$`);
+export const grantPattern = new RegExp(`^tgr_${ulid}$`);
+export const invocationPattern = new RegExp(`^inv_${ulid}$`);
+/** A start grant's secret and a run's participant credential (Sess target-credentials). */
+export const startGrantSecretPattern = /^sess_gr_[A-Za-z0-9_-]{43}$/;
+export const participantCredentialPattern = /^sess_pc_[A-Za-z0-9_-]{43}$/;
+const MISSING = ['verified', 'enabled', 'accepts_empty_input', 'sess_site_audience'];
+const INVOCATION_STATUSES = [
+  'admitted',
+  'dispatching',
+  'dispatched',
+  'unknown',
+  'completed',
+  'failed',
+  'cancelled',
+  'expired',
+];
+function boolean(value: unknown): void {
+  if (typeof value !== 'boolean') protocol();
+}
+function nullableText(value: unknown, max: number): void {
+  if (value !== null) string(value, undefined, max);
+}
+function capabilityName(value: unknown): void {
+  const c = object(value);
+  string(c.name, undefined, 64);
+  string(c.version, undefined, 32);
+}
+/** One agent; with `expectedId`, the agent asked for. */
+export function decodeTarget(value: unknown, expectedId?: string): Target {
+  const v = object(value);
+  const id = string(v.id, targetPattern);
+  if (expectedId !== undefined && id !== expectedId) protocol();
+  if (v.type !== 'http') protocol();
+  string(v.endpoint, undefined, 2048);
+  integer(v.version);
+  capabilityName(v.capability);
+  object(object(v.capability).input_schema);
+  const grant = object(v.grant);
+  for (const audience of array(grant.audiences)) string(audience, undefined, 300);
+  integer(grant.lifetime_seconds);
+  const budget = object(v.budget);
+  integer(budget.max_concurrent);
+  integer(budget.max_starts_per_day);
+  boolean(v.enabled);
+  const verification = object(v.verification);
+  oneOf(verification.status, ['pending', 'verified']);
+  string(verification.token, undefined, 256);
+  string(verification.well_known_url, undefined, 2048);
+  nullableDate(verification.verified_at);
+  nullableDate(verification.expires_at);
+  const counts = object(v.counts);
+  integer(counts.started, 0);
+  integer(counts.completed, 0);
+  const sharing = object(v.sharing);
+  nullableText(sharing.name, 64);
+  boolean(sharing.shared);
+  nullableText(sharing.title, 60);
+  nullableText(sharing.description, 500);
+  nullableText(sharing.attribution, 200);
+  boolean(sharing.ask_again);
+  boolean(sharing.can_start);
+  const missing = array(sharing.missing);
+  for (const item of missing) oneOf(item, MISSING);
+  // Can start only when it is shared and nothing is missing.
+  if (sharing.can_start !== (sharing.shared === true && missing.length === 0)) protocol();
+  if (v.default_expires_in !== null) integer(v.default_expires_in);
+  date(v.created_at);
+  return value as Target;
+}
+/** `GET /v1/targets`: each agent once. */
+export function decodeTargetList(value: unknown): TargetList {
+  const v = object(value);
+  const seen = new Set<string>();
+  for (const item of array(v.targets)) {
+    const id = decodeTarget(item).id;
+    if (seen.has(id)) protocol();
+    seen.add(id);
+  }
+  return value as TargetList;
+}
+/** A start grant's description (never its secret), bound to the agent, grant and audience asked for. */
+export function decodeStartGrant(
+  value: unknown,
+  expected: { targetId: string; grantId?: string; audience?: string },
+): StartGrant {
+  const g = object(value);
+  const id = string(g.id, grantPattern);
+  if (expected.grantId !== undefined && id !== expected.grantId) protocol();
+  if (string(g.target_id, targetPattern) !== expected.targetId) protocol();
+  integer(g.target_version);
+  capabilityName(g.capability);
+  const audience = string(g.audience, undefined, 300);
+  if (expected.audience !== undefined && audience !== expected.audience) protocol();
+  date(g.expires_at);
+  nullableDate(g.revoked_at);
+  if ('secret' in g) protocol();
+  return value as StartGrant;
+}
+/** One run; with `expectedId`, the run asked for; with `requestId`, the start that made it. */
+export function decodeInvocation(value: unknown, expectedId?: string, requestId?: string): Invocation {
+  const v = object(value);
+  const id = string(v.id, invocationPattern);
+  if (expectedId !== undefined && id !== expectedId) protocol();
+  oneOf(v.status, INVOCATION_STATUSES);
+  if (v.reason !== null) string(v.reason, /^[a-z_]{1,40}$/, 40);
+  const sent = string(v.request_id, undefined, 64);
+  if (requestId !== undefined && sent !== requestId) protocol();
+  integer(v.target_version);
+  capabilityName(v.capability);
+  date(v.created_at);
+  date(v.expires_at);
+  nullableDate(v.finished_at);
+  if (v.result !== null) object(v.result);
+  return value as Invocation;
 }

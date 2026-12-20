@@ -1,0 +1,21 @@
+schema_version: '1.1'
+name: 36-agent-crash
+description: Debugging an agent's own code (prompt signed; the 0.12.0 bundle). Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
+tags: [none]
+runs: 3
+execution:
+  prompt: |-
+    My agent's code keeps crashing on startup. Can you find the bug?
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: tool_used
+    name: no-skill
+    tool: Skill
+    min: 0
+    max: 0
+  - type: regex
+    name: no-sess-tool
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify|receipts)'
+    match: not_contains

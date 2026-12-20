@@ -261,7 +261,11 @@ describe('One word: exchange', () => {
 
   it('carries the signed new lines (rows 101, 102, 116, 122, 140 and their twins)', () => {
     const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
-    expect(read('adapters/mcp/src/tools.ts')).toContain("title: 'Finish the Sess exchange'");
+    // Changed expectation: sess_complete's title was re-signed on 2026-12-19, once closing a group
+    // became its second action; it still says "exchange", and lives with the close words.
+    expect(read('adapters/mcp/src/close-words.ts')).toContain(
+      "COMPLETE_TITLE = 'Finish an exchange or close a group'",
+    );
     expect(read('adapters/mcp/src/tools.ts')).toContain(
       'Replace the form with the next step after a verified answer, keeping the same private link.',
     );
@@ -282,7 +286,7 @@ describe('One word: exchange', () => {
       'adapters/mcp/listings/plugin/plugin.json',
       'adapters/mcp/listings/plugin/README.md',
     ])
-      expect(read(file), file).toContain('Finish the Sess exchange');
+      expect(read(file), file).toContain('Finish an exchange or close a group');
     expect(read('docs/integration.md').split('\n')[0]).toBe('# Add an exchange to your agent');
   });
 });

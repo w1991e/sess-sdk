@@ -1,0 +1,298 @@
+// sess_verify: an independent check of a receipt the user supplies, over the SDK's
+// `checkReceiptFile` (@sess.si/sdk 0.12.0): the check `sess verify` makes, given bytes. It checks a
+// decision bundle, a kept file, a receipt PDF from Sess (by the signed record embedded in it, never
+// its pages), a closing receipt or a receipt record, under the trusted issuer's published keys only.
+//
+// Trust comes from the server's configuration only (the receipt issuer); keys inside a file are
+// never used. Input is the supplied bytes only, bounded here: no link is followed and no path is
+// read. No workspace credential exists here: nothing is looked up, before or after a failed check,
+// and nothing is granted, answered or started. Answer-time checking (sess_answer's binding of a
+// saved file to the answer it sent) is a separate check, unchanged.
+//
+// `checkReceiptFile` is looked up on the SDK at run time, as sess_answer's link operations are: on
+// an SDK without it (the pinned 0.11.0 has none) sess_verify is not listed, and a call is refused
+// before anything is read or sent.
+import * as sdk from '@sess.si/sdk';
+import { AdapterError } from './errors.js';
+import { USER_AGENT } from './user-agent.js';
+import {
+  RECEIPT_BOUNDARY,
+  VERIFY_MAX_BYTES,
+  VERIFY_MESSAGES,
+  VERIFY_NOTES,
+  VERIFY_OUTCOME_LINES,
+  verifyTextTooLong,
+  verifyTooLarge,
+  type VerifySizes,
+} from './verify-words.js';
+
+/** The SDK export sess_verify uses (@sess.si/sdk 0.12.0). */
+export const VERIFY_EXPORT = 'checkReceiptFile';
+
+/** True when `ns` (the SDK by default) has `checkReceiptFile`. */
+export function verifyingAvailable(ns: unknown = sdk): boolean {
+  return typeof (ns as Partial<Record<string, unknown>> | undefined)?.[VERIFY_EXPORT] === 'function';
+}
+
+// ---- Arguments ------------------------------------------------------------------------------
+
+export interface VerifyArgs {
+  /** The supplied file's bytes, at most VERIFY_MAX_BYTES. */
+  bytes: Uint8Array;
+  /** The supplied text exactly as given (content), or undefined (content_base64). */
+  text?: string;
+  expected: {
+    workspace_id?: string;
+    session_id?: string;
+    event_id?: string;
+    revision?: number;
+    action_id?: string;
+  };
+}
+
+/** The base64 length that decodes to at most VERIFY_MAX_BYTES. */
+export const VERIFY_MAX_BASE64_CHARS = Math.ceil(VERIFY_MAX_BYTES / 3) * 4;
+
+/** How large a file a server takes: decoded bytes, `content` characters and `content_base64` length. */
+export interface VerifyBounds extends VerifySizes {
+  maxBase64Chars: number;
+}
+
+/** A local server (stdio): VERIFY_MAX_BYTES either way (the public check routes' own bound). */
+export const LOCAL_VERIFY_BOUNDS: VerifyBounds = Object.freeze({
+  maxBytes: VERIFY_MAX_BYTES,
+  maxContentChars: VERIFY_MAX_BYTES,
+  maxBase64Chars: VERIFY_MAX_BASE64_CHARS,
+});
+
+/**
+ * Room a hosted request body keeps for everything but the file: the JSON-RPC envelope, the tool's
+ * name, `expected` (five values of at most 128 characters) and a host's `_meta`.
+ */
+export const HOSTED_ENVELOPE_BYTES = 16 * 1024;
+/** JSON writes one UTF-16 code unit as at most six bytes (`\uXXXX`). */
+const JSON_BYTES_PER_CHAR = 6;
+
+/**
+ * The bounds a hosted connection takes, from its transport's request body bound (maxBodyBytes),
+ * so that any call within them reaches the tool and is never refused by the transport: base64
+ * within the room left after the envelope, and text whose JSON form, at six bytes a character at
+ * worst, fits it too. Never more than a local server's. Undefined when the room is too small to be
+ * of use (sess_verify is then not offered).
+ */
+export function hostedVerifyBounds(maxBodyBytes: number): VerifyBounds | undefined {
+  const room = maxBodyBytes - HOSTED_ENVELOPE_BYTES;
+  if (!Number.isSafeInteger(room) || room < 4 * 1024) return undefined;
+  const maxBase64Chars = Math.min(VERIFY_MAX_BASE64_CHARS, Math.floor(room / 4) * 4);
+  return Object.freeze({
+    maxBytes: Math.min(VERIFY_MAX_BYTES, (maxBase64Chars / 4) * 3),
+    maxContentChars: Math.min(VERIFY_MAX_BYTES, Math.floor(room / JSON_BYTES_PER_CHAR)),
+    maxBase64Chars,
+  });
+}
+
+const ID = /^[A-Za-z0-9_-]{1,128}$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const ARGUMENT_KEYS = ['content', 'content_base64', 'expected'];
+const EXPECTED_KEYS = ['workspace_id', 'session_id', 'event_id', 'revision', 'action_id'];
+
+function invalid(message: string): never {
+  throw new AdapterError('INVALID_ARGUMENTS', message);
+}
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+const label = (key: string) => (/^[A-Za-z0-9_]{1,40}$/.test(key) ? key : '?');
+
+/** Reads sess_verify's arguments; refuses anything else before any byte is checked or sent. */
+export function parseVerifyArgs(raw: unknown, bounds: VerifyBounds = LOCAL_VERIFY_BOUNDS): VerifyArgs {
+  const a = raw === undefined ? {} : raw;
+  if (!isPlain(a)) invalid('arguments: must be an object');
+  for (const key of Object.keys(a))
+    if (!ARGUMENT_KEYS.includes(key)) invalid(`arguments: unknown property "${label(key)}"`);
+  const given = ['content', 'content_base64'].filter((k) => a[k] !== undefined);
+  if (given.length !== 1) invalid(VERIFY_MESSAGES.oneInput);
+  const tooLarge = verifyTooLarge(bounds.maxBytes);
+  let bytes: Uint8Array;
+  let text: string | undefined;
+  if (a.content !== undefined) {
+    if (typeof a.content !== 'string' || a.content.length === 0)
+      invalid('content: must be a non-empty string');
+    // Over the text size: as base64 only when that would fit, never a second refusal for size.
+    if (a.content.length > bounds.maxContentChars)
+      invalid(
+        bounds.maxContentChars < bounds.maxBytes && Buffer.byteLength(a.content, 'utf8') <= bounds.maxBytes
+          ? verifyTextTooLong(bounds.maxContentChars)
+          : tooLarge,
+      );
+    // A string's UTF-8 length is at most three bytes a code unit: count only when it may be over.
+    if (a.content.length * 3 > bounds.maxBytes && Buffer.byteLength(a.content, 'utf8') > bounds.maxBytes)
+      invalid(tooLarge);
+    text = a.content;
+    bytes = Buffer.from(text, 'utf8');
+  } else {
+    const b64 = a.content_base64;
+    if (typeof b64 !== 'string' || b64.length === 0) invalid('content_base64: must be a non-empty string');
+    // Bounded before anything is decoded or allocated.
+    if (b64.length > bounds.maxBase64Chars) invalid(tooLarge);
+    if (b64.length % 4 !== 0 || !BASE64.test(b64)) invalid(VERIFY_MESSAGES.badBase64);
+    bytes = Buffer.from(b64, 'base64');
+    if (bytes.length > bounds.maxBytes) invalid(tooLarge);
+  }
+  const expected: VerifyArgs['expected'] = {};
+  if (a.expected !== undefined) {
+    const e = a.expected;
+    if (!isPlain(e)) invalid('expected: must be an object');
+    for (const key of Object.keys(e))
+      if (!EXPECTED_KEYS.includes(key)) invalid(`expected: unknown property "${label(key)}"`);
+    for (const key of ['workspace_id', 'session_id', 'event_id', 'action_id'] as const) {
+      const v = e[key];
+      if (v === undefined) continue;
+      if (typeof v !== 'string' || !ID.test(v)) invalid(`expected.${key}: has an invalid format`);
+      expected[key] = v;
+    }
+    if (e.revision !== undefined) {
+      if (
+        typeof e.revision !== 'number' ||
+        !Number.isSafeInteger(e.revision) ||
+        e.revision < 1 ||
+        e.revision > 999_999_999
+      )
+        invalid('expected.revision: must be an integer from 1 to 999999999');
+      expected.revision = e.revision;
+    }
+  }
+  return { bytes, ...(text !== undefined ? { text } : {}), expected };
+}
+
+// ---- The result -----------------------------------------------------------------------------
+
+export type VerifyKind =
+  'decision_bundle' | 'kept_file' | 'receipt_pdf' | 'closing_receipt' | 'archival_envelope' | 'unrecognized';
+export type VerifyOutcome = 'verified' | 'invalid' | 'partially_checked' | 'unsupported' | 'unavailable';
+type Genuine = 'yes' | 'no' | 'not_checked';
+type Eligible = 'yes' | 'expired' | 'no' | 'not_applicable' | 'not_checked';
+
+export interface VerifiedAnswer {
+  answer: number;
+  outcome: 'verified' | 'invalid' | 'unsupported' | 'not_checked';
+  reason: string | null;
+  genuine_at_signing: Genuine;
+  eligible_now: Eligible;
+  content: 'verified' | 'mismatch' | 'not_included' | 'not_checked';
+  signed_at?: string;
+  decision?: { action: string; data: unknown };
+}
+
+/** The SDK's ReceiptFileCheck, as this package reads it. */
+export interface FileCheck {
+  kind: VerifyKind;
+  outcome: VerifyOutcome;
+  reason: string | null;
+  genuine_at_signing: Genuine;
+  eligible_now: Eligible;
+  content: 'verified' | 'mismatch' | 'partial' | 'not_included' | 'not_checked';
+  rounds: 'complete' | 'mismatch' | 'not_established' | 'not_applicable' | 'not_checked';
+  answers: VerifiedAnswer[];
+  session?: {
+    session_id: string;
+    workspace_id: string;
+    ended_at?: string;
+    end_cause?: string;
+    answers_signed?: number;
+  };
+  issuer: string;
+  checked_at: string;
+  sent: 'nothing' | 'key_request' | 'record_to_issuer';
+}
+
+/** The tool's result: the SDK's check, its summary and the boundary, in fixed words. */
+export interface Verification extends FileCheck {
+  summary: string;
+  boundary: string;
+}
+
+export interface VerifyResult {
+  verification: Verification;
+}
+
+type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+type CheckReceiptFile = (
+  file: Uint8Array | string,
+  options: {
+    issuer: string;
+    expected?: VerifyArgs['expected'];
+    fetch?: FetchLike;
+    now?: Date;
+    userAgent?: string;
+  },
+) => Promise<FileCheck>;
+
+// ---- The verifier ---------------------------------------------------------------------------
+
+export interface ReceiptVerifierOptions {
+  /** The trusted issuer, from the server's configuration (never from tool arguments). */
+  issuer: () => string;
+  /** The SDK namespace (default: the installed SDK). */
+  sdk?: unknown;
+  /** The fetch used for the keys and the public record check (default: the global fetch). */
+  fetch?: FetchLike;
+  /** The current time in milliseconds (default: Date.now). */
+  now?: () => number;
+  /** How large a file this server takes (default: a local server's, LOCAL_VERIFY_BOUNDS). */
+  bounds?: VerifyBounds;
+}
+
+export class ReceiptVerifier {
+  readonly #options: ReceiptVerifierOptions;
+  readonly #sdk: unknown;
+  constructor(options: ReceiptVerifierOptions) {
+    this.#options = options;
+    this.#sdk = options.sdk ?? sdk;
+  }
+
+  /** How large a file this server takes: its tool schema and its argument check use these. */
+  get bounds(): VerifyBounds {
+    return this.#options.bounds ?? LOCAL_VERIFY_BOUNDS;
+  }
+
+  /** Whether the tool can be listed: the SDK has `checkReceiptFile`. */
+  ready(): boolean {
+    return verifyingAvailable(this.#sdk);
+  }
+
+  async verify(args: VerifyArgs): Promise<VerifyResult> {
+    if (!this.ready()) throw new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notAvailable);
+    const check = (this.#sdk as Record<typeof VERIFY_EXPORT, CheckReceiptFile>)[VERIFY_EXPORT];
+    const issuer = this.#options.issuer();
+    let result: FileCheck;
+    try {
+      result = await check(args.text ?? args.bytes, {
+        issuer,
+        expected: args.expected,
+        now: new Date((this.#options.now ?? Date.now)()),
+        userAgent: USER_AGENT,
+        ...(this.#options.fetch ? { fetch: this.#options.fetch } : {}),
+      });
+    } catch (error) {
+      // The one refusal before anything is read: an issuer that is not an https origin.
+      if (error instanceof TypeError) throw new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notConfigured);
+      throw error;
+    }
+    if (result.reason === 'expected_one_answer')
+      throw new AdapterError('INVALID_ARGUMENTS', VERIFY_MESSAGES.oneAnswerOnly);
+    return finish(result);
+  }
+}
+
+/** The summary and the boundary, from the result's own fields (fixed words only). */
+function finish(v: FileCheck): VerifyResult {
+  const lines: string[] = [VERIFY_OUTCOME_LINES[v.outcome]];
+  if (v.reason === 'newer') lines.push(VERIFY_NOTES.newer);
+  if (v.eligible_now === 'expired') lines.push(VERIFY_NOTES.expired);
+  if (v.eligible_now === 'no' && v.genuine_at_signing === 'yes') lines.push(VERIFY_NOTES.notUsable);
+  if (v.content === 'not_included' || v.content === 'partial') lines.push(VERIFY_NOTES.noContent);
+  if (v.rounds === 'not_established' && (v.kind === 'kept_file' || v.kind === 'receipt_pdf'))
+    lines.push(VERIFY_NOTES.roundsNotEstablished);
+  if (v.rounds === 'mismatch') lines.push(VERIFY_NOTES.roundsMismatch);
+  return { verification: { ...v, summary: lines.join(' '), boundary: RECEIPT_BOUNDARY } };
+}

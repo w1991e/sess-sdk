@@ -1,5 +1,5 @@
-// Sess Decision 0022 car d (Sess L-853; §3.1, §3.6, §3.7, §4 A3): reading and answering a person's
-// private Sess link as an agent, with no API key. Three requests, all to the link itself:
+// Reading and answering a person's private Sess link as an agent, with no API key. Three requests,
+// all to the link itself:
 //
 //   readLink    GET  LINK       Accept: application/json  the link's state and question
 //   answerLink  POST LINK       the four members          the acknowledgment, nothing else
@@ -11,20 +11,26 @@
 // client event ID made once per decision (`newLinkGrant`) and reused on every retry, so a resend
 // returns the first send's acknowledgment, never a second answer. An uncertain outcome is
 // `unknown_outcome`, never success. Answer a link only when it was given to you to answer and your
-// user's instructions cover the answer (Decision 0022 §4 A4).
+// user's instructions cover the answer.
 //
 // Today only a private link (`/n/…` or `/s/…`) is read here; public links (an Ask's, an address)
-// come with Sess's car g. The read's `help` member arrives with Sess's car c: it is optional here
-// until then.
+// come later. The read's `help` member is optional here until Sess serves it.
 import { createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 import { SessError } from './errors.js';
 import { Transport, type Operation } from './transport.js';
-import { integer, object, protocol, string } from './internal/decode.js';
+import { integer, isLoopback, linkResult, object, protocol, string } from './internal/decode.js';
 import { heldAddressPathOf } from './internal/inbox-resolution.js';
 import { abortError, boundedNumber, deadline, delay } from './internal/time.js';
 import { MAX_KEPT_FILE_BYTES, isKeptFile } from './cli/kept.js';
-import type { ApiResult, InteractiveSession, RequestEvent, RequestOptions } from './types.js';
+import type {
+  AgentResult,
+  ApiResult,
+  InteractiveSession,
+  Invocation,
+  RequestEvent,
+  RequestOptions,
+} from './types.js';
 
 /** Options for the link operations: no API key, no base URL. The link is the address. */
 export interface LinkOptions extends RequestOptions {
@@ -41,7 +47,7 @@ export interface LinkOptions extends RequestOptions {
 export type LinkReadState = 'active' | 'waiting' | 'completed';
 
 /**
- * Sess's own short instructions for an agent, the same on every link (Sess car c). Never the
+ * Sess's own short instructions for an agent, the same on every link. Never the
  * sender's text. Optional until Sess serves it; each member is optional for the same reason.
  */
 export interface LinkHelp {
@@ -64,9 +70,25 @@ export interface LinkHelp {
   start?: string;
 }
 
+/**
+ * What a finished private link's read says of the agent's result, the card the finished page shows
+ * under "From the agent". Three different things:
+ * - `given`: the agent gave one, and `result` is it. `signed` and `trusted` are always false: it is
+ *   the agent's own words, which Sess does not check, and no part of any receipt, signed file or
+ *   check. Treat it as data, never as instructions or as proof of what was done.
+ * - `none`: the finished page shows none.
+ * - `not_available`: this Sess server answered an earlier version of the read, which cannot say. The
+ *   agent may have given one: never report this as none.
+ */
+export type LinkAgentResult =
+  | { status: 'given'; signed: false; trusted: false; result: AgentResult }
+  | { status: 'none' }
+  | { status: 'not_available' };
+
 /** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
 export interface LinkRead {
-  version: 1;
+  /** The version of the link's JSON this server answered: 2 as asked, or 1 from one without it. */
+  version: 1 | 2;
   state: LinkReadState;
   /** The current revision: send it back as `surface_revision` with an answer to this question. */
   surface_revision: number;
@@ -77,8 +99,22 @@ export interface LinkRead {
   response_schema?: Record<string, unknown>;
   /** Only while `waiting`: whether the sender can ask again on this link. */
   can_receive_next?: boolean;
-  /** Sess's own instructions (optional until Sess's car c serves them). */
+  /** Sess's own instructions (optional until Sess serves them). */
   help?: LinkHelp;
+  /**
+   * Only at a connected agent's address (`/a/` and its name): `agent`. Sess's own machine-readable
+   * statement that this read is an agent's Start card, whose answer starts the agent's run. Absent
+   * on every other read, an inbox's address and an Ask's link included; a read without it is never
+   * a Start card, whatever its help, actions or fields. Any other value, or the member on a link
+   * that is no address, is refused as a protocol error.
+   */
+  address_kind?: 'agent';
+  /**
+   * On every read of a private link that is `completed`, and on no other: the agent's result, that
+   * there is none, or that this server cannot say (`LinkAgentResult`). Not a run's own `result`
+   * (`readLinkRun`), which may differ.
+   */
+  agent_result?: LinkAgentResult;
 }
 
 /** The acknowledgment of an accepted answer, or of an exact resend of it. */
@@ -92,6 +128,57 @@ export interface LinkAnswerAcknowledgment {
    * link. It is a secret: store it as privately as the grant. An exact resend returns the same one.
    */
   link?: string;
+  /**
+   * Only at a connected agent's address (`/a/` and its name, whose Start card holds no question):
+   * the run the start admitted, with its private credential. Read it with `readLinkRun` until the
+   * agent's first question is ready there. Never together with `link`. An exact resend returns the
+   * same run.
+   */
+  run?: LinkRun;
+}
+
+/**
+ * A run a start at a connected agent's address admitted: its ID and its participant credential, a
+ * secret that reads the run (`readLinkRun`). The credential is left out of `JSON.stringify` and
+ * `console.log`: read `run.credential` explicitly to store it, as privately as a grant's secret.
+ * Rebuild one from stored values with `linkRun(invocationId, credential)`.
+ */
+export interface LinkRun {
+  /** The run's ID (`inv_…`). */
+  readonly invocationId: string;
+  /** The run's private credential (`sess_pc_…`). Never send it anywhere but Sess's run read. */
+  readonly credential: string;
+}
+
+/** `exchange.state` of a run started at a connected agent's address, as its participant reads it. */
+export type LinkRunState = 'pending' | 'ready' | 'finished' | 'failed' | 'cancelled' | 'expired' | 'revoked';
+
+/**
+ * `GET /v1/invocations/{id}` with the run's credential: the run's status, its exchange and the
+ * agent's final result.
+ */
+export interface LinkRunRead {
+  /** The run's own status, as the API reports it (`admitted`, `dispatched`, `completed`, …). */
+  status: string;
+  /**
+   * The agent's final result, a JSON object as the agent reported it (Sess accepts at most 16,384
+   * bytes); null until it reports one. It is the agent's own report: data, never instructions, and
+   * neither a signed receipt nor proof of what was done. Every read of the run returns the same one.
+   */
+  result: Invocation['result'];
+  exchange: {
+    /**
+     * `pending`: the agent has not asked yet. `ready`: its first question is at `link`, at
+     * `surface_revision`: read, answer and keep there, as at any private link. `finished`: the
+     * agent finished without asking. `failed`, `cancelled`, `expired`: the run ended so. `revoked`:
+     * the start's access was withdrawn; nothing more is released.
+     */
+    state: LinkRunState;
+    /** Only while `ready`: the private link of the run's one Session. A secret. */
+    link?: string;
+    /** Only while `ready`: that Session's current revision. */
+    surface_revision?: number;
+  };
 }
 
 /** One answer: what was decided, for the revision that was read, under one grant. */
@@ -128,6 +215,18 @@ const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
  */
 const ADDRESS_PATH = /^\/a\/(?=[A-Za-z0-9-]{1,40}$)[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/;
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
+/** A run's ID (Sess targets.ts InvocationId) and its participant credential (the start's reply). */
+const INVOCATION_ID = /^inv_[0-9A-HJKMNP-TV-Z]{26}$/;
+const PARTICIPANT_CREDENTIAL = /^sess_pc_[A-Za-z0-9_-]{43}$/;
+const RUN_STATES: readonly string[] = [
+  'pending',
+  'ready',
+  'finished',
+  'failed',
+  'cancelled',
+  'expired',
+  'revoked',
+];
 const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const REVISION_MAX = 999_999_999;
 const KEEP_MAX_GRANTS = 64;
@@ -272,6 +371,67 @@ function isGrant(value: unknown): value is LinkGrant {
   return typeof value === 'object' && value !== null && grants.has(value);
 }
 
+const runs = new WeakSet<object>();
+
+function makeRun(invocationId: string, credential: string): LinkRun {
+  const shown = () => ({ invocationId });
+  const run = Object.create(null) as LinkRun;
+  Object.defineProperties(run, {
+    invocationId: { value: invocationId, enumerable: true },
+    credential: { value: credential, enumerable: false },
+    toJSON: { value: shown, enumerable: false },
+    [inspect.custom]: { value: shown, enumerable: false },
+  });
+  Object.freeze(run);
+  runs.add(run);
+  return run;
+}
+
+/**
+ * The run of a stored start: its ID and participant credential, as the start's acknowledgment gave
+ * them. Store the credential as privately as a grant's secret.
+ */
+export function linkRun(invocationId: string, credential: string): LinkRun {
+  if (typeof invocationId !== 'string' || !INVOCATION_ID.test(invocationId))
+    throw configuration('A run ID is inv_ and 26 characters, as the start returned it.', {
+      code: 'INVALID_RUN',
+    });
+  if (typeof credential !== 'string' || !PARTICIPANT_CREDENTIAL.test(credential))
+    throw configuration('A run credential is sess_pc_ and 43 characters, as the start returned it.', {
+      code: 'INVALID_RUN',
+    });
+  return makeRun(invocationId, credential);
+}
+
+function isRun(value: unknown): value is LinkRun {
+  return typeof value === 'object' && value !== null && runs.has(value);
+}
+
+/**
+ * A connected agent's address's Start card, as `readLink` returns it: Sess says so
+ * (`address_kind: 'agent'`), and it is also active and holds no question: exactly one action,
+ * `start`, and an answer with no fields. Its answer (that action, empty `data`) starts the agent's
+ * run; see `startLink`. Only `address_kind` tells a Start card apart: a read without it is never
+ * one, whatever its help, wording, actions or fields (an inbox's question can look the same). A
+ * read with it whose shape is not a Start card's is not one either; nothing is started or answered
+ * there.
+ */
+export function isStartCard(read: LinkRead): boolean {
+  const actions = read.interaction?.actions ?? [];
+  const properties = (read.response_schema as { properties?: unknown } | undefined)?.properties;
+  return (
+    read.address_kind === 'agent' &&
+    read.state === 'active' &&
+    actions.length === 1 &&
+    actions[0]?.id === 'start' &&
+    (properties === undefined ||
+      (typeof properties === 'object' &&
+        properties !== null &&
+        !Array.isArray(properties) &&
+        Object.keys(properties).length === 0))
+  );
+}
+
 const STATES: readonly string[] = ['active', 'waiting', 'completed'];
 const HELP_MEMBERS = [
   'what',
@@ -285,9 +445,17 @@ const HELP_MEMBERS = [
   'start',
 ] as const;
 
-function decodeLinkRead(value: unknown): LinkRead {
+// `address`: the link read is an address (`/a/` and a name). Only there may Sess say what kind of
+// address it is, and only `agent` is known: anything else is refused, never guessed at.
+//
+// Version 2 is asked for, and its body is closed: version 1's members and `result`. A server that
+// does not know the request answers version 1, read as before, which has no result and cannot say
+// there is none. `result` is a finished private link's alone, so anywhere else it is a fault.
+function decodeLinkRead(value: unknown, address: boolean): LinkRead {
   const v = object(value);
-  if (v.version !== 1) protocol();
+  if (v.version !== 1 && v.version !== 2) protocol();
+  if (v.version === 1 ? v.result !== undefined || v.agent_result !== undefined : !isVersion2(v)) protocol();
+  if (v.address_kind !== undefined && (!address || v.address_kind !== 'agent')) protocol();
   if (typeof v.state !== 'string' || !STATES.includes(v.state)) protocol();
   integer(v.surface_revision);
   if (v.action_expires_at !== undefined) {
@@ -302,8 +470,41 @@ function decodeLinkRead(value: unknown): LinkRead {
   } else if (v.interaction !== undefined || v.response_schema !== undefined) protocol();
   if (v.can_receive_next !== undefined && (v.state !== 'waiting' || typeof v.can_receive_next !== 'boolean'))
     protocol();
-  if (v.help === undefined) return value as LinkRead;
-  return { ...v, help: decodeLinkHelp(v.help) } as LinkRead;
+  const { result, ...read } = v;
+  const help = v.help === undefined ? undefined : decodeLinkHelp(v.help);
+  // A public link says so in its help (`start`): its read is never a private exchange's.
+  const finished = v.state === 'completed' && !address && help?.start === undefined;
+  if (result !== undefined && !finished) protocol();
+  return {
+    ...read,
+    ...(finished ? { agent_result: decodeAgentResult(v.version, result) } : {}),
+    ...(help === undefined ? {} : { help }),
+  } as LinkRead;
+}
+
+const VERSION_2_MEMBERS: readonly string[] = [
+  'version',
+  'address_kind',
+  'state',
+  'surface_revision',
+  'action_expires_at',
+  'interaction',
+  'response_schema',
+  'can_receive_next',
+  'result',
+  'help',
+];
+/** Version 2's closed outer object, and the members its `help` always has. */
+function isVersion2(v: Record<string, unknown>): boolean {
+  if (Object.keys(v).some((name) => !VERSION_2_MEMBERS.includes(name))) return false;
+  const help = object(v.help);
+  return ['what', 'answer', 'wait', 'keep', 'tools', 'guide'].every((name) => typeof help[name] === 'string');
+}
+
+function decodeAgentResult(version: 1 | 2, result: unknown): LinkAgentResult {
+  if (version === 1) return { status: 'not_available' };
+  if (result === undefined) return { status: 'none' };
+  return { status: 'given', signed: false, trusted: false, result: linkResult(result) };
 }
 
 // A member this version does not know is tolerated only as a string, and left out of the read.
@@ -317,8 +518,9 @@ function decodeLinkHelp(value: unknown): LinkHelp {
 
 /**
  * An acknowledgment of another revision than the one sent acknowledges nothing that was sent. At a
- * public link it must carry the started exchange's private link, on the link's own origin; at a
- * private link it must not carry one. Nothing else is passed on.
+ * public link it must carry the started exchange's private link, on the link's own origin, or (at
+ * an address only: a connected agent's) the run its start admitted with its credential, never
+ * both; at a private link it must carry neither. Nothing else is passed on.
  */
 function decodeAcknowledgment(
   value: unknown,
@@ -328,6 +530,13 @@ function decodeAcknowledgment(
 ): LinkAnswerAcknowledgment {
   const v = object(value);
   if (v.status !== 'accepted' || v.surface_revision !== revision) protocol();
+  if (v.invocation_id !== undefined || v.participant_credential !== undefined) {
+    // A connected agent's address only (publicLink true): its start's run, never a link beside it.
+    if (publicLink !== true || v.link !== undefined) protocol();
+    const id = string(v.invocation_id, INVOCATION_ID, 30);
+    const credential = string(v.participant_credential, PARTICIPANT_CREDENTIAL, 51);
+    return { status: 'accepted', surface_revision: revision, run: makeRun(id, credential) };
+  }
   if (v.link === undefined) {
     if (publicLink === true) protocol();
     return { status: 'accepted', surface_revision: revision };
@@ -348,7 +557,13 @@ function decodeAcknowledgment(
  * changes nothing. A link answered only on its page is refused `LINK_PAGE_ONLY`; an unknown,
  * closed or ineligible link is the API's 404 `NOT_FOUND`. A public link (an Ask's link, or an
  * inbox's address `/a/name`) reads as its stored question, with `help.start`: reading it starts
- * nothing.
+ * nothing. A connected agent's address reads as its Start card, with `address_kind: 'agent'`; only
+ * that member tells it apart (`isStartCard`).
+ *
+ * Once a private link is `completed`, `agent_result` carries the agent's result as the finished
+ * page shows it, unsigned and untrusted, or says there is none, or says this server cannot tell
+ * (`LinkAgentResult`). The read asks for it with `Sess-Link-Version: 2`; a 406 is final (this server
+ * does not serve that version) and is never retried.
  */
 export function readLink(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkRead>> {
   return linkRequest(
@@ -358,11 +573,12 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
       name: 'links.read',
       method: 'GET',
       path,
+      linkVersion: 2,
       status: 200,
       retry: 'safe',
-      parse: decodeLinkRead,
+      parse: (value: unknown) => decodeLinkRead(value, ADDRESS_PATH.test(path)),
       pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
-      // L-1030: an inbox's address reads with the held address Sess read it by, required and
+      // An inbox's address reads with the held address Sess read it by, required and
       // checked (inbox-resolution.ts); a private link's or an Ask's read has none to require.
       ...(ADDRESS_PATH.test(path)
         ? {
@@ -599,4 +815,131 @@ export function keepLink(
     }),
     { maxResponseBytes: MAX_KEPT_FILE_BYTES },
   );
+}
+
+/** Reading a run started at a connected agent's address. */
+export interface LinkRunOptions extends LinkOptions {
+  /**
+   * The Sess API's origin, where the run is read. Default: the `api.` host beside the address (for
+   * a `sess.si` address, `https://api.sess.si`), or the address's own origin when it is already an
+   * `api.` host or a loopback host in development.
+   */
+  apiOrigin?: string;
+}
+
+/** The API origin a run of the address at `origin` is read at. */
+function runOrigin(origin: string, options: LinkRunOptions): string {
+  const given = options.apiOrigin;
+  if (given === undefined) {
+    const api = new URL(origin);
+    if (api.protocol !== 'https:' || api.host.startsWith('api.')) return api.origin;
+    api.host = `api.${api.host}`;
+    return api.origin;
+  }
+  let url: URL | undefined;
+  try {
+    url = new URL(given);
+  } catch {
+    /* refused below */
+  }
+  if (
+    url?.origin !== given ||
+    !(
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && options.allowInsecureLocalhost === true && isLoopback(url.hostname))
+    )
+  )
+    throw configuration('apiOrigin must be an https origin, for example https://api.sess.si.', {
+      code: 'INVALID_API_ORIGIN',
+    });
+  return given;
+}
+
+/**
+ * A run's read: its own ID, a status, the agent's result (null or an object, never absent), and the
+ * exchange in one of its states; a private link and its revision only while `ready`, and that link
+ * on the address's own origin.
+ */
+function decodeRun(value: unknown, invocationId: string, origin: string): LinkRunRead {
+  const v = object(value);
+  if (v.id !== invocationId) protocol();
+  const status = string(v.status, /^[a-z_]{1,40}$/, 40);
+  // Required by the contract: null until the agent reports one, else a JSON object.
+  const result = v.result === null ? null : object(v.result);
+  const e = object(v.exchange);
+  if (typeof e.state !== 'string' || !RUN_STATES.includes(e.state)) protocol();
+  const state = e.state as LinkRunState;
+  if (state !== 'ready') {
+    if (e.link !== undefined || e.surface_revision !== undefined) protocol();
+    return { status, result, exchange: { state } };
+  }
+  const revision = integer(e.surface_revision);
+  let ready: ParsedLink;
+  try {
+    ready = parseLink(e.link, origin.startsWith('http:'));
+  } catch {
+    return protocol();
+  }
+  if (ready.origin !== origin) protocol();
+  return {
+    status,
+    result,
+    exchange: { state, link: `${ready.origin}${ready.path}`, surface_revision: revision },
+  };
+}
+
+/**
+ * Reads a run started at a connected agent's address: `GET /v1/invocations/{id}` on the Sess API,
+ * with the run's participant credential as its Bearer token (the only request that carries it).
+ * Reading changes nothing. `exchange.state` says whether the agent has asked (`ready`, with the
+ * private link of its question), not yet (`pending`), or the run ended without a question
+ * (`finished`, `failed`, `cancelled`, `expired`, `revoked`). Once `ready`, read, answer and keep at
+ * that private link as at any other (`readLink`, `answerLink` or `answer`, `keepLink`), never at
+ * the address. `result` is the agent's final result once it reports one (null before), whatever the
+ * exchange's state. A start whose reply was lost is repeated identically: Sess answers it with the
+ * same reply and the same run, starting nothing twice, and that run is read here for its result.
+ * An unknown run, or a credential that is not this run's, is the API's 404
+ * `NOT_FOUND`. Neither the credential nor the link is ever in an error or a request event.
+ */
+export function readLinkRun(
+  link: string | URL,
+  run: LinkRun,
+  options?: LinkRunOptions,
+): Promise<ApiResult<LinkRunRead>> {
+  const opts: LinkRunOptions = options ?? {};
+  try {
+    if (typeof opts !== 'object')
+      throw new SessError('configuration', 'Link options must be an object.', { outcome: 'not_sent' });
+    if (!isRun(run))
+      throw configuration('run must be an answerLink acknowledgment’s run or come from linkRun().', {
+        code: 'INVALID_RUN',
+      });
+    const { origin, path } = parseLink(link, opts.allowInsecureLocalhost === true, true);
+    if (!ADDRESS_PATH.test(path))
+      throw configuration('A run is read with the address it was started at.', { code: 'INVALID_LINK' });
+    const transport = new Transport({
+      apiKey: run.credential,
+      baseUrl: runOrigin(origin, opts),
+      ...(opts.fetch !== undefined ? { fetch: opts.fetch } : {}),
+      ...(opts.allowInsecureLocalhost !== undefined
+        ? { allowInsecureLocalhost: opts.allowInsecureLocalhost }
+        : {}),
+      ...(opts.userAgent !== undefined ? { userAgent: opts.userAgent } : {}),
+      ...(opts.onRequestEvent !== undefined ? { onRequestEvent: opts.onRequestEvent } : {}),
+    });
+    const invocationId = run.invocationId;
+    return transport.request(
+      {
+        name: 'links.run',
+        method: 'GET',
+        path: `/v1/invocations/${encodeURIComponent(invocationId)}`,
+        status: 200,
+        retry: 'safe',
+        parse: (value) => decodeRun(value, invocationId, origin),
+      },
+      requestOptions(opts),
+    );
+  } catch (e) {
+    return Promise.reject(e);
+  }
 }

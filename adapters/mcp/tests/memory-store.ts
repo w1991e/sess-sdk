@@ -5,11 +5,16 @@ import { AdapterError } from '../src/errors.js';
 import {
   MAX_ACTIVE_RECORDS,
   assertBindingAccess,
+  assertRecentQuery,
   decodeRecord,
   generateHandle,
+  recentPage,
+  recentWorkOf,
+  sameBinding,
   type GrantBinding,
   type HandleRecord,
   type HandleStore,
+  type RecentWork,
 } from '../src/store.js';
 
 export class MemoryHandleBackend {
@@ -93,6 +98,23 @@ export class MemoryHandleBackend {
         if (existing === undefined) return;
         assertBindingAccess(decodeRecord(JSON.parse(existing), handle).binding, binding);
         rows.delete(handle);
+      },
+      // sess_response's `recent`: this exact binding's records only (an earlier generation's are
+      // invisible), metadata only; unreadable rows are skipped and left as they are.
+      async list(query = {}) {
+        assertRecentQuery(query);
+        const items: RecentWork[] = [];
+        for (const [handle, text] of rows) {
+          try {
+            const record = decodeRecord(JSON.parse(text), handle);
+            if (!sameBinding(record.binding, binding)) continue;
+            const item = recentWorkOf(record);
+            if (item) items.push(item);
+          } catch {
+            // Not listed.
+          }
+        }
+        return recentPage(items, query);
       },
       async assertCapacity() {
         if (countActive() >= MAX_ACTIVE_RECORDS)

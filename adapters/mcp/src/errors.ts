@@ -47,6 +47,24 @@ export const ADAPTER_ERROR_CODES = [
   'NOT_ANSWERABLE',
   /** A different answer to this revision is saved and pending, accepted or unknown. */
   'ANSWER_CONFLICT',
+  // sess_agent and sess_invoke (sess-mcp-tools/10).
+  /** The agent is not ready for this: unverified, turned off, or not open to this connection. */
+  'NOT_READY',
+  /** Sess could not verify that the agent's owner controls the agent's site. */
+  'AGENT_VERIFICATION_FAILED',
+  /** The agent changed after this connection was allowed to start it. */
+  'VERSION_CONFLICT',
+  /** This start_id was used for a different agent or input; nothing was sent. */
+  'START_CONFLICT',
+  /** An earlier start of this agent from this connection is not resolved. */
+  'START_UNRESOLVED',
+  /** Sess did not confirm the start; only the identical call can tell, or nothing can. */
+  'START_UNCERTAIN',
+  /** The start was definitely not made, and its start_id is spent. */
+  'START_NOT_MADE',
+  // sess_receipts (sess-mcp-tools/10).
+  /** Sess refused the read: the workspace is switched off. */
+  'WORKSPACE_SUSPENDED',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
@@ -125,7 +143,7 @@ export function redact(text: string, secrets: readonly string[] = []): string {
   return out
     .replace(/https?:\/\/[^\s"'<>]+/gi, '[url]')
     .replace(/\/[sn]\/[^\s"'<>?#]*/g, '[capability-path]')
-    .replace(/sess_(?:sk|mg|tk|mk)_[A-Za-z0-9_-]+/g, '[key]')
+    .replace(/sess_(?:sk|mg|tk|mk|gr|pc|cb|hk)_[A-Za-z0-9_-]+/g, '[key]')
     .replace(/Bearer\s+[^\s"']+/gi, 'Bearer [redacted]')
     .replace(/[A-Za-z0-9_-]{22,}/g, '[token]');
 }
@@ -173,6 +191,23 @@ export const DIAGNOSTIC_EVENTS = [
   'answer_accepted',
   'answer_file_pending',
   'answer_file_rejected',
+  // sess_agent and sess_invoke: never an agent's endpoint, a grant, a credential or an input.
+  'agent_registered',
+  'agent_refused',
+  'grant_issued',
+  'grant_revoked',
+  'start_admitted',
+  'start_recovered',
+  'start_unknown',
+  'start_refused',
+  // sess_receipts: the operation and the state or code only; never an ID, a cursor or a file.
+  'receipts_read',
+  'receipts_refused',
+  'receipts_file_too_large',
+  // sess_complete's close_group: what closed the group, or the code; never the Ask's ID.
+  'group_closed',
+  'group_close_refused',
+  'group_close_unknown',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 
@@ -209,6 +244,7 @@ export const SESS_ERROR_CODES = [
   'INTERNAL',
   'INVALID_ANSWER',
   'INVALID_API_KEY',
+  'INVALID_API_ORIGIN',
   'INVALID_ETAG',
   'INVALID_GRANT',
   'INVALID_GRANT_FILE',
@@ -218,6 +254,7 @@ export const SESS_ERROR_CODES = [
   'INVALID_OUT',
   'INVALID_QUESTION',
   'INVALID_RESPONSE',
+  'INVALID_RUN',
   'INVALID_SCHEMA',
   'INVALID_WAIT',
   'INVALID_WORKSPACE_CONTEXT',
@@ -237,6 +274,7 @@ export const SESS_ERROR_CODES = [
   'REDIRECT_REFUSED',
   'RESPONSE_LIMIT_REACHED',
   'RESPONSE_TOO_LARGE',
+  'RUN_NOT_RECOVERED',
   'SERVICE_UNAVAILABLE',
   'SESSION_COMPLETED',
   'SESSION_ENDED',
@@ -244,6 +282,8 @@ export const SESS_ERROR_CODES = [
   'SESSION_REVISION_CONFLICT',
   'SESSION_ROUND_LIMIT',
   'SIGN_IN_UNAVAILABLE',
+  'START_CARD',
+  'START_CARD_EXPECTED',
   'SUBSCRIPTION_EXISTS',
   'TARGET_INVALID_CAPABILITY',
   'TARGET_INVALID_URL',

@@ -17,10 +17,24 @@ import {
   LinkAnswering,
   rememberOwnLink,
   type LinkAnswerResult,
+  type LinkExchangeResult,
   type LinkOperations,
   type LinkReadResult,
+  type LinkStartResult,
 } from './answer.js';
 import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
+import {
+  AgentTools,
+  type AgentArgs,
+  type AgentOperations,
+  type AgentResult as AgentToolResult,
+  type InvokeArgs,
+  type InvokeResult,
+  type RunOperations,
+} from './agents.js';
+import { runnableReader, sdkAgentOperations, sdkRunOperations } from './agent-sdk.js';
+import { ReceiptTools, type EvidenceReads, type ReceiptsArgs, type ReceiptsResult } from './receipts.js';
+import type { VerifyBounds } from './verify.js';
 import {
   ProfileAnswerStore,
   ownLinkDigest,
@@ -28,6 +42,7 @@ import {
   type OwnLinkReservation,
 } from './answer-store.js';
 import { ANSWER_MESSAGES } from './answer-words.js';
+import { CLOSE_GROUP_MESSAGES as CG, closeGroupNote } from './close-words.js';
 import {
   AdapterError,
   lengthMessage,
@@ -38,25 +53,34 @@ import {
 } from './errors.js';
 import {
   ProfileHandleStore,
+  RECENT_PAGE_SIZE,
   RECORD_SCHEMA,
   assertBindingAccess,
   sameBinding,
   type HandleRecord,
   type HandleStore,
   type PendingMutation,
+  type RecentPage,
 } from './store.js';
+import { RECENT_MESSAGES } from './recent-words.js';
 import { bodyDigest, canonicalJson, classifyVerification } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import {
   answerData,
   type AnswerArgs,
+  type CloseGroupArgs,
   type CompleteArgs,
   type InboxArgs,
   type InboxQueryArgs,
   type JsonObject,
   type PublishArgs,
+  type RecentQueryArgs,
   type RequestArgs,
   type ResponseArgs,
+  HANDLE_PATTERN,
+  encodeRecentCursor,
+  isRecentPosition,
+  recentTimeKey,
 } from './validate.js';
 
 /** The SDK surface this adapter uses. Tests substitute a fake; production uses `Sess`. */
@@ -70,6 +94,18 @@ export interface SessClient {
    * without it (a test double) refuses both before anything is sent.
    */
   inboxes?: InboxOperations;
+  /**
+   * sess_agent: the agents' owner routes, with this client's credential. `sdkClient` wires them
+   * on an SDK that has `sess.targets` (0.12.0); a client without them refuses sess_agent.
+   */
+  agents?: AgentOperations;
+  /** sess_invoke: the run-only reads, this connection's start grants and its runs. */
+  runs?: RunOperations;
+  /**
+   * sess_receipts: the five evidence reads, with this client's credential (receipts.ts
+   * evidenceReads). Only the hosted composition wires them; the local client never has them.
+   */
+  evidence?: EvidenceReads;
 }
 
 /** One inbox as the SDK returns it (`Inbox`, `GET /v1/inboxes/{id}`). */
@@ -210,6 +246,21 @@ export interface AskOperations {
     id: string,
     options?: { cursor?: string; signal?: AbortSignal },
   ): Promise<{ data: AskPage; meta?: { serverDate?: number } }>;
+  /**
+   * `POST /v1/asks/{id}/close` (sess_complete with close_group): safe to repeat, and it reads no
+   * answer. A client without it (a test double) refuses close_group before anything is sent.
+   */
+  close?(id: string): Promise<{ data: AskCloseRecord; meta?: { serverDate?: number } }>;
+}
+/** What a close returns (`AskCloseResponse`): the Ask's state and counts, never an answer. */
+export interface AskCloseRecord {
+  id: string;
+  status: 'open' | 'closed';
+  closed_by: 'max' | 'owner' | 'deadline' | null;
+  closed_at: string | null;
+  max: number;
+  action_expires_at: string;
+  counts: AskPage['counts'];
 }
 
 /**
@@ -217,8 +268,19 @@ export interface AskOperations {
  * `respondents`, read with `sess.asks.retrieve`; the inbox is `sess.inbox`. A client without `respondents` (a test double)
  * refuses sess_ask with respondents before anything is sent.
  */
-export function sdkClient(sess: Sess): SessClient {
+export function sdkClient(
+  sess: Sess,
+  /** sess_invoke's run-only reads (agent-sdk.ts runnableReader); without them sess_invoke is not wired. */
+  runnable?: RunOperations['runnable'],
+  /** sess_receipts' evidence reads (receipts.ts evidenceReads); without them sess_receipts is not wired. */
+  evidence?: EvidenceReads,
+): SessClient {
+  const agents = sdkAgentOperations(sess);
+  const runs = runnable ? sdkRunOperations(sess, runnable) : undefined;
   return {
+    ...(agents ? { agents } : {}),
+    ...(runs ? { runs } : {}),
+    ...(evidence ? { evidence } : {}),
     sessions: sess.sessions,
     receipts: sess.receipts,
     inboxes: inboxOperations(sess.inbox),
@@ -231,6 +293,7 @@ export function sdkClient(sess: Sess): SessClient {
         return { askId: handle.askId, link: handle.link, expiresAt: handle.expiresAt, max: handle.max };
       },
       retrieve: (id, options) => sess.asks.retrieve(id, options),
+      close: (id) => sess.asks.close(id),
     },
   };
 }
@@ -323,6 +386,10 @@ export interface AdapterResult {
     ask?: AskResult;
   };
 }
+/** sess_complete with close_group: the Ask's state and counts after the close, and what it did. */
+export interface CloseGroupResult extends AdapterResult {
+  note: string;
+}
 /** An Ask in a result: on create its ID and cap, from sess_response also its state and respondents. */
 export interface AskResult {
   id: string;
@@ -356,6 +423,17 @@ export interface OperationContext {
   links?: LinkOperations;
   /** Development only: a link on a loopback host over HTTP (the local configuration's switch). */
   allowInsecureLocalhost?: boolean;
+  /**
+   * sess_invoke: the exact origin this connection starts agents from (a hosted connector's
+   * resource origin). Without it, sess_invoke is refused before anything is read or sent.
+   */
+  startOrigin?: string;
+  /**
+   * sess_receipts: true only where the composition allows this connection to read receipts (the
+   * feature on and the grant holding RECEIPTS_SCOPE). Without it, sess_receipts is refused before
+   * anything is read or sent, whatever the client has.
+   */
+  receipts?: boolean;
 }
 
 /**
@@ -409,6 +487,7 @@ function defaultClient(config: AdapterConfig): SessClient {
       ...(config.receiptIssuer ? { receiptIssuer: config.receiptIssuer } : {}),
       ...(config.expectedWorkspaceId ? { expectedWorkspaceId: config.expectedWorkspaceId } : {}),
     }),
+    runnableReader({ apiKey: config.apiKey, baseUrl: config.origin, userAgent: USER_AGENT }),
   );
 }
 
@@ -476,7 +555,7 @@ function receiptNewer(): AdapterError {
 function createdNotSaved(): AdapterError {
   return new AdapterError(
     'CREATED_NOT_SAVED',
-    'Sess created the exchange, but it could not be saved locally. Do not call sess_request again for this question; ask the owner to check the local state directory and Sess.',
+    'Sess created the exchange, but this server could not save its record. Do not call sess_request again for this question. Tell your owner: on a server they run, its state folder is the place to check.',
   );
 }
 
@@ -504,6 +583,97 @@ function unavailable(error: unknown): AdapterError {
     `Sess could not be reached or returned an error${detail}. Nothing was changed locally; the same call can be repeated.`,
     true,
   );
+}
+
+/**
+ * sess_response on a group's handle, when Sess answers the read of its Ask 404 NOT_FOUND. Sess
+ * does not say why, and the line names no cause. It is final for this call, so it is not
+ * retryable; nothing local changes, so the line stays true when a later sess_response on the same
+ * handle, asked for by the owner, reads the group.
+ */
+export const ASK_NOT_READABLE_LINE =
+  'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
+
+/** Exactly Sess's 404 NOT_FOUND to a read: no other status, code or SDK error kind. */
+function notFound(error: unknown): boolean {
+  return (
+    error instanceof SessError && error.kind === 'api' && error.status === 404 && error.code === 'NOT_FOUND'
+  );
+}
+
+/**
+ * Who the connector acts as, in the not-found lines below: a hosted connector acts through the
+ * person's connection, a local server through its API key.
+ */
+type Actor = 'connection' | 'key';
+
+/**
+ * sess_response on one of this connector's own exchanges (its read, a wait's polling, the read
+ * after a link ended, the currentness read before a release, and the receipt check's reads), when
+ * Sess answers 404 not found. Sess gives no reason; the line names none. Nothing is released and the
+ * saved record is left as it was, so a later sess_response that Sess answers returns normally.
+ */
+export const EXCHANGE_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'This connection cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
+  key: 'This key cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
+ * A publish or a sess_complete that Sess answers 404 not found, on its first send or a repeat.
+ * Another send of the same saved request (an earlier call whose outcome was not confirmed, or an
+ * identical call running at the same time) may have landed, so the line does not say that nothing
+ * changed. Sess gives no reason; the line names none. The pending change is kept exactly as it is
+ * and the exchange is not blocked.
+ */
+export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'This connection cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+  key: 'This key cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
+ * The read-back after Sess answered a completion SESSION_COMPLETED, when that read is answered 404
+ * not found. Sess gives no reason; the line names none. The pending completion is kept as it is.
+ */
+export const COMPLETION_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
+  connection:
+    'Sess accepted the completion, but this connection cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
+  key: 'Sess accepted the completion, but this key cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
+};
+/**
+ * The check of one respondent's answer in a group, or of one inbox answer, when the group or inbox
+ * was just read and that answer's Session or revision is answered 404 not found. Sess gives no
+ * reason; the line names none. No answer of the read is released and nothing is recorded; it stays
+ * retryable, as the other checks that could not be made now are (RECEIPT_CHECK_DEFERRED_LINE).
+ */
+export const ANSWER_NOT_CHECKED_LINE =
+  'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+
+/** The SDK operations that read one exchange: its Session, and one of its revisions. */
+const EXCHANGE_READS: readonly string[] = ['sessions.retrieve', 'sessions.retrieveSurface'];
+
+/**
+ * Exactly Sess's not found to one of the named SDK operations: kind `api`, status 404, code
+ * SESSION_NOT_FOUND or NOT_FOUND. Any other kind, status or code, and a 404 from another route (a
+ * receipt check's public reads), is not this case.
+ */
+function exchangeNotFound(error: unknown, operations: readonly string[]): boolean {
+  return (
+    error instanceof SessError &&
+    error.kind === 'api' &&
+    error.status === 404 &&
+    (error.code === 'SESSION_NOT_FOUND' || error.code === 'NOT_FOUND') &&
+    typeof error.operation === 'string' &&
+    operations.includes(error.operation)
+  );
+}
+
+/**
+ * Sess's not found to a publish or a complete, which the SDK reports as a definite rejection
+ * (`outcome` `rejected`). After an attempt of the same SDK call whose outcome was uncertain, the SDK
+ * reports any later answer as `unknown`, which this never matches.
+ */
+function changeNotFound(error: unknown, operation: 'publish' | 'complete'): boolean {
+  return exchangeNotFound(error, [`sessions.${operation}`]) && (error as SessError).outcome === 'rejected';
 }
 
 // ---- The inbox (sess-mcp-tools/8) --------------------------------------------------------------
@@ -678,6 +848,65 @@ export type InboxQueryResult =
   | { inbox: InboxView; view: 'unread' | 'all'; answers: InboxAnswerView[]; next_cursor: string | null }
   | { inboxes: InboxView[]; next_cursor: string | null }
   | { names: { name: string; free: boolean; reason?: string }[] };
+/**
+ * One item of sess_response's `recent` list: identifying metadata only. `cached_state` is the
+ * store's record as last saved, at `cached_at`; only the read of the selected item is current.
+ */
+export interface RecentItemView {
+  handle: string;
+  kind: 'exchange' | 'group_ask';
+  created_at: string;
+  revision: number;
+  cached_state: CachedState;
+  cached_at: string;
+}
+export type CachedState =
+  'waiting' | 'answered' | 'change_pending' | 'completed' | 'expired' | 'needs_review' | 'open' | 'closed';
+/** sess_response with `recent`. */
+export interface RecentResult {
+  recent: RecentItemView[];
+  next_cursor: string | null;
+}
+
+/**
+ * The one mapping of a recorded state to what the list shows, or undefined for a state a listing
+ * never shows (the item is left out).
+ */
+export function cachedState(
+  kind: 'exchange' | 'group_ask',
+  state: string,
+  linkExpired: boolean,
+): CachedState | undefined {
+  if (kind === 'group_ask')
+    return state === 'waiting' ? 'open' : state === 'completed' ? 'closed' : undefined;
+  switch (state) {
+    case 'waiting':
+    case 'needs_resume':
+      return 'waiting';
+    case 'answered':
+      return 'answered';
+    case 'publish_pending':
+    case 'complete_pending':
+      return 'change_pending';
+    case 'completed':
+      return 'completed';
+    case 'blocked':
+      return linkExpired ? 'expired' : 'needs_review';
+    default:
+      return undefined;
+  }
+}
+
+/** A store's listing failure as the selector's refusal; never the store's own words. */
+function recentRefusal(error: unknown): AdapterError {
+  const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
+  if (code === 'WORKSPACE_SUSPENDED')
+    return new AdapterError('WORKSPACE_SUSPENDED', RECENT_MESSAGES.suspended);
+  if (code === 'INVALID_ARGUMENTS') return new AdapterError('INVALID_ARGUMENTS', RECENT_MESSAGES.badCursor);
+  const retryable = error instanceof AdapterError ? error.retryable : true;
+  return new AdapterError('STATE_STORE_ERROR', RECENT_MESSAGES.unavailable, retryable);
+}
+
 /** sess_inbox. */
 export type InboxResult =
   { inbox: InboxView } | { marked: { eventId: string; readAt: string }[]; unavailable: string[] };
@@ -708,6 +937,14 @@ export class SessMcpAdapter {
 
   #now(): string {
     return (this.#options.now?.() ?? new Date()).toISOString();
+  }
+
+  /**
+   * A hosted composition (`context`) acts through the person's connection; the local one (`env`,
+   * SESS_API_KEY) through its API key.
+   */
+  #actor(): Actor {
+    return this.#options.context ? 'connection' : 'key';
   }
 
   /**
@@ -764,7 +1001,10 @@ export class SessMcpAdapter {
    * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
    * through the one saved intent for that revision (src/answer.ts).
    */
-  async answerLink(args: AnswerArgs, signal?: AbortSignal): Promise<LinkReadResult | LinkAnswerResult> {
+  async answerLink(
+    args: AnswerArgs,
+    signal?: AbortSignal,
+  ): Promise<LinkReadResult | LinkAnswerResult | LinkExchangeResult | LinkStartResult> {
     const ctx = await this.#ctx();
     if (!ctx.answers || !ctx.links) throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
     // The answer store must be the same authority's as the handle store, whatever the composition.
@@ -778,8 +1018,44 @@ export class SessMcpAdapter {
       diagnostics: this.#options.diagnostics,
       ...(this.#options.now ? { now: this.#options.now } : {}),
     });
-    if (args.kind === 'read') return answering.read(args.link, signal);
+    if (args.kind === 'read') return answering.read(args.link, signal, args.submissionId);
     return answering.answer(args, signal);
+  }
+
+  /** sess_agent (sess-mcp-tools/10): the workspace's agents, with this connection's credential. */
+  async agent(args: AgentArgs, signal?: AbortSignal): Promise<AgentToolResult> {
+    return (await this.#agentTools()).agent(args, signal);
+  }
+
+  /** sess_invoke (sess-mcp-tools/10): private starts from this connection's origin, and their runs. */
+  async invoke(args: InvokeArgs, signal?: AbortSignal): Promise<InvokeResult> {
+    return (await this.#agentTools()).invoke(args, signal);
+  }
+
+  /**
+   * sess_receipts (sess-mcp-tools/10): the workspace's receipts, with this connection's credential.
+   * `verify`: the sizes this connection's sess_verify takes, where it offers sess_verify, so each
+   * returned file says whether it can be checked here.
+   */
+  async receipts(args: ReceiptsArgs, signal?: AbortSignal, verify?: VerifyBounds): Promise<ReceiptsResult> {
+    const ctx = await this.#ctx();
+    return new ReceiptTools({
+      ...(ctx.receipts === true && ctx.client.evidence ? { reads: ctx.client.evidence } : {}),
+      ...(verify ? { verify } : {}),
+      diagnostics: this.#options.diagnostics,
+    }).receipts(args, signal);
+  }
+
+  async #agentTools(): Promise<AgentTools> {
+    const ctx = await this.#ctx();
+    return new AgentTools({
+      store: ctx.store,
+      ...(ctx.client.agents ? { agents: ctx.client.agents } : {}),
+      ...(ctx.client.runs ? { runs: ctx.client.runs } : {}),
+      ...(ctx.startOrigin ? { startOrigin: ctx.startOrigin } : {}),
+      now: () => this.#options.now?.() ?? new Date(),
+      diagnostics: this.#options.diagnostics,
+    });
   }
 
   async #ctx(): Promise<OperationContext> {
@@ -827,6 +1103,52 @@ export class SessMcpAdapter {
         },
       },
     };
+  }
+
+  /**
+   * sess_response with `recent`: this authority's exchanges and group Asks, newest first, from the
+   * handle store's own records (HandleStore.list), as metadata only. It never uses the client: no
+   * Sess request, no credential, no lock and no write. A store without `list` (an older hosted
+   * runtime) refuses NOT_CONFIGURED. What the store returns is checked again here, item by item;
+   * an item that does not hold is left out.
+   */
+  async recent(args: RecentQueryArgs): Promise<RecentResult> {
+    const { store } = await this.#ctx();
+    if (typeof store.list !== 'function')
+      throw new AdapterError('NOT_CONFIGURED', RECENT_MESSAGES.notConfigured);
+    let page: RecentPage;
+    try {
+      page = await store.list(args.before !== undefined ? { before: args.before } : {});
+    } catch (error) {
+      throw recentRefusal(error);
+    }
+    if (!page || typeof page !== 'object' || !Array.isArray(page.items))
+      throw new AdapterError('STATE_STORE_ERROR', RECENT_MESSAGES.unavailable, true);
+    const recent: RecentItemView[] = [];
+    const seen = new Set<string>();
+    for (const item of page.items.slice(0, RECENT_PAGE_SIZE)) {
+      if (!item || typeof item !== 'object') continue;
+      const { handle, kind, createdAt, revision, state, linkExpired, updatedAt } = item;
+      if (typeof handle !== 'string' || !HANDLE_PATTERN.test(handle) || seen.has(handle)) continue;
+      if (kind !== 'exchange' && kind !== 'group_ask') continue;
+      if (!Number.isSafeInteger(revision) || revision < 1) continue;
+      if (recentTimeKey(createdAt) === undefined || recentTimeKey(updatedAt) === undefined) continue;
+      const cached = cachedState(kind, String(state), linkExpired === true);
+      if (cached === undefined) continue;
+      seen.add(handle);
+      recent.push({
+        handle,
+        kind,
+        created_at: createdAt,
+        revision,
+        cached_state: cached,
+        cached_at: updatedAt,
+      });
+    }
+    const next = page.next;
+    if (next !== null && next !== undefined && !isRecentPosition(next))
+      throw new AdapterError('STATE_STORE_ERROR', RECENT_MESSAGES.unavailable, true);
+    return { recent, next_cursor: next ? encodeRecentCursor(next) : null };
   }
 
   /** The inbox operations of this call's client, or a refusal before anything is sent. */
@@ -980,6 +1302,9 @@ export class SessMcpAdapter {
             'An answer in this inbox has a Sess receipt that did not verify. No answers were released. Tell the user.',
             sessCode(error),
           );
+        // The inbox was just read; one answer's Session or revision was not found. Nothing released.
+        if (exchangeNotFound(error, EXCHANGE_READS))
+          throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
         throw unavailable(error);
       }
       const response = verified.response;
@@ -1206,7 +1531,7 @@ export class SessMcpAdapter {
       await store.save(record).catch(() => {
         throw new AdapterError(
           'CREATE_OUTCOME_UNKNOWN',
-          'The create outcome is unknown and could not be saved locally; a Session may exist. Do not call sess_request again for this question; ask the owner to check Sess and the local state directory.',
+          'The create outcome is unknown and this server could not save its record; a Session may exist. Do not call sess_request again for this question. Tell your owner: on a server they run, its state folder is the place to check.',
         );
       });
       this.#options.diagnostics('create_unknown', { code: sessCode(error) });
@@ -1313,7 +1638,7 @@ export class SessMcpAdapter {
       // unused Ask reserves nothing. Signed 15 December 2026 (developer lines, section 3).
       throw new AdapterError(
         'CREATED_NOT_SAVED',
-        'Sess created the Ask, but it could not be saved locally, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again, and ask the owner to check the local state directory.',
+        'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again. Tell your owner: on a server they run, its state folder is the place to check.',
         true,
       );
     });
@@ -1357,6 +1682,8 @@ export class SessMcpAdapter {
         cursor = page.next_cursor;
       }
     } catch (error) {
+      // On any page: nothing of the read is returned, and the saved handle is left as it was.
+      if (notFound(error)) throw new AdapterError('NOT_FOUND', ASK_NOT_READABLE_LINE);
       throw unavailable(error);
     }
     const respondents: NonNullable<AskResult['respondents']> = [];
@@ -1456,6 +1783,10 @@ export class SessMcpAdapter {
             'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released; ask the owner to review the Ask.',
           );
         }
+        // The group was just read; one respondent's Session or revision was not found. Nothing
+        // of this read is released.
+        if (exchangeNotFound(error, EXCHANGE_READS))
+          throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
         throw unavailable(error);
       }
       const response = verified.response;
@@ -1553,6 +1884,7 @@ export class SessMcpAdapter {
           try {
             session = (await client.sessions.retrieve(sessionId, signal ? { signal } : {})).data;
           } catch (readError) {
+            if (exchangeNotFound(readError, EXCHANGE_READS)) throw this.#exchangeNotReadable();
             throw unavailable(readError);
           }
           const answered =
@@ -1570,6 +1902,8 @@ export class SessMcpAdapter {
         // MCP cancellation ends only this local wait. The Session stays open for a later call.
         return await this.#transition(record, 'needs_resume');
       }
+      // The read or a wait's polling: nothing is released and the record is left as it was.
+      if (exchangeNotFound(error, EXCHANGE_READS)) throw this.#exchangeNotReadable();
       throw unavailable(error);
     }
     if (found.currentRevision !== args.revision) return await this.#block(record, 'UNEXPECTED_PROGRESS');
@@ -1609,6 +1943,9 @@ export class SessMcpAdapter {
       }
       if (error instanceof SessError && error.kind === 'aborted')
         return await this.#transition(record, 'needs_resume');
+      // The receipt check's read of this exchange (its Session or the revision), not a verification
+      // failure: nothing is recorded or released and the record is left as it was.
+      if (exchangeNotFound(error, EXCHANGE_READS)) throw this.#exchangeNotReadable();
       throw unavailable(error);
     }
     const response = verified.response;
@@ -1738,6 +2075,7 @@ export class SessMcpAdapter {
     } catch (error) {
       if (error instanceof SessError && error.kind === 'aborted') return { kind: 'aborted' };
       this.#options.diagnostics('currentness_read_failed', { code: sessCode(error) });
+      if (exchangeNotFound(error, EXCHANGE_READS)) throw this.#exchangeNotReadable();
       throw unavailable(error);
     }
     const session = current.data;
@@ -1792,6 +2130,11 @@ export class SessMcpAdapter {
     await this.#block(record, LINK_EXPIRED, false);
     this.#options.diagnostics('expired', { revision: record.revision });
     return this.#result(record, 'expired');
+  }
+
+  /** Sess answered a read of this connector's own exchange not found. Nothing local changes. */
+  #exchangeNotReadable(): AdapterError {
+    return new AdapterError('NOT_FOUND', EXCHANGE_NOT_READABLE_LINES[this.#actor()]);
   }
 
   #revisionMismatch(record: HandleRecord): AdapterError {
@@ -1864,7 +2207,10 @@ export class SessMcpAdapter {
       if (record.askId !== undefined)
         throw new AdapterError(
           'INVALID_STATE',
-          `This handle is an Ask: each person’s page completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.`,
+          `This handle is an Ask: each person’s page completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.` +
+            (operation === 'complete'
+              ? ' To close the whole group early, only when your owner clearly asks, call sess_complete with this handle and close_group: true, and nothing else.'
+              : ''),
         );
       const pendingState = operation === 'publish' ? 'publish_pending' : 'complete_pending';
       if (record.state === pendingState) {
@@ -1958,6 +2304,13 @@ export class SessMcpAdapter {
   ): Promise<never> {
     this.#options.diagnostics(`${operation}_failed`, { code: sessCode(error) });
     const code = safeCode(error);
+    // Sess's not found to this send, first or repeat. A refusal of this send does not show that no
+    // other send of the same saved request landed (an earlier call whose outcome was not confirmed,
+    // or an identical call running now with the same idempotency key). So nothing is written
+    // locally: the pending change is kept exactly as saved, for that identical call to reconcile
+    // later with the same identity, and nothing is blocked.
+    if (changeNotFound(error, operation))
+      throw new AdapterError('NOT_FOUND', EXCHANGE_CHANGE_UNCONFIRMED_LINES[this.#actor()]);
     // The SDK reports `rejected` only for a definitive coded 4xx from its rejection table with no
     // possible earlier write; such a saved request cannot succeed by replay. Everything else
     // (not_sent, unknown, 408/429/5xx, transport, timeout, abort) stays pending and retryable.
@@ -2027,6 +2380,8 @@ export class SessMcpAdapter {
         } catch (readError) {
           // The read-back failed: the completion stays pending and the same call reconciles later.
           this.#options.diagnostics('complete_readback_failed', { code: sessCode(readError) });
+          if (exchangeNotFound(readError, EXCHANGE_READS))
+            throw new AdapterError('NOT_FOUND', COMPLETION_NOT_READABLE_LINES[this.#actor()]);
           throw new AdapterError(
             'OUTCOME_UNKNOWN',
             'Sess reports the exchange completed, but it could not be read back to confirm. Repeat the same sess_complete call later.',
@@ -2063,6 +2418,92 @@ export class SessMcpAdapter {
       this.#options.diagnostics('completed', { revision: current.revision });
       return this.#result(current, 'completed');
     });
+  }
+
+  /**
+   * sess_complete with close_group: closes a group Ask early, by the handle this connection's own
+   * store resolves to its Ask (a raw Ask ID is never taken). One `POST /v1/asks/{id}/close` with
+   * this connection's credential: it reads no answer and seals nothing, so nothing is marked
+   * received for billing and no receipt is made. Sess answers a repeated close with the same
+   * outcome and writes nothing, so an uncertain outcome is settled by the identical call. The
+   * record keeps the outcome as its state: `completed` (reported `closed`) once no more answers
+   * can come.
+   */
+  async closeGroup(args: CloseGroupArgs): Promise<CloseGroupResult> {
+    const { store, client } = await this.#ctx();
+    const record = await this.#load(store, args.handle);
+    if (record.askId === undefined) throw new AdapterError('INVALID_ARGUMENTS', CG.notGroup);
+    const operations = client.respondents;
+    if (!operations?.close) throw new AdapterError('NOT_CONFIGURED', CG.notConfigured);
+    const askId = record.askId;
+    let closed: Awaited<ReturnType<NonNullable<AskOperations['close']>>>;
+    try {
+      closed = await operations.close(askId);
+    } catch (error) {
+      throw this.#closeRefusal(error);
+    }
+    const data = closed.data;
+    if (data.id !== askId || data.status !== 'closed' || data.closed_by === null) {
+      // Sess answered without the group closed: not a confirmed close; the same call settles it.
+      this.#options.diagnostics('group_close_unknown', { code: 'not_closed' });
+      throw new AdapterError('OUTCOME_UNKNOWN', CG.unknown, true);
+    }
+    const closedBy = data.closed_by;
+    // As for an Ask read: final once no one admitted can still answer. The owner's close ended
+    // every unanswered page at once; past the deadline (on the runtime's clock, with the grace)
+    // every page has ended. A group that filled its last place may still have people answering:
+    // sess_response settles it.
+    const deadline = instant(data.action_expires_at);
+    const pastDeadline =
+      deadline !== undefined && observed(closed.meta ?? {}).at >= deadline + LINK_EXPIRY_GRACE_MS;
+    const final = closedBy === 'owner' || pastDeadline;
+    if (final && record.state !== 'completed')
+      await store.withLock(record.handle, async () => {
+        const current = await this.#load(store, record.handle);
+        if (current.state === 'completed') return;
+        current.state = 'completed';
+        delete current.humanUrl;
+        current.updatedAt = this.#now();
+        await store.save(current);
+      });
+    this.#options.diagnostics('group_closed', { closed_by: closedBy });
+    return {
+      ...this.#result(record, final ? 'closed' : 'waiting', {
+        ask: { id: askId, max: data.max, status: 'closed', closedBy, counts: data.counts },
+      }),
+      note: closeGroupNote(closedBy, data.counts),
+    };
+  }
+
+  /** The error for a close Sess refused or did not confirm; nothing is written locally. */
+  #closeRefusal(error: unknown): AdapterError {
+    const code = safeCode(error);
+    const refused = (adapterCode: AdapterError['code'], message: string, retryable = false) => {
+      this.#options.diagnostics('group_close_refused', { code: sessCode(error) });
+      return new AdapterError(adapterCode, message, retryable);
+    };
+    // The SDK refused to send it: nothing left this connector.
+    if (error instanceof SessError && error.outcome === 'not_sent') {
+      this.#options.diagnostics('group_close_refused', { code: sessCode(error) });
+      return unavailable(error);
+    }
+    if (error instanceof SessError && error.kind === 'api' && typeof error.status === 'number') {
+      const status = error.status;
+      // Not an Ask this connection may close (another connection's, an inbox's, an unknown one).
+      // Permanent: the same call can never close it.
+      if (status === 404) return refused('NOT_FOUND', CG.notFound);
+      if (status === 401) return refused('NOT_ALLOWED', CG.accessEnded);
+      if (status === 403 && code === 'WORKSPACE_SUSPENDED')
+        return refused('WORKSPACE_SUSPENDED', CG.suspended);
+      if (status === 403) return refused('NOT_ALLOWED', CG.notAllowed);
+      if (status === 429) return refused('RATE_LIMITED', CG.rateLimited, true);
+      if (status >= 400 && status < 500 && status !== 408)
+        return refused('MUTATION_REJECTED', CG.refused(code));
+    }
+    // A network failure, a timeout, a 408 or 5xx, or a reply this client cannot read: the close
+    // may have happened. Sess answers the identical close again with the same outcome.
+    this.#options.diagnostics('group_close_unknown', { code: sessCode(error) });
+    return new AdapterError('OUTCOME_UNKNOWN', CG.unknown, true);
   }
 
   async publish(args: PublishArgs): Promise<AdapterResult> {

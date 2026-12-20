@@ -1,7 +1,7 @@
 {
   "name": "sess",
   "displayName": "Sess",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",
   "author": { "name": "Sess", "url": "https://sess.si" },
   "homepage": "https://sess.si",

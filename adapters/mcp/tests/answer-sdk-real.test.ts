@@ -8,8 +8,11 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answeringAvailable, sdkLinkOperations, type LinkSdk } from '../src/answer-sdk.js';
 import type { AdapterConfig } from '../src/config.js';
-import type { LinkOperations } from '../src/answer.js';
+import { LinkAnswering, type LinkOperations } from '../src/answer.js';
+import { AGENT_RESULT_NOTES } from '../src/answer-words.js';
 import { inboxOperations } from '../src/operations.js';
+import { grantBinding } from '../src/store.js';
+import { API_ORIGIN, MemoryAnswerBackend, TEST_ORIGIN } from './answer-fakes.js';
 import type { InboxResource } from '@sess.si/sdk';
 import type { JsonObject } from '../src/validate.js';
 
@@ -196,5 +199,156 @@ describe('over the SDK source: the held address and the inbox resolution reach t
     const bare = inboxOperations(sess.inbox, false);
     expect(bare.resolved).toBeUndefined();
     expect((await bare.retrieve(name, {})).name).toBe(name);
+  });
+});
+
+// An inbox that looks like a Start card (Sess AL-19/AL-21): only Sess's `address_kind`, as the SDK
+// decodes and classifies it, makes an address's read a connected agent's Start card; never help,
+// wording or shape.
+describe('a connected agent’s Start card, over the SDK', () => {
+  const LOOKALIKE = {
+    version: 1,
+    state: 'active',
+    surface_revision: 1,
+    interaction: {
+      mode: 'interactive',
+      title: 'Begin',
+      source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Ready?' }] },
+      actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+    },
+    response_schema: { type: 'object', properties: {}, additionalProperties: false },
+    help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+  };
+  const serve = (body: unknown) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            headers: { 'content-type': 'application/json', 'content-location': '/a/begin' },
+          }),
+      ),
+    );
+  const ORIGIN = 'https://sess.example';
+
+  it('an inbox that looks like a Start card, help.start included, is an ordinary public card', async () => {
+    const { sdk } = await load();
+    serve(LOOKALIKE);
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
+    const view = await ops.read(`${ORIGIN}/a/begin`);
+    expect(view.door).toBe('public');
+    expect(view.addressKind).toBeUndefined();
+    expect(view.startCard).toBeUndefined();
+  });
+
+  it('a read that says address_kind "agent" is the SDK’s Start card; any other value is refused', async () => {
+    const { sdk } = await load();
+    serve({ ...LOOKALIKE, surface_revision: 3, address_kind: 'agent' });
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
+    const view = await ops.read(`${ORIGIN}/a/begin`);
+    expect([view.addressKind, view.startCard]).toEqual(['agent', true]);
+    for (const kind of ['inbox', 'AGENT', '', 0, null]) {
+      serve({ ...LOOKALIKE, address_kind: kind });
+      await expect(ops.read(`${ORIGIN}/a/begin`)).rejects.toMatchObject({ kind: 'protocol' });
+    }
+  });
+
+  it('an SDK without isStartCard classifies nothing, even where Sess says agent', async () => {
+    const { sdk } = await load();
+    serve({ ...LOOKALIKE, surface_revision: 3, address_kind: 'agent' });
+    const { isStartCard: _drop, ...older } = sdk as Record<string, unknown>;
+    const ops = sdkLinkOperations(
+      { allowInsecureLocalhost: false } as AdapterConfig,
+      older,
+    ) as LinkOperations;
+    const view = await ops.read(`${ORIGIN}/a/begin`);
+    expect(view.addressKind).toBe('agent');
+    expect(view.startCard).toBeUndefined();
+  });
+});
+
+// The agent's result on a finished private link, over the SDK (acceptance AL-42): the SDK asks for
+// version 2 of the link's JSON; a Sess or an SDK that cannot give it is never read as "none".
+describe('a finished private link’s agent_result, over the SDK', () => {
+  const LINK = `${TEST_ORIGIN}/n/${CODE}`;
+  const HELP = { what: 'w', answer: 'a', wait: 'x', keep: 'k', tools: 't', guide: 'g' };
+  const CARD = { title: 'Order placed', text: 'Confirmed.', rows: [{ label: 'Order', value: 'PO-2041' }] };
+  /** A Sess before (`knows` false: the header is ignored) or after version 2. */
+  const serve = (knows: boolean, result?: unknown) => {
+    const asked: (string | null)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+        const version = new Headers(init?.headers).get('sess-link-version');
+        asked.push(version);
+        const two = knows && version === '2';
+        return new Response(
+          JSON.stringify({
+            version: two ? 2 : 1,
+            state: 'completed',
+            surface_revision: 1,
+            ...(two && result !== undefined ? { result } : {}),
+            help: HELP,
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
+    return asked;
+  };
+  const read = async (ns?: unknown) => {
+    const config = { allowInsecureLocalhost: false } as AdapterConfig;
+    const links = (ns === undefined ? sdkLinkOperations(config) : sdkLinkOperations(config, ns))!;
+    const binding = grantBinding({
+      origin: API_ORIGIN,
+      workspaceId: 'wks_synthetic',
+      principalId: 'usr_synthetic',
+      clientId: 'client_synthetic',
+      grantId: 'grant_result',
+      grantGeneration: 'g1',
+    });
+    const out = await new LinkAnswering({
+      store: new MemoryAnswerBackend().view(binding),
+      links,
+      apiOrigin: API_ORIGIN,
+      allowInsecureLocalhost: false,
+      diagnostics: () => {},
+    }).read(LINK);
+    if (!('link' in out)) throw new Error('expected a read');
+    return out.link.agent_result;
+  };
+
+  it('given, none and not available, as the Sess it reads can say', async () => {
+    const { sdk } = await load();
+    const asked = serve(true, CARD);
+    expect(await read(sdk)).toEqual({
+      status: 'given',
+      signed: false,
+      trusted: false,
+      result: CARD,
+      note: AGENT_RESULT_NOTES.given,
+    });
+    expect(asked).toEqual(['2']);
+    serve(true);
+    expect(await read(sdk)).toEqual({ status: 'none', note: AGENT_RESULT_NOTES.none });
+    serve(false, CARD);
+    expect(await read(sdk)).toEqual({ status: 'not_available', note: AGENT_RESULT_NOTES.not_available });
+  });
+
+  it('the installed SDK: one that never asks for it reads as not available, never as none', async () => {
+    const asked = serve(true, CARD);
+    const said = await read();
+    // 0.11.0 sends no header and gives no member; 0.12.0 asks.
+    expect(said?.status).toBe(asked[0] === '2' ? 'given' : 'not_available');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('a 406 leaves the SDK as one final refusal', async () => {
+    const { sdk } = await load();
+    const fetch = vi.fn(async () => new Response(null, { status: 406 }));
+    vi.stubGlobal('fetch', fetch);
+    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
+    await expect(ops.read(LINK)).rejects.toMatchObject({ kind: 'api', status: 406, attempts: 1 });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

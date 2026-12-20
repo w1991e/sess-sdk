@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AdapterError } from '../src/errors.js';
 import { SessMcpAdapter } from '../src/operations.js';
 import { TOOLS } from '../src/tools.js';
-import { AGENT_RESULT_LIMITS, parseCompleteArgs, parseRequestArgs } from '../src/validate.js';
+import {
+  AGENT_RESULT_LIMITS,
+  parseCompleteArgs,
+  parseCompleteToolArgs,
+  parseRequestArgs,
+} from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, adapterWith, tempDir } from './helpers.js';
 
 let dir: ReturnType<typeof tempDir>;
@@ -91,12 +96,20 @@ describe('the sess_complete result schema', () => {
         value: { minLength: 1, maxLength: 200, pattern: '\\S' },
       },
     });
-    // Optional: the tool's required arguments are unchanged.
-    expect((TOOLS.find((t) => t.name === 'sess_complete')!.inputSchema as any).required).toEqual([
-      'handle',
-      'expected_revision',
-      'response_event_id',
-    ]);
+    // Optional: a private completion's required arguments are unchanged. Changed expectation
+    // (close_group): the schema's `required` names only handle, since closing a group takes the
+    // handle alone; the tool's parser still requires all three for a private completion and
+    // refuses every mix (group-close.test.ts), before anything is read or sent.
+    expect((TOOLS.find((t) => t.name === 'sess_complete')!.inputSchema as any).required).toEqual(['handle']);
+    for (const key of ['expected_revision', 'response_event_id'] as const) {
+      const args: Record<string, unknown> = {
+        handle: HANDLE,
+        expected_revision: 1,
+        response_event_id: EVENT,
+      };
+      delete args[key];
+      expect(() => parseCompleteToolArgs(args), key).toThrow(`missing required property "${key}"`);
+    }
   });
 
   it("describes each part in Sess's signed words (copy RES-3 to RES-8)", () => {

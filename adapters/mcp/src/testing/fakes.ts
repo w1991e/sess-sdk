@@ -7,13 +7,14 @@ import { SessError } from '@sess.si/sdk';
 import {
   AnswerLockBusy,
   commitment,
+  type AgentRun,
   type AnswerIntentRecord,
   type AnswerRequest,
   type AnswerSaveContext,
   type AnswerStore,
   type PublicLinkIdentity,
 } from '../answer-store.js';
-import type { ExpectedDecision, LinkOperations, LinkReadView } from '../answer.js';
+import type { ExchangeView, ExpectedDecision, LinkOperations, LinkReadView } from '../answer.js';
 import { AdapterError } from '../errors.js';
 import { canonicalJson } from '../internal/shared.js';
 // The hosted-style answer store has its own file, built from @sess.si/mcp/http alone.
@@ -118,6 +119,11 @@ export class FakeLink {
     properties: { note: { type: 'string' } },
   };
   help: Record<string, string> = { what: 'A question for you.', future_member: 'ignored' };
+  /**
+   * What a read says of the agent's result, as the SDK reads it; undefined: an SDK that does not
+   * read it. Returned in every state as set, so a test can also play a faulty read.
+   */
+  agentResult: LinkReadView['agentResult'];
   /** Accepted answer Events, by client event ID. */
   events: { commitment: string; request: AnswerRequest; question: string }[] = [];
   /** Every answer request that reached the fake, accepted or not. */
@@ -172,8 +178,10 @@ export class FakeLink {
   #read(link: string): LinkReadView {
     this.reads++;
     this.#mine(link);
-    if (this.state !== 'active') return { state: this.state, revision: this.revision };
+    const result = this.agentResult === undefined ? {} : { agentResult: structuredClone(this.agentResult) };
+    if (this.state !== 'active') return { state: this.state, revision: this.revision, ...result };
     return {
+      ...result,
       state: 'active',
       revision: this.revision,
       interaction: structuredClone(this.interaction),
@@ -354,6 +362,177 @@ export class FakePublicLink {
       return { revision: 1, link: child.href.replace(TEST_ORIGIN, `https://${OTHER_HOST}`) };
     return { revision: 1, link: child.href };
   }
+}
+
+/** A run a start at a fake connected agent's address admitted. */
+export interface FakeRun {
+  id: string;
+  credential: string;
+  request: AnswerRequest;
+  state: ExchangeView['state'];
+  /** Its one Session, once the agent asks (a FakeLink, active at revision 1). */
+  child?: FakeLink;
+  /** The agent's final result, once it reports one (`report`); its run read says null before. */
+  result?: Record<string, unknown>;
+}
+
+/**
+ * A connected agent's address, as the server's tests show it: its read is a
+ * Start card at the agent's binding version (`revision`, 3 here, past 1 on purpose) with one
+ * action `start` and no fields, naming its start, and starts nothing. A start (that action, empty
+ * data, a fresh commitment) admits one run per commitment and returns its ID and participant
+ * credential, never a link; the exact same body returns the same run; another body under the same
+ * commitment is 409; after revocation, 404. The run is read with its credential (`exchange`):
+ * pending until the agent asks (`ask`), then ready with its Session's private link.
+ */
+export class FakeAgentAddress {
+  readonly href = `${TEST_ORIGIN}/a/agent-${randomBytes(3).toString('hex')}`;
+  revision = 3;
+  /** Unshared: a new start is 404; an exact replay still recovers its run. */
+  shared = true;
+  /** A Sess that does not say its address is an agent's (no `address_kind`): version skew. */
+  unsaid = false;
+  readonly runs = new Map<string, FakeRun>();
+  readonly revoked = new Set<string>();
+  /** Every request that reached the address (reads and starts) and every run read. */
+  reads = 0;
+  starts = 0;
+  runReads = 0;
+  /** The next start: applied and its reply lost, acknowledged without its run, or refused. */
+  nextStart:
+    'drop_ack' | 'no_run' | 'with_link' | { status: number; code: string; retryAfterMs?: number } | undefined;
+  /** Every run read fails at the network. */
+  runUnreachable = false;
+  readonly asked: { at: 'address' | 'private' | 'run'; op: 'read' | 'send' | 'keep' }[] = [];
+
+  card(): JsonObject {
+    return {
+      title: 'Weekend planner',
+      actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+      source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Plans a weekend. Synthetic.' }] },
+    };
+  }
+
+  /** The agent writes its first question in the run started with `run` (the latest by default). */
+  ask(run: FakeRun = [...this.runs.values()].at(-1)!): FakeLink {
+    const child = new FakeLink();
+    run.child = child;
+    run.state = 'ready';
+    return child;
+  }
+
+  /** The run ends without a question (or after one), as the API reports it. */
+  end(
+    state: Exclude<ExchangeView['state'], 'pending' | 'ready'>,
+    run: FakeRun = [...this.runs.values()].at(-1)!,
+  ) {
+    run.state = state;
+    if (state === 'revoked') this.revoked.add(commitmentOfRun(this, run));
+  }
+
+  /** The agent reports its final result for the run (the latest by default), as Sess records it. */
+  report(result: Record<string, unknown>, run: FakeRun = [...this.runs.values()].at(-1)!) {
+    run.result = result;
+  }
+
+  #child(link: string): FakeLink {
+    for (const run of this.runs.values()) if (run.child?.href === link) return run.child;
+    throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+  }
+
+  operations(): LinkOperations {
+    return {
+      read: async (link) => {
+        if (link !== this.href) {
+          this.asked.push({ at: 'private', op: 'read' });
+          return this.#child(link).operations().read(link);
+        }
+        this.asked.push({ at: 'address', op: 'read' });
+        this.reads++;
+        if (!this.shared) throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+        const interaction = this.card();
+        return {
+          state: 'active',
+          revision: this.revision,
+          interaction,
+          responseSchema: { type: 'object', properties: {}, additionalProperties: false },
+          help: { what: 'An agent.', start: 'Here there is no question yet.' },
+          questionDigest: digestOf(interaction),
+          door: 'public',
+          heldPath: new URL(this.href).pathname,
+          // Sess's statement (`address_kind`) and the SDK's classification of it, unless a test
+          // plays a Sess that does not say (`unsaid`).
+          ...(this.unsaid ? {} : { addressKind: 'agent' as const, startCard: true as const }),
+        };
+      },
+      send: async (link, request, secret) => {
+        if (link !== this.href) {
+          this.asked.push({ at: 'private', op: 'send' });
+          return this.#child(link).operations().send(link, request, secret);
+        }
+        this.asked.push({ at: 'address', op: 'send' });
+        return this.#start(request, secret);
+      },
+      keep: async (link, secret) => {
+        if (link === this.href) {
+          this.asked.push({ at: 'address', op: 'keep' });
+          throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+        }
+        this.asked.push({ at: 'private', op: 'keep' });
+        return this.#child(link).operations().keep(link, secret);
+      },
+      check: async (_link, text, expected) => checkFile(text, expected),
+      exchange: async (link, run) => {
+        this.asked.push({ at: 'run', op: 'read' });
+        this.runReads++;
+        if (link !== this.href) throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+        if (this.runUnreachable) throw new SessError('transport', 'unreachable', {});
+        const found = [...this.runs.values()].find((r) => r.id === run.invocationId);
+        if (!found || found.credential !== run.credential)
+          throw new SessError('api', 'Not found.', { status: 404, code: 'NOT_FOUND' });
+        const result = found.result ?? null;
+        if (found.state === 'ready')
+          return { state: 'ready', link: found.child!.href, revision: found.child!.revision, result };
+        return { state: found.state, result };
+      },
+    };
+  }
+
+  #start(request: AnswerRequest, secret: string): { revision: number; link?: string; run?: AgentRun } {
+    const failure = this.nextStart;
+    this.nextStart = undefined;
+    this.starts++;
+    if (typeof failure === 'object')
+      throw api(failure.status, failure.code, 'rejected', failure.retryAfterMs);
+    const id = commitment(secret);
+    let run = this.runs.get(id);
+    if (run) {
+      if (this.revoked.has(id)) throw api(404, 'NOT_FOUND');
+      if (canonicalJson(run.request) !== canonicalJson(request)) throw api(409, 'IDEMPOTENCY_CONFLICT');
+    } else {
+      if (!this.shared) throw api(404, 'NOT_FOUND');
+      if (request.revision !== this.revision) throw api(409, 'SESSION_REVISION_CONFLICT');
+      if (request.action_id !== 'start') throw api(400, 'ACTION_NOT_FOUND');
+      if (Object.keys(request.data).length > 0) throw api(400, 'INVALID_SCHEMA');
+      run = {
+        id: `inv_${'0123456789ABCDEFGHJKMNPQRS'.slice(0, 25)}${this.runs.size}`,
+        credential: `sess_pc_${randomBytes(32).toString('base64url')}`,
+        request: structuredClone(request),
+        state: 'pending',
+      };
+      this.runs.set(id, run);
+    }
+    if (failure === 'drop_ack') throw new SessError('unknown_outcome', 'lost', { outcome: 'unknown' });
+    if (failure === 'no_run') return { revision: run.request.revision };
+    const ack = { revision: run.request.revision, run: { invocationId: run.id, credential: run.credential } };
+    if (failure === 'with_link') return { ...ack, link: `${TEST_ORIGIN}/n/${'L'.repeat(22)}` };
+    return ack;
+  }
+}
+
+function commitmentOfRun(address: FakeAgentAddress, run: FakeRun): string {
+  for (const [id, r] of address.runs) if (r === run) return id;
+  throw new Error('not a run of this address');
 }
 
 /** A store whose saves can be made to fail, to stage a failed save or a crash at a chosen point. */

@@ -1854,7 +1854,13 @@ async function main(mode) {
   problems.push(...checkPackets(inputs.listing, readFileSync(join(root, 'LISTINGS.md'), 'utf8')));
   problems.push(...checkOneSource(inputs, files, readFileSync(join(root, 'README.md'), 'utf8')));
   for (const path of files.keys()) console.log(`${mode === 'write' ? 'wrote' : 'checked'} ${path}`);
-  for (const skill of skillFiles(inputs.listing)) console.log(`checked ${skill.path} (signed, pinned)`);
+  // A skill whose words copy.proposed.items names is pinned but not signed, and says so.
+  const unsigned = (path) =>
+    (inputs.listing.copy.proposed?.items ?? []).some((item) => item.startsWith(path));
+  for (const skill of skillFiles(inputs.listing))
+    console.log(
+      `checked ${skill.path} (${unsigned(skill.path) ? 'pinned; PROPOSED words, not signed' : 'signed, pinned'})`,
+    );
   console.log('\nSubmission blockers (owner actions; they do not fail this check):');
   for (const b of blockers) console.log(`- ${b}`);
   if (problems.length) {
