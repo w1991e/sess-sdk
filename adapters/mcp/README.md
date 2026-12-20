@@ -534,7 +534,7 @@ this key (on a hosted connection, this connection) cannot read or change that ex
 tells its owner and does not repeat the call unasked. On a read (`sess_response`, with or without
 a wait, including the receipt check and the read before an answer is released) nothing is released
 and nothing is changed. On a `sess_publish` or `sess_complete`, first send or repeat, the call says
-an earlier attempt may have gone through, the pending change is kept and the exchange is not
+an attempt may already have gone through, the pending change is kept and the exchange is not
 blocked, so the same call can still succeed later. When Sess has accepted a completion but the exchange cannot be read back, the call is
 `NOT_FOUND` and the completion stays pending; the same `sess_complete` settles it later. In a group
 or an inbox, an answer whose check Sess answers not found makes the read a retryable

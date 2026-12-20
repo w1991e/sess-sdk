@@ -423,9 +423,9 @@ describe('an own exchange Sess answers not found', () => {
   };
   // One line for every change Sess answers not found, first send or repeat.
   const CHANGE = {
-    key: 'This key cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+    key: 'This key cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
     connection:
-      'This connection cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+      'This connection cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
   };
   const READBACK = {
     key: 'Sess accepted the completion, but this key cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',

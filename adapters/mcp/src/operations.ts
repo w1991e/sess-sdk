@@ -627,8 +627,8 @@ export const EXCHANGE_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
  */
 export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> = {
   connection:
-    'This connection cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
-  key: 'This key cannot change that exchange now. An earlier attempt may have gone through. Tell your owner; do not repeat the call unless they ask.',
+    'This connection cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+  key: 'This key cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
 };
 /**
  * The read-back after Sess answered a completion SESSION_COMPLETED, when that read is answered 404
