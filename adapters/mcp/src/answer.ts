@@ -1505,6 +1505,15 @@ export class LinkAnswering {
     // Settled: its file was saved here and its secret dropped; a repeat returns that file, asks nothing.
     if (intent.secret === undefined && typeof intent.file?.path === 'string')
       return this.#result(intent, { status: 'saved', path: intent.file.path }, true);
+    // Too large to return: Keep would serve the same file, so a repeat answers from the record and
+    // asks Keep nothing.
+    const tooLarge = intent.file?.tooLarge;
+    if (tooLarge !== undefined)
+      return this.#result(
+        intent,
+        { status: 'too_large', size_bytes: tooLarge.size, limit_bytes: tooLarge.limit },
+        true,
+      );
     const at = await this.#keepAt(href, intent, signal);
     const file = at === undefined ? undefined : await this.#verifiedFile(at, intent, signal);
     if (!file) return this.#result(intent, { status: 'pending' }, false);
@@ -1565,12 +1574,19 @@ export class LinkAnswering {
       return this.#result(intent, { status: 'saved', path }, true);
     }
     // Larger than a result returns: the answer stands and its file verified, but Keep serves the
-    // same file to every repeat, so this is reported as permanent and never as pending (a repeat
-    // would only fetch it again).
+    // same file to every repeat, so this is reported as permanent and never as pending, and recorded:
+    // a repeat answers from the record (`#accepted`) and never fetches it again.
     const size = Buffer.byteLength(file.text, 'utf8');
     const limit = this.#o.maxReturnedFileBytes ?? MAX_RETURNED_FILE_BYTES;
     if (size > limit) {
-      await this.#update(intent, { file: { sha256: file.sha256, receipt: file.receipt } }, true);
+      const record = { sha256: file.sha256, receipt: file.receipt, tooLarge: { size, limit } };
+      // Settled: a repeat answers from this record and never asks Keep, so the secret and the
+      // answer's data are dropped as for a saved file (a public start's only with its continuation).
+      await this.#update(
+        intent,
+        { file: record, ...(settled({ ...intent, file: record }) ? settling(intent) : {}) },
+        true,
+      );
       return this.#result(intent, { status: 'too_large', size_bytes: size, limit_bytes: limit }, true);
     }
     await this.#update(

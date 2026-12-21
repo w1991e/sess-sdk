@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- When `sess_answer` has reported that an answer's signed file is too large to return
+  (`too_large`), repeating the call now returns the same result without asking Sess for the file
+  again. Before, each repeat downloaded and checked the same file once more and reported the same
+  result. From then on the answer's record keeps the file's size and the limit instead of the
+  answer's data and the secret that fetches the file, as it already did once a signed file was
+  saved.
+
 ## 0.12.0
 
 Tool schemas are `sess-mcp-tools/10` (was `sess-mcp-tools/9`). There are four new tools,

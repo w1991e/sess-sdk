@@ -80,6 +80,11 @@ export interface AnswerFileRecord {
   receipt: string;
   /** Local store only: the saved file's path. */
   path?: string;
+  /**
+   * The verified file was larger than a result returns: its size and the bound, in bytes. Keep
+   * serves the same file to every repeat, so a repeat answers from this and asks Keep nothing.
+   */
+  tooLarge?: { size: number; limit: number };
 }
 
 /** One intent per authority, link and revision (the design's §3a). */
@@ -93,7 +98,8 @@ export interface AnswerIntentRecord {
   revision: number;
   /**
    * The round's fresh secret: 32 random bytes, base64url. Never shown, logged or returned. Dropped
-   * once the intent is `settled` (refused, or accepted with its file saved): it is never used again.
+   * once the intent is `settled` (refused, or accepted with its file saved or recorded too large):
+   * it is never used again.
    */
   secret?: string;
   /** Its commitment (`kg-…`): the answer's `client_event_id`. */
@@ -686,6 +692,20 @@ export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerInt
     const f = obj(r.file);
     if (!str(f.sha256, DIGEST) || !str(f.receipt, DIGEST) || (f.path !== undefined && !str(f.path)))
       corrupt();
+    // Too large: exactly its size and the bound, the size past the bound; never a saved or returned file.
+    if (f.tooLarge !== undefined) {
+      const t = obj(f.tooLarge);
+      const whole = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0;
+      if (
+        Object.keys(t).length !== 2 ||
+        !whole(t.size) ||
+        !whole(t.limit) ||
+        (t.size as number) <= (t.limit as number) ||
+        f.path !== undefined ||
+        r.fileReturnedAt !== undefined
+      )
+        corrupt();
+    }
   }
   if (r.fileReturnedAt !== undefined && (r.file === undefined || !str(r.fileReturnedAt, INSTANT))) corrupt();
   if (r.readAt !== undefined && !str(r.readAt, INSTANT)) corrupt();
@@ -771,19 +791,20 @@ export function decodeAdmission(raw: unknown, expectedKey: string): AnswerAdmiss
  * True for an intent whose secret and answer data are never used again, so it may be saved without
  * them (its requestDigest alone still tells a repeat from another answer): a refused one (a
  * new round on a later read gets a fresh secret), or an accepted one whose verified file this server
- * saved (`file.path`: a repeat returns that path, never asks Keep). Not an accepted one whose file is
- * pending, nor one whose file was returned to a host, which the identical call may need to fetch
- * again: those keep the secret until they age out.
+ * saved (`file.path`: a repeat returns that path, never asks Keep), or whose verified file was too
+ * large to return (`file.tooLarge`: a repeat answers from that, never asks Keep; Keep would serve the
+ * same file). Not an accepted one whose file is pending, nor one whose file was returned to a host,
+ * which the identical call may need to fetch again: those keep the secret until they age out.
  */
 export function settled(
   intent: Pick<AnswerIntentRecord, 'state' | 'door' | 'privateLink'> & {
-    file?: { path?: string } | undefined;
+    file?: { path?: string; tooLarge?: unknown } | undefined;
   },
 ): boolean {
   if (intent.state === 'refused') return true; // a refused start started no exchange: nothing to reach
   return (
     intent.state === 'accepted' &&
-    typeof intent.file?.path === 'string' &&
+    (typeof intent.file?.path === 'string' || intent.file?.tooLarge !== undefined) &&
     // An accepted public start keeps its secret until its continuation is saved with it: the secret's
     // exact resend is the only other way back to the exchange.
     (intent.door !== 'public' || intent.privateLink !== undefined)
