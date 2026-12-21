@@ -17,15 +17,19 @@ import {
 const stateOf = (r: LinkReadResult | LinkExchangeResult) => ('link' in r ? r.link.state : r.exchange.state);
 import {
   ANSWER_RETENTION_MS,
+  MAX_UNRESOLVED_ANSWERS,
   OWN_LINK_RETENTION_MS,
   ProfileAnswerStore,
   commitment,
+  decodeAnswerIntent,
   freshSecret,
   ownFamilyDigest,
   ownLinkDigest,
   ownLinkKey,
   readKey,
+  type AnswerIntentRecord,
 } from '../src/answer-store.js';
+import { AdapterError } from '../src/errors.js';
 import {
   PROPOSED_MESSAGES,
   UNSIGNED_MESSAGES,
@@ -33,9 +37,16 @@ import {
   fileTooLargeSummary,
 } from '../src/answer-words.js';
 import { answerResultSchema } from '../src/tools.js';
-import { claimable, intentFor } from '../src/testing/contract.js';
+import { claimable, intentFor, seedIntent } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
-import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
+import {
+  API_ORIGIN,
+  FakeLink,
+  FakePublicLink,
+  MemoryAnswerBackend,
+  newLink,
+  signedFile,
+} from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
 import { connectedScenarios } from '../src/testing/connected.js';
@@ -220,6 +231,317 @@ describe('a hosted answer whose verified file is larger than a result returns', 
     if (!('answer' in later)) throw new Error('expected an answer');
     expect(later.answer.file.status).toBe('returned');
     expect(link.sends).toBe(1);
+  });
+});
+
+/**
+ * The pending summary's own instruction, taken from its source and never typed here: the sentence
+ * the pending summary has and the saved one does not, and its instruction (after its colon).
+ */
+function pendingInstruction(): { sentence: string; instruction: string } {
+  const sentences = (s: string) => s.split(/(?<=\.)\s+/);
+  const saved = new Set(sentences(acceptedSummary('approve', 1, 'saved')));
+  const only = sentences(acceptedSummary('approve', 1, 'pending')).filter((s) => !saved.has(s));
+  if (only.length !== 1) throw new Error(`expected one pending sentence, found ${only.length}`);
+  const sentence = only[0]!;
+  return { sentence, instruction: sentence.slice(sentence.indexOf(':') + 1).trim() };
+}
+
+// The default bound exactly: a verified file of MAX_RETURNED_FILE_BYTES is returned, and one byte
+// more is too_large, reported once and never pending; a repeat fetches nothing. The too-large line
+// says "do not repeat it", so what it must never carry is the pending line's instruction.
+describe('sess_answer at MAX_RETURNED_FILE_BYTES exactly', () => {
+  /** One answer on a fresh link and engine, with a note of `length` ASCII characters. */
+  const answerWith = async (length: number, maxReturnedFileBytes?: number) => {
+    const link = new FakeLink();
+    const backend = new MemoryAnswerBackend();
+    const engine = () =>
+      new LinkAnswering({
+        store: backend.view(grant('grant_bound', 'g1')),
+        links: link.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        ...(maxReturnedFileBytes === undefined ? {} : { maxReturnedFileBytes }),
+      });
+    await engine().read(link.href);
+    const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'x'.repeat(length) } };
+    const result = await engine().answer(args);
+    if (!('answer' in result)) throw new Error('expected an answer');
+    return { link, engine, args, answer: result.answer };
+  };
+  /** The note length whose signed file is exactly `bytes` long (the file grows one byte a character). */
+  const noteFor = async (bytes: number) => {
+    const roomy = 4 * MAX_RETURNED_FILE_BYTES;
+    const sizeOf = async (n: number) => {
+      const { answer } = await answerWith(n, roomy);
+      if (answer.file.status !== 'returned') throw new Error('expected a returned file');
+      return Buffer.byteLength(answer.file.content, 'utf8');
+    };
+    const [a, b] = [await sizeOf(1_000), await sizeOf(2_000)];
+    expect(b - a).toBe(1_000);
+    return 1_000 + (bytes - a);
+  };
+
+  it('a file of exactly the bound is returned, whole', async () => {
+    const { answer } = await answerWith(await noteFor(MAX_RETURNED_FILE_BYTES));
+    expect(answer.file.status).toBe('returned');
+    if (answer.file.status !== 'returned') return;
+    expect(Buffer.byteLength(answer.file.content, 'utf8')).toBe(MAX_RETURNED_FILE_BYTES);
+    expect(answer.summary).toBe(acceptedSummary('approve', 1, 'returned'));
+  });
+
+  it('one byte over is too_large once, in the signed words, never pending; a repeat fetches nothing', async () => {
+    const { link, engine, args, answer } = await answerWith(await noteFor(MAX_RETURNED_FILE_BYTES + 1));
+    expect(answer.file).toEqual({
+      status: 'too_large',
+      size_bytes: MAX_RETURNED_FILE_BYTES + 1,
+      limit_bytes: MAX_RETURNED_FILE_BYTES,
+    });
+    expect(answer.summary).toBe(
+      fileTooLargeSummary('approve', 1, MAX_RETURNED_FILE_BYTES + 1, MAX_RETURNED_FILE_BYTES),
+    );
+    const pending = pendingInstruction();
+    expect(pending.instruction).toMatch(/repeat/);
+    expect(answer.summary).not.toContain(pending.sentence);
+    expect(answer.summary).not.toContain(pending.instruction);
+    const [sends, keeps] = [link.sends, link.keeps];
+    const again = await engine().answer(args);
+    if (!('answer' in again)) throw new Error('expected an answer');
+    expect(again.answer).toEqual(answer);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps]);
+  });
+});
+
+// A too-large outcome is recorded once and answered from the record: its size and the bound only,
+// no file bytes, and the secret and answer data dropped as for a saved file (nothing uses them
+// again: a repeat never asks Keep and never sends). It survives a restart in both stores' shapes.
+describe('a too-large outcome, recorded', () => {
+  const LIMIT = 4_096;
+  const setup = () => {
+    const backend = new MemoryAnswerBackend();
+    const link = new FakeLink();
+    const engine = () =>
+      new LinkAnswering({
+        store: backend.view(grant('grant_rec', 'g1')),
+        links: link.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        maxReturnedFileBytes: LIMIT,
+      });
+    const stored = () => {
+      expect(backend.intents.size).toBe(1);
+      const [key, text] = [...backend.intents.entries()][0]!;
+      return { key, text, record: JSON.parse(text) as AnswerIntentRecord };
+    };
+    return { backend, link, engine, stored };
+  };
+  const note = 'y'.repeat(3 * LIMIT);
+  const call = async (engine: () => LinkAnswering, link: FakeLink) => {
+    const r = await engine().answer({ link: link.href, revision: 1, action: 'approve', data: { note } });
+    if (!('answer' in r)) throw new Error('expected an answer');
+    return r.answer;
+  };
+
+  it('holds only its size and the bound: no file bytes, no secret, no answer data; a fresh engine answers from it with no Keep and no send', async () => {
+    const { link, engine, stored } = setup();
+    await engine().read(link.href);
+    const first = await call(engine, link);
+    if (first.file.status !== 'too_large') throw new Error('expected too_large');
+    const { key, text, record } = stored();
+    expect(record.file?.tooLarge).toEqual({ size: first.file.size_bytes, limit: LIMIT });
+    expect(Object.keys(record.file ?? {}).sort()).toEqual(['receipt', 'sha256', 'tooLarge']);
+    expect(record.secret).toBeUndefined();
+    expect(record.request).toEqual({ revision: 1, action_id: 'approve' });
+    expect(record.fileReturnedAt).toBeUndefined();
+    expect(text).not.toContain(note.slice(0, 64));
+    expect(decodeAnswerIntent(JSON.parse(text), key)).toEqual(record);
+    const [sends, keeps] = [link.sends, link.keeps];
+    for (let i = 0; i < 3; i++) expect(await call(engine, link)).toEqual(first);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps]);
+  });
+
+  it('a record written before this version (no outcome, its secret kept) behaves as before: one more Keep, then recorded and answered from the record', async () => {
+    const { backend, link, engine, stored } = setup();
+    await engine().read(link.href);
+    link.keepFails = true;
+    expect((await call(engine, link)).file).toEqual({ status: 'pending' });
+    const pending = stored();
+    expect(pending.record.secret).toBeDefined();
+    link.keepFails = false;
+    const first = await call(engine, link);
+    const now = stored().record;
+    // The earlier version's write: the file's digests, no outcome, the secret and data still held.
+    const earlier: AnswerIntentRecord = {
+      ...pending.record,
+      file: { sha256: now.file!.sha256, receipt: now.file!.receipt },
+      updatedAt: now.updatedAt,
+    };
+    backend.intents.set(pending.key, JSON.stringify(earlier));
+    const [sends, keeps] = [link.sends, link.keeps];
+    expect(await call(engine, link)).toEqual(first);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps + 1]);
+    expect(stored().record.file?.tooLarge).toEqual(now.file?.tooLarge);
+    expect(await call(engine, link)).toEqual(first);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps + 1]);
+  });
+
+  it.each([
+    ['the local profile store', localHarness],
+    ['the hosted-style store', hostedHarness],
+  ])('%s keeps a settled too-large intent exactly across a reopen', async (_n, harness) => {
+    const h = await harness();
+    try {
+      const full = intentFor(h.bindings.a, 7, 'accepted');
+      const file = { sha256: `sha256:${'2'.repeat(64)}`, receipt: `sha256:${'3'.repeat(64)}` };
+      const final: AnswerIntentRecord = {
+        ...full,
+        secret: undefined,
+        request: { revision: 1, action_id: 'approve' },
+        file: { ...file, tooLarge: { size: 600_000, limit: MAX_RETURNED_FILE_BYTES } },
+        updatedAt: '2026-12-14T12:00:05.000Z',
+      };
+      delete final.secret;
+      await seedIntent(await h.open(h.bindings.a), final, full);
+      const again = await h.open(h.bindings.a);
+      expect(await again.loadIntent(final.key)).toEqual(final);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  // A copy returned once, then a later copy of the same round over the unchanged bound: Keep
+  // assembles each copy afresh and can add to it (a closing receipt, once the exchange closes), and
+  // a returned file keeps its secret, so the identical call asks Keep again. The outcome is
+  // recorded durably in a record the decoder accepts: no return time, no secret, no answer data.
+  it('a file returned once, then a later copy over the unchanged bound: recorded durably, data and secret dropped, and never fetched again', async () => {
+    const { link, engine, stored } = setup();
+    await engine().read(link.href);
+    const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'ok' } };
+    const answer = async () => {
+      const r = await engine().answer(args);
+      if (!('answer' in r)) throw new Error('expected an answer');
+      return r.answer;
+    };
+    expect((await answer()).file.status).toBe('returned');
+    const returned = stored().record;
+    expect(returned.fileReturnedAt).toBeDefined();
+    expect(returned.secret).toBeDefined();
+    // The later copy: the same signed round, with more beside it.
+    link.keepSubstitute = (round) =>
+      JSON.stringify({ ...JSON.parse(signedFile(round)), closing: 'z'.repeat(LIMIT) });
+    const keepsBefore = link.keeps;
+    const later = await answer();
+    expect(later.file.status).toBe('too_large');
+    if (later.file.status !== 'too_large') return;
+    expect(later.file.limit_bytes).toBe(LIMIT);
+    expect(link.keeps).toBe(keepsBefore + 1);
+    const { key, text, record } = stored();
+    expect(record.file?.tooLarge).toEqual({ size: later.file.size_bytes, limit: LIMIT });
+    expect(record.fileReturnedAt).toBeUndefined();
+    expect(record.secret).toBeUndefined();
+    expect(record.request).toEqual({ revision: 1, action_id: 'approve' });
+    expect(record.updatedAt > returned.updatedAt).toBe(true);
+    expect(decodeAnswerIntent(JSON.parse(text), key)).toEqual(record);
+    const [sends, keeps] = [link.sends, link.keeps];
+    for (let i = 0; i < 3; i++) expect(await answer()).toEqual(later);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps]);
+  });
+
+  it.each([
+    ['the local profile store', localHarness],
+    ['the hosted-style store', hostedHarness],
+  ])('%s takes the returned-to-too-large write and keeps it across a reopen', async (_n, harness) => {
+    const h = await harness();
+    try {
+      const full = intentFor(h.bindings.a, 9, 'accepted');
+      const digests = { sha256: `sha256:${'4'.repeat(64)}`, receipt: `sha256:${'5'.repeat(64)}` };
+      const returned: AnswerIntentRecord = {
+        ...full,
+        file: digests,
+        fileReturnedAt: '2026-12-14T12:00:05.000Z',
+        updatedAt: '2026-12-14T12:00:05.000Z',
+      };
+      const store = await h.open(h.bindings.a);
+      await seedIntent(store, returned);
+      const { secret: _s, fileReturnedAt: _t, ...rest } = returned;
+      const recorded: AnswerIntentRecord = {
+        ...rest,
+        request: { revision: 1, action_id: 'approve' },
+        file: { ...digests, tooLarge: { size: 600_000, limit: MAX_RETURNED_FILE_BYTES } },
+        updatedAt: '2026-12-14T12:00:06.000Z',
+      };
+      await store.updateIntent(recorded, returned.updatedAt);
+      const again = await h.open(h.bindings.a);
+      expect(await again.loadIntent(recorded.key)).toEqual(recorded);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('recording the outcome needs no place: a returned intent stays resolved in a store whose unresolved places are all taken', async () => {
+    const backend = new MemoryAnswerBackend();
+    const binding = grant('grant_full', 'g1');
+    const store = backend.view(binding);
+    const full = intentFor(binding, 10, 'accepted');
+    const digests = { sha256: `sha256:${'6'.repeat(64)}`, receipt: `sha256:${'7'.repeat(64)}` };
+    const returned: AnswerIntentRecord = {
+      ...full,
+      file: digests,
+      fileReturnedAt: '2026-12-14T12:00:05.000Z',
+      updatedAt: '2026-12-14T12:00:05.000Z',
+    };
+    await seedIntent(store, returned);
+    // Every unresolved place is taken by other decisions.
+    for (let n = 0; n < MAX_UNRESOLVED_ANSWERS; n++) {
+      const other = claimable(intentFor(binding, 1_000 + n));
+      backend.intents.set(other.key, JSON.stringify(other));
+    }
+    await expect(seedIntent(store, intentFor(binding, 2_000))).rejects.toMatchObject({
+      code: 'STATE_STORE_FULL',
+    });
+    const { secret: _s, fileReturnedAt: _t, ...rest } = returned;
+    const recorded: AnswerIntentRecord = {
+      ...rest,
+      request: { revision: 1, action_id: 'approve' },
+      file: { ...digests, tooLarge: { size: 600_000, limit: MAX_RETURNED_FILE_BYTES } },
+      updatedAt: '2026-12-14T12:00:06.000Z',
+    };
+    await store.updateIntent(recorded, returned.updatedAt);
+    expect(await store.loadIntent(recorded.key)).toEqual(recorded);
+  });
+
+  it('the record is checked: exactly a size past a positive bound, never with a saved path or a returned time', () => {
+    const full = intentFor(grant('grant_rec', 'g1'), 8, 'accepted');
+    const base: AnswerIntentRecord = {
+      ...full,
+      request: { revision: 1, action_id: 'approve' },
+      file: { sha256: `sha256:${'2'.repeat(64)}`, receipt: `sha256:${'3'.repeat(64)}` },
+    };
+    delete base.secret;
+    const withOutcome = (tooLarge: unknown, extra: Record<string, unknown> = {}) =>
+      JSON.parse(
+        JSON.stringify({ ...base, ...extra, file: { ...base.file, ...(extra.file as object), tooLarge } }),
+      );
+    expect(decodeAnswerIntent(withOutcome({ size: 10, limit: 9 }), base.key).file?.tooLarge).toEqual({
+      size: 10,
+      limit: 9,
+    });
+    for (const bad of [
+      withOutcome({ size: 9, limit: 9 }),
+      withOutcome({ size: 8, limit: 9 }),
+      withOutcome({ size: 10, limit: 0 }),
+      withOutcome({ size: 10.5, limit: 9 }),
+      withOutcome({ size: 10, limit: 9, content: 'x' }),
+      withOutcome({ size: 10 }),
+      withOutcome('10'),
+      withOutcome({ size: 10, limit: 9 }, { file: { path: '/tmp/x.json' } }),
+      withOutcome({ size: 10, limit: 9 }, { fileReturnedAt: '2026-12-14T12:00:05.000Z' }),
+    ])
+      expect(() => decodeAnswerIntent(bad, base.key)).toThrow(AdapterError);
+    // Without its outcome, a record without its secret is not settled: refused as before.
+    expect(() => decodeAnswerIntent(JSON.parse(JSON.stringify(base)), base.key)).toThrow(AdapterError);
   });
 });
 

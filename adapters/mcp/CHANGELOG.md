@@ -16,10 +16,17 @@ does.
   `serveStatic`, which this package never loads.
 - It also depends on `@modelcontextprotocol/server` 2.4.0 (was 2.3.1), the earliest version
   `@modelcontextprotocol/node` 2.1.2 accepts.
-- The tools, their titles, descriptions and schemas are unchanged, and so is what each tool call
-  sends and returns.
+- The tools, their titles, descriptions and schemas are unchanged. What each tool call sends and
+  returns is unchanged too, except for the repeat described in the last point.
 - On the HTTP composition (`@sess.si/mcp/http`), a request other than POST is still answered 405
   with the same body. The answer now carries `Allow: POST`.
+- When `sess_answer` has reported that an answer's signed file is too large to return
+  (`too_large`), repeating the call now returns the same result without asking Sess for the file
+  again. Before, each repeat downloaded and checked the same file once more and reported the same
+  result. From then on the answer's record keeps the file's size and the limit instead of the
+  answer's data and the secret that fetches the file, as it already did once a signed file was
+  saved. An answer whose file was too large no longer counts toward the 100 unresolved answers kept
+  per profile.
 
 ## 0.12.0
 
