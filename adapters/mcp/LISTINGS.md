@@ -439,10 +439,10 @@ and nothing here has been accepted by it.
 
 ### Claude (plugin directory)
 
-The bundle `listings/plugin/` at 0.12.0, `package.json`'s version, naming the connector
-`@sess.si/mcp` 0.12.0, the first bidirectional plugin bundle version: the first submission is
+The bundle `listings/plugin/` at 0.12.1, `package.json`'s version, naming the connector
+`@sess.si/mcp` 0.12.1, the first bidirectional plugin bundle version: the first submission is
 bidirectional. The bundle holds Claude's manifest, four skills and no hooks,
-commands or agents. Its tag moves only when production runs 0.12.0. Before the tag moves:
+commands or agents. Its tag moves only when production runs 0.12.1. Before the tag moves:
 
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes
    `tests/plugin-skills.test.ts`, every JSON example in a skill against the connector's validator.
@@ -463,7 +463,7 @@ commands or agents. Its tag moves only when production runs 0.12.0. Before the t
    organization exclusive control of MCP servers, the mocks cannot load; the run with `--mocks off`
    proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is proven on
    preview.
-4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.12.0.zip`, which the owner uploads.
+4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.12.1.zip`, which the owner uploads.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
    or it comes out of the bundle; it does not hold the tag.
 

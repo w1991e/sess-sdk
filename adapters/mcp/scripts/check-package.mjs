@@ -50,8 +50,8 @@ for (const hook of [
 assert(
   JSON.stringify(manifest.dependencies) ===
     JSON.stringify({
-      '@modelcontextprotocol/node': '2.1.1',
-      '@modelcontextprotocol/server': '2.3.1',
+      '@modelcontextprotocol/node': '2.1.2',
+      '@modelcontextprotocol/server': '2.4.0',
       '@sess.si/sdk': compatibility.sessSdk.version,
     }),
   'runtime dependency boundary drift (exact MCP server/node packages and SESS SDK only)',
