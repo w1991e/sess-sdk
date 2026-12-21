@@ -319,9 +319,9 @@ describe('the plugin skills', () => {
     const version = JSON.parse(read('package.json')).version;
     for (const manifest of ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', 'plugin.json'])
       expect(JSON.parse(read(`listings/plugin/${manifest}`)).version, manifest).toBe(version);
-    // Changed expectation (0.12.0 prep): the bundle's manifests take package.json's version, now
-    // 0.12.0, the connector whose validators these are (was 0.11.1).
-    expect(version).toBe('0.12.0');
+    // Changed expectation (0.12.1 prep): the bundle's manifests take package.json's version, now
+    // 0.12.1, the connector whose validators these are (was 0.12.0).
+    expect(version).toBe('0.12.1');
     const found = Object.keys(SIGNED).flatMap((name) =>
       examples(read(`${SKILLS_DIR}/${name}/SKILL.md`)).map((e) => ({ name, ...e })),
     );
