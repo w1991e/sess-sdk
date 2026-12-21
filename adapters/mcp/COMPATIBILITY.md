@@ -8,18 +8,16 @@ version.
 ## This release
 
 - `@sess.si/mcp@0.12.1`, tool schema `sess-mcp-tools/10` (unchanged), on `@sess.si/sdk@0.12.0`, is
-  prepared and not yet published (`release.prepared` in `compatibility.json`, dated 2026-12-21). It
-  depends exactly on `@sess.si/sdk@0.12.0`, from the registry, on `@modelcontextprotocol/node@2.1.2`
-  and on `@modelcontextprotocol/server@2.4.0`. Until it is published, npm `latest` is `0.12.0`.
-- `@sess.si/mcp@0.12.0`, tool schema `sess-mcp-tools/10` (four new tools, eleven in all:
-  `sess_agent`, `sess_invoke`, and the read-only `sess_verify` and `sess_receipts`), on
-  `@sess.si/sdk@0.12.0`, is on npm `latest` since 2026-12-20 (tag `mcp-v0.12.0`, release run
-  50674564775, read back from the registry). It depends exactly on `@sess.si/sdk@0.12.0`, from the
-  registry. It replaced `0.11.1` (tool schema `sess-mcp-tools/9`, unchanged; on
-  `@sess.si/sdk@0.11.0`, `latest` since 2026-12-18T19:09:52Z; not deprecated), which replaced
-  `0.11.0` (tool schema `sess-mcp-tools/9`, a seventh tool, `sess_answer`; on
-  `@sess.si/sdk@0.11.0`, `latest` since 2026-12-18T04:05:07Z; not deprecated), which replaced
-  `0.10.0` (tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, `latest`
+  on npm `latest` since 2026-12-21 (tag `mcp-v0.12.1`, release run 50866226157, read back from the
+  registry). It depends exactly on `@sess.si/sdk@0.12.0`, from the registry, on
+  `@modelcontextprotocol/node@2.1.2` and on `@modelcontextprotocol/server@2.4.0`. It replaced
+  `0.12.0` (tool schema `sess-mcp-tools/10`, four new tools, eleven in all: `sess_agent`,
+  `sess_invoke`, and the read-only `sess_verify` and `sess_receipts`; on `@sess.si/sdk@0.12.0`,
+  `latest` since 2026-12-20T20:21:25Z; not deprecated), which replaced `0.11.1` (tool schema
+  `sess-mcp-tools/9`, unchanged; on `@sess.si/sdk@0.11.0`, `latest` since 2026-12-18T19:09:52Z; not
+  deprecated), which replaced `0.11.0` (tool schema `sess-mcp-tools/9`, a seventh tool,
+  `sess_answer`; on `@sess.si/sdk@0.11.0`, `latest` since 2026-12-18T04:05:07Z; not deprecated),
+  which replaced `0.10.0` (tool schema `sess-mcp-tools/8`, on `@sess.si/sdk@0.10.0`, `latest`
   since 2026-12-14T22:35:36Z; not deprecated), which replaced `0.9.0` (tool schema
   `sess-mcp-tools/7`, on `@sess.si/sdk@0.9.0`, `latest` since 2026-12-04T23:09:03Z; not
   deprecated), which replaced `0.8.0` (tool schema `sess-mcp-tools/6`, on `@sess.si/sdk@0.8.0`,
@@ -28,20 +26,19 @@ version.
   `@sess.si/sdk@0.6.0`, `latest` since 2026-11-24T01:00:55Z), which replaced `0.5.0` (on
   `@sess.si/sdk@0.5.0`, `latest` since 2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema
   `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at
-  `0.1.0-rc.4`. `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
+  `0.1.0-rc.4`. No version is prepared. `npm view @sess.si/mcp dist-tags` shows what the registry
+  serves now.
 - As read on 2026-12-20, Sess's hosted server runs 0.11.1 and answering on a hosted connection is
   disabled in Sess. Publishing this release changes neither.
 - The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the owner submitted it on
-  2026-12-09; read 2026-12-13). Submitting `server.json` 0.12.0 is the owner's step, after the
-  hosted server runs mcp 0.12.0.
-- `compatibility.json` in this repository records 0.12.0's publication readback
-  (`release.published`, with 0.11.1, 0.11.0, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0, 0.4.0,
-  0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The copy packed in the 0.12.0 tarball is the
-  snapshot dated at the artifact's preparation (2026-12-20), which records 0.12.0 as prepared and
-  not yet published; it stays true of that moment. It now records 0.12.1 as prepared and not yet
-  published (`release.prepared`), as a snapshot dated at the artifact's preparation (2026-12-21).
+  2026-12-09; read 2026-12-13). Submitting `server.json` 0.12.1 is the owner's step, after the
+  hosted server runs mcp 0.12.1.
+- `compatibility.json` in this repository records 0.12.1's publication readback
+  (`release.published`, with 0.12.0, 0.11.1, 0.11.0, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0,
+  0.4.0, 0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The copy packed in the 0.12.1 tarball is the
+  snapshot dated at the artifact's preparation (2026-12-21), which records 0.12.1 as prepared and
+  not yet published; it stays true of that moment.
 - The README names `@sess.si/mcp@0.12.1` in every install line; the line is bumped on each release.
-  Until 0.12.1 is published, that line does not install.
 
 ## Node
 
