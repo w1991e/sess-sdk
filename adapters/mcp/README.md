@@ -511,6 +511,9 @@ Codes map to the shared adapter error classes (`adapters/CONTRACT.md`, "Error cl
 | `RECEIPT_NEWER`                                                                                           | `configuration`                 | After the owner updates `@sess.si/mcp`; nothing changed                                                                                               |
 | `STATE_STORE_ERROR`, `STATE_STORE_FULL`                                                                   | `store`                         | Only if `retryable` is true (a transient read/write failure); unreadable, inconsistent or unsupported-version records and a full store need the owner |
 
+After a Session or Ask is deleted at the end of its retention period, a lookup of its handle
+through a connection answers `HANDLE_NOT_FOUND`.
+
 Receipt verification is classified by the shared core (`src/internal/shared.ts`, a byte-identical
 copy of `adapters/shared/core.ts`): a key-set fetch failure or refresh cooldown is
 `SESS_UNAVAILABLE`; a missing trusted workspace (`VERIFICATION_CONTEXT_MISSING`) is
