@@ -27,7 +27,7 @@ not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 2026-11-10T22:12:00Z), `0.2.0` and `0.1.1` were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
-2026-12-13). As read on 2026-12-20, Sess's hosted server runs 0.11.1 and answering on a hosted
+2026-12-13). As read on 2026-12-21, Sess's hosted server runs 0.11.1 and answering on a hosted
 connection is disabled in Sess. Publishing this release changes neither. No version is prepared.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
