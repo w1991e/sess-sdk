@@ -1,6 +1,6 @@
 {
   "name": "@sess.si/mcp",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "mcpName": "si.sess/sess",
   "description": "Let your agent ask people for answers and approvals by link, with signed receipts. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.",
   "type": "module",
@@ -75,8 +75,8 @@
     "qualify:claude-code": "node scripts/qualify-claude-code.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/node": "2.1.1",
-    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@sess.si/sdk": "0.12.0"
   },
   "overrides": {
@@ -84,7 +84,7 @@
     "hono": "4.13.16"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@types/node": "24.19.2",
     "ajv": "8.20.0",

@@ -53,7 +53,7 @@ const CONFIGURATIONS: { label: string; protocol: string; connect(url: URL): Prom
     },
   },
   {
-    label: 'Streamable HTTP, client 2.3.1 default',
+    label: 'Streamable HTTP, client 2.4.0 default',
     protocol: '2025-11-25',
     connect: async (url) => {
       const client = await legacyV2Client(url, TOKEN);
@@ -66,7 +66,7 @@ const CONFIGURATIONS: { label: string; protocol: string; connect(url: URL): Prom
     },
   },
   {
-    label: 'Streamable HTTP, client 2.3.1 pinned',
+    label: 'Streamable HTTP, client 2.4.0 pinned',
     protocol: '2026-07-28',
     connect: async (url) => {
       const client = await modernClient(url, TOKEN);

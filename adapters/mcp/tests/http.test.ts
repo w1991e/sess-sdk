@@ -276,6 +276,28 @@ describe('authentication, Host and Origin in front of the SDK', () => {
     expect((await rawPost(h.url, list)).status).toBe(200);
   });
 
+  // Added (0.12.1, @modelcontextprotocol/server 2.4.0): an authenticated request other than POST
+  // is answered 405 with the same JSON-RPC body as before, and now names the one method allowed.
+  // Under server 2.3.1 (0.12.0) the same answer carried no Allow header.
+  it('answers a request other than POST with 405, the same body, and Allow: POST', async () => {
+    const h = await start();
+    for (const method of ['GET', 'DELETE', 'PUT', 'PATCH']) {
+      const response = await fetch(h.url, {
+        method,
+        headers: { authorization: 'Bearer mcp-token-alice', accept: 'application/json, text/event-stream' },
+      });
+      expect(response.status, method).toBe(405);
+      expect(response.headers.get('allow'), method).toBe('POST');
+      expect(await response.json(), method).toEqual({
+        jsonrpc: '2.0',
+        error: { code: -32000, message: 'Method not allowed.' },
+        id: null,
+      });
+    }
+    // Nothing reached Sess.
+    expect(h.fakes['sess-cred-alice']!.calls).toHaveLength(0);
+  });
+
   it('fails closed with 500 when the composer supplies a malformed principal', async () => {
     const h = await start({
       overrides: {
