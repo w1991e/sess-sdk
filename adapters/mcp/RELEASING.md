@@ -7,11 +7,13 @@ tarball only after a maintainer approves the protected environment, and nothing 
 until a maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`) go to
 `next`, never to `latest`; a stable version (no `-rc.N`) goes to `latest`.
 
-The current release, `0.12.0`, is published on `latest` (tag `mcp-v0.12.0`, on `@sess.si/sdk`
-0.12.0, tool schemas `sess-mcp-tools/10`, since 2026-12-20T20:21:25Z; release run 50674564775),
-replacing `0.11.1`. Its contents are the `0.12.0` entry in [CHANGELOG.md](CHANGELOG.md); its
-release record is kept by the maintainers; its published facts are on npm, and its tag is in this
-repository. `0.11.1` (on `@sess.si/sdk` 0.11.0, tool schemas `sess-mcp-tools/9`, unchanged, since
+The current release, `0.12.1`, is published on `latest` (tag `mcp-v0.12.1`, on `@sess.si/sdk`
+0.12.0, tool schemas `sess-mcp-tools/10`, unchanged, since 2026-12-21T18:23:54Z; release run
+50866226157), replacing `0.12.0`. Its contents are the `0.12.1` entry in
+[CHANGELOG.md](CHANGELOG.md); its release record is kept by the maintainers; its published facts
+are on npm, and its tag is in this repository. `0.12.0` (on `@sess.si/sdk` 0.12.0, tool schemas
+`sess-mcp-tools/10`, since 2026-12-20T20:21:25Z; release run 50674564775; not deprecated),
+`0.11.1` (on `@sess.si/sdk` 0.11.0, tool schemas `sess-mcp-tools/9`, unchanged, since
 2026-12-18T19:09:52Z; release run 50366036724; not deprecated), `0.11.0` (on `@sess.si/sdk`
 0.11.0, tool schemas `sess-mcp-tools/9`, since 2026-12-18T04:05:07Z; release run 50220830452; not
 deprecated),
@@ -25,14 +27,8 @@ not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 2026-11-10T22:12:00Z), `0.2.0` and `0.1.1` were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
-2026-12-13). As read on 2026-12-20, Sess's hosted server runs 0.11.1 and answering on a hosted
-connection is disabled in Sess. Publishing this release changes neither.
-
-`0.12.1` is prepared, not published (tag `mcp-v0.12.1`, on `@sess.si/sdk` 0.12.0, tool schemas
-`sess-mcp-tools/10`, unchanged). Its contents are the `0.12.1` entry in [CHANGELOG.md](CHANGELOG.md).
-It ships on the published SDK 0.12.0, as 0.12.0 does, so no registry transition holds it:
-`compatibility.json` names 0.12.0 as the SDK it ships on (`release.prepared.sessSdkVersion`), and the
-dependency, the lock and `sessSdk` already resolve it. Until it is published, npm `latest` is `0.12.0`.
+2026-12-13). As read on 2026-12-21, Sess's hosted server runs 0.11.1 and answering on a hosted
+connection is disabled in Sess. Publishing this release changes neither. No version is prepared.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in its release record and `compatibility.json`). `0.1.0-rc.3`, `0.1.0-rc.2` and
