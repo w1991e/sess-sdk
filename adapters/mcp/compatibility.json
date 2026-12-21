@@ -29,14 +29,14 @@
     "integrity": "sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==",
     "license": "Apache-2.0",
     "registryLatestAtQualification": "2.6.0",
-    "note": "2.4.0 is the lowest version that @modelcontextprotocol/node 2.1.2 accepts as its peer (^2.4.0); 2.3.1 until 0.12.1. The latest, 2.6.0, is not taken: a patch moves no further than the advisory requires.",
+    "note": "2.4.0 is the earliest version that @modelcontextprotocol/node 2.1.2 accepts as its peer (^2.4.0); npm refuses node 2.1.2 beside server 2.3.1. 2.3.1 until 0.12.1. The latest, 2.6.0, is not taken: the patch moves no further than node 2.1.2 requires.",
     "node": {
       "name": "@modelcontextprotocol/node",
       "version": "2.1.2",
       "integrity": "sha512-IIcIqBpr6NCQQs5DgJTgvbSOAw+3iaR/uquqg+e0nXCdudfjPg/80x0TseUnQx14AUAtE4fsJCEpJKPyb6WPVA==",
       "license": "Apache-2.0",
       "registryLatestAtQualification": "2.1.3",
-      "note": "2.1.2 is the lowest version whose @hono/node-server range (^1.19.9 || ^2.1.3) admits the release fixed for GHSA-rmxm-3fg6-px4f; its code is byte for byte 2.1.1's, only package.json differs. 2.1.1 until 0.12.1. 2.1.3 needs @modelcontextprotocol/server ^2.6.0 and changes toNodeHandler, so it is not taken."
+      "note": "2.1.2 widens the @hono/node-server range to ^1.19.9 || ^2.1.3 (2.1.1: ^1.19.9); its code is byte for byte 2.1.1's, only package.json differs. 2.1.1 until 0.12.1. 2.1.3 needs @modelcontextprotocol/server ^2.6.0 and changes toNodeHandler, so it is not taken."
     },
     "transitive": [
       {
@@ -63,7 +63,7 @@
         "version": "2.1.6",
         "license": "MIT",
         "integrity": "sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ==",
-        "note": "Pinned by package.json overrides to 2.1.6 (GHSA-qv5m-9pm6-hqp3 and GHSA-jpvv-r467-5p4w, 2.0.0-2.1.5; earlier GHSA-rmxm-3fg6-px4f, >=1.19.10 <2.1.3: serveStatic decodes the request path a second time, with no patched 1.x). The override applies where this package is the root project: this repository and its packed-package check, which therefore exercise 2.1.6. An install from npm resolves @modelcontextprotocol/node 2.1.2's own range, ^1.19.9 || ^2.1.3, which selects the newest 2.x (2.1.13 when this was recorded), so npm audit no longer reports GHSA-rmxm-3fg6-px4f there. Until 0.12.1, @modelcontextprotocol/node 2.1.1's ^1.19.9 resolved 1.19.x, which carries that advisory on serveStatic, a code path the adapter never loads (only src/http.ts imports @modelcontextprotocol/node, and only its toNodeHandler, which uses getRequestListener)."
+        "note": "Pinned by package.json overrides to 2.1.6 (GHSA-qv5m-9pm6-hqp3 and GHSA-jpvv-r467-5p4w, 2.0.0-2.1.5). The override applies where this package is the root project: this repository and its packed-package check, which therefore exercise 2.1.6. An install from npm resolves @modelcontextprotocol/node 2.1.2's own range, ^1.19.9 || ^2.1.3, which admits 1.x and 2.x. GHSA-rmxm-3fg6-px4f (serveStatic decodes the request path a second time), read 2026-12-21: the maintainers' advisory lists >=1.19.10 <1.19.19 and >=2.0.0 <2.1.3 as affected, patched in 1.19.19 and 2.1.3; the GitHub Advisory Database entry, which npm audit reads, lists >=1.19.10 <2.1.3, patched in 2.1.3. Observed on 2026-12-21 in an empty project with a plain npm install: 0.12.0 resolved 1.19.20 and npm audit reported that advisory (moderate) by the database's range; 0.12.1 resolved 2.1.13, the latest release, and npm audit reported nothing. In a project that already depends on @hono/node-server 1.x, npm shares that copy (observed: 1.19.20, which npm audit reports). The adapter never loads serveStatic: only src/http.ts imports @modelcontextprotocol/node, and only its toNodeHandler, which uses getRequestListener."
       }
     ],
     "serverApi": "low-level Server (request handlers). stdio: Server.connect(StdioServerTransport) through the raw-message unsafe-key guard, a 2025-era connection exactly as before. HTTP: createMcpHandler with its default legacy: 'stateless' fallback, one server instance per request.",

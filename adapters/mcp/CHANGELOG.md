@@ -5,10 +5,15 @@
 Tool schemas stay `sess-mcp-tools/10`. This release depends on `@sess.si/sdk` 0.12.0, as 0.12.0
 does.
 
-- `npm audit` no longer reports GHSA-rmxm-3fg6-px4f in a project that installs this package. It
-  now depends on `@modelcontextprotocol/node` 2.1.2 (was 2.1.1), which installs `@hono/node-server`
-  2.1.3 or later; 0.12.0 installed 1.19. The advisory is in `serveStatic`, which this package never
-  loads.
+- After a plain install of this package in a new project, `npm audit` no longer reports
+  GHSA-rmxm-3fg6-px4f (checked on 21 December 2026). This release depends on
+  `@modelcontextprotocol/node` 2.1.2 (was 2.1.1), which accepts `@hono/node-server`
+  `^1.19.9 || ^2.1.3`. That day a plain install chose 2.1.13; one of 0.12.0 chose 1.19.20.
+- The advisory's two records differ. The maintainers' advisory lists 1.19.19 and 2.1.3 as fixed.
+  The GitHub Advisory Database, which `npm audit` reads, lists every version from 1.19.10 up to
+  2.1.3, so `npm audit` reports 1.19.20. A project that already uses `@hono/node-server` 1.x shares
+  that copy with this package, and `npm audit` there still reports it. The advisory is in
+  `serveStatic`, which this package never loads.
 - It also depends on `@modelcontextprotocol/server` 2.4.0 (was 2.3.1), the earliest version
   `@modelcontextprotocol/node` 2.1.2 accepts.
 - The tools, their titles, descriptions and schemas are unchanged, and so is what each tool call
