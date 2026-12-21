@@ -813,17 +813,21 @@ export function settled(
 
 /**
  * True for an intent that counts toward the bounded capacity. A connected agent's accepted start
- * has no file: it is resolved once its run is saved with it.
+ * has no file: it is resolved once its run is saved with it. An accepted intent whose file was
+ * recorded too large is resolved too: nothing more is fetched for it, whether or not an earlier
+ * call returned a smaller copy (so recording the outcome never needs a place).
  */
 export function unresolved(
   intent: Pick<AnswerIntentRecord, 'state' | 'fileReturnedAt'> &
-    Partial<Pick<AnswerIntentRecord, 'agent' | 'run'>>,
+    Partial<Pick<AnswerIntentRecord, 'agent' | 'run' | 'file'>>,
 ): boolean {
   if (intent.state === 'accepted' && intent.agent === true) return intent.run === undefined;
   return (
     intent.state === 'pending' ||
     intent.state === 'unknown' ||
-    (intent.state === 'accepted' && intent.fileReturnedAt === undefined)
+    (intent.state === 'accepted' &&
+      intent.fileReturnedAt === undefined &&
+      intent.file?.tooLarge === undefined)
   );
 }
 

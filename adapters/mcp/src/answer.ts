@@ -1582,9 +1582,16 @@ export class LinkAnswering {
       const record = { sha256: file.sha256, receipt: file.receipt, tooLarge: { size, limit } };
       // Settled: a repeat answers from this record and never asks Keep, so the secret and the
       // answer's data are dropped as for a saved file (a public start's only with its continuation).
+      // An earlier call may have returned a smaller copy (Keep assembles each copy afresh, and a
+      // later one can carry more, such as a closing receipt): its return time goes with it, since
+      // a recorded outcome is never a returned file, and the intent stays resolved (`unresolved`).
       await this.#update(
         intent,
-        { file: record, ...(settled({ ...intent, file: record }) ? settling(intent) : {}) },
+        {
+          file: record,
+          fileReturnedAt: undefined,
+          ...(settled({ ...intent, file: record }) ? settling(intent) : {}),
+        },
         true,
       );
       return this.#result(intent, { status: 'too_large', size_bytes: size, limit_bytes: limit }, true);

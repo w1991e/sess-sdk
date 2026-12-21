@@ -17,6 +17,7 @@ import {
 const stateOf = (r: LinkReadResult | LinkExchangeResult) => ('link' in r ? r.link.state : r.exchange.state);
 import {
   ANSWER_RETENTION_MS,
+  MAX_UNRESOLVED_ANSWERS,
   OWN_LINK_RETENTION_MS,
   ProfileAnswerStore,
   commitment,
@@ -38,7 +39,14 @@ import {
 import { answerResultSchema } from '../src/tools.js';
 import { claimable, intentFor, seedIntent } from '../src/testing/contract.js';
 import { grantBinding, type Binding, type ProfileBinding } from '../src/store.js';
-import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, newLink } from './answer-fakes.js';
+import {
+  API_ORIGIN,
+  FakeLink,
+  FakePublicLink,
+  MemoryAnswerBackend,
+  newLink,
+  signedFile,
+} from './answer-fakes.js';
 import { answerStoreContract } from './answer-store-contract.js';
 import { answerScenarios, type AnswerHarness } from './answer-suite.js';
 import { connectedScenarios } from '../src/testing/connected.js';
@@ -401,6 +409,107 @@ describe('a too-large outcome, recorded', () => {
     } finally {
       h.cleanup();
     }
+  });
+
+  // A copy returned once, then a later copy of the same round over the unchanged bound: Keep
+  // assembles each copy afresh and can add to it (a closing receipt, once the exchange closes), and
+  // a returned file keeps its secret, so the identical call asks Keep again. The outcome is
+  // recorded durably in a record the decoder accepts: no return time, no secret, no answer data.
+  it('a file returned once, then a later copy over the unchanged bound: recorded durably, data and secret dropped, and never fetched again', async () => {
+    const { link, engine, stored } = setup();
+    await engine().read(link.href);
+    const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'ok' } };
+    const answer = async () => {
+      const r = await engine().answer(args);
+      if (!('answer' in r)) throw new Error('expected an answer');
+      return r.answer;
+    };
+    expect((await answer()).file.status).toBe('returned');
+    const returned = stored().record;
+    expect(returned.fileReturnedAt).toBeDefined();
+    expect(returned.secret).toBeDefined();
+    // The later copy: the same signed round, with more beside it.
+    link.keepSubstitute = (round) =>
+      JSON.stringify({ ...JSON.parse(signedFile(round)), closing: 'z'.repeat(LIMIT) });
+    const keepsBefore = link.keeps;
+    const later = await answer();
+    expect(later.file.status).toBe('too_large');
+    if (later.file.status !== 'too_large') return;
+    expect(later.file.limit_bytes).toBe(LIMIT);
+    expect(link.keeps).toBe(keepsBefore + 1);
+    const { key, text, record } = stored();
+    expect(record.file?.tooLarge).toEqual({ size: later.file.size_bytes, limit: LIMIT });
+    expect(record.fileReturnedAt).toBeUndefined();
+    expect(record.secret).toBeUndefined();
+    expect(record.request).toEqual({ revision: 1, action_id: 'approve' });
+    expect(record.updatedAt > returned.updatedAt).toBe(true);
+    expect(decodeAnswerIntent(JSON.parse(text), key)).toEqual(record);
+    const [sends, keeps] = [link.sends, link.keeps];
+    for (let i = 0; i < 3; i++) expect(await answer()).toEqual(later);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps]);
+  });
+
+  it.each([
+    ['the local profile store', localHarness],
+    ['the hosted-style store', hostedHarness],
+  ])('%s takes the returned-to-too-large write and keeps it across a reopen', async (_n, harness) => {
+    const h = await harness();
+    try {
+      const full = intentFor(h.bindings.a, 9, 'accepted');
+      const digests = { sha256: `sha256:${'4'.repeat(64)}`, receipt: `sha256:${'5'.repeat(64)}` };
+      const returned: AnswerIntentRecord = {
+        ...full,
+        file: digests,
+        fileReturnedAt: '2026-12-14T12:00:05.000Z',
+        updatedAt: '2026-12-14T12:00:05.000Z',
+      };
+      const store = await h.open(h.bindings.a);
+      await seedIntent(store, returned);
+      const { secret: _s, fileReturnedAt: _t, ...rest } = returned;
+      const recorded: AnswerIntentRecord = {
+        ...rest,
+        request: { revision: 1, action_id: 'approve' },
+        file: { ...digests, tooLarge: { size: 600_000, limit: MAX_RETURNED_FILE_BYTES } },
+        updatedAt: '2026-12-14T12:00:06.000Z',
+      };
+      await store.updateIntent(recorded, returned.updatedAt);
+      const again = await h.open(h.bindings.a);
+      expect(await again.loadIntent(recorded.key)).toEqual(recorded);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('recording the outcome needs no place: a returned intent stays resolved in a store whose unresolved places are all taken', async () => {
+    const backend = new MemoryAnswerBackend();
+    const binding = grant('grant_full', 'g1');
+    const store = backend.view(binding);
+    const full = intentFor(binding, 10, 'accepted');
+    const digests = { sha256: `sha256:${'6'.repeat(64)}`, receipt: `sha256:${'7'.repeat(64)}` };
+    const returned: AnswerIntentRecord = {
+      ...full,
+      file: digests,
+      fileReturnedAt: '2026-12-14T12:00:05.000Z',
+      updatedAt: '2026-12-14T12:00:05.000Z',
+    };
+    await seedIntent(store, returned);
+    // Every unresolved place is taken by other decisions.
+    for (let n = 0; n < MAX_UNRESOLVED_ANSWERS; n++) {
+      const other = claimable(intentFor(binding, 1_000 + n));
+      backend.intents.set(other.key, JSON.stringify(other));
+    }
+    await expect(seedIntent(store, intentFor(binding, 2_000))).rejects.toMatchObject({
+      code: 'STATE_STORE_FULL',
+    });
+    const { secret: _s, fileReturnedAt: _t, ...rest } = returned;
+    const recorded: AnswerIntentRecord = {
+      ...rest,
+      request: { revision: 1, action_id: 'approve' },
+      file: { ...digests, tooLarge: { size: 600_000, limit: MAX_RETURNED_FILE_BYTES } },
+      updatedAt: '2026-12-14T12:00:06.000Z',
+    };
+    await store.updateIntent(recorded, returned.updatedAt);
+    expect(await store.loadIntent(recorded.key)).toEqual(recorded);
   });
 
   it('the record is checked: exactly a size past a positive bound, never with a saved path or a returned time', () => {
