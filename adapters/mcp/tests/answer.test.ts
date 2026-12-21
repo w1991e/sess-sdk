@@ -223,6 +223,85 @@ describe('a hosted answer whose verified file is larger than a result returns', 
   });
 });
 
+/**
+ * The pending summary's own instruction, taken from its source and never typed here: the sentence
+ * the pending summary has and the saved one does not, and its instruction (after its colon).
+ */
+function pendingInstruction(): { sentence: string; instruction: string } {
+  const sentences = (s: string) => s.split(/(?<=\.)\s+/);
+  const saved = new Set(sentences(acceptedSummary('approve', 1, 'saved')));
+  const only = sentences(acceptedSummary('approve', 1, 'pending')).filter((s) => !saved.has(s));
+  if (only.length !== 1) throw new Error(`expected one pending sentence, found ${only.length}`);
+  const sentence = only[0]!;
+  return { sentence, instruction: sentence.slice(sentence.indexOf(':') + 1).trim() };
+}
+
+// The default bound exactly: a verified file of MAX_RETURNED_FILE_BYTES is returned, and one byte
+// more is too_large, reported once and never pending; a repeat fetches nothing. The too-large line
+// says "do not repeat it", so what it must never carry is the pending line's instruction.
+describe('sess_answer at MAX_RETURNED_FILE_BYTES exactly', () => {
+  /** One answer on a fresh link and engine, with a note of `length` ASCII characters. */
+  const answerWith = async (length: number, maxReturnedFileBytes?: number) => {
+    const link = new FakeLink();
+    const backend = new MemoryAnswerBackend();
+    const engine = () =>
+      new LinkAnswering({
+        store: backend.view(grant('grant_bound', 'g1')),
+        links: link.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+        ...(maxReturnedFileBytes === undefined ? {} : { maxReturnedFileBytes }),
+      });
+    await engine().read(link.href);
+    const args = { link: link.href, revision: 1, action: 'approve', data: { note: 'x'.repeat(length) } };
+    const result = await engine().answer(args);
+    if (!('answer' in result)) throw new Error('expected an answer');
+    return { link, engine, args, answer: result.answer };
+  };
+  /** The note length whose signed file is exactly `bytes` long (the file grows one byte a character). */
+  const noteFor = async (bytes: number) => {
+    const roomy = 4 * MAX_RETURNED_FILE_BYTES;
+    const sizeOf = async (n: number) => {
+      const { answer } = await answerWith(n, roomy);
+      if (answer.file.status !== 'returned') throw new Error('expected a returned file');
+      return Buffer.byteLength(answer.file.content, 'utf8');
+    };
+    const [a, b] = [await sizeOf(1_000), await sizeOf(2_000)];
+    expect(b - a).toBe(1_000);
+    return 1_000 + (bytes - a);
+  };
+
+  it('a file of exactly the bound is returned, whole', async () => {
+    const { answer } = await answerWith(await noteFor(MAX_RETURNED_FILE_BYTES));
+    expect(answer.file.status).toBe('returned');
+    if (answer.file.status !== 'returned') return;
+    expect(Buffer.byteLength(answer.file.content, 'utf8')).toBe(MAX_RETURNED_FILE_BYTES);
+    expect(answer.summary).toBe(acceptedSummary('approve', 1, 'returned'));
+  });
+
+  it('one byte over is too_large once, in the signed words, never pending; a repeat fetches nothing', async () => {
+    const { link, engine, args, answer } = await answerWith(await noteFor(MAX_RETURNED_FILE_BYTES + 1));
+    expect(answer.file).toEqual({
+      status: 'too_large',
+      size_bytes: MAX_RETURNED_FILE_BYTES + 1,
+      limit_bytes: MAX_RETURNED_FILE_BYTES,
+    });
+    expect(answer.summary).toBe(
+      fileTooLargeSummary('approve', 1, MAX_RETURNED_FILE_BYTES + 1, MAX_RETURNED_FILE_BYTES),
+    );
+    const pending = pendingInstruction();
+    expect(pending.instruction).toMatch(/repeat/);
+    expect(answer.summary).not.toContain(pending.sentence);
+    expect(answer.summary).not.toContain(pending.instruction);
+    const [sends, keeps] = [link.sends, link.keeps];
+    const again = await engine().answer(args);
+    if (!('answer' in again)) throw new Error('expected an answer');
+    expect(again.answer).toEqual(answer);
+    expect([link.sends, link.keeps]).toEqual([sends, keeps]);
+  });
+});
+
 describe('the local answer store’s refusal of an inconsistent record', () => {
   it('says the signed storeInconsistent message, from its one source', async () => {
     const h = await localHarness();

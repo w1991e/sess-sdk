@@ -11,6 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Ajv } from 'ajv';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_RETURNED_FILE_BYTES } from '../src/answer.js';
+import { acceptedSummary } from '../src/answer-words.js';
 import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
 import {
   RECEIPTS_DESCRIPTION,
@@ -761,6 +762,21 @@ describe('sess_receipts: export', () => {
     });
     expect(payload.file).toBeUndefined();
     expect(payload.note).toContain('still counted');
+    // Not a pending or retry result: what it says to do instead is a smaller export, never the
+    // same call again. The pending answer line's instruction is taken from its source.
+    expect(payload.note).toBe(
+      `This export is ${size} bytes, larger than this connection returns (${MAX_RETURNED_FILE_BYTES} bytes), so it was not returned, and nothing was kept. Ask for fewer records with limit, or a narrower range. It still counted toward the workspace's exports.`,
+    );
+    const saved = new Set(acceptedSummary('approve', 1, 'saved').split(/(?<=\.)\s+/));
+    const [pending] = acceptedSummary('approve', 1, 'pending')
+      .split(/(?<=\.)\s+/)
+      .filter((x) => !saved.has(x));
+    const instruction = pending!.slice(pending!.indexOf(':') + 1).trim();
+    expect(instruction).toMatch(/repeat/);
+    expect(payload.note).not.toContain(instruction);
+    expect(payload.note).not.toMatch(/repeat|again|retry|later|pending/i);
+    expect(payload.state).not.toBe('pending');
+    expect(api.seen).toHaveLength(1);
   });
 
   it('an export of another workspace is refused, never returned', async () => {
