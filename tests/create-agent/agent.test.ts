@@ -105,7 +105,7 @@ describe('generated starter agent', { timeout: 60_000 }, () => {
     expect(lines[link - 1]).toBe('Open this private link on your phone. Anyone with it can answer:');
     expect(lines.findIndex((line) => line.startsWith('Question 2'))).toBeGreaterThan(link);
     expect(run.stdout).toMatch(
-      /\nYour plan: Picnic in the park, Sunday \d{1,2} \w+, Evening, 17:00–21:00 in Oslo \(18 °C · dry · wind 3 m\/s\)\.\n/,
+      /\nYour plan: Picnic in the park, Sunday \d{1,2} \w+, Evening, 17:00–21:00 in Oslo \(18 °C, dry, wind 3 m\/s\)\.\n/,
     );
     expect(run.stdout).toContain(
       `${ATTRIBUTION}\nPicked by a fixed rule from the forecast. No AI model is used.`,
@@ -171,7 +171,7 @@ describe('generated starter agent', { timeout: 60_000 }, () => {
       met: 'revalidate',
     });
     expect(revalidated.code).toBe(0);
-    expect(revalidated.stdout).toContain('(18 °C · dry · wind 3 m/s)');
+    expect(revalidated.stdout).toContain('(18 °C, dry, wind 3 m/s)');
     expect(read(record).weather.map((w) => w.ifModifiedSince)).toEqual(['Thu, 15 Oct 2026 06:00:00 GMT']);
   });
 
@@ -183,7 +183,7 @@ describe('generated starter agent', { timeout: 60_000 }, () => {
     });
     expect(run.stderr).toBe('');
     expect(run.code).toBe(0);
-    expect(run.stdout).toContain('in New York (18 °C · dry · wind 3 m/s).');
+    expect(run.stdout).toContain('in New York (18 °C, dry, wind 3 m/s).');
     const world = read(record);
     expect(world.weather.map((w) => [w.url, w.accept])).toEqual([
       [
@@ -210,7 +210,7 @@ describe('generated starter agent', { timeout: 60_000 }, () => {
     });
     expect(run.stderr).toBe('');
     expect(run.code).toBe(0);
-    expect(run.stdout).toContain('in Chicago (18 °C · dry · wind 3 m/s).');
+    expect(run.stdout).toContain('in Chicago (18 °C, dry, wind 3 m/s).');
     expect(run.stdout).toContain('US weather alerts (NWS) could not be reached right now.');
     expect(run.stdout).toContain('· verified ✓');
     const world = read(record);

@@ -250,7 +250,7 @@ export async function dryWeather() {
     temp: 18,
     rain: 0,
     wind: 3,
-    line: '18 °C · dry · wind 3 m/s',
+    line: '18 °C, dry, wind 3 m/s',
   });
   return {
     forecast: { properties: {} },
