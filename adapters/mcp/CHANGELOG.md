@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
-Tool schemas become `sess-mcp-tools/11`. Every input schema is unchanged.
+Prepared, not yet published.
+
+Tool schemas are `sess-mcp-tools/11` (was `sess-mcp-tools/10`). Every input schema is unchanged.
+This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
 
 - `sess_response` on a private exchange in state `answered` or `completed`, and `sess_complete` on
   a private completion, now return `interaction.question`: the question the answer was given to,
