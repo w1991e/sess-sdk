@@ -14,7 +14,15 @@ import {
   parseCompleteToolArgs,
   parseRequestArgs,
 } from '../src/validate.js';
-import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, adapterWith, tempDir } from './helpers.js';
+import {
+  ANSWER_1,
+  FakeSess,
+  ROUND_1,
+  ROUND_1_QUESTION,
+  acceptingVerifier,
+  adapterWith,
+  tempDir,
+} from './helpers.js';
 
 let dir: ReturnType<typeof tempDir>;
 beforeEach(() => {
@@ -244,7 +252,22 @@ describe('sess_complete with a result', () => {
       responseEventId: eventId,
       result: ORDER,
     });
-    expect(done).toEqual({ interaction: { handle, revision: 1, state: 'completed' } });
+    // Changed expectation (sess-mcp-tools/11): the answer and its question come back too.
+    expect(done).toEqual({
+      interaction: {
+        handle,
+        revision: 1,
+        state: 'completed',
+        response: {
+          eventId,
+          actionId: 'submit',
+          data: ANSWER_1.data,
+          verified: true,
+          actorAssurance: 'link_holder',
+        },
+        question: ROUND_1_QUESTION,
+      },
+    });
     const [sent] = completes(fake);
     expect(JSON.parse(sent!.body!)).toEqual({ result: ORDER });
     expect(fake.session).toMatchObject({ status: 'completed', result: ORDER });

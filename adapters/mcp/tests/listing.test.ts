@@ -65,10 +65,11 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/10', () => {
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/11', () => {
     // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
-    // audited per action in agents.test.ts).
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
+    // audited per action in agents.test.ts). sess-mcp-tools/11 changes only two results;
+    // no hint changes.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/11');
     // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
     // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
     expect(ANSWER_TOOL.annotations).toEqual({
