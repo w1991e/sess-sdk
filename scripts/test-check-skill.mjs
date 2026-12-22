@@ -100,7 +100,9 @@ test('each copy in the repository is the generated file', async () => {
   // names @sess.si/sdk@0.10.1 where it named 0.10.0; one line, nothing else. The copy is that file again.
   // Changed (Sess production deploy 48, 19 Dec 2026): the served file's verify command
   // names @sess.si/sdk@0.11.0 where it named 0.10.1; one line, nothing else. The copy is that file again.
-  assert.equal(digestOf(bytes), 'sha256:84dd353181df780722095df6842c22c588cff258a88b223549135442af177643');
+  // Changed (Sess production deploy 51, 22 Dec 2026): the served file's verify command
+  // names @sess.si/sdk@0.12.0 where it named 0.11.0; one line, nothing else. The copy is that file again.
+  assert.equal(digestOf(bytes), 'sha256:89dbfe80edc5d0622d7b99ac5c0b6fe9ff86a2b66df92d57f495876f8dbf540d');
   // Added (Sess production deploy 49, 19 Dec 2026): production serves the receiver too, and its
   // discovery index lists this digest.
   const answer = await readFile(skills[1].copy);
