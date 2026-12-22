@@ -436,7 +436,11 @@ describe('listing.json artifacts', () => {
       VERIFY_TOOL.name,
       RECEIPTS_TOOL.name,
     ]);
-    expect(readme).toContain('\n- `sess_verify`: Check a Sess receipt (read-only, safe to repeat)\n');
+    // Changed expectation (signed wording): sess_verify's line says it is listed only where the
+    // connection offers it (was "(read-only, safe to repeat)").
+    expect(readme).toContain(
+      '\n- `sess_verify`: Check a Sess receipt (read-only, safe to repeat; listed only where your Sess connection offers it)\n',
+    );
     expect(readme).toContain(
       '\n- `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
     );
