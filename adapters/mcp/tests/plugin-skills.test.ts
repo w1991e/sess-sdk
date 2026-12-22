@@ -67,8 +67,10 @@ const SIGNED = {
   // paragraph before Steps, routing an address that starts the user's agent to
   // connect-and-run-an-agent after the one question. Signed as wording at the head that added it
   // (the earlier signed bytes were 2e78d511…); its paragraph before Steps confirmed on
-  // 20 December 2026. These bytes.
-  'keep-an-inbox': '7afa7c416f71e3c34c7710c4ad85d610d8c571e2988d4996ecf4002b3f446ad6',
+  // 20 December 2026.
+  // Changed expectation (signed wording): step 5's "holds what the person entered" became "holds
+  // what was entered" (was 7afa7c41…). These bytes.
+  'keep-an-inbox': 'acb0d33ea2e37d90b69c866f473e3a4ff73b9d8d362d2e1f5ec28fd54029219f',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
