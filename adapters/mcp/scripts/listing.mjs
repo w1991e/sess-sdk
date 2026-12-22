@@ -427,7 +427,13 @@ const hintLine = (t) => {
   if (a.destructiveHint) notes.push('cannot be undone');
   if (a.idempotentHint) notes.push('safe to repeat');
   // A tool listed only on a connection holding its own permission says so (signed 2026-12-15).
-  const listed = t.listedWith ? `; listed only where the connection allows \`${t.listedWith}\`` : '';
+  // sess_verify has no scope of its own but is listed only where the connection can check a
+  // receipt (src/tools.ts listedTools, `verifying`); its line says so in the signed wording.
+  const listed = t.listedWith
+    ? `; listed only where the connection allows \`${t.listedWith}\``
+    : t.name === 'sess_verify'
+      ? '; listed only where your Sess connection offers it'
+      : '';
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
 
