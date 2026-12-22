@@ -282,7 +282,7 @@ export function buildItems(input: ItemsInput, at: string): ItemsComponent {
       reference === undefined
         ? detail
         : text(
-            detail === undefined ? reference : `${detail}, ${reference}`,
+            detail === undefined ? reference : `${detail} · ${reference}`,
             `${p}/detail`,
             ITEMS_LIMITS.detail,
           );
