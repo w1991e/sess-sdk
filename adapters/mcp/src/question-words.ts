@@ -11,16 +11,14 @@
 
 /** Proposed. One plain clause for each value of `question_unavailable` and `response_unavailable`. */
 const ANSWER_REASONS =
-  '"not_available": Sess did not return the exchange to this connection and gives no reason; ' +
+  '"not_available": Sess did not return the exchange or its answer to this connection and gives no reason; ' +
   '"unreadable_now": a read failed on this call, and a later call may return it; ' +
-  '"not_representable": what Sess holds cannot be shown in this form, and a later call gives the same';
-/** Proposed. The four, for `question_unavailable` and the description (`too_large` is the question's only). */
+  '"not_representable": what Sess holds cannot be shown in this form, and a later call gives the same; ' +
+  '"not_verified": the answer Sess returned for this completed exchange differs from the one it completed with, or its receipt did not pass the check again or could not be checked here; tell your owner';
+/** Proposed. The five, for `question_unavailable` and the description (`too_large` is the question's only). */
 const REASONS = `${ANSWER_REASONS}; "too_large": the question is over 32 KiB and is not returned in part.`;
 
-/**
- * Proposed for option 1 of the decision on a completed read (the answer returned again, as built);
- * unsigned until that decision. Under option 2 this sentence leaves the description.
- */
+/** Proposed. sess_response's sentence on a completed exchange's answer. */
 export const COMPLETED_ANSWER_RULE =
   'A completed exchange’s answer is returned again only when Sess returns it and its receipt checks again; its state stays "completed": it is finished, so report it and do not act on it a second time.';
 
@@ -35,13 +33,6 @@ export const QUESTION_RULE =
 /** Proposed. sess_complete's description sentence for its result. */
 export const COMPLETE_QUESTION_LINE =
   'The completed result returns the answer when it could be read and its receipt checked again, and the question it was given to; when either is missing, response_unavailable or question_unavailable says why, as in sess_response.';
-
-/**
- * Proposed. A completed exchange's saved answer that Sess returns but that does not match the
- * saved one, or whose receipt does not verify again: refused, nothing returned, nothing changed.
- */
-export const COMPLETED_ANSWER_REFUSED_LINE =
-  'The answer of this completed exchange did not pass its Sess receipt check again. It was not returned, and nothing was changed. Tell your owner.';
 
 /** Proposed. The result's lines. */
 export const QUESTION_RESULT = Object.freeze({

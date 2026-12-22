@@ -121,8 +121,8 @@ const RATING_LINE = [
  * sess_complete's for a private completion, gain `interaction.question` (the answer's own revision:
  * its title, description, field labels with the chosen options' labels, and the buttons with the one
  * pressed; body text and record rows left out; at most 32 KiB of JSON) or null with
- * `interaction.question_unavailable` (`not_available`, `unreadable_now`, `not_representable` or
- * `too_large`); a completed exchange's read and a private completion also return the answer
+ * `interaction.question_unavailable` (`not_available`, `unreadable_now`, `not_representable`,
+ * `not_verified` or `too_large`); a completed exchange's read and a private completion also return the answer
  * (`interaction.response`) or, on a completed read that could not return it,
  * `interaction.response_unavailable` (the same values but `too_large`). sess_response's and sess_complete's descriptions gain their
  * sentences. Every input schema, sess_response's `recent` and the other tools are unchanged except

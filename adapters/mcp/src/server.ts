@@ -327,7 +327,7 @@ export function buildToolServer({
           const parsed = parseCompleteToolArgs(raw);
           // close_group: the group's early close, its note first, then the same JSON result.
           if ('kind' in parsed) return noted(await adapter.closeGroup(parsed));
-          return success(await adapter.complete(parsed));
+          return success(await adapter.complete(parsed, signal));
         }
       }
     } catch (error) {

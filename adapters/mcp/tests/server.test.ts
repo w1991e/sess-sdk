@@ -538,6 +538,8 @@ describe('MCP server', () => {
     // version. Without the question each of them hashes to its /10 pin above with /10 in its meta:
     // only sess_response's and sess_complete's results change, by `question` and
     // `question_unavailable`; every other tool changes only by the version its meta names.
+    // Renewed again for the review repair: `not_verified` joins both reason enums (and the result
+    // lines that name them).
     expect({
       ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true }),
       ...hashes(TOOL_SCHEMA_VERSION, {}, later),
@@ -546,9 +548,9 @@ describe('MCP server', () => {
       ]).sess_verify,
     }).toEqual({
       sess_request: '5ac3dca9cbd21affd2fed2a111663990b939f04e70fb6a4bdeaf8a8848e60352',
-      sess_response: 'dabaefab1f0deded25d7d0a50f5655c57d4f677d3a090216abe59504b3a74d5c',
+      sess_response: 'f7b3ddcd0a8adb184f01614bc4d5ddcce2a4a8c922310c50af6eec564330312b',
       sess_publish: '708872a0e964d15c2389b109668a0a01092b03fd45e983f0f7c01e3a6bf91867',
-      sess_complete: 'dd934545efe1ce91c54c045729f261892d0728336e9273dcf833a28ce24ecad7',
+      sess_complete: 'f94d2b4506c510e5f0b7e7e51bad5ef75140d0debb378d0f193ef8450e159931',
       sess_ask: 'bc51cbd54820ec9300f80e2e97843d8220860cf7d6646590ae3ace1ee48579a3',
       sess_inbox: '4e096f41bb632c9508e45e40f8b7cfab99632a0660704c3f7accbe198d64fb2f',
       sess_answer: '940d2f13f70f2b72587333aa31d251a4b1baf92d5c431f23dd0183e6022381a9',
@@ -630,12 +632,13 @@ describe('MCP server', () => {
     const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
     // Changed expectation (sess-mcp-tools/11, unreleased): sess_response's and
     // sess_complete's pins are renewed for the PROPOSED, unsigned sentences of question-words.ts
-    // (QUESTION_RULE, COMPLETE_QUESTION_LINE). Renew them again with the signed text. Before them,
+    // (QUESTION_RULE, COMPLETE_QUESTION_LINE); sess_response's renewed again for the review repair
+    // (the "not_verified" clause and "or its answer"). Renew them again with the signed text. Before them,
     // sess_response's was 340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034 and
     // sess_complete's fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6.
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
-      sess_response: '64bad31d2fd9fb89d891a8cc0fee0664b4f37b84d6f90b5a04667fe1b728472f',
+      sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
       sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
       sess_ask: 'd153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda',

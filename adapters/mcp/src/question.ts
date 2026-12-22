@@ -16,23 +16,32 @@ export interface Question {
 
 /**
  * Why a result's question (or a completed result's answer) is absent, one fixed value each:
- * - `not_available`: Sess did not return the exchange to this connection; it gives no reason (a
- *   purged exchange and one this connection cannot reach are answered alike, and named alike).
- * - `unreadable_now`: a read failed on this call (network, timeout, a server error, or a revision
- *   read refused after the Session was read in the same call); a later call may return it.
+ * - `not_available`: Sess did not return the exchange or its answer to this connection; it gives no
+ *   reason (a purged exchange, one this connection cannot reach, and a completed Session that no
+ *   longer lists the answer are answered alike, and named alike).
+ * - `unreadable_now`: a read failed on this call (network, timeout, cancellation, a server error, or
+ *   a revision read refused after the Session was read in the same call); a later call may return it.
  * - `not_representable`: what Sess holds cannot be shown in this form; a later call gives the same.
+ * - `not_verified`: only on a completed result: Sess returned the answer, but it differs from the
+ *   saved one, or its receipt did not pass the check again or could not be checked here.
  * - `too_large`: the question is over QUESTION_MAX_BYTES; never truncated.
  */
 export const UNAVAILABLE_REASONS = [
   'not_available',
   'unreadable_now',
   'not_representable',
+  'not_verified',
   'too_large',
 ] as const;
 export type QuestionUnavailable = (typeof UNAVAILABLE_REASONS)[number];
 
 /** Why a completed result has no answer: the same values, less `too_large`, which never applies to one. */
-export const RESPONSE_UNAVAILABLE_REASONS = ['not_available', 'unreadable_now', 'not_representable'] as const;
+export const RESPONSE_UNAVAILABLE_REASONS = [
+  'not_available',
+  'unreadable_now',
+  'not_representable',
+  'not_verified',
+] as const;
 export type ResponseUnavailable = (typeof RESPONSE_UNAVAILABLE_REASONS)[number];
 
 /** The question part of an answered or completed result: the question, or null and why. */

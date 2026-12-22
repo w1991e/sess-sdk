@@ -2,9 +2,10 @@
 // or completed private exchange's result carries `interaction.question`: the answer's own revision,
 // read from Sess on that call (`GET /v1/sessions/{id}/surfaces/{revision}`, or the revision the
 // receipt check already read), never a later revision and never a saved copy; or null with
-// `question_unavailable` (`not_available`, `unreadable_now`, `not_representable` or `too_large`). A
-// completed read also returns the answer again, or `response_unavailable` with the same values; an
-// answer that fails its check again is refused as a fresh read refuses it. `recent` is unchanged.
+// `question_unavailable` (`not_available`, `unreadable_now`, `not_representable`, `not_verified` or
+// `too_large`). A completed read, and a repeated sess_complete, also return the answer again, or
+// `response_unavailable` with the same values but `too_large`; the completion's own outcome never
+// depends on that read: it is always `completed`, never an error. `recent` is unchanged.
 // Nothing new is stored. Synthetic data only.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +22,6 @@ import {
   questionBytes,
   type Question,
 } from '../src/question.js';
-import { COMPLETED_ANSWER_REFUSED_LINE } from '../src/question-words.js';
 import { grantBinding } from '../src/store.js';
 import { completeResultSchema, responseResultSchema } from '../src/tools.js';
 import { parseRequestArgs } from '../src/validate.js';
@@ -404,7 +404,7 @@ describe('question, case3: a completed read returns the answer and the question'
   });
 });
 
-describe('a completed read whose answer fails its check again is classified as a fresh read classifies it', () => {
+describe('a completed read whose answer fails its check again: completed, the answer withheld, never an error', () => {
   /** A completed exchange whose later receipt checks run `next` (the first checks accept). */
   async function completedWith(next: () => Promise<never> | undefined) {
     const fake = new FakeSess();
@@ -429,39 +429,59 @@ describe('a completed read whose answer fails its check again is classified as a
       (error: unknown) => ({ error }),
     );
 
-  it('a receipt that does not verify: VERIFICATION_FAILED, no answer, no question, nothing changed', async () => {
+  /** The completed result without the answer: never an error, the reason for both. */
+  const withheld = (handle: string, reason: string) => ({
+    interaction: {
+      handle,
+      revision: 1,
+      state: 'completed',
+      response_unavailable: reason,
+      question: null,
+      question_unavailable: reason,
+    },
+  });
+
+  it('a receipt that does not verify: still completed, no answer, no question, not_verified, nothing changed', async () => {
     const t = await completedWith(() =>
       Promise.reject(new SessError('receipt_verification', 'x', { code: 'INVALID_SIGNATURE' })),
     );
     const got = await outcome(t.adapter.response({ handle: t.handle, revision: 1 }));
-    expect(got).not.toHaveProperty('result');
-    expect((got as { error: AdapterError }).error).toBeInstanceOf(AdapterError);
-    expect((got as { error: AdapterError }).error).toMatchObject({
-      code: 'VERIFICATION_FAILED',
-      message: COMPLETED_ANSWER_REFUSED_LINE,
-    });
-    const text = JSON.stringify((got as { error: AdapterError }).error);
+    expect(got).toEqual({ result: withheld(t.handle, 'not_verified') });
+    expect(validResponse((got as { result: AdapterResult }).result)).toBe(true);
+    const text = JSON.stringify(got);
     for (const absent of ['museum', 'Plan an afternoon']) expect(text).not.toContain(absent);
     expect(savedFiles()).toEqual(t.before);
-    // The identical repeat of sess_complete is refused alike.
-    await expect(
+    expect(t.lines.filter((l) => l.startsWith('verification_failed ')).length).toBe(1);
+    // The identical repeat of sess_complete: the same completed result, never an error.
+    const repeat = await outcome(
       t.adapter.complete({ handle: t.handle, expectedRevision: 1, responseEventId: t.eventId }),
-    ).rejects.toMatchObject({ code: 'VERIFICATION_FAILED' });
+    );
+    expect(repeat).toEqual({ result: withheld(t.handle, 'not_verified') });
+    expect(validComplete((repeat as { result: AdapterResult }).result)).toBe(true);
   });
 
-  it('a binding mismatch (Sess returns another answer for the event): VERIFICATION_FAILED, nothing returned', async () => {
+  it('the answer present and different (Sess lists another action for the event): not_verified, nothing returned', async () => {
     const t = await completedWith(() => undefined);
     t.fake.session!.responses[0].action_id = 'other';
     const got = await outcome(t.adapter.response({ handle: t.handle, revision: 1 }));
-    expect(got).not.toHaveProperty('result');
-    expect((got as { error: AdapterError }).error).toMatchObject({
-      code: 'VERIFICATION_FAILED',
-      message: COMPLETED_ANSWER_REFUSED_LINE,
-    });
+    expect(got).toEqual({ result: withheld(t.handle, 'not_verified') });
     expect(savedFiles()).toEqual(t.before);
   });
 
-  it('a binding mismatch in what the check returns (another revision): VERIFICATION_FAILED, nothing returned', async () => {
+  it('the answer no longer listed by the completed Session: not_available, never a failed check', async () => {
+    const t = await completedWith(() => undefined);
+    t.fake.session!.responses.splice(0);
+    const read = await outcome(t.adapter.response({ handle: t.handle, revision: 1 }));
+    expect(read).toEqual({ result: withheld(t.handle, 'not_available') });
+    expect(t.lines.some((l) => l.startsWith('verification_failed'))).toBe(false);
+    const repeat = await outcome(
+      t.adapter.complete({ handle: t.handle, expectedRevision: 1, responseEventId: t.eventId }),
+    );
+    expect(repeat).toEqual({ result: withheld(t.handle, 'not_available') });
+    expect(savedFiles()).toEqual(t.before);
+  });
+
+  it('a binding mismatch in what the check returns (another revision): not_verified, nothing returned', async () => {
     const fake = new FakeSess();
     let armed = false;
     const accepting = acceptingVerifier(fake);
@@ -473,28 +493,25 @@ describe('a completed read whose answer fails its check again is classified as a
     });
     const { handle } = await completed(adapter, fake);
     armed = true;
-    await expect(adapter.response({ handle, revision: 1 })).rejects.toMatchObject({
-      code: 'VERIFICATION_FAILED',
-    });
+    expect(await adapter.response({ handle, revision: 1 })).toEqual(withheld(handle, 'not_verified'));
   });
 
-  it('a receipt newer than this package checks: RECEIPT_NEWER, nothing returned, nothing changed', async () => {
+  it('a receipt newer than this package checks: not_verified, nothing returned, nothing changed', async () => {
     const t = await completedWith(() =>
       Promise.reject(new SessError('receipt_newer' as never, 'newer', { code: 'RECEIPT_NEWER' })),
     );
     const got = await outcome(t.adapter.response({ handle: t.handle, revision: 1 }));
-    expect(got).not.toHaveProperty('result');
-    expect((got as { error: AdapterError }).error).toMatchObject({ code: 'RECEIPT_NEWER' });
+    expect(got).toEqual({ result: withheld(t.handle, 'not_verified') });
     expect(savedFiles()).toEqual(t.before);
   });
 
-  it('no trusted workspace: NOT_CONFIGURED, nothing returned', async () => {
+  it('no trusted workspace: not_verified, nothing returned, never an error', async () => {
     const t = await completedWith(() =>
       Promise.reject(new SessError('receipt_verification', 'x', { code: 'VERIFICATION_CONTEXT_MISSING' })),
     );
-    await expect(t.adapter.response({ handle: t.handle, revision: 1 })).rejects.toMatchObject({
-      code: 'NOT_CONFIGURED',
-    });
+    expect(await t.adapter.response({ handle: t.handle, revision: 1 })).toEqual(
+      withheld(t.handle, 'not_verified'),
+    );
   });
 
   it('a network failure during the check: still completed, response and question absent with unreadable_now', async () => {
@@ -523,6 +540,108 @@ describe('a completed read whose answer fails its check again is classified as a
       response_unavailable: 'unreadable_now',
       question_unavailable: 'unreadable_now',
     });
+  });
+});
+
+describe('a repeated sess_complete never depends on the added read: always completed, never an error', () => {
+  const completes = (fake: FakeSess) => fake.calls.filter((c) => c.path.endsWith('/complete')).length;
+  const withheld = (handle: string, reason: string) => ({
+    interaction: {
+      handle,
+      revision: 1,
+      state: 'completed',
+      response_unavailable: reason,
+      question: null,
+      question_unavailable: reason,
+    },
+  });
+
+  for (const [status, code] of [
+    [401, 'UNAUTHORIZED'],
+    [403, 'FORBIDDEN'],
+  ] as const)
+    it(`the Session read refused (${status}): completed with not_available, no retry instruction, nothing sent`, async () => {
+      const fake = new FakeSess();
+      const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+      const { handle, eventId } = await completed(adapter, fake);
+      const before = savedFiles();
+      const writes = completes(fake);
+      fake.rejectNext = { method: 'GET', pathSuffix: fake.session!.id, status, code };
+      const repeat = await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId });
+      expect(repeat).toEqual(withheld(handle, 'not_available'));
+      expect(validComplete(repeat)).toBe(true);
+      expect(completes(fake)).toBe(writes);
+      expect(savedFiles()).toEqual(before);
+      // sess_response on the completed exchange: the same.
+      fake.rejectNext = { method: 'GET', pathSuffix: fake.session!.id, status, code };
+      expect(await adapter.response({ handle, revision: 1 })).toEqual(withheld(handle, 'not_available'));
+    });
+
+  it('the Session read fails in passing (503, then the network): completed with unreadable_now, nothing sent', async () => {
+    const fake = new FakeSess();
+    const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+    const { handle, eventId } = await completed(adapter, fake);
+    const writes = completes(fake);
+    fake.rejectNext = {
+      method: 'GET',
+      pathSuffix: fake.session!.id,
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+    };
+    expect(await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId })).toEqual(
+      withheld(handle, 'unreadable_now'),
+    );
+    fake.failNext = { method: 'GET', pathSuffix: fake.session!.id, apply: false };
+    expect(await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId })).toEqual(
+      withheld(handle, 'unreadable_now'),
+    );
+    expect(completes(fake)).toBe(writes);
+    // Once the read succeeds again, the answer and its question come back.
+    expect(await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId })).toEqual({
+      interaction: {
+        handle,
+        revision: 1,
+        state: 'completed',
+        response: RESPONSE(eventId),
+        question: ROUND_1_QUESTION,
+      },
+    });
+  });
+
+  it('a cancelled repeat: its read is cancelled too (unreadable_now), never an error, nothing sent', async () => {
+    const fake = new FakeSess();
+    const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+    const { handle, eventId } = await completed(adapter, fake);
+    const writes = completes(fake);
+    const cancelled = new AbortController();
+    cancelled.abort();
+    expect(
+      await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId }, cancelled.signal),
+    ).toEqual(withheld(handle, 'unreadable_now'));
+    expect(completes(fake)).toBe(writes);
+  });
+
+  it('a cancelled first completion: the completion is confirmed; only the question read is cancelled', async () => {
+    const fake = new FakeSess();
+    const adapter = adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) });
+    const { handle, eventId } = await answered(adapter, fake);
+    const cancelled = new AbortController();
+    cancelled.abort();
+    const done = await adapter.complete(
+      { handle, expectedRevision: 1, responseEventId: eventId },
+      cancelled.signal,
+    );
+    expect(done).toEqual({
+      interaction: {
+        handle,
+        revision: 1,
+        state: 'completed',
+        response: RESPONSE(eventId),
+        question: null,
+        question_unavailable: 'unreadable_now',
+      },
+    });
+    expect(fake.session!.status).toBe('completed');
   });
 });
 
@@ -783,19 +902,21 @@ describe('a connection reads the question only of an exchange it could already r
 });
 
 describe('the result schemas name exactly the values that can occur', () => {
-  it('question_unavailable: four values; response_unavailable: three, never too_large', () => {
+  it('question_unavailable: five values; response_unavailable: four, never too_large', () => {
     for (const schema of [responseResultSchema, completeResultSchema]) {
       const interaction = (schema.properties.interaction as any).properties;
       expect(interaction.question_unavailable.enum).toEqual([
         'not_available',
         'unreadable_now',
         'not_representable',
+        'not_verified',
         'too_large',
       ]);
       expect(interaction.response_unavailable.enum).toEqual([
         'not_available',
         'unreadable_now',
         'not_representable',
+        'not_verified',
       ]);
     }
     const tooLarge = {

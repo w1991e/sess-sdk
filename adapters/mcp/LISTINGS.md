@@ -442,7 +442,9 @@ and nothing here has been accepted by it.
 The bundle `listings/plugin/` at 0.13.0, `package.json`'s version, naming the connector
 `@sess.si/mcp` 0.13.0, the first bidirectional plugin bundle version: the first submission is
 bidirectional. The bundle holds Claude's manifest, four skills and no hooks,
-commands or agents. Its tag moves only when production runs 0.13.0. Before the tag moves:
+commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet;
+until then a review in progress is of the bundle already submitted. Its tag moves only when
+production runs 0.13.0. Before the tag moves:
 
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes
    `tests/plugin-skills.test.ts`, every JSON example in a skill against the connector's validator.

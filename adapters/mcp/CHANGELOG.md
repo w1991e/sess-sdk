@@ -14,14 +14,16 @@ This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
   record rows are left out. It is read from Sess on that call, never from a saved copy, and is at
   most 32 KiB of JSON.
 - When the question cannot be returned, `question` is `null` and `question_unavailable` says why:
-  `not_available`, `unreadable_now`, `not_representable` or `too_large`. A question that cannot be
-  read never fails the call.
+  `not_available`, `unreadable_now`, `not_representable`, `not_verified` or `too_large`. A
+  question that cannot be read never fails the call.
 - `sess_response` on a completed exchange, and a repeated `sess_complete`, now return the answer
-  again (`interaction.response`) when Sess still returns it and its receipt checks again; the state
-  stays `completed`. When it cannot be returned, `response_unavailable` says why: `not_available`,
-  `unreadable_now` or `not_representable`. An answer that does not pass its receipt check again is
-  refused and nothing changes. The connector still keeps no answer data once an exchange is
-  completed.
+  again (`interaction.response`) when Sess still returns it and its receipt checks again. The state
+  is always `completed`, and these calls never fail because of this read. When the answer is not
+  returned, `response_unavailable` says why: `not_available` (Sess did not return the exchange or
+  no longer lists the answer), `unreadable_now`, `not_representable`, or `not_verified` (the answer
+  Sess returned differs from the one the exchange completed with, or its receipt did not pass the
+  check again or could not be checked here). Nothing changes in any of these cases. The connector
+  still keeps no answer data once an exchange is completed.
 - Every request this adds is a read. Nothing is published, completed or answered again.
 
 ## 0.12.1
