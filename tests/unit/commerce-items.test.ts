@@ -97,7 +97,8 @@ describe('items()', () => {
       ],
       lines: [{ label: 'GST 5%', amount: 22562, role: 'tax' }],
     });
-    // The runtime's INVOICE fixture, member for member.
+    // The runtime's INVOICE fixture, member for member, but for the signed joiner: the SDK joins a
+    // detail and its reference with a comma, "{detail}, {reference}" (L-592).
     expect(component).toEqual({
       type: 'items',
       label: 'Invoice 2041',
@@ -105,7 +106,7 @@ describe('items()', () => {
       rows: [
         { name: 'Design retainer, October', amount: 420000 },
         { name: 'Revisions, landing page v3', detail: '3 × $150.00', amount: 45000 },
-        { name: 'Stock photography licence', detail: '2 × $49.99 · SKU STK-88213-A', amount: 9998 },
+        { name: 'Stock photography licence', detail: '2 × $49.99, SKU STK-88213-A', amount: 9998 },
         { name: 'Early-payment discount', detail: 'Paid within 10 days', amount: -23750 },
       ],
       totals: [
@@ -330,13 +331,13 @@ describe('items() limits: the boundary is accepted, one over is refused, never t
   it('a reference joins the detail line and counts toward its 160', () => {
     const ok = items({
       currency: 'USD',
-      rows: [{ name: 'A', detail: 'x'.repeat(100), reference: 'R'.repeat(57), amount: 1 }],
+      rows: [{ name: 'A', detail: 'x'.repeat(100), reference: 'R'.repeat(58), amount: 1 }],
     });
-    expect(ok.rows[0]?.detail).toHaveLength(160);
+    expect(ok.rows[0]?.detail).toHaveLength(160); // 100 + ", " + 58
     const e = refusal(() =>
       items({
         currency: 'USD',
-        rows: [{ name: 'A', detail: 'x'.repeat(100), reference: 'R'.repeat(58), amount: 1 }],
+        rows: [{ name: 'A', detail: 'x'.repeat(100), reference: 'R'.repeat(59), amount: 1 }],
       }),
     );
     expect([e.field, e.limit, e.length]).toEqual(['/rows/0/detail', 160, 161]);

@@ -31,7 +31,7 @@ const slot = (id: string, temp: number) => ({
   temp,
   rain: 0,
   wind: 3,
-  line: `${temp} °C · dry · wind 3 m/s`,
+  line: `${temp} °C, dry, wind 3 m/s`,
 });
 
 /** The workflow on the real SDK against the synthetic server, SDK retries off so a lost reply surfaces. */
@@ -100,7 +100,7 @@ describe(
       await flow.call('sess_response', { session_id, revision: 2 });
       expect(await flow.call('sess_complete', { session_id })).toMatchObject({
         status: 'completed',
-        weather: '18 °C · dry · wind 3 m/s',
+        weather: '18 °C, dry, wind 3 m/s',
       });
     });
 

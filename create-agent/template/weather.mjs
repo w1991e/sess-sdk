@@ -132,7 +132,7 @@ function summarize(forecast, date, zone) {
     const [lo, hi] = [Math.round(Math.min(...temps)), Math.round(Math.max(...temps))];
     const temp = temps.reduce((a, b) => a + b, 0) / temps.length;
     const wet = rain < 0.2 ? 'dry' : `rain ${rain.toFixed(1)} mm`;
-    const line = `${lo === hi ? lo : `${lo}–${hi}`} °C · ${wet} · wind ${Math.round(wind)} m/s`;
+    const line = `${lo === hi ? lo : `${lo}–${hi}`} °C, ${wet}, wind${Math.round(wind)} m/s`;
     return { id, name, covered: true, temp, rain, wind, line };
   });
 }
