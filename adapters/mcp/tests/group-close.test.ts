@@ -13,11 +13,14 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Sess, SessError, type SessOptions } from '@sess.si/sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  CLOSE_GROUP_DESCRIPTION,
   CLOSE_GROUP_MESSAGES,
   COMPLETE_DESCRIPTION,
+  COMPLETE_PRIVATE_DESCRIPTION,
   COMPLETE_TITLE,
   closeGroupNote,
 } from '../src/close-words.js';
+import { COMPLETE_QUESTION_LINE } from '../src/question-words.js';
 import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import { sdkClient, type AskCloseRecord, type AskOperations, type AskPage } from '../src/operations.js';
 import { createSessMcpServer } from '../src/server.js';
@@ -119,7 +122,12 @@ describe('sess_complete close_group: the tool as a host reads it', () => {
   const tool = TOOLS.find((t) => t.name === 'sess_complete')!;
 
   it('describes the group close after the signed private sentences: clear owner intent, and what happens to those still answering', () => {
-    expect(tool.description).toBe(COMPLETE_DESCRIPTION);
+    // Changed expectation (sess-mcp-tools/11): the proposed question line follows the signed
+    // private sentences; the group paragraph after them is unchanged.
+    expect(tool.description).toBe(
+      `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`,
+    );
+    expect(COMPLETE_DESCRIPTION).toBe(`${COMPLETE_PRIVATE_DESCRIPTION}\n\n${CLOSE_GROUP_DESCRIPTION}`);
     expect(tool.description).toMatch(/^Required once you are done with the person’s answer/);
     expect(tool.description).toContain('only when your owner clearly asks you to close the group now');
     // Changed expectation (the signed wording of 19 December 2026): was "people who started but

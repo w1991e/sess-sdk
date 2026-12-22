@@ -50,7 +50,14 @@ import {
   RECEIPTS_VERIFIABLE_HERE_LINE,
 } from './receipt-words.js';
 import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, UTC_INSTANT } from './receipts.js';
-import { CLOSE_GROUP_FIELD_LINES as CG, COMPLETE_DESCRIPTION, COMPLETE_TITLE } from './close-words.js';
+import {
+  CLOSE_GROUP_DESCRIPTION,
+  CLOSE_GROUP_FIELD_LINES as CG,
+  COMPLETE_PRIVATE_DESCRIPTION,
+  COMPLETE_TITLE,
+} from './close-words.js';
+import { COMPLETE_QUESTION_LINE, QUESTION_RESULT, QUESTION_RULE } from './question-words.js';
+import { QUESTION_BOUNDS, RESPONSE_UNAVAILABLE_REASONS, UNAVAILABLE_REASONS } from './question.js';
 import { CURSOR_ARGUMENT, RECENT_ARGUMENT, RECENT_RESULT, RECENT_RULE } from './recent-words.js';
 import { RECENT_PAGE_SIZE } from './store.js';
 
@@ -109,8 +116,22 @@ const RATING_LINE = [
  * Also in it: sess_response's `recent` selector (with `cursor`) and its `recent` result, this
  * connection's exchanges and group Asks from its own handle store, metadata only, each with its
  * `cached_state`; sess_response stays read-only and idempotent.
+ * sess-mcp-tools/11 (unreleased): the question returned with a recovered answer.
+ * sess_response's result for a private exchange in state `answered` or `completed`, and
+ * sess_complete's for a private completion, gain `interaction.question` (the answer's own revision:
+ * its title, description, field labels with the chosen options' labels, and the buttons with the one
+ * pressed; body text and record rows left out; at most 32 KiB of JSON) or null with
+ * `interaction.question_unavailable` (`not_available`, `unreadable_now`, `not_representable`,
+ * `not_verified` or `too_large`); a completed exchange's read and a private completion also return the answer
+ * (`interaction.response`) or, on a completed read that could not return it,
+ * `interaction.response_unavailable` (the same values but `too_large`). sess_response's and sess_complete's descriptions gain their
+ * sentences. Every input schema, sess_response's `recent` and the other tools are unchanged except
+ * for the version their meta names.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/10';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/11';
+
+/** sess_complete's description: the signed private sentences, the question's line, the group paragraph. */
+export const COMPLETE_TOOL_DESCRIPTION = `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`;
 export const TOOL_NAMES = [
   'sess_request',
   'sess_response',
@@ -664,6 +685,73 @@ export const askResultSchema = {
 };
 
 /**
+ * The question returned with an answer (sess-mcp-tools/11): the answer's own revision, bounded by
+ * what Sess stores (question.ts QUESTION_BOUNDS), or null with the reason.
+ */
+const questionSchema = {
+  type: ['object', 'null'],
+  description: QUESTION_RESULT.question,
+  additionalProperties: false,
+  required: ['revision', 'title', 'fields', 'actions'],
+  properties: {
+    revision: { type: 'integer', minimum: 1 },
+    title: { type: 'string', minLength: 1, maxLength: QUESTION_BOUNDS.title },
+    description: { type: 'string', maxLength: QUESTION_BOUNDS.description },
+    fields: {
+      type: 'array',
+      maxItems: QUESTION_BOUNDS.fields,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'label'],
+        properties: {
+          name: { type: 'string', maxLength: 64 },
+          label: { type: 'string', maxLength: QUESTION_BOUNDS.fieldLabel },
+          chosen: {
+            type: 'array',
+            maxItems: QUESTION_BOUNDS.options,
+            items: { type: 'string', maxLength: QUESTION_BOUNDS.optionLabel },
+            description: QUESTION_RESULT.chosen,
+          },
+        },
+      },
+    },
+    actions: {
+      type: 'array',
+      minItems: 1,
+      maxItems: QUESTION_BOUNDS.actions,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'label', 'pressed'],
+        properties: {
+          id: { type: 'string', maxLength: 64 },
+          label: { type: 'string', maxLength: QUESTION_BOUNDS.actionLabel },
+          pressed: { type: 'boolean', description: QUESTION_RESULT.pressed },
+        },
+      },
+    },
+  },
+};
+
+/** sess_response's and sess_complete's interaction: sess_ask's, with the question (sess-mcp-tools/11). */
+const questionInteractionSchema = {
+  ...askResultSchema.properties.interaction,
+  properties: {
+    ...askResultSchema.properties.interaction.properties,
+    question: questionSchema,
+    question_unavailable: {
+      enum: [...UNAVAILABLE_REASONS],
+      description: QUESTION_RESULT.questionUnavailable,
+    },
+    response_unavailable: {
+      enum: [...RESPONSE_UNAVAILABLE_REASONS],
+      description: QUESTION_RESULT.responseUnavailable,
+    },
+  },
+};
+
+/**
  * sess_complete's result: a private completion as before (`resultSchema`), or after close_group the
  * group's handle with state `closed` (no more answers can come) or `waiting` (it had filled its
  * last place and people who started may still answer), `interaction.ask` with what closed it and
@@ -672,7 +760,7 @@ export const askResultSchema = {
 export const completeResultSchema = {
   ...askResultSchema,
   properties: {
-    ...askResultSchema.properties,
+    interaction: questionInteractionSchema,
     note: { type: 'string', description: CG.note },
   },
 };
@@ -844,7 +932,7 @@ export const responseResultSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    ...askResultSchema.properties,
+    interaction: questionInteractionSchema,
     inbox: inboxSchema,
     view: { enum: ['unread', 'all'] },
     answers: { type: 'array', items: inboxAnswerSchema },
@@ -952,6 +1040,7 @@ export const TOOLS = [
       `${ASK_READ_RULE} ` +
       `${INBOX_READ_RULE} ` +
       `${RECENT_RULE} ` +
+      `${QUESTION_RULE} ` +
       RECEIPT_CHECK,
     // No `required`: a call passes handle and revision, or exactly one of inbox, list_inboxes,
     // check_names and recent (parseResponseQuery refuses anything else before any network call). A top-level
@@ -1037,7 +1126,7 @@ export const TOOLS = [
     // The signed title (close-words.ts), in place of "Finish the Sess exchange" now that closing a
     // group is also this tool's.
     title: COMPLETE_TITLE,
-    description: COMPLETE_DESCRIPTION,
+    description: COMPLETE_TOOL_DESCRIPTION,
     // `required` names only handle: a private completion also needs expected_revision and
     // response_event_id, and close_group takes the handle alone. parseCompleteToolArgs refuses every
     // other combination before anything is read or sent (no top-level oneOf: several hosts refuse

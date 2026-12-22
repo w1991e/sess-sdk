@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.13.0
+
+Prepared, not yet published.
+
+Tool schemas are `sess-mcp-tools/11` (was `sess-mcp-tools/10`). Every input schema is unchanged.
+This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
+
+- `sess_response` on a private exchange in state `answered` or `completed`, and `sess_complete` on
+  a private completion, now return `interaction.question`: the question the answer was given to,
+  at the answer's own revision, as it was shown. It holds the title, the description, each field's
+  label with the labels of the options chosen, and the buttons with the one pressed; body text and
+  record rows are left out. It is read from Sess on that call, never from a saved copy, and is at
+  most 32 KiB of JSON.
+- When the question cannot be returned, `question` is `null` and `question_unavailable` says why:
+  `not_available`, `unreadable_now`, `not_representable`, `not_verified` or `too_large`. A
+  question that cannot be read never fails the call.
+- `sess_response` on a completed exchange, and a repeated `sess_complete`, now return the answer
+  again (`interaction.response`) when Sess still returns it and its receipt checks again. The state
+  is always `completed`, and these calls never fail because of this read. When the answer is not
+  returned, `response_unavailable` says why: `not_available` (Sess did not return the exchange or
+  no longer lists the answer), `unreadable_now`, `not_representable`, or `not_verified` (the answer
+  Sess returned differs from the one the exchange completed with, or its receipt did not pass the
+  check again or could not be checked here). Nothing changes in any of these cases. The connector
+  still keeps no answer data once an exchange is completed.
+- Every request this adds is a read. Nothing is published, completed or answered again.
+
 ## 0.12.1
 
 Tool schemas stay `sess-mcp-tools/10`. This release depends on `@sess.si/sdk` 0.12.0, as 0.12.0

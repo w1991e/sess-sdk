@@ -208,6 +208,9 @@ export const DIAGNOSTIC_EVENTS = [
   'group_closed',
   'group_close_refused',
   'group_close_unknown',
+  // The question returned with an answer (sess-mcp-tools/11): why it is null, and the code; never
+  // its text, an ID or a handle.
+  'question_unavailable',
 ] as const;
 export type DiagnosticEvent = (typeof DIAGNOSTIC_EVENTS)[number];
 

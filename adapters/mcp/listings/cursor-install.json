@@ -14,15 +14,15 @@
     {
       "name": "sess",
       "transport": "stdio",
-      "status": "published",
+      "status": "unpublished",
       "config": {
         "command": "npx",
-        "args": ["-y", "@sess.si/mcp@0.12.1"],
+        "args": ["-y", "@sess.si/mcp@0.13.0"],
         "env": {
           "SESS_API_KEY": "${env:SESS_API_KEY}"
         }
       },
-      "deeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=sess&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBzZXNzLnNpL21jcEAwLjEyLjEiXSwiZW52Ijp7IlNFU1NfQVBJX0tFWSI6IiR7ZW52OlNFU1NfQVBJX0tFWX0ifX0%3D"
+      "deeplink": "cursor://anysphere.cursor-deeplink/mcp/install?name=sess&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBzZXNzLnNpL21jcEAwLjEzLjAiXSwiZW52Ijp7IlNFU1NfQVBJX0tFWSI6IiR7ZW52OlNFU1NfQVBJX0tFWX0ifX0%3D"
     }
   ]
 }

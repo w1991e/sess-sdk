@@ -9,6 +9,7 @@ import {
   ANSWER_1,
   FakeSess,
   ROUND_1,
+  ROUND_1_QUESTION,
   ROUND_2,
   acceptingVerifier,
   adapterWith,
@@ -200,6 +201,8 @@ describe('sess_response', () => {
         verified: true,
         actorAssurance: 'link_holder',
       },
+      // Changed expectation (sess-mcp-tools/11): the answer comes with its question.
+      question: ROUND_1_QUESTION,
     });
     expect(result.interaction.humanUrl).toBeUndefined();
     expect(records()[0]!.state).toBe('answered');
@@ -363,7 +366,23 @@ describe('sess_complete', () => {
       'REVISION_MISMATCH',
     );
     const done = await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId });
-    expect(done).toEqual({ interaction: { handle, revision: 1, state: 'completed' } });
+    // Changed expectation (sess-mcp-tools/11): the completion returns the answer it was
+    // confirmed from and that answer's question.
+    expect(done).toEqual({
+      interaction: {
+        handle,
+        revision: 1,
+        state: 'completed',
+        response: {
+          eventId,
+          actionId: 'submit',
+          data: ANSWER_1.data,
+          verified: true,
+          actorAssurance: 'link_holder',
+        },
+        question: ROUND_1_QUESTION,
+      },
+    });
     expect(fake.session!.status).toBe('completed');
     const [saved] = records();
     expect(saved.state).toBe('completed');

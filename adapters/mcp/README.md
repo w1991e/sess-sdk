@@ -30,7 +30,7 @@ Or run it on your machine. Put your Sess API key in `SESS_API_KEY` (from your Se
 keys), run this, then start Claude Code from that same terminal. Never paste the key into a chat.
 
 ```sh
-claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.12.1
+claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.13.0
 ```
 
 ## claude.ai
@@ -108,7 +108,7 @@ keys), then use this entry instead. Never paste the key into a chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.12.1"],
+      "args": ["-y", "@sess.si/mcp@0.13.0"],
       "env": { "SESS_API_KEY": "${env:SESS_API_KEY}" }
     }
   }
@@ -121,7 +121,7 @@ Put your Sess API key in `SESS_API_KEY` (from your Sess account, under API keys)
 your terminal:
 
 ```sh
-agy mcp add sess npx -y @sess.si/mcp@0.12.1
+agy mcp add sess npx -y @sess.si/mcp@0.13.0
 ```
 
 Antigravity asks before it uses a Sess tool, usually once or twice the first time. Choose Allow,
@@ -182,7 +182,7 @@ chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.12.1"],
+      "args": ["-y", "@sess.si/mcp@0.13.0"],
       "env": { "SESS_API_KEY": "your Sess API key" }
     }
   }
@@ -201,7 +201,7 @@ https://mcp.sess.si/mcp
 Or add this as a local MCP server in your agent:
 
 ```sh
-npx -y @sess.si/mcp@0.12.1
+npx -y @sess.si/mcp@0.13.0
 ```
 
 Your agent asks before it starts the server. The server reads your Sess API key from the
@@ -264,7 +264,7 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/10`)
+## Tools (`sess-mcp-tools/11`)
 
 | Tool            | Input                                                                                                                                                                                                            | Result `interaction.state`                                                                      |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -328,6 +328,14 @@ read from this server's own records: no link, question or answer, no request to 
 changes. Only the read of the one the person chooses, with its `handle` and `revision`, is current.
 A hosted connection lists only its own work: never another user's, workspace's, agent host's or an
 earlier authorization's. A local server lists its profile's, for the same API origin and key.
+
+In 0.13.0, not yet published: when `sess_response` returns an answer (state `answered` or
+`completed`), or `sess_complete` finishes a private exchange, the result carries
+`interaction.question`, the question as it was shown at the answer's own revision: its title,
+description, field labels with the options chosen, and the buttons with the one pressed. It is read
+from Sess on that call and never saved. When it cannot be returned, `question` is `null` and
+`question_unavailable` says why. Reading a completed exchange returns its answer again only when
+Sess still returns it and its receipt checks again; nothing is sent again.
 
 Since 0.11.0. `sess_answer` reads or answers a Sess link your agent was given: a
 private link, an Ask's link or an inbox's address. With `link` alone it reads the question and sends nothing. With `link`,

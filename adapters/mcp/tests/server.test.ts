@@ -58,7 +58,8 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/10');
+      // Changed expectation: sess-mcp-tools/11.
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/11');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -421,20 +422,46 @@ describe('MCP server', () => {
         },
       } as T;
     };
+    // The question returned with an answer (sess-mcp-tools/11): sess_response's and
+    // sess_complete's interaction gains `question`, `question_unavailable` and
+    // `response_unavailable`. Without exactly those three, every tool hashes to its /10 pin below,
+    // so nothing else of the contract changed.
+    const withoutQuestion = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_response' && name !== 'sess_complete') return tool;
+      const current = tool as Record<string, any>;
+      const interaction = current.outputSchema.properties.interaction;
+      const {
+        question: _question,
+        question_unavailable: _unavailable,
+        response_unavailable: _responseUnavailable,
+        ...properties
+      } = interaction.properties;
+      return {
+        ...current,
+        outputSchema: {
+          ...current.outputSchema,
+          properties: { ...current.outputSchema.properties, interaction: { ...interaction, properties } },
+        },
+      } as T;
+    };
     // Each selector is taken out unless asked for: close_group by default at every version (its
-    // renewed /10 pin is checked on its own below), recent at every version before the current one.
+    // renewed /10 pin is checked on its own below), recent at every version before /10, the
+    // question at every version before the current one.
     // `tools` is the list hashed: the six by default; the catalog's later tools are pinned below.
+    const V10 = 'sess-mcp-tools/10';
     const hashes = (
       version: string,
       {
         closeGroup = false,
-        recent = version === TOOL_SCHEMA_VERSION,
-      }: { closeGroup?: boolean; recent?: boolean } = {},
+        recent = version === TOOL_SCHEMA_VERSION || version === V10,
+        question = version === TOOL_SCHEMA_VERSION,
+      }: { closeGroup?: boolean; recent?: boolean; question?: boolean } = {},
       tools: readonly CatalogEntry['tool'][] = TOOLS,
     ) =>
       Object.fromEntries(
         tools.map(({ name, description: _, ...listed }) => {
-          const withRecent = recent ? listed : withoutRecent(name, listed);
+          const withAnswerQuestion = question ? listed : withoutQuestion(name, listed);
+          const withRecent = recent ? withAnswerQuestion : withoutRecent(name, withAnswerQuestion);
           const pinned = closeGroup ? withRecent : beforeCloseGroup(name, withRecent);
           const current = withoutStartedDescription(asPinned(name, pinned)) as typeof pinned;
           const rest = name in PINNED_TITLES ? { ...current, title: PINNED_TITLES[name]! } : current;
@@ -457,21 +484,23 @@ describe('MCP server', () => {
     // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
     // Renewed within the unreleased sess-mcp-tools/10 for sess_complete's close_group: only
     // sess_complete changes (before it, the pins below, unchanged, still hold for every tool).
-    expect(hashes(TOOL_SCHEMA_VERSION, { closeGroup: true })).toEqual({
-      ...hashes(TOOL_SCHEMA_VERSION),
+    expect(hashes(V10, { closeGroup: true })).toEqual({
+      ...hashes(V10),
       sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
     });
     // Changed expectation (sess_response's `recent`, in the same unreleased version): sess_response's
     // pin is renewed; without the selector it hashes to its earlier /10 pin, so nothing else changed.
-    const contract = hashes(TOOL_SCHEMA_VERSION);
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/10');
-    expect(hashes(TOOL_SCHEMA_VERSION, { recent: false })).toEqual({
+    const contract = hashes(V10);
+    // Changed expectation (sess-mcp-tools/11): the version moves; the pins of /10 above and
+    // below are kept, taken without the question.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/11');
+    expect(hashes(V10, { recent: false })).toEqual({
       ...contract,
       sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
     });
     // The tools as listed, with both selectors: exactly the two renewed pins, each independent of
     // the other selector.
-    expect(hashes(TOOL_SCHEMA_VERSION, { closeGroup: true, recent: true })).toEqual({
+    expect(hashes(V10, { closeGroup: true, recent: true })).toEqual({
       ...contract,
       sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
     });
@@ -493,7 +522,7 @@ describe('MCP server', () => {
     // pinned just after). None of the adjustments above touches them. A different hash is a contract
     // change: renew the pin deliberately, with the sess-mcp-tools version the change needs.
     const later = TOOL_CATALOG.map((e) => e.tool).filter((t) => !(TOOLS as readonly object[]).includes(t));
-    expect(hashes(TOOL_SCHEMA_VERSION, {}, later)).toEqual({
+    expect(hashes(V10, {}, later)).toEqual({
       sess_answer: '5ce6b8ba1d39ee22d94a5a456d30581d8d3728177e3c80035e7093d4ec9fa57d',
       sess_agent: '302bedf2266cef6c7f4169817a09994a47873f7f09d7a2594fc89cebf94b5cbc',
       sess_invoke: '8185cc0635d2c49c05022b989e2494af05670a76ed537b6eb9d25b610360c9e7',
@@ -502,9 +531,35 @@ describe('MCP server', () => {
     });
     // sess_verify as a hosted connection lists it at the default request body bound
     // (DEFAULT_MAX_BODY_BYTES): only its sizes differ from the local declaration.
-    expect(
-      hashes(TOOL_SCHEMA_VERSION, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)]),
-    ).toEqual({ sess_verify: '683fab0845c6efe99ef69b45cd9048f8c31da87e109bddcbb19118ca3e32c648' });
+    expect(hashes(V10, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)])).toEqual({
+      sess_verify: '683fab0845c6efe99ef69b45cd9048f8c31da87e109bddcbb19118ca3e32c648',
+    });
+    // Renewed for sess-mcp-tools/11 (unreleased): every tool as listed, at the current
+    // version. Without the question each of them hashes to its /10 pin above with /10 in its meta:
+    // only sess_response's and sess_complete's results change, by `question` and
+    // `question_unavailable`; every other tool changes only by the version its meta names.
+    // Renewed again for the review repair: `not_verified` joins both reason enums (and the result
+    // lines that name them).
+    expect({
+      ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true }),
+      ...hashes(TOOL_SCHEMA_VERSION, {}, later),
+      hosted_verify: hashes(TOOL_SCHEMA_VERSION, {}, [
+        verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
+      ]).sess_verify,
+    }).toEqual({
+      sess_request: '5ac3dca9cbd21affd2fed2a111663990b939f04e70fb6a4bdeaf8a8848e60352',
+      sess_response: 'f7b3ddcd0a8adb184f01614bc4d5ddcce2a4a8c922310c50af6eec564330312b',
+      sess_publish: '708872a0e964d15c2389b109668a0a01092b03fd45e983f0f7c01e3a6bf91867',
+      sess_complete: 'f94d2b4506c510e5f0b7e7e51bad5ef75140d0debb378d0f193ef8450e159931',
+      sess_ask: 'bc51cbd54820ec9300f80e2e97843d8220860cf7d6646590ae3ace1ee48579a3',
+      sess_inbox: '4e096f41bb632c9508e45e40f8b7cfab99632a0660704c3f7accbe198d64fb2f',
+      sess_answer: '940d2f13f70f2b72587333aa31d251a4b1baf92d5c431f23dd0183e6022381a9',
+      sess_agent: 'a55a552746cec35cd6ae1c1ce40d3fd53b5298337c1d023f2e8a311fe5083b17',
+      sess_invoke: 'df87fb10514d277755c9bffa59c8f132aa4943d7c82f671300d91d83b2c1e005',
+      sess_verify: 'f490163839cfcb3527ebd6f5b7b40105bd03ed5929f6f7ad681bb37d6b717cd9',
+      sess_receipts: 'dea0173c6950c6f8510754dd36431fb4055005dd306e8dc6eefd002fc5458c04',
+      hosted_verify: 'b868e38cadcd9f8dfb515609d28d7a1f978ab5ea34fa6017df4cba71b9c9619f',
+    });
     // Every tool the catalog has is pinned, and nothing else is: the six above and the five later
     // ones, against the full catalog (TOOL_CATALOG: what a hosted connection lists with every scope
     // and option on; any one connection lists a subset of it). A twelfth tool cannot be added
@@ -575,11 +630,17 @@ describe('MCP server', () => {
     // hosted form at the default request body bound (DEFAULT_MAX_BODY_BYTES). Every other
     // description is one constant, listed alike wherever its tool is listed.
     const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+    // Changed expectation (sess-mcp-tools/11, unreleased): sess_response's and
+    // sess_complete's pins are renewed for the PROPOSED, unsigned sentences of question-words.ts
+    // (QUESTION_RULE, COMPLETE_QUESTION_LINE); sess_response's renewed again for the review repair
+    // (the "not_verified" clause and "or its answer"). Renew them again with the signed text. Before them,
+    // sess_response's was 340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034 and
+    // sess_complete's fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6.
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
-      sess_response: '340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034',
+      sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
-      sess_complete: 'fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6',
+      sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
       sess_ask: 'd153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',

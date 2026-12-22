@@ -63,6 +63,13 @@ import {
   type RecentPage,
 } from './store.js';
 import { RECENT_MESSAGES } from './recent-words.js';
+import {
+  buildQuestion,
+  type Question,
+  type QuestionPart,
+  type QuestionUnavailable,
+  type ResponseUnavailable,
+} from './question.js';
 import { bodyDigest, canonicalJson, classifyVerification } from './internal/shared.js';
 import { USER_AGENT } from './user-agent.js';
 import {
@@ -85,7 +92,13 @@ import {
 
 /** The SDK surface this adapter uses. Tests substitute a fake; production uses `Sess`. */
 export interface SessClient {
-  sessions: Pick<Sess['sessions'], 'create' | 'retrieve' | 'waitForResponse' | 'publish' | 'complete'>;
+  sessions: Pick<Sess['sessions'], 'create' | 'retrieve' | 'waitForResponse' | 'publish' | 'complete'> &
+    /**
+     * The read of one stored revision, for the question returned with an answer (sess-mcp-tools/11).
+     * `sdkClient` always wires it; a client without it (a test double) returns that question as
+     * `unreadable_now`.
+     */
+    Partial<Pick<Sess['sessions'], 'retrieveSurface'>>;
   receipts: Pick<Sess['receipts'], 'verifyResponse'>;
   /** The Ask (sess_ask with respondents); `sdkClient` always wires it. */
   respondents?: AskOperations;
@@ -382,6 +395,18 @@ export interface AdapterResult {
     /** When the link stops taking answers (`action_expires_at`), on create. */
     expiresAt?: string;
     response?: VerifiedResponseResult;
+    /**
+     * sess-mcp-tools/11: with state `answered` or `completed` (a private exchange), the question the
+     * answer was given to, at the answer's own revision, read from Sess on this call; null when it
+     * cannot be read, with `question_unavailable` saying why.
+     */
+    question?: Question | null;
+    question_unavailable?: QuestionUnavailable;
+    /**
+     * sess-mcp-tools/11: only on a completed result with no `response`, why it has none (the
+     * values of `question_unavailable` but `too_large`, which never applies to an answer).
+     */
+    response_unavailable?: ResponseUnavailable;
     /** Only for sess_ask with respondents. */
     ask?: AskResult;
   };
@@ -556,6 +581,18 @@ function createdNotSaved(): AdapterError {
   return new AdapterError(
     'CREATED_NOT_SAVED',
     'Sess created the exchange, but this server could not save its record. Do not call sess_request again for this question. Tell your owner: on a server they run, its state folder is the place to check.',
+  );
+}
+
+/**
+ * A failure a later call may not repeat: the network, a timeout, a cancellation, or Sess's 429 or
+ * 5xx. Anything else (a client configuration or protocol fault, another refusal) is not passing.
+ */
+function passingFailure(error: unknown): boolean {
+  if (!(error instanceof SessError)) return false;
+  if (error.kind === 'transport' || error.kind === 'timeout' || error.kind === 'aborted') return true;
+  return (
+    error.kind === 'api' && typeof error.status === 'number' && (error.status === 429 || error.status >= 500)
   );
 }
 
@@ -1086,7 +1123,7 @@ export class SessMcpAdapter {
    * the released data is copied again with no prototype (answerData), so fields named
    * `constructor`, `prototype` or `__proto__` stay ordinary own keys on every read.
    */
-  #answered(record: HandleRecord): AdapterResult {
+  #answered(record: HandleRecord, question: QuestionPart): AdapterResult {
     const answer = record.answer!;
     const data = answerData(answer.data) as JsonObject;
     return {
@@ -1101,8 +1138,182 @@ export class SessMcpAdapter {
           verified: true,
           actorAssurance: 'link_holder',
         },
+        ...question,
       },
     };
+  }
+
+  /**
+   * The question of an answer (sess-mcp-tools/11), from one stored revision as Sess returned it on
+   * this call: the revision must be exactly the answer's own and the Session this exchange's. A body
+   * that is not that, or not within the stored bounds, is `not_representable`; a question over
+   * QUESTION_MAX_BYTES is `too_large`. Nothing is guessed or truncated.
+   */
+  #questionFrom(
+    surface: unknown,
+    sessionId: string,
+    revision: number,
+    answer: { actionId: string; data: Record<string, unknown> },
+  ): QuestionPart {
+    const s = surface as { id?: unknown; revision?: unknown; interaction?: unknown } | null;
+    const built =
+      s !== null && typeof s === 'object' && s.id === sessionId && s.revision === revision
+        ? buildQuestion(revision, s.interaction, answer)
+        : 'not_representable';
+    if (typeof built === 'object') return { question: built };
+    this.#options.diagnostics('question_unavailable', { reason: built, code: 'shape' });
+    return { question: null, question_unavailable: built };
+  }
+
+  /**
+   * Reads the question of an answer with this connection's own client: `GET
+   * /v1/sessions/{id}/surfaces/{revision}` at the answer's own revision, never the latest one. It is
+   * checked by revision number and Session ID only, not against the receipt's hash. It is called
+   * only after this call read (or completed) the Session successfully, so any failure of it, a not
+   * found included, is `unreadable_now`: Sess deletes a Session and its revisions together, so a
+   * missing revision here says nothing about deletion. A failure never fails the call and never
+   * changes the saved record.
+   */
+  async #readQuestion(
+    sessionId: string,
+    revision: number,
+    answer: { actionId: string; data: Record<string, unknown> },
+    signal?: AbortSignal,
+  ): Promise<QuestionPart> {
+    const { client } = await this.#ctx();
+    // A client without the revision read (a test double; sdkClient always wires it) can never read
+    // it: the same on every call, so never `unreadable_now`.
+    if (typeof client.sessions.retrieveSurface !== 'function') {
+      this.#options.diagnostics('question_unavailable', { reason: 'not_representable', code: 'not_wired' });
+      return { question: null, question_unavailable: 'not_representable' };
+    }
+    let read;
+    try {
+      read = await client.sessions.retrieveSurface(sessionId, revision, signal ? { signal } : {});
+    } catch (error) {
+      this.#options.diagnostics('question_unavailable', { reason: 'unreadable_now', code: sessCode(error) });
+      return { question: null, question_unavailable: 'unreadable_now' };
+    }
+    return this.#questionFrom(read.data, sessionId, revision, answer);
+  }
+
+  /**
+   * sess_response on a completed private exchange, and a repeated sess_complete
+   * (sess-mcp-tools/11): the saved answer again and its question, from Sess on this call. The saved
+   * record keeps no answer data after completion, so the answer comes only from a fresh read of the
+   * Session that still holds exactly the completed answer (the same event at the same revision),
+   * fully receipt-verified again; its question is the revision whose `interaction` the SDK's receipt
+   * check verified against the receipt's surface hash. Nothing is written and the state stays
+   * completed. The completion is already confirmed, so this read never fails the call and never
+   * asks for a repeat: every failure is a `completed` result without the answer, with
+   * `response_unavailable` (and the question's value) saying why. The Session read answered not
+   * found, or refused (another 4xx), or a Session that no longer lists the answer: `not_available`
+   * (Sess gives no reason). A network failure, timeout, cancellation, 429 or server error:
+   * `unreadable_now`. A body that cannot be read in this form, or no saved answer identity:
+   * `not_representable`. An answer that Sess returns but that differs from the saved one, or whose
+   * receipt does not verify, is newer than this package checks, or cannot be checked here:
+   * `not_verified`. Never a saved copy.
+   */
+  async #completedRead(record: HandleRecord, signal?: AbortSignal): Promise<AdapterResult> {
+    const { client } = await this.#ctx();
+    const answer = record.answer;
+    const sessionId = record.sessionId;
+    const absent = (reason: ResponseUnavailable, code: string) => {
+      this.#options.diagnostics('question_unavailable', { reason, code });
+      return this.#result(record, 'completed', {
+        response_unavailable: reason,
+        question: null,
+        question_unavailable: reason,
+      });
+    };
+    const refused = (code: string) => {
+      this.#options.diagnostics('verification_failed', { code });
+      return absent('not_verified', code);
+    };
+    /** A failure of a read that is not a receipt check's own verdict. */
+    const readFailed = (error: unknown) => {
+      if (exchangeNotFound(error, EXCHANGE_READS)) return absent('not_available', sessCode(error));
+      if (passingFailure(error)) return absent('unreadable_now', sessCode(error));
+      if (error instanceof SessError && error.kind === 'api') return absent('not_available', sessCode(error));
+      return absent('not_representable', sessCode(error));
+    };
+    // A completed record with no saved answer identity: the same on every call.
+    if (!answer || sessionId === undefined) return absent('not_representable', 'no_answer');
+    const options = signal ? { signal } : {};
+    let response: AcceptedResponse | undefined;
+    try {
+      const current = await client.sessions.retrieve(sessionId, options);
+      const session = current.data;
+      // Not this exchange's completed Session in a form this connector reads: the same on a later
+      // call. A completed Session never reopens.
+      if (
+        session.id !== sessionId ||
+        !('responses' in session) ||
+        !Array.isArray(session.responses) ||
+        session.status !== 'completed'
+      )
+        return absent('not_representable', 'SESSION_SHAPE');
+      // A completed Session never moves on; should a read ever show a later revision, the answer
+      // and its question are still the answer's own revision's, never the later one.
+      response = session.responses.find(
+        (r) => r.event_id === answer.eventId && r.revision === answer.revision,
+      );
+    } catch (error) {
+      return readFailed(error);
+    }
+    // Sess no longer lists the answer: it is not returned, which is no failed check.
+    if (!response) return absent('not_available', 'ANSWER_NOT_LISTED');
+    // Sess lists the answer's event with another action than the saved one: present and different.
+    if (response.action_id !== answer.actionId) return refused('RECORD_BINDING_MISMATCH');
+    let verified;
+    try {
+      verified = await client.receipts.verifyResponse({ sessionId, response }, options);
+    } catch (error) {
+      // Classified exactly as the fresh read classifies it; nothing is recorded or blocked.
+      const verification = classifyVerification(error);
+      if (verification === 'transient') {
+        this.#options.diagnostics('verification_deferred', { code: sessCode(error) });
+        return absent('unreadable_now', sessCode(error));
+      }
+      if (verification === 'configuration') {
+        this.#options.diagnostics('verification_not_configured', { code: sessCode(error) });
+        return absent('not_verified', sessCode(error));
+      }
+      if (verification === 'newer') {
+        this.#options.diagnostics('receipt_newer', { code: sessCode(error) });
+        return absent('not_verified', sessCode(error));
+      }
+      if (verification === 'genuine') return refused(sessCode(error));
+      // The check's own reads, after this call read the Session: a not found among them says
+      // nothing about deletion, so it is a passing failure like the others.
+      if (exchangeNotFound(error, EXCHANGE_READS) || passingFailure(error))
+        return absent('unreadable_now', sessCode(error));
+      return readFailed(error);
+    }
+    const checked = verified.response;
+    if (
+      checked.event_id !== answer.eventId ||
+      checked.revision !== answer.revision ||
+      checked.action_id !== answer.actionId ||
+      checked.actor.assurance !== 'link_holder' ||
+      verified.surface.id !== sessionId ||
+      verified.surface.revision !== answer.revision
+    )
+      return refused('RECORD_BINDING_MISMATCH');
+    const data = answerData(JSON.parse(JSON.stringify(checked.data))) as JsonObject;
+    return this.#result(record, 'completed', {
+      response: {
+        eventId: checked.event_id,
+        actionId: checked.action_id,
+        data,
+        verified: true,
+        actorAssurance: 'link_holder',
+      },
+      ...this.#questionFrom(verified.surface, sessionId, answer.revision, {
+        actionId: checked.action_id,
+        data,
+      }),
+    });
   }
 
   /**
@@ -1824,6 +2035,10 @@ export class SessMcpAdapter {
     const record = await this.#load(store, args.handle);
     if (record.askId !== undefined) return this.#readAsk(record, args.revision, signal);
     if (record.state === 'answered') return this.#releaseCached(record, args.revision, signal);
+    if (record.state === 'completed') {
+      if (args.revision !== record.revision) throw this.#revisionMismatch(record);
+      return this.#completedRead(record, signal);
+    }
     const settled = this.#settledWithoutAnswer(record, args.revision);
     if (settled) return settled;
     const sessionId = record.sessionId!;
@@ -1968,6 +2183,13 @@ export class SessMcpAdapter {
     if (fresh.kind === 'aborted') return await this.#transition(record, 'needs_resume');
     if (fresh.kind === 'progress') return await this.#block(record, fresh.reason);
     const data = answerData(JSON.parse(JSON.stringify(response.data))) as JsonObject;
+    // The question (sess-mcp-tools/11): the revision whose `interaction` the SDK's receipt check just
+    // verified against the receipt's surface hash, which is the answer's own (checked above). No
+    // further request.
+    const question = this.#questionFrom(verified.surface, sessionId, args.revision, {
+      actionId: response.action_id,
+      data,
+    });
     return store.withLock(record.handle, async () => {
       const current = await this.#load(store, record.handle);
       // Same accepted event already saved by a concurrent call; this call made its own fresh read.
@@ -1976,7 +2198,7 @@ export class SessMcpAdapter {
         current.answer?.eventId === response.event_id &&
         current.revision === args.revision
       )
-        return this.#answered(current);
+        return this.#answered(current, question);
       if (
         (current.state !== 'waiting' && current.state !== 'needs_resume') ||
         current.revision !== args.revision
@@ -1996,7 +2218,7 @@ export class SessMcpAdapter {
       });
       await store.save(current);
       this.#options.diagnostics('answered', { revision: args.revision });
-      return this.#answered(current);
+      return this.#answered(current, question);
     });
   }
 
@@ -2104,6 +2326,10 @@ export class SessMcpAdapter {
         true,
       );
     if (fresh.kind === 'progress') return await this.#block(record, fresh.reason);
+    // The question (sess-mcp-tools/11): the answer's own revision, read now and checked by revision
+    // number and Session ID only (not against the receipt's hash); its failure is reported in the
+    // result and never withholds the confirmed answer.
+    const question = await this.#readQuestion(record.sessionId!, revision, answer, signal);
     return store.withLock(record.handle, async () => {
       const current = await this.#load(store, record.handle);
       if (
@@ -2117,7 +2343,7 @@ export class SessMcpAdapter {
           'The exchange changed while this call was running. Call sess_response again.',
         );
       }
-      return this.#answered(current);
+      return this.#answered(current, question);
     });
   }
 
@@ -2200,7 +2426,9 @@ export class SessMcpAdapter {
     operation: 'publish' | 'complete',
     args: CompleteArgs,
     body?: JsonObject,
-  ): Promise<{ record: HandleRecord; pending: PendingMutation } | { done: AdapterResult }> {
+  ): Promise<
+    { record: HandleRecord; pending: PendingMutation } | { done: AdapterResult; completed?: HandleRecord }
+  > {
     const { store } = await this.#ctx();
     return store.withLock(args.handle, async () => {
       const record = await this.#load(store, args.handle);
@@ -2241,7 +2469,7 @@ export class SessMcpAdapter {
             'This answer was already used by a different publish or complete call. Nothing was sent.',
           );
         if (operation === 'complete' && record.state === 'completed')
-          return { done: this.#result(record, 'completed') };
+          return { done: this.#result(record, 'completed'), completed: record };
         if (
           operation === 'publish' &&
           (record.state === 'waiting' || record.state === 'needs_resume') &&
@@ -2339,14 +2567,21 @@ export class SessMcpAdapter {
     );
   }
 
-  async complete(args: CompleteArgs): Promise<AdapterResult> {
+  /**
+   * `signal` cancels only the reads added for the result (the answer and its question); the
+   * completion itself, a write, is never cancelled by it.
+   */
+  async complete(args: CompleteArgs, signal?: AbortSignal): Promise<AdapterResult> {
     const { store, client } = await this.#ctx();
     const prepared = await this.#prepare(
       'complete',
       args,
       args.result !== undefined ? { result: args.result } : undefined,
     );
-    if ('done' in prepared) return prepared.done;
+    // An exact repeat of a confirmed completion: the answer and its question are read again from
+    // Sess (sess-mcp-tools/11), after the lock, exactly as sess_response reads a completed exchange.
+    if ('done' in prepared)
+      return prepared.completed ? this.#completedRead(prepared.completed, signal) : prepared.done;
     const { record, pending } = prepared;
     // The result sent with the completion, if any: Sess returns it on the completed Session, so a
     // completion is confirmed only when the Session carries exactly that result (or none, if none
@@ -2393,9 +2628,9 @@ export class SessMcpAdapter {
       }
     }
     if (!confirmed) return this.#block(record, 'COMPLETE_NOT_CONFIRMED');
-    return store.withLock(record.handle, async () => {
+    const settled = await store.withLock(record.handle, async () => {
       const current = await this.#load(store, record.handle);
-      if (current.state === 'completed') return this.#result(current, 'completed');
+      if (current.state === 'completed') return { kind: 'concurrent' as const, record: current };
       if (current.state !== 'complete_pending')
         throw new AdapterError('INVALID_STATE', 'The exchange changed.');
       current.state = 'completed';
@@ -2410,13 +2645,41 @@ export class SessMcpAdapter {
           ...(pending.body !== undefined ? { bodyDigest: digest(pending.body) } : {}),
         },
       ];
-      current.answer = { ...current.answer!, data: {} };
+      // The answer this completion was confirmed from, kept in memory for this call's result only:
+      // the saved record keeps no answer data once completed, as before.
+      const answer = current.answer!;
+      current.answer = { ...answer, data: {} };
       delete current.pending;
       delete current.humanUrl;
       current.updatedAt = this.#now();
       await store.save(current);
       this.#options.diagnostics('completed', { revision: current.revision });
-      return this.#result(current, 'completed');
+      return { kind: 'confirmed' as const, record: current, answer };
+    });
+    // Completed by an identical call meanwhile: read back as a completed exchange.
+    if (settled.kind === 'concurrent') return this.#completedRead(settled.record, signal);
+    // The completion is confirmed: its result carries the answer it was confirmed from (released by
+    // this connection's own verified, current read before the completion) and that answer's
+    // question, read now at the answer's own revision and checked by revision number and Session ID
+    // only (not against the receipt's hash). A failed read of the question is reported in the
+    // result and never turns the confirmed completion into an error.
+    const { record: done, answer } = settled;
+    const data = answerData(answer.data) as JsonObject;
+    const question = await this.#readQuestion(
+      pending.sessionId,
+      answer.revision,
+      { actionId: answer.actionId, data },
+      signal,
+    );
+    return this.#result(done, 'completed', {
+      response: {
+        eventId: answer.eventId,
+        actionId: answer.actionId,
+        data,
+        verified: true,
+        actorAssurance: 'link_holder',
+      },
+      ...question,
     });
   }
 

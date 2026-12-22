@@ -26,6 +26,23 @@ export const ANSWER_1 = JSON.parse(readFileSync(join(fixtures, 'answer-1.json'),
   data: Record<string, unknown>;
 };
 
+/**
+ * The question a result returns for ROUND_1 answered with ANSWER_1 (sess-mcp-tools/11): the title,
+ * description, field labels with the chosen option's label, and the button pressed; the heading and
+ * the text paragraph are left out.
+ */
+export const ROUND_1_QUESTION = Object.freeze({
+  revision: 1,
+  title: 'Plan an afternoon',
+  description:
+    'Choose an activity and how much time you have. Conditions are illustrative, not a live forecast.',
+  fields: [
+    { name: 'activity', label: 'Preferred activity', chosen: ['Museum visit'] },
+    { name: 'hours', label: 'Hours available' },
+  ],
+  actions: [{ id: 'submit', label: 'Send preferences', pressed: true }],
+});
+
 export function tempDir(): { path: string; cleanup(): void } {
   const path = mkdtempSync(join(tmpdir(), 'sess-mcp-test-'));
   return { path, cleanup: () => rmSync(path, { recursive: true, force: true }) };
@@ -68,6 +85,16 @@ export class FakeSess {
   rejectNext: { method: string; pathSuffix: string; status: number; code: string } | undefined;
   /** Runs once, before the next GET of the Session is served (to stage interleavings). */
   beforeNextGet: (() => Promise<void>) | undefined;
+  /**
+   * Each stored revision's interaction, as created or published: `GET .../surfaces/{n}` serves
+   * exactly revision n's, never the current one.
+   */
+  surfaces = new Map<number, Json>();
+  /**
+   * The retention sweep ran: the Session, its revisions and its answers are deleted, and every read
+   * of it is answered 404 SESSION_NOT_FOUND, as Sess answers a purged Session.
+   */
+  purged = false;
 
   etag(): string {
     return `"v${this.#version}"`;
@@ -235,6 +262,7 @@ export class FakeSess {
         responses: [],
         ...expiry,
       };
+      this.surfaces.set(1, this.session.interaction);
       return this.#json(
         201,
         { id: SESSION_ID, revision: 1, human_url: this.humanUrl, ...expiry },
@@ -256,18 +284,27 @@ export class FakeSess {
         ],
       });
     const s = this.session;
+    if (this.purged && path.startsWith(`/v1/sessions/${SESSION_ID}`))
+      return this.#json(404, { error: { code: 'SESSION_NOT_FOUND', request_id: 'req_2', message: 'x' } });
     if (!s || !path.startsWith(`/v1/sessions/${SESSION_ID}`))
       return this.#json(404, { error: { code: 'NOT_FOUND', request_id: 'req_2', message: 'x' } });
     const rest = path.slice(`/v1/sessions/${SESSION_ID}`.length);
     if (method === 'GET' && rest === '') return this.#json(200, s, { etag: this.etag() });
     const surface = /^\/surfaces\/(\d+)$/.exec(rest);
-    if (method === 'GET' && surface)
+    if (method === 'GET' && surface) {
+      // A Session a test set directly, with no revision recorded, serves its current revision's
+      // interaction; any other revision that was never stored is 404, as the API answers it.
+      const n = Number(surface[1]);
+      const stored = this.surfaces.get(n) ?? (n === s.revision ? s.interaction : undefined);
+      if (stored === undefined)
+        return this.#json(404, { error: { code: 'NOT_FOUND', request_id: 'req_6', message: 'x' } });
       return this.#json(200, {
         id: SESSION_ID,
         revision: Number(surface[1]),
-        interaction: s.interaction,
+        interaction: stored,
         response_schema: s.response_schema,
       });
+    }
     if ((method === 'POST' && rest === '/complete') || (method === 'PATCH' && rest === '')) {
       const key = headers.get('idempotency-key') ?? '';
       const replay = this.#replays.get(key);
@@ -291,6 +328,7 @@ export class FakeSess {
         s.revision += 1;
         s.status = 'active';
         s.interaction = { ...body.interaction, response_policy: 'first' };
+        this.surfaces.set(s.revision, s.interaction);
       }
       this.#version++;
       this.#replays.set(key, { status: 200, body: structuredClone(s), etag: this.etag() });
@@ -328,7 +366,7 @@ export function acceptingVerifier(fake: FakeSess): SessClient['receipts']['verif
       surface: {
         id: sessionId,
         revision: response.revision,
-        interaction: s.interaction,
+        interaction: fake.surfaces.get(response.revision) ?? s.interaction,
         response_schema: {},
       },
     };
