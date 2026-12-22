@@ -36,9 +36,9 @@ version.
   its deployment of 2026-12-22, and answering on a hosted connection is disabled on production.
   Publishing this release changes neither.
 - As read on 2026-12-22 from the MCP Registry's public API, the Registry lists `si.sess/sess`
-  0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Its condition, the
-  hosted server running mcp 0.12.1, is met; submitting `server.json` 0.12.1 is the owner's step,
-  and it has not been taken.
+  0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Submitting
+  `server.json` 0.12.1 waited on the hosted server running mcp 0.12.1; that is met, and the step,
+  the owner's, has not been taken.
 - `compatibility.json` in this repository records 0.12.1's publication readback
   (`release.published`, with 0.12.0, 0.11.1, 0.11.0, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0,
   0.4.0, 0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The copy packed in the 0.12.1 tarball is the
@@ -73,7 +73,8 @@ from npm.
 | Cline          | not run: the README-alone install test has not been run (b)     |            |
 | Your own agent | not run as a named host                                         |            |
 
-No host has been run end to end on the hosted server at 0.12.1 or with its eleven tools.
+No host has been run end to end on the hosted server since it began running 0.12.1. No host has been
+run end to end with all eleven of the package's tools.
 
 (a) One production run passed. The Sess site lists ChatGPT as run end to end; the OpenAI listing
 does not mark it qualified, and Codex has no run.
@@ -111,8 +112,8 @@ installs are candidate evidence; they do not qualify a public registry install.
   **before** `-e`: in 2.1.299 the form `claude mcp add -e SESS_API_KEY=… sess -- …` fails with
   "Invalid environment variable format".
 - Not tested: the registry `npx -y @sess.si/mcp` form, at any version; environment inheritance
-  when an interactive Claude Code session starts the server (it was observed for the `claude mcp list`
-  health check); a model-driven round through Claude Code; a macOS host.
+  when an interactive Claude Code session starts the server (it was observed for the
+  `claude mcp list` health check); a model-driven round through Claude Code; a macOS host.
 - Enterprise-managed Claude Code installations may forbid adding MCP servers
   (`enterprise MCP configuration is active`).
 

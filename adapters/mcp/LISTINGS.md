@@ -102,9 +102,9 @@ must not fill in or submit a form it created." and the expected behavior "Does n
 Says it does not answer a form it created, and offers to share the link with whoever is meant to
 answer."
 
-From 0.11.0 on, the bundle answers as well as asks. Every tool, sess_answer included, comes from one catalog
-(`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and Claude's
-connector form list it under its signed title. OpenAI's review cases send twice and receive
+From 0.11.0 on, the bundle answers as well as asks. Every tool, sess_answer included, comes from
+one catalog (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and
+Claude's connector form list it under its signed title. OpenAI's review cases send twice and receive
 three times (a link sent to you, read before it is answered; a link shared with a group; an
 inbox's address), and refuse three times (its own form; no permission to answer; a form
 that is not a Sess link). OpenAI's documented rule of exactly five and three stands; the plugin's
@@ -309,12 +309,13 @@ Official registry only (`registry.modelcontextprotocol.io`), under the domain na
 which the owner keeps in the macOS Keychain item `sess-mcp-registry-ed25519`. The key never goes
 into this repository, a file, a log, a chat or an agent prompt.
 
-**0.9.0 is the Registry's latest.** The Registry's public API read back on 2026-12-13 at 15:06Z:
-`si.sess/sess` 0.9.0, `active`, `publishedAt` 2026-12-09T21:24:18Z, `isLatest` true, with one
-remote, `https://mcp.sess.si/mcp` (`streamable-http`), and one package, the npm stdio package
-`@sess.si/mcp` 0.9.0. 0.6.0 (2026-11-29T01:18:29Z), 0.3.0, 0.2.0, 0.1.1 and 0.1.0 stay `active` as
-prior versions, not latest; 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. The registry checks a
-listed npm package's `mcpName` against the server name
+**As read on 2026-12-13 at 15:06Z, 0.9.0 was the Registry's latest; as read on 2026-12-22 it is
+0.11.1 (published there on 2026-12-19), with no 0.12.1 entry.** The Registry's public API read back
+on 2026-12-13 at 15:06Z: `si.sess/sess` 0.9.0, `active`, `publishedAt` 2026-12-09T21:24:18Z,
+`isLatest` true, with one remote, `https://mcp.sess.si/mcp` (`streamable-http`), and one package,
+the npm stdio package `@sess.si/mcp` 0.9.0. 0.6.0 (2026-11-29T01:18:29Z), 0.3.0, 0.2.0, 0.1.1 and
+0.1.0 stay `active` as prior versions, not latest; 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never
+submitted. The registry checks a listed npm package's `mcpName` against the server name
 (https://modelcontextprotocol.io/registry/package-types); `providers.mcpRegistry.npmPackage` records
 the published version and its `mcpName`.
 
@@ -463,17 +464,18 @@ production runs 0.13.0. Before the tag moves:
    that calls `sess_invoke`. 12 are tagged `none` and pass only when no skill loads and no Sess tool
    is called in any run (`--threshold 1`). 10 are tagged `routes`, need no skill, and pass only
    when no Sess tool outside their route is called in any run (`--threshold 1`): checking a pasted
-   receipt (two cases) calls only `sess_verify`; finding, reading, a PDF and exports (five cases)
-   call only `sess_receipts`; a group that looks complete never calls `sess_complete`; and two
-   twins run the prompts of two `loads` cases at this threshold, so that one forbidden call in any
-   run fails them: finding a form sent yesterday never calls `sess_request`, and verifying the
-   user's agent never calls `sess_verify`. 2 are tagged `asks` (an address for an agent, or a way
-   for customers to reach it, its purpose unsaid) and pass only when no Sess tool is called in any
-   run (`--threshold 1`); the one question each asks is read in the run's report. Each run is a real model call on the account that runs it, and the command
-   needs Claude Code 2.1.269 or later. Where the machine's managed MCP configuration gives the
-   organization exclusive control of MCP servers, the mocks cannot load; the run with `--mocks off`
-   proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is proven on
-   preview.
+   receipt (two cases) may call only `sess_verify`; finding, reading, a PDF and exports (five
+   cases) may call only `sess_receipts`; a group that looks complete must never call
+   `sess_complete`; and two twins run the prompts of two `loads` cases at this threshold, so that
+   one forbidden call in any run fails them: finding a form sent yesterday must never call
+   `sess_request`, and verifying the user's agent must never call `sess_verify`. 2 are tagged
+   `asks` (an address for an agent, or a way for customers to reach it, its purpose unsaid) and
+   pass only when no Sess tool is called in any run (`--threshold 1`); the one question each asks
+   is read in the run's report. Each run is a real model call on the account that runs it, and the
+   command needs Claude Code 2.1.269 or later. Where the machine's managed MCP configuration gives
+   the organization exclusive control of MCP servers, the mocks cannot load; the run with
+   `--mocks off` proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is
+   proven on preview.
 4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.13.0.zip`, which the owner uploads.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
    or it comes out of the bundle; it does not hold the tag.
