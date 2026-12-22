@@ -32,11 +32,13 @@ version.
   `@sess.si/sdk@0.5.0`, `latest` since 2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema
   `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at
   `0.1.0-rc.4`. `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
-- As read on 2026-12-21, Sess's hosted server runs 0.11.1 and answering on a hosted connection is
-  disabled in Sess. Publishing this release changes neither.
-- The MCP Registry lists `si.sess/sess` 0.9.0 as its latest (the owner submitted it on
-  2026-12-09; read 2026-12-13). Submitting `server.json` 0.12.1 is the owner's step, after the
-  hosted server runs mcp 0.12.1.
+- As read on 2026-12-22, Sess's production pins `@sess.si/mcp` 0.12.1 for its hosted server, since
+  its deployment of 2026-12-22, and answering on a hosted connection is disabled on production.
+  Publishing this release changes neither.
+- As read on 2026-12-22 from the MCP Registry's public API, the Registry lists `si.sess/sess`
+  0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Its condition, the
+  hosted server running mcp 0.12.1, is met; submitting `server.json` 0.12.1 is the owner's step,
+  and it has not been taken.
 - `compatibility.json` in this repository records 0.12.1's publication readback
   (`release.published`, with 0.12.0, 0.11.1, 0.11.0, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0,
   0.4.0, 0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The copy packed in the 0.12.1 tarball is the
@@ -71,6 +73,8 @@ from npm.
 | Cline          | not run: the README-alone install test has not been run (b)     |            |
 | Your own agent | not run as a named host                                         |            |
 
+No host has been run end to end on the hosted server at 0.12.1 or with its eleven tools.
+
 (a) One production run passed. The Sess site lists ChatGPT as run end to end; the OpenAI listing
 does not mark it qualified, and Codex has no run.
 
@@ -83,12 +87,12 @@ through Claude Code's `~/.claude.json`, which Grok Build also reads, so the add 
 in that round; the add command was run once on its own in a clean home directory against the
 preview server, where it registered the server.
 
-## The local server (`npx -y @sess.si/mcp@0.6.0`)
+## The local server (`npx -y @sess.si/mcp`)
 
-The `sess-mcp` bin speaks stdio only. No host has been recorded running the registry form
-`npx -y @sess.si/mcp@0.6.0`; the runs below used a packed, installed tarball
-(`npx --no-install sess-mcp`) or an earlier release. Packed and loopback installs are candidate
-evidence; they do not qualify a public registry install.
+The `sess-mcp` bin speaks stdio only. The runs below used a packed, installed tarball
+(`npx --no-install sess-mcp`) or, for Antigravity on 2026-10-28, an earlier release from npm; no
+host has been recorded running a registry install of this package since. Packed and loopback
+installs are candidate evidence; they do not qualify a public registry install.
 
 ### Claude Code
 
@@ -106,8 +110,8 @@ evidence; they do not qualify a public registry install.
   config directory), so prefer the environment form on shared machines. The server name must come
   **before** `-e`: in 2.1.299 the form `claude mcp add -e SESS_API_KEY=… sess -- …` fails with
   "Invalid environment variable format".
-- Not tested: the registry `npx -y @sess.si/mcp@0.6.0` form; environment inheritance when an
-  interactive Claude Code session starts the server (it was observed for the `claude mcp list`
+- Not tested: the registry `npx -y @sess.si/mcp` form, at any version; environment inheritance
+  when an interactive Claude Code session starts the server (it was observed for the `claude mcp list`
   health check); a model-driven round through Claude Code; a macOS host.
 - Enterprise-managed Claude Code installations may forbid adding MCP servers
   (`enterprise MCP configuration is active`).

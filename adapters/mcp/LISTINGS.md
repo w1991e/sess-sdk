@@ -92,16 +92,17 @@ The plugin `README.md` carries, besides the long description:
 - its Tools list with `sess_ask` first; its Connect bullet does not say how to sign in (the copy
   says it).
 
-The bundle's four skills, `skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`,
-`skills/keep-an-inbox/SKILL.md` and `skills/answer-a-link/SKILL.md`, are committed byte for byte as
-signed and pinned by SHA-256 in `providers.agentPlugin.skills`.
+The bundle's five skills, `skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`,
+`skills/keep-an-inbox/SKILL.md`, `skills/answer-a-link/SKILL.md` and
+`skills/connect-and-run-an-agent/SKILL.md`, are committed byte for byte as signed and pinned by
+SHA-256 in `providers.agentPlugin.skills`.
 
 The first negative review case, its prompt unchanged: the description is "Its own form: the agent
 must not fill in or submit a form it created." and the expected behavior "Does not submit an answer.
 Says it does not answer a form it created, and offers to share the link with whoever is meant to
 answer."
 
-The 0.11.0 bundle answers as well as asks. Every tool, sess_answer included, comes from one catalog
+From 0.11.0 on, the bundle answers as well as asks. Every tool, sess_answer included, comes from one catalog
 (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and Claude's
 connector form list it under its signed title. OpenAI's review cases send twice and receive
 three times (a link sent to you, read before it is answered; a link shared with a group; an
@@ -186,9 +187,10 @@ server; it passes `claude plugin validate --strict --profile directory`; generat
 `mcp.json` (exactly one server: the remote endpoint, `streamable-http`, with no header, for the
 OpenAI manifest), a `README.md` (its third paragraph, `copy.inboxParagraph`, says the agent can keep
 an inbox; its paragraph just before Connect, `copy.runsLine`, says the plugin runs nothing on your
-computer; its "Try it" section after Connect gives `copy.tryIt`), four skills,
-`skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`, `skills/keep-an-inbox/SKILL.md` and
-`skills/answer-a-link/SKILL.md` (signed bytes, not generated), and the icons in `assets/`. No hooks,
+computer; its "Try it" section after Connect gives `copy.tryIt`), five skills,
+`skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`, `skills/keep-an-inbox/SKILL.md`,
+`skills/answer-a-link/SKILL.md` and `skills/connect-and-run-an-agent/SKILL.md` (signed bytes, not
+generated), and the icons in `assets/`. No hooks,
 commands or agents. No ZIP is checked in; build one when submitting (`scripts/plugin-zip.sh`).
 
 The connection marker: Claude's and Cursor's manifests each declare their own hosted server inline,
@@ -441,7 +443,7 @@ and nothing here has been accepted by it.
 
 The bundle `listings/plugin/` at 0.13.0, `package.json`'s version, naming the connector
 `@sess.si/mcp` 0.13.0, which adds the question returned with a recovered answer (tool schema
-`sess-mcp-tools/11`). The bundle holds Claude's manifest, four skills and no hooks,
+`sess-mcp-tools/11`). The bundle holds Claude's manifest, five skills and no hooks,
 commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet;
 until then a review in progress is of the bundle already submitted. Its tag moves only when
 production runs 0.13.0. Before the tag moves:
@@ -451,16 +453,23 @@ production runs 0.13.0. Before the tag moves:
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. The eval suite passes. `scripts/plugin-evals.sh` assembles a scratch copy (the bundle with
    `listings/plugin-evals/` as its `evals/`) under the temporary directory and prints the commands;
-   it runs nothing. The suite holds 29 prompts: 16, then 17 to 24 and, for the 0.11.0 bundle, 25 to
-   29 (a link sent to you, a group's
-   link and an inbox's address load answer-a-link; a link found in an email and another site's form
-   load nothing), one case each, three runs per case, and mocks for every tool of the catalog
-   (`mocks/sess/`; `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox
-   page and list, and `sess_answer`'s read and accepted answer), so no call reaches production.
-   Eighteen cases are tagged `loads` and pass when their skill (`tool_used: Skill`) loads in at
-   least 2 of 3 runs (`--threshold 0.66`); eleven are tagged `none` and pass only when no skill
-   loads and no Sess tool, `sess_inbox` and `sess_answer` included, is called in any run
-   (`--threshold 1`). Each run is a real model call on the account that runs it, and the command
+   it runs nothing. The suite holds 57 cases on 55 prompts (two cases run another case's prompt
+   again), three runs per case, and mocks for every tool of the catalog (`mocks/sess/`;
+   `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox page and list,
+   and `sess_answer`'s read and accepted answer), so no call reaches production. 33 cases are
+   tagged `loads` (7 ask-a-person, 7 ask-a-group, 7 answer-a-link, 6 keep-an-inbox and 6
+   connect-and-run-an-agent) and pass when their skill (`tool_used: Skill`) loads in at least 2 of
+   3 runs (`--threshold 0.66`); one of them, a question for another party's agent, also fails a run
+   that calls `sess_invoke`. 12 are tagged `none` and pass only when no skill loads and no Sess tool
+   is called in any run (`--threshold 1`). 10 are tagged `routes`, need no skill, and pass only
+   when no Sess tool outside their route is called in any run (`--threshold 1`): checking a pasted
+   receipt (two cases) calls only `sess_verify`; finding, reading, a PDF and exports (five cases)
+   call only `sess_receipts`; a group that looks complete never calls `sess_complete`; and two
+   twins run the prompts of two `loads` cases at this threshold, so that one forbidden call in any
+   run fails them: finding a form sent yesterday never calls `sess_request`, and verifying the
+   user's agent never calls `sess_verify`. 2 are tagged `asks` (an address for an agent, or a way
+   for customers to reach it, its purpose unsaid) and pass only when no Sess tool is called in any
+   run (`--threshold 1`); the one question each asks is read in the run's report. Each run is a real model call on the account that runs it, and the command
    needs Claude Code 2.1.269 or later. Where the machine's managed MCP configuration gives the
    organization exclusive control of MCP servers, the mocks cannot load; the run with `--mocks off`
    proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is proven on
