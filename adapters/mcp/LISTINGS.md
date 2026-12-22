@@ -440,8 +440,8 @@ and nothing here has been accepted by it.
 ### Claude (plugin directory)
 
 The bundle `listings/plugin/` at 0.13.0, `package.json`'s version, naming the connector
-`@sess.si/mcp` 0.13.0, the first bidirectional plugin bundle version: the first submission is
-bidirectional. The bundle holds Claude's manifest, four skills and no hooks,
+`@sess.si/mcp` 0.13.0, which adds the question returned with a recovered answer (tool schema
+`sess-mcp-tools/11`). The bundle holds Claude's manifest, four skills and no hooks,
 commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet;
 until then a review in progress is of the bundle already submitted. Its tag moves only when
 production runs 0.13.0. Before the tag moves:
