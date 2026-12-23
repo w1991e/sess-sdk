@@ -636,9 +636,9 @@ describe('MCP server', () => {
     // (the "not_verified" clause and "or its answer"). Renew them again with the signed text. Before them,
     // sess_response's was 340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034 and
     // sess_complete's fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6.
-    // Changed expectation (unreleased): sess_invoke's pin is renewed for the proposed sentences
-    // that scope the same-run promise to this connection and say what to do on NOT_READY. Renew it
-    // again with the signed text. Before, 3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276.
+    // Changed expectation (unreleased): sess_invoke's pin is renewed for the signed start paragraph
+    // that scopes the same-run promise to this connection and says what to do on NOT_READY.
+    // Before, 3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276.
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
       sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
@@ -648,7 +648,7 @@ describe('MCP server', () => {
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
       sess_agent: 'bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647',
-      sess_invoke: '3b072830000503965d4441d65ab0223dfcd007294ad42bc13fb28e941cbd66de',
+      sess_invoke: 'b3e48102070f9f78f4a867863765420f668faa911bb893fad844322c7fc0f5e2',
       sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
     };

@@ -16,9 +16,7 @@
     "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
     "proposed": {
       "note": "Words in the generated listings that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
-      "items": [
-        "listings/plugin/skills/connect-and-run-an-agent/SKILL.md, Run it, step 4: the two sentences on a repeat that answers NOT_READY"
-      ]
+      "items": []
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf. What comes back: the answers, inbox contents and signed receipts. Sess keeps exchanges and receipts as its Retention page describes; when your agent answers a link, the connector also keeps an encrypted record so the answer can be recovered. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
     "tryIt": [
@@ -267,7 +265,7 @@
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "8961f69ab9179a614803a220d2a23d25e658ac76b2f95bc66684ed113718f491"
+            "sha256": "31bbbebeb99971fbcb6a8a429667712ccbec734195cfbc27de628086dd5ffa0a"
           }
         ]
       },

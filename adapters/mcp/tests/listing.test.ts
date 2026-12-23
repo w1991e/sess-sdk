@@ -171,12 +171,8 @@ describe('listing.json artifacts', () => {
     // close_group, recent, ask-a-group, ask-a-person and answer-a-link's additions (ten in all).
     // Changed expectation (signed 20 December 2026, as quoted): every one is signed, so the list is
     // empty again and nothing of it is a blocker.
-    // Changed expectation (unreleased): one unsigned item, an owner blocker: the two proposed
-    // sentences of connect-and-run-an-agent's step 4 on a repeat that answers NOT_READY.
     const items = inputs().listing.copy.proposed.items as string[];
-    expect(items).toEqual([
-      'listings/plugin/skills/connect-and-run-an-agent/SKILL.md, Run it, step 4: the two sentences on a repeat that answers NOT_READY',
-    ]);
+    expect(items).toEqual([]);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
     const unsignedItem = inputs();

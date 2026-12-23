@@ -280,9 +280,11 @@ line breaks are kept in multiline fields.
 Since 0.12.0. `sess_agent` (Manage your connected agents) and `sess_invoke` (Run
 agents in your workspace) are listed only on a hosted connection that holds `sess:agents` or
 `sess:invoke`; a local server lists neither. Repeat an uncertain `start` on the same connection
-with the same `start_id` and `input`: you get the same run, never a second one. Another connection
-has no record of the start. Once the run's retention period has ended, the hosted connector answers
-`NOT_FOUND` for that `start_id` and starts nothing.
+with the same `start_id` and `input`: you get the same run, never a second one. Reauthorizing makes
+a new connection, which has no record of the start, so the same `start_id` can start a second run
+there: do not repeat an uncertain start automatically after reconnecting. After the run's retention
+period ends and its content is removed, the hosted connector answers `NOT_FOUND` for that
+`start_id` and starts nothing.
 
 Since 0.12.0. `sess_verify` (Check a Sess receipt)
 checks a receipt you give it: a decision bundle, a kept file, a receipt PDF from Sess, a closing
