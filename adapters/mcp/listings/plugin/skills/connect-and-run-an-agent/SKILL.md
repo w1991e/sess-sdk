@@ -27,7 +27,7 @@ To start it, go on here. To collect requests, use keep-an-inbox. Do not ask agai
 1. Call `sess_invoke` with `action: "list"`. Each agent says whether it is `ready` and what it is `missing`. If this connection's origin is missing, tell your owner; change who may start the agent only when they ask.
 2. Call `sess_invoke` with `action: "allow_start"` and the `agent`, for the agent your owner asked you to run and no other.
 3. Before the first call of each run, choose a new `start_id` (16 to 64 letters, digits, `-` or `_`) and keep it where you will find it again. Then call `sess_invoke` with `action: "start"`, the `agent`, the `start_id` and the `input`, valid against the agent's input schema.
-4. If the start times out or Sess does not confirm it, call `start` again with the same `start_id` and the same `input`. You get the same run, never a second one. Never choose a new `start_id` to recover: a new `start_id` is a new run.
+4. If the start times out or Sess does not confirm it, call `start` again with the same `start_id` and the same `input`. You get the same run, never a second one. If that repeat answers NOT_READY, this connection has no record of the start and the first may have run: do not allow_start and send it again. Tell your owner, and start again only if they ask, with a new start_id. Never choose a new `start_id` to recover: a new `start_id` is a new run.
 5. Read the run with `action: "run"` and its `start_id`. Stop one that has not finished with `action: "cancel"`, only when your owner asks.
 
 Start a run:

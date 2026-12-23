@@ -25,6 +25,10 @@ This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
   check again or could not be checked here). Nothing changes in any of these cases. The connector
   still keeps no answer data once an exchange is completed.
 - Every request this adds is a read. Nothing is published, completed or answered again.
+- `sess_invoke`'s description, this README and the connect-and-run-an-agent skill now say that
+  repeating an uncertain `start` returns the same run only on the same connection, and that a
+  repeat answering `NOT_READY` must not be allowed and sent again: tell your owner, and start
+  again only if they ask, with a new `start_id`.
 
 ## 0.12.1
 

@@ -82,14 +82,17 @@ const SIGNED = {
   // were 3ca54475…), then signed on 20 December 2026 as quoted, these bytes. Its header is unchanged.
   'answer-a-link': '676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
-  // as wording at the head that added it, these bytes.
-  'connect-and-run-an-agent': '4f9bf8d9823af1293ad5eaace691779aa76aca6e4acac233879adb574483f2b8',
+  // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): step 4's two
+  // proposed sentences on a repeat that answers NOT_READY, these bytes (PROPOSED below).
+  'connect-and-run-an-agent': '8961f69ab9179a614803a220d2a23d25e658ac76b2f95bc66684ed113718f491',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
  * Changed expectation (signed 20 December 2026): none (was all five).
+ * Changed expectation (unreleased): connect-and-run-an-agent, whose step 4 gains two proposed
+ * sentences on a repeat that answers NOT_READY.
  */
-const PROPOSED: readonly string[] = [];
+const PROPOSED: readonly string[] = ['connect-and-run-an-agent'];
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
@@ -184,7 +187,9 @@ describe('the plugin skills', () => {
       ).toBe(true);
     // And it names nothing else: every word of the listings is signed, so a word added unsigned
     // must be named there (and in PROPOSED, for a skill) before this passes again.
-    expect(items).toEqual([]);
+    expect(items.map((item) => item.split(',')[0])).toEqual(
+      PROPOSED.map((name) => `${SKILLS_DIR}/${name}/SKILL.md`),
+    );
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')
@@ -288,6 +293,9 @@ describe('the plugin skills', () => {
     for (const rule of [
       'choose a new `start_id`',
       'call `start` again with the same `start_id` and the same `input`. You get the same run, never a second one.',
+      // The promise holds on this connection only: a repeat answering NOT_READY is not resent.
+      'If that repeat answers NOT_READY, this connection has no record of the start and the first may have run: do not allow_start and send it again.',
+      'Tell your owner, and start again only if they ask, with a new start_id.',
       'Never choose a new `start_id` to recover: a new `start_id` is a new run.',
       'Never fall back to a public start.',
       'Never ask for an API key or any other secret in the chat.',
