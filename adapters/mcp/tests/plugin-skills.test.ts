@@ -83,9 +83,10 @@ const SIGNED = {
   'answer-a-link': '676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
-  // promise of steps 2 and 4 holds on this connection; step 2 lists first after reconnecting, and
-  // step 4 says what to do when a repeat answers NOT_READY. Signed as wording, these bytes.
-  'connect-and-run-an-agent': '31bbbebeb99971fbcb6a8a429667712ccbec734195cfbc27de628086dd5ffa0a',
+  // promise of steps 2 and 4 holds on this connection; step 2 looks with list and status after
+  // reconnecting, and step 4 says what to do after a reconnection or when a repeat answers
+  // NOT_READY. Signed as wording, these bytes.
+  'connect-and-run-an-agent': 'f202a7a66822b7c13bd6344f097062d25e0519c7b2be1b94df50042b8d06726b',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
@@ -290,10 +291,11 @@ describe('the plugin skills', () => {
     for (const rule of [
       'choose a new `start_id`',
       // Changed expectation (unreleased): the promises hold on this connection only; a repeat
-      // answering NOT_READY is not resent, and a registration is listed first after reconnecting.
+      // after a reconnection or answering NOT_READY is not resent, and after reconnecting a
+      // registration is looked for with list and status.
       'call `start` again on this connection with the same `start_id` and the same `input`. You get the same run, never a second one.',
-      'Never choose a new `start_id` to recover: a new `start_id` is a new run. If the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: do not call `allow_start` and send it again. Tell your owner; a new run is theirs to ask for.',
-      'make the identical call again on this connection: you get the agent it registered, never a second one. After reconnecting, call `list` first: if the agent is there, do not register it again.',
+      'Never choose a new `start_id` to recover: a new `start_id` is a new run. If your owner has reconnected or reauthorized Sess since the first call, or the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: do not call `allow_start` and send it again. Tell your owner; a new run is theirs to ask for.',
+      'make the identical call again on this connection: you get the agent it registered, never a second one. After reconnecting, call `list` first, and `status` for any agent you do not recognise: if one has the same site and capability, it is already registered, so do not register it again.',
       'Never fall back to a public start.',
       'Never ask for an API key or any other secret in the chat.',
       'A verification lasts 30 days.',

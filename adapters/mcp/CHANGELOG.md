@@ -25,10 +25,15 @@ This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
   check again or could not be checked here). Nothing changes in any of these cases. The connector
   still keeps no answer data once an exchange is completed.
 - Every request this adds is a read. Nothing is published, completed or answered again.
-- `sess_invoke`'s description, this README and the connect-and-run-an-agent skill now say that
-  repeating an uncertain `start` returns the same run only on the same connection, and that a
-  repeat answering `NOT_READY` must not be allowed and sent again but told to the owner, and the
-  refusals for an unconfirmed start and for `NOT_READY` say the same.
+- Words only; no tool's behaviour changes. `sess_invoke`'s description, this README and the
+  connect-and-run-an-agent skill now say that repeating an uncertain `start` returns the same run
+  only on the same connection; that after the owner reconnects or reauthorizes, or when the repeat
+  answers `NOT_READY`, the start is not sent again and the owner is told; and that after a run's
+  retention period the hosted connector answers `NOT_FOUND` for its `start_id` and starts
+  nothing. The refusal for an unconfirmed start, and the refusal of a start the connection is not
+  allowed to make, say the same. Repeating an unconfirmed `register` likewise returns the same
+  agent only on the same connection: its refusal and the skill say so, and the skill says to look
+  with `list` and `status` after reconnecting.
 
 ## 0.12.1
 

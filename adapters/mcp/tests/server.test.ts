@@ -648,7 +648,7 @@ describe('MCP server', () => {
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
       sess_agent: 'bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647',
-      sess_invoke: 'b3e48102070f9f78f4a867863765420f668faa911bb893fad844322c7fc0f5e2',
+      sess_invoke: '1caf26037d3262d7da5de8005e3c81cbcd137d430a24065df84ec894e7d5db88',
       sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
     };
