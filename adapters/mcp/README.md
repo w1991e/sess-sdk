@@ -329,7 +329,7 @@ changes. Only the read of the one the person chooses, with its `handle` and `rev
 A hosted connection lists only its own work: never another user's, workspace's, agent host's or an
 earlier authorization's. A local server lists its profile's, for the same API origin and key.
 
-In 0.13.0, not yet published: when `sess_response` returns an answer (state `answered` or
+Since 0.13.0. When `sess_response` returns an answer (state `answered` or
 `completed`), or `sess_complete` finishes a private exchange, the result carries
 `interaction.question`, the question as it was shown at the answer's own revision: its title,
 description, field labels with the options chosen, and the buttons with the one pressed. It is read
