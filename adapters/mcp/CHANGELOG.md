@@ -32,9 +32,9 @@ This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
   retention period the hosted connector answers `NOT_FOUND` for its `start_id` and starts
   nothing. The refusal for an unconfirmed start, and the refusal of a start the connection is not
   allowed to make, say the same. Repeating an unconfirmed `register` likewise returns the same
-  agent only on the same connection: its refusal and the skill say so, and the skill says to look
-  with `list` after reconnecting and to ask the owner before using or registering an agent it
-  cannot tell is new.
+  agent only on the same connection: its refusal and the skill say so, and both say that after the
+  owner reconnects or reauthorizes the call is not repeated and the owner is asked before an agent
+  is used or registered again.
 
 ## 0.12.1
 

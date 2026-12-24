@@ -141,7 +141,7 @@ export const AGENT_MESSAGES = {
     'The agent changed after this connection was allowed to start it. Call allow_start again, then start with a new start_id.',
   unconfirmed: 'Sess did not confirm this change. It is safe to repeat: make the same call again.',
   registerUnknown:
-    'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one.',
+    'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one. If your owner reconnects or reauthorizes Sess first, do not repeat it: the first call may have registered the agent or may still finish. Call list, show your owner what you find, and ask before using an agent or registering again.',
   allowUnknown:
     'Sess did not confirm the permission to start, so this connection cannot start the agent yet. Call allow_start again; a new permission replaces one that was not confirmed.',
   terminal: 'This run has already ended.',
