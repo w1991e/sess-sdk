@@ -17,14 +17,14 @@ Tool schemas are `sess-mcp-tools/13` (was `sess-mcp-tools/11`). `sess_agent`'s s
   `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`) and
   without the sentences that name them. A call to either is refused with `NOT_ALLOWED` before
   anything is read or sent. A local server lists both, as before.
-
-- `sess_agent` now refuses, before anything is sent, a `register`, `update` or `share` that Sess
-  would refuse: no origins, the same origin twice or more than 8; a grant lifetime under 60 or
-  over 86,400 seconds; more than 100 runs at once or 100,000 a day; a capability name or version
-  outside Sess's pattern; a share name over 40 characters or with anything but letters, digits and
-  single hyphens, starting with a letter. A description and an attribution are counted in
-  characters, as Sess counts them, so text with emoji that Sess takes is no longer refused. These
-  bounds are Sess's contract's, and a check fails when the two disagree.
+- `sess_agent` now refuses, before anything is sent, these values in a `register`, `update` or
+  `share`, which Sess would refuse: no origins, the same origin twice or more than 8; a grant
+  lifetime under 60 or over 86,400 seconds; more than 100 runs at once or 100,000 a day; a
+  capability name or version outside Sess's pattern; a share name over 40 characters, not starting
+  with a letter, or with anything but letters, digits and single hyphens between them. A title, a
+  description and an attribution are counted in characters, as Sess counts them, so text with emoji
+  that Sess takes is no longer refused. These bounds are those of Sess's contract, and a test fails
+  when the two disagree.
 - `sess_agent` `status`, and every action that returns one agent, now return `description`,
   `attribution`, `ask_again` and `default_expires_in` as Sess returns them. `list` is unchanged.
 - `sess_agent`'s argument lines now describe `default_expires_in`, `description`, `attribution`

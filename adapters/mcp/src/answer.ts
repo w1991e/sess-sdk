@@ -785,8 +785,9 @@ export class LinkAnswering {
     }
     if (start.privateLink !== undefined) return this.#continuation(start.privateLink);
     // A read (no request) never recovers a lost run: only the identical start does (`#recoverRun`).
+    // Not retryable, so a host does not re-read on its own: a repeated read can never find the run.
     if (request === undefined && start.run === undefined)
-      throw new AdapterError('OUTCOME_UNKNOWN', C.runLost, true);
+      throw new AdapterError('OUTCOME_UNKNOWN', C.runLost, false);
     this.#contexts.set(start, { publicLink: publicLinkIdentity(new URL(given.href).pathname) });
     const run = await this.#exchange(link.href, start, signal);
     if (run.state === 'unavailable') throw new AdapterError('SESS_UNAVAILABLE', C.runUnreachable, true);

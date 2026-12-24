@@ -523,7 +523,7 @@ export function connectedScenarios(
         expect([read.code, read.message, read.retryable]).toEqual([
           'OUTCOME_UNKNOWN',
           CONNECTED_MESSAGES.runLost,
-          true,
+          false,
         ]);
         expect(address.starts, 'a read sends nothing').toBe(1);
         // The identical start recovers the one run.
@@ -885,7 +885,7 @@ export function connectedScenarios(
           expect([e.code, e.message, e.retryable]).toEqual([
             'OUTCOME_UNKNOWN',
             CONNECTED_MESSAGES.runLost,
-            true,
+            false,
           ]);
         }
         expect(lost.starts, 'a reader never resends the start').toBe(1);

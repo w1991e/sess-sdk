@@ -209,6 +209,7 @@ export const AGENT_CONTRACT = Object.freeze({
   shareName: '^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$',
   shareNameLength: 40,
   /** In characters (code points), as Sess counts them. */
+  title: 60,
   description: 500,
   attribution: 200,
 });
@@ -400,9 +401,9 @@ export function parseAgentArgs(raw: unknown): AgentWriteArgs {
       )
         invalid(
           'name',
-          `must be at most ${AGENT_CONTRACT.shareNameLength} letters, digits and single hyphens, starting with a letter, or null`,
+          `must be at most ${AGENT_CONTRACT.shareNameLength} characters: letters and digits, with single hyphens between them, starting with a letter; or null`,
         );
-      optionalText(a, 'title', 60);
+      optionalText(a, 'title', AGENT_CONTRACT.title, true);
       optionalText(a, 'description', AGENT_CONTRACT.description, true);
       optionalText(a, 'attribution', AGENT_CONTRACT.attribution, true);
       if (a.ask_again !== undefined && typeof a.ask_again !== 'boolean')

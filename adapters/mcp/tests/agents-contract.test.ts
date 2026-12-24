@@ -129,6 +129,11 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
     taken({ action: 'share', agent: AGENT, attribution: emoji.repeat(200) });
     refused({ action: 'share', agent: AGENT, attribution: emoji.repeat(201) });
     taken({ action: 'share', agent: AGENT, description: null, attribution: null });
+    // The share title too: at most 60 characters, so 40 emoji (80 UTF-16 units) are taken.
+    taken({ action: 'share', agent: AGENT, title: emoji.repeat(40) });
+    taken({ action: 'share', agent: AGENT, title: emoji.repeat(60) });
+    refused({ action: 'share', agent: AGENT, title: emoji.repeat(61) });
+    taken({ action: 'share', agent: AGENT, title: null });
   });
 
   it('drift: the connector’s bounds equal the contract’s, for register, update and share', () => {
@@ -164,6 +169,7 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
     // response's (and stated in the request's line), which is what a person can be shown.
     const sharing = schemas.TargetResponse!.properties.sharing.properties;
     const kept = (s: Schema) => s.anyOf.find((x: Schema) => x.type === 'string').maxLength;
+    expect(kept(sharing.title)).toBe(AGENT_CONTRACT.title);
     expect(kept(sharing.description)).toBe(AGENT_CONTRACT.description);
     expect(kept(sharing.attribution)).toBe(AGENT_CONTRACT.attribution);
     expect(share.description.description).toContain(`at most ${AGENT_CONTRACT.description} characters`);
@@ -194,6 +200,7 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
       pattern: AGENT_CONTRACT.shareName,
       maxLength: AGENT_CONTRACT.shareNameLength,
     });
+    expect(p.title.maxLength).toBe(AGENT_CONTRACT.title);
     expect(p.description.maxLength).toBe(AGENT_CONTRACT.description);
     expect(p.attribution.maxLength).toBe(AGENT_CONTRACT.attribution);
   });
