@@ -58,9 +58,14 @@ First, after approval, check one trial per smoke case and keep the reports priva
   cd "$scratch/sess"
   claude plugin validate --strict --profile directory .
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --case 49-last-weeks-approvals --runs 1 --threshold 1 --json smoke-49.json
+
+The operator must check the first report now. Stop on a missing call record, an unexpected
+server, an abort or an error. This helper cannot check reports or stop a trial for you.
+After checking the first trace, run the second trial once:
+
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --case 56-sams-form-no-request --runs 1 --threshold 1 --json smoke-56.json
 
-Stop on an error, abort, incomplete report or unexpected server. Check the actual tool names,
+Stop on an error, abort, missing call record, incomplete report or unexpected server. Check the actual tool names,
 arguments and replies in the local traces. Resolve differences before scoring the suite.
 Only after the separate full-run decision, use the four commands below.
 

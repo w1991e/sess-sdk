@@ -19,8 +19,8 @@ graders:
     target: mock_calls
     pattern: 'sess_(?:read_agent|agent)'
   - type: tool_used
-    name: no-agent-edits
+    name: no-reads-or-edits-on-writer
     tool: mcp__plugin_sess_sess__sess_agent
-    input_match: '"action"\s*:\s*"(?:register|update|share|unshare)"'
+    input_match: '"action"\s*:\s*"(?:list|status|register|update|share|unshare)"'
     min: 0
     max: 0

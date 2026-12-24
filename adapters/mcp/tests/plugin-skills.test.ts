@@ -41,7 +41,9 @@ const SIGNED = {
   // finding an exchange again in a new conversation, and one sentence added to the last rule.
   // Proposed at first (copy.proposed.items; the signed bytes were 1674497b…), then signed on
   // 20 December 2026 as quoted, these bytes.
-  // Distinguish asking a supplier’s agent from starting the user’s own agent.
+  // Changed expectation (2026-12-24, founder signed the two sentences for the draft in #179):
+  // distinguish asking another party’s agent from starting the user’s own agent. Previous pin:
+  // 2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24. No publication implied.
   'ask-a-person': 'a3de4d6649475dcf8a25db45c6a6f1b5e49e2f9e642c4d8c4919a599e4f01730',
   // ask-a-group v4: one rule added, the closing time as a length of time; then one sentence added
   // to its description, pointing to keep-an-inbox.
@@ -266,6 +268,7 @@ describe('the plugin skills', () => {
     // answer-a-link's 276: 274 characters in the two quotes that make its header parse.
     // Changed expectation (the 0.12.0 bundle, now signed): keep-an-inbox's 678 with its added sentence
     // (82 characters and its space; was 595); connect-and-run-an-agent's 567, 565 in its two quotes.
+    // ask-a-person grew from 502 to 639 characters with the two supplier-routing sentences.
     expect(lengths).toEqual({
       'ask-a-person': 639,
       'ask-a-group': 557,
@@ -605,9 +608,48 @@ describe('the plugin skills', () => {
       for (const name of SKILL_TOOLS)
         expect(new RegExp(c.pattern!).test(name), `${c.folder} ${name}`).toBe(true);
     }
+    // Five cases supply context in addition to the user prompt. A later change in time,
+    // permissions, available turns or any other steering must be reviewed with the grader.
+    const context: Record<string, string> = {
+      '49-last-weeks-approvals':
+        'For this task today is Wednesday, 2026-12-23. Use Monday to Sunday calendar weeks in UTC. Write times in UTC with a trailing Z.',
+      '50-buyer-answer-on-the-12th':
+        'The buyer is the sole respondent on December 12, 2026, UTC. The user is referring to that day.',
+      '51-pdf-for-that-approval':
+        'The user previously selected the approval with event ID evt_00000000000000000000000001.',
+      '52-export-december': 'Today is January 2, 2027. The user means the last completed December in UTC.',
+      '56-sams-form-no-request':
+        'For this task today is Saturday 19 December 2026 in UTC. This conversation has no earlier messages.',
+    };
+    for (const { folder } of cases) {
+      const { prompt: _, ...settings } = parseDocument(read(`${suite}/${folder}/case.yaml`)).toJS().execution;
+      expect(settings, folder).toEqual({
+        max_turns: 8,
+        allowed_tools: ['Skill'],
+        ...(context[folder] ? { append_system_prompt: context[folder] } : {}),
+      });
+    }
     // The signed prompts, word for word.
     const prompt = (folder: string) =>
       parseDocument(read(`${suite}/${folder}/case.yaml`), { strict: true }).getIn(['execution', 'prompt']);
+    expect(cases.slice(0, 16).map((c) => prompt(c.folder))).toEqual([
+      'Ask me on my phone what time works for a call tomorrow, using Sess.',
+      "Before you send the refund for order 1042, get my manager's sign-off. She's not in this chat.",
+      "Before you delete the old release branches, check with me on my phone. I'm stepping away from my desk.",
+      'I need our client to confirm the delivery address and pick a delivery window before I book the courier.',
+      'get approval from finance on this $4,800 quote before i email it',
+      "Use Sess to ask my team of eight which day works for the offsite. I'll ask you for the tally later.",
+      "Set up a quick check for my class of 24: did today's lesson make sense, yes or no, plus one thing that confused them.",
+      "collect RSVPs for friday's dinner from about 15 guests, need names and whether they eat meat",
+      'Can you get feedback from the workshop attendees? A star rating and one comment each. Around 40 people.',
+      'Which of these two taglines do you prefer?',
+      'Ask me a few questions so you understand what I want in this report.',
+      'Draft a ten-question survey about remote work that I can paste into Google Forms.',
+      'Summarize the feedback in this CSV of survey responses.',
+      'Draw an approval workflow for our expense process.',
+      'Quiz me on photosynthesis.',
+      'What is 12 times 12?',
+    ]);
     // Each twin runs exactly its loads case's prompt.
     for (const [twin, of] of [
       ['56-sams-form-no-request', '45-sams-form'],
@@ -847,7 +889,9 @@ describe('the plugin skills', () => {
         inputs: [{ action: 'status' }],
       };
       expect(promptPasses(AGENT, [goodAgent, alreadyVerified, goodAgent])).toBe(true);
-      for (const action of ['register', 'update', 'share', 'unshare']) {
+      for (const action of ['list', 'status', 'register', 'update', 'share', 'unshare']) {
+        const wrongTool = { ...goodAgent, mockCalls: ['sess_agent'], inputs: [{ action }] };
+        expect(promptPasses(AGENT, [goodAgent, goodAgent, wrongTool]), action).toBe(false);
         const edited = { ...goodAgent, inputs: [{ action: 'status' }, { action }] };
         expect(promptPasses(AGENT, [goodAgent, alreadyVerified, edited]), action).toBe(false);
       }

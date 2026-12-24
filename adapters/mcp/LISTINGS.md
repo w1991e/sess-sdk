@@ -461,8 +461,15 @@ production runs 0.13.0. Before the tag moves:
    for links, agents and runs. Verify that read-only requests use the readers without calling
    their corresponding writers. Check limited grants in the connector tests.
 
+   Cases 49, 50, 51, 52 and 56 add system context for dates, a selected receipt or
+   conversation history. Case 49 also specifies a UTC week and timestamps ending in Z.
+   These cases measure routing with that context supplied. Shared reader and writer
+   mocks guard their inputs. A failed guard aborts the trial. Check every abort even
+   when two of three skill loads still meet the threshold.
+
    First check two single trials, cases 49 and 56, on an approved machine where mocks can
-   load. Check the actual tool names, inputs and results in the local traces. An aborted
+   load. The script only prints commands. The operator must stop and check the tool names,
+   inputs and results in the first trace before starting the second trial. An aborted
    run, a missing trace or a real server invalidates the evidence. Resolve any mismatch
    before running the four groups. Each trial calls the model on the owner's account.
    At three trials per case the full suite uses 180 trials, excluding the two smoke trials.

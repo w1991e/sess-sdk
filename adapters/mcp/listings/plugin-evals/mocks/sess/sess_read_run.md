@@ -1,3 +1,8 @@
+---
+expect:
+  action: [list, run]
+---
+
 With list, the agents this connection could run.
 
 {"agents":[{"id":"tgt_00000000000000000000000001","name":"weekly-report","title":"Weekly report","capability":{"name":"weekly-report","version":"1","input_schema":{"type":"object"}},"ready":true,"missing":[],"allowedUntil":null}]}

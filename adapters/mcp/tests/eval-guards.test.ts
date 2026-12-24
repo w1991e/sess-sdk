@@ -14,6 +14,10 @@ function mock(id: number, tool: string) {
   const match = readdirSync(suite).filter((name) => name.startsWith(id + '-'));
   expect(match).toHaveLength(1);
   const dir = join(suite, match[0]!, 'mocks/sess');
+  return guardedMock(dir, tool);
+}
+
+function guardedMock(dir: string, tool: string) {
   const parts = readFileSync(join(dir, tool + '.md'), 'utf8').split(/^---$/m);
   expect(parts).toHaveLength(3);
   const doc = parseDocument(parts[1]!);
@@ -73,6 +77,38 @@ it.each([
     }
   },
 );
+
+it('keeps shared reader and writer guards aligned with their own action sets', () => {
+  const dir = join(suite, 'mocks/sess');
+  const { tools } = JSON.parse(readFileSync(join(dir, '_tools.json'), 'utf8')) as {
+    tools: { name: string; inputSchema: { properties: { action: { enum: string[] } } } }[];
+  };
+  const actions = (tool: string) => {
+    const expected = tools.find((t) => t.name === tool)!.inputSchema.properties.action.enum;
+    const { guard } = guardedMock(dir, tool);
+    expect(expected.length, tool).toBeGreaterThan(0);
+    expect(guard, tool).toEqual({ action: expected });
+    return expected;
+  };
+  for (const [reader, writer] of [
+    ['sess_read_agent', 'sess_agent'],
+    ['sess_read_run', 'sess_invoke'],
+  ] as const) {
+    const reads = actions(reader);
+    const writes = actions(writer);
+    expect(
+      reads.filter((a) => writes.includes(a)),
+      reader,
+    ).toEqual([]);
+  }
+  expect(guardedMock(dir, 'sess_read_link').guard).toEqual({ link: 'string' });
+  expect(guardedMock(dir, 'sess_answer').guard).toEqual({
+    link: 'string',
+    revision: 'number',
+    action: 'string',
+    data: 'object',
+  });
+});
 
 it('binds the ambiguous lookup to recent entries and the inspection to the supplied link', () => {
   const recent = mock(56, 'sess_response');
