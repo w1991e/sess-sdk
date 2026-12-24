@@ -40,7 +40,7 @@
       "name": "sess_publish",
       "title": "Show the next Sess step",
       "readOnlyHint": false,
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": true
     },
