@@ -228,6 +228,45 @@ describe('the default is unchanged', () => {
     expect(net.sent).toEqual([]);
   });
 
+  it.each([
+    ['null', null],
+    ['a wrong string', 'never'],
+    ['a number', 1],
+    ['an object', { mode: 'check' }],
+    ['an empty string', ''],
+  ])(
+    '%s is refused as a TypeError before any request, for a record and for any other file',
+    async (_, value) => {
+      const files = [JSON.stringify(record()), JSON.stringify(bundleOf(await roundReceipt(1, future)))];
+      let calls = 0;
+      const fetch = async (url: string) => {
+        calls += 1;
+        throw new Error(`no request may be made: ${url}`);
+      };
+      for (const file of files) {
+        await expect(
+          checkReceiptFile(file, {
+            issuer: CORPUS_ISSUER,
+            fetch,
+            archivalRecord: value as unknown as ArchivalRecordMode,
+          }),
+        ).rejects.toThrow(TypeError);
+      }
+      expect(calls).toBe(0);
+    },
+  );
+
+  it('only an absent option takes the default', async () => {
+    const net = network();
+    const v = await checkReceiptFile(JSON.stringify(record()), {
+      issuer: CORPUS_ISSUER,
+      fetch: net.fetch,
+      archivalRecord: undefined,
+    });
+    expect(v).toMatchObject({ kind: 'archival_envelope', sent: 'record_to_issuer' });
+    expect(net.sent.map((s) => s.url)).toEqual([ARCHIVAL_URL]);
+  });
+
   it('the two reasons are their own words', () => {
     expect(ARCHIVAL_RECORD_REFUSED).toBe('archival_record_refused');
     expect(ARCHIVAL_RECORD_REQUIRED).toBe('archival_record_required');

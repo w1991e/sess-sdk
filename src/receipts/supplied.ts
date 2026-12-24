@@ -290,7 +290,8 @@ export async function checkReceiptFile(
   const keysUrl = typeof issuer === 'string' ? keySetUrl(issuer) : undefined;
   if (keysUrl === undefined || typeof issuer !== 'string')
     throw new TypeError('checkReceiptFile needs a trusted issuer that is an https origin');
-  const mode = options.archivalRecord ?? 'check';
+  // Only an absent option takes the default: null, like any other value, is refused.
+  const mode = options.archivalRecord === undefined ? 'check' : options.archivalRecord;
   if (!ARCHIVAL_RECORD_MODES.has(mode))
     throw new TypeError("checkReceiptFile's archivalRecord is 'check', 'refuse' or 'only'");
   const fetchImpl: FetchKeys = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
