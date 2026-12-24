@@ -1763,8 +1763,8 @@ export const AGENT_TOOL = {
         maxLength: AGENT_CONTRACT.shareNameLength,
         description: AF.name,
       },
-      title: { ...nullableText(60), description: AF.title },
-      // JSON Schema counts maxLength in characters (code points), as Sess counts these two.
+      // JSON Schema counts maxLength in characters (code points), as Sess counts these three.
+      title: { ...nullableText(AGENT_CONTRACT.title), description: AF.title },
       description: { ...nullableText(AGENT_CONTRACT.description), description: AF.description },
       attribution: { ...nullableText(AGENT_CONTRACT.attribution), description: AF.attribution },
       ask_again: { type: 'boolean', description: AF.askAgain },
