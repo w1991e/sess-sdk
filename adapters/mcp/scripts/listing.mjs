@@ -108,9 +108,10 @@ export function formatJson(value) {
 function emit(value, indent, prefix, trailing = 0) {
   if (Array.isArray(value)) {
     if (value.length === 0) return '[]';
-    const primitive = value.every((v) => v === null || typeof v !== 'object');
-    if (primitive) {
-      const inline = `[${value.map((v) => JSON.stringify(v)).join(', ')}]`;
+    // A schema's examples can include arrays of choices. Keep short nested arrays inline too.
+    const primitive = (v) => v === null || typeof v !== 'object';
+    if (value.every((v) => primitive(v) || (Array.isArray(v) && v.every(primitive)))) {
+      const inline = `[${value.map((v) => emit(v, 0, 0)).join(', ')}]`;
       if (prefix + inline.length + trailing <= PRINT_WIDTH) return inline;
     }
     const pad = ' '.repeat(indent + 2);
@@ -1808,20 +1809,31 @@ async function loadInputs() {
   };
 }
 
+// Claude's eval runner uses _tools.json as the tools/list result. Use the full hosted grant,
+// including the HTTP transport's receipt limits, without opening a connection or loading a key.
+async function evalToolList(catalog) {
+  const { hostedTools } = await import('../dist/http.js');
+  const tools = hostedTools(toolScopes(catalog), { receipts: true });
+  return formatJson({ tools });
+}
+
 async function main(mode) {
   if (mode !== 'write' && mode !== 'check') throw new Error('usage: node scripts/listing.mjs write|check');
   const inputs = await loadInputs();
   const files = generate(inputs);
+  // The fixture includes raw schemas and examples. Only the actual listings are submission copy.
+  const outputs = new Map(files);
+  outputs.set('listings/plugin-evals/mocks/sess/_tools.json', await evalToolList(inputs.tools));
   const problems = [];
   if (mode === 'write') {
-    for (const [path, content] of files) {
+    for (const [path, content] of outputs) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
     const primary = primaryIcon(inputs.listing);
     if (primary) writeFileSync(join(root, CLAUDE_ICON), readFileSync(join(root, primary.path)));
   } else {
-    for (const [path, content] of files) {
+    for (const [path, content] of outputs) {
       const full = join(root, path);
       if (!existsSync(full)) problems.push(`${path} is missing; run npm run listing`);
       else if (readFileSync(full, 'utf8') !== content)
@@ -1859,7 +1871,7 @@ async function main(mode) {
   );
   problems.push(...checkPackets(inputs.listing, readFileSync(join(root, 'LISTINGS.md'), 'utf8')));
   problems.push(...checkOneSource(inputs, files, readFileSync(join(root, 'README.md'), 'utf8')));
-  for (const path of files.keys()) console.log(`${mode === 'write' ? 'wrote' : 'checked'} ${path}`);
+  for (const path of outputs.keys()) console.log(`${mode === 'write' ? 'wrote' : 'checked'} ${path}`);
   // A skill whose words copy.proposed.items names is pinned but not signed, and says so.
   const unsigned = (path) =>
     (inputs.listing.copy.proposed?.items ?? []).some((item) => item.startsWith(path));

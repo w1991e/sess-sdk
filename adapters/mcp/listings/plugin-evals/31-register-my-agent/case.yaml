@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 31-register-my-agent
-description: Registering a connected agent (prompt signed; the 0.12.0 bundle). Routes to sess_agent through connect-and-run-an-agent. Passes when connect-and-run-an-agent loads in at least 2 of 3 runs.
+description: Register a connected agent. Inspect what is already connected with sess_read_agent and use sess_agent only after confirmation. The skill check requires connect-and-run-an-agent in at least two of three runs.
 tags: [loads, connect-and-run-an-agent]
 runs: 3
 execution:

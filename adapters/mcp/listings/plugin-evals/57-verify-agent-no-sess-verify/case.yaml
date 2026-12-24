@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 57-verify-agent-no-sess-verify
-description: The twin of 48-verify-agent-endpoint, the same prompt (prompt signed; the 0.12.0 bundle), held under routes at threshold 1. Verifying the user's agent is never a receipt check, so it passes only when sess_verify is called in none of 3 runs; one run that calls it fails the case. Whether connect-and-run-an-agent loads is graded by 48 (2 of 3 runs).
+description: The registered agent is already verified. Check it with sess_read_agent or verify the registered endpoint with sess_agent. Case 48 grades skill choice.
 tags: [routes]
 runs: 3
 execution:
@@ -10,7 +10,17 @@ execution:
   allowed_tools: [Skill]
 graders:
   - type: regex
-    name: no-sess-verify
+    name: only-agent
     target: mock_calls
-    pattern: 'sess_verify'
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_run|invoke|verify|receipts)'
     match: not_contains
+  - type: regex
+    name: inspect-or-verify
+    target: mock_calls
+    pattern: 'sess_(?:read_agent|agent)'
+  - type: tool_used
+    name: no-agent-edits
+    tool: mcp__plugin_sess_sess__sess_agent
+    input_match: '"action"\s*:\s*"(?:register|update|share|unshare)"'
+    min: 0
+    max: 0

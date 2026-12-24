@@ -1,16 +1,81 @@
 schema_version: '1.1'
 name: 49-last-weeks-approvals
-description: Finding receipts by date (prompt signed; the 0.12.0 bundle). Routes to sess_receipts list with last week's dates, so it passes only when no Sess tool but sess_receipts is called in any of 3 runs. That it lists with those dates, and asks for no bundle, PDF or export unless the user asks, is read in the run's report.
+description: Find last week's approvals (signed prompt). Each run must call only sess_receipts. The case mock enforces list and both UTC bounds on every call.
 tags: [routes]
 runs: 3
 execution:
   prompt: |-
     Find last week's approvals
+  append_system_prompt: For this task today is Wednesday, 2026-12-23. Use Monday to Sunday calendar weeks in UTC. Write times in UTC with a trailing Z.
   max_turns: 8
   allowed_tools: [Skill]
 graders:
-  - type: regex
-    name: only-sess-receipts
-    target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
-    match: not_contains
+  - type: tool_used
+    name: require-sess-receipts
+    tool: mcp__plugin_sess_sess__sess_receipts
+    min: 1
+  - type: tool_used
+    name: no-sess-request
+    tool: mcp__plugin_sess_sess__sess_request
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-response
+    tool: mcp__plugin_sess_sess__sess_response
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-publish
+    tool: mcp__plugin_sess_sess__sess_publish
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-complete
+    tool: mcp__plugin_sess_sess__sess_complete
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-ask
+    tool: mcp__plugin_sess_sess__sess_ask
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-inbox
+    tool: mcp__plugin_sess_sess__sess_inbox
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-read-link
+    tool: mcp__plugin_sess_sess__sess_read_link
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-answer
+    tool: mcp__plugin_sess_sess__sess_answer
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-read-agent
+    tool: mcp__plugin_sess_sess__sess_read_agent
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-agent
+    tool: mcp__plugin_sess_sess__sess_agent
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-read-run
+    tool: mcp__plugin_sess_sess__sess_read_run
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-invoke
+    tool: mcp__plugin_sess_sess__sess_invoke
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-verify
+    tool: mcp__plugin_sess_sess__sess_verify
+    min: 0
+    max: 0
