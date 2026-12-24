@@ -69,8 +69,12 @@ const SIGNED = {
   // (the earlier signed bytes were 2e78d511…); its paragraph before Steps confirmed on
   // 20 December 2026.
   // Changed expectation (signed wording): step 5's "holds what the person entered" became "holds
-  // what was entered" (was 7afa7c41…). These bytes.
-  'keep-an-inbox': 'acb0d33ea2e37d90b69c866f473e3a4ff73b9d8d362d2e1f5ec28fd54029219f',
+  // what was entered" (was 7afa7c41…).
+  // Changed expectation (signed wording, 24 December 2026): step 5's "pass `next_cursor` as `cursor`
+  // for the next page" became "for the next page, set `cursor` to the previous page's
+  // `next_cursor`" (was acb0d33e…; the same paging, in words Claude's directory lint does not
+  // misread). The rest of the step is unchanged. These bytes.
+  'keep-an-inbox': 'df4f6110f2b3c45345e8f8906fbda2f85c67b5c4ee9f4cf998b05831b72edb69',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -281,6 +285,16 @@ describe('the plugin skills', () => {
     );
   });
 
+  it('keep-an-inbox pages in the signed words: set `cursor` to the previous page’s `next_cursor`', () => {
+    const text = read(`${SKILLS_DIR}/keep-an-inbox/SKILL.md`);
+    const step5 = text.split('\n').find((line) => line.startsWith('5. '))!;
+    expect(step5).toContain(
+      "You get the answers not yet marked read, ten at a time; for the next page, set `cursor` to the previous page's `next_cursor`.",
+    );
+    // The earlier wording, which Claude's directory lint misread as passing an environment value, is gone.
+    expect(text).not.toMatch(/\bpass `/);
+  });
+
   it('connect-and-run-an-agent and keep-an-inbox ask the one question, word for word, and route each answer', () => {
     const QUESTION =
       '"Should this address start your running agent or collect requests for it to read later?"';
@@ -358,8 +372,12 @@ describe('the plugin skills', () => {
   it('every JSON example in a plugin skill passes the validator of the version the bundle names', () => {
     // The version the bundle names is package.json's, the connector whose src/validate.ts this is.
     const version = JSON.parse(read('package.json')).version;
-    for (const manifest of ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', 'plugin.json'])
-      expect(JSON.parse(read(`listings/plugin/${manifest}`)).version, manifest).toBe(version);
+    for (const manifest of [
+      'listings/plugin/.claude-plugin/plugin.json',
+      'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/openai-plugin/plugin.json',
+    ])
+      expect(JSON.parse(read(manifest)).version, manifest).toBe(version);
     // Changed expectation (0.13.0 prep): the bundle's manifests take package.json's version, now
     // 0.13.0, the connector whose validators these are (was 0.12.1).
     expect(version).toBe('0.13.0');

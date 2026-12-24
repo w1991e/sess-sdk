@@ -42,6 +42,12 @@ export function skillFiles(listing: any): {
   /** Where the skill is also a public web skill (scripts/check-skill.mjs). */
   published?: { name: string; on: string[]; copies: Record<string, string> };
 }[];
+/** Claude's directory (also Cursor's copy). */
+export const PLUGIN_DIR: string;
+/** The portable Agent Plugins bundle (OpenAI). */
+export const PORTABLE_DIR: string;
+/** The portable bundle's byte copies of Claude's directory's signed skills and icons, [from, to]. */
+export function portableCopies(listing: any): [string, string][];
 export function checkSkillFiles(
   listing: any,
   toolNames: readonly string[],

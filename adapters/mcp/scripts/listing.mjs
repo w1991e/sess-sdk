@@ -11,7 +11,18 @@ import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 
 export const LISTING_SCHEMA = 'sess-mcp-listing/1';
-const PLUGIN_DIR = 'listings/plugin';
+/**
+ * Claude's directory (and Cursor's copy): `.claude-plugin/` and `.cursor-plugin/` with their own
+ * inline servers, the README, the signed skills and the icons. Nothing at its root names a server:
+ * Claude's directory validation restricts another provider's server configuration there.
+ */
+export const PLUGIN_DIR = 'listings/plugin';
+/**
+ * The portable Agent Plugins bundle (OpenAI's ChatGPT and Codex): its plugin.json and its mcp.json,
+ * the one that carries OpenAI's OAuth extension, beside byte copies of the signed skills and the
+ * icons it names (portableCopies). One name, here; providers.agentPlugin.output must equal it.
+ */
+export const PORTABLE_DIR = 'listings/openai-plugin';
 /**
  * Claude's plugin icon: a byte-for-byte copy of the primary icon at the path Anthropic's plugin
  * directory looks for. The OpenAI and Cursor manifests keep naming the icons in assets/.
@@ -161,7 +172,10 @@ const iconFiles = (listing) => (listing.icons.value === null ? [] : (listing.ico
 /** The primary listing icon (the largest) and the small one (the smallest). */
 const primaryIcon = (listing) => [...iconFiles(listing)].sort((a, b) => b.size - a.size)[0];
 const smallIcon = (listing) => [...iconFiles(listing)].sort((a, b) => a.size - b.size)[0];
-/** A plugin-bundle file as the ./-prefixed path relative to the bundle root that OpenAI reads. */
+/**
+ * A plugin-bundle file as the ./-prefixed path relative to its bundle's root: the same in Claude's
+ * directory and in the portable bundle, which carries byte copies at the same places (portableCopies).
+ */
 const bundlePath = (file) =>
   file && file.path.startsWith(`${PLUGIN_DIR}/`) ? `./${file.path.slice(PLUGIN_DIR.length + 1)}` : undefined;
 /** The HTTPS URL of a committed icon: the published site's versioned icon directory. */
@@ -491,6 +505,16 @@ function pluginReadme({ listing, tools }) {
 
 /** The bundle's skills (`providers.agentPlugin.skills.files`): committed signed bytes, not generated. */
 export const skillFiles = (listing) => listing.providers.agentPlugin.skills?.files ?? [];
+/**
+ * The portable bundle's byte copies, [from, to]: each signed skill and each committed icon of
+ * Claude's directory at the same place under PORTABLE_DIR, so that both bundles carry one source's
+ * bytes. Written by `write`, compared byte for byte by `check`; never edited by hand.
+ */
+export const portableCopies = (listing) =>
+  [...skillFiles(listing), ...iconFiles(listing)]
+    .map((f) => f.path)
+    .filter((path) => path.startsWith(`${PLUGIN_DIR}/`))
+    .map((from) => [from, `${PORTABLE_DIR}${from.slice(PLUGIN_DIR.length)}`]);
 
 /** A skill's prose: its text without fenced code blocks (examples are data, not listing copy). */
 const skillProse = (text) => text.replace(/^```[^\n]*\n[\s\S]*?^```$/gm, '');
@@ -926,10 +950,10 @@ export function generate(inputs) {
   if (listing.listingSchema !== LISTING_SCHEMA) throw new Error(`listing.json is not ${LISTING_SCHEMA}`);
   return new Map([
     ['server.json', formatJson(serverJson(inputs))],
-    [`${PLUGIN_DIR}/plugin.json`, formatJson(pluginJson(inputs))],
+    [`${PORTABLE_DIR}/plugin.json`, formatJson(pluginJson(inputs))],
     [listing.providers.cursorPlugin.output, formatFlatJson(cursorPluginJson(inputs))],
     [listing.providers.claudePlugin.output, formatFlatJson(claudePluginJson(inputs))],
-    [`${PLUGIN_DIR}/mcp.json`, formatJson(mcpJson(inputs))],
+    [`${PORTABLE_DIR}/mcp.json`, formatJson(mcpJson(inputs))],
     [`${PLUGIN_DIR}/README.md`, pluginReadme(inputs)],
     [listing.providers.cursorInstall.output, formatJson(cursorInstall(inputs))],
     [listing.providers.claudeConnector.output, formatJson(claudeConnector(inputs))],
@@ -1112,7 +1136,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
     errors.push("package.json's description differs from listing.json's one-liner");
   same('listing.json copy.registry', listing.copy.registry);
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
-  same(`${PLUGIN_DIR}/plugin.json description`, json(`${PLUGIN_DIR}/plugin.json`).description);
+  same(`${PORTABLE_DIR}/plugin.json description`, json(`${PORTABLE_DIR}/plugin.json`).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
   // Claude's manifest has its own signed description and keywords, for that manifest only: no other
   // file carries the description or the keywords Claude's list adds to the seven.
@@ -1147,7 +1171,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   const mcpsoTags = /^- Tags: (.*)$/m.exec(files.get(p.mcpso.output) ?? '')?.[1]?.split(', ') ?? [];
   const lists = [
     ['package.json keywords', manifest.keywords],
-    [`${PLUGIN_DIR}/plugin.json keywords`, json(`${PLUGIN_DIR}/plugin.json`).keywords],
+    [`${PORTABLE_DIR}/plugin.json keywords`, json(`${PORTABLE_DIR}/plugin.json`).keywords],
     [`${p.cursorPlugin.output} keywords`, json(p.cursorPlugin.output).keywords],
     [`${p.claudePlugin.output} keywords`, claudeManifest.keywords],
     [`${p.docker.output}/server.yaml tags`, dockerTags],
@@ -1331,9 +1355,18 @@ export function validate(inputs, files, schemaTexts) {
   if (server.version !== manifest.version || server.packages?.some((p) => p.version !== manifest.version))
     errors.push(`server.json and its npm package must name package.json's version ${manifest.version}`);
 
+  // Two bundles from one source: the portable one at PORTABLE_DIR, and Claude's directory, whose
+  // root carries no server configuration (Claude's directory validation restricts another
+  // provider's there): its servers are declared inline, in .claude-plugin/ and .cursor-plugin/.
+  if (ap.output !== PORTABLE_DIR) errors.push(`providers.agentPlugin.output must be ${PORTABLE_DIR}`);
+  for (const path of files.keys())
+    if (path.startsWith(`${PLUGIN_DIR}/`) && !path.slice(PLUGIN_DIR.length + 1).includes('/'))
+      if (/^\.?mcp\.json$|^plugin\.json$/.test(path.slice(PLUGIN_DIR.length + 1)))
+        errors.push(`${path}: Claude's directory carries no root server configuration or portable manifest`);
+
   // Agent Plugins bundle against the pinned 1.0.0 schemas, plus OpenAI's documented limits.
-  const plugin = json(`${PLUGIN_DIR}/plugin.json`);
-  const mcp = json(`${PLUGIN_DIR}/mcp.json`);
+  const plugin = json(`${PORTABLE_DIR}/plugin.json`);
+  const mcp = json(`${PORTABLE_DIR}/mcp.json`);
   schemaCheck(
     compile(Ajv2020, schemaTexts.plugin, ap.schemas.plugin, errors, 'plugin.json'),
     plugin,
@@ -1820,7 +1853,17 @@ async function main(mode) {
     }
     const primary = primaryIcon(inputs.listing);
     if (primary) writeFileSync(join(root, CLAUDE_ICON), readFileSync(join(root, primary.path)));
+    for (const [from, to] of portableCopies(inputs.listing)) {
+      mkdirSync(dirname(join(root, to)), { recursive: true });
+      writeFileSync(join(root, to), readFileSync(join(root, from)));
+    }
   } else {
+    for (const [from, to] of portableCopies(inputs.listing)) {
+      const full = join(root, to);
+      if (!existsSync(full)) problems.push(`${to} is missing; run npm run listing`);
+      else if (!existsSync(join(root, from)) || !readFileSync(full).equals(readFileSync(join(root, from))))
+        problems.push(`${to} is not a byte copy of ${from}; run npm run listing`);
+    }
     for (const [path, content] of files) {
       const full = join(root, path);
       if (!existsSync(full)) problems.push(`${path} is missing; run npm run listing`);
@@ -1835,7 +1878,8 @@ async function main(mode) {
   // The signed skills are committed, not generated; checkSkillFiles pins their bytes. Nothing else
   // ships in the bundle: the plugin's eval suite lives beside it (listings/plugin-evals), not in it.
   const skills = new Set(skillFiles(inputs.listing).map((s) => s.path));
-  for (const dir of [PLUGIN_DIR, inputs.listing.providers.docker.output])
+  for (const [, to] of portableCopies(inputs.listing)) skills.add(to);
+  for (const dir of [PLUGIN_DIR, PORTABLE_DIR, inputs.listing.providers.docker.output])
     for (const full of walk(join(root, dir))) {
       const path = relative(root, full).split(sep).join('/');
       if (!files.has(path) && !icons.has(path) && !skills.has(path))

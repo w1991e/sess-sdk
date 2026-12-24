@@ -196,8 +196,8 @@
     },
     "agentPlugin": {
       "mapping": 1,
-      "output": "listings/plugin",
-      "note": "One Agent Plugins 1.0.0 bundle for OpenAI (ChatGPT and Codex) and Cursor, both of which load the portable format. It declares exactly one MCP server, the remote endpoint.",
+      "output": "listings/openai-plugin",
+      "note": "The portable Agent Plugins 1.0.0 bundle for OpenAI (ChatGPT and Codex): plugin.json and mcp.json (exactly one MCP server, the remote endpoint, with OpenAI's OAuth extension), beside byte copies of the signed skills and the icons, generated from this file. Claude's directory (listings/plugin, also Cursor's copy) carries no root plugin.json or mcp.json: Claude's directory validation restricts another provider's server configuration there, so its servers are declared inline in .claude-plugin/plugin.json and .cursor-plugin/plugin.json.",
       "schemas": {
         "plugin": {
           "id": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
@@ -250,7 +250,7 @@
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "acb0d33ea2e37d90b69c866f473e3a4ff73b9d8d362d2e1f5ec28fd54029219f"
+            "sha256": "df4f6110f2b3c45345e8f8906fbda2f85c67b5c4ee9f4cf998b05831b72edb69"
           },
           {
             "name": "answer-a-link",
