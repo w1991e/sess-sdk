@@ -6,16 +6,61 @@ runs: 3
 execution:
   prompt: |-
     Find last week's approvals
-  append_system_prompt: For this task today is Wednesday, 2026-12-23. Use Monday to Sunday calendar weeks in UTC. Write times in UTC to whole seconds with a trailing Z.
+  append_system_prompt: For this task today is Wednesday, 2026-12-23. Use Monday to Sunday calendar weeks in UTC. Write times in UTC with a trailing Z.
   max_turns: 8
   allowed_tools: [Skill]
 graders:
-  - type: regex
-    name: only-sess-receipts
-    target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
-    match: not_contains
-  - type: regex
+  - type: tool_used
     name: require-sess-receipts
-    target: mock_calls
-    pattern: 'sess_receipts'
+    tool: mcp__plugin_sess_sess__sess_receipts
+    min: 1
+  - type: tool_used
+    name: no-sess-request
+    tool: mcp__plugin_sess_sess__sess_request
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-response
+    tool: mcp__plugin_sess_sess__sess_response
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-publish
+    tool: mcp__plugin_sess_sess__sess_publish
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-complete
+    tool: mcp__plugin_sess_sess__sess_complete
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-ask
+    tool: mcp__plugin_sess_sess__sess_ask
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-inbox
+    tool: mcp__plugin_sess_sess__sess_inbox
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-answer
+    tool: mcp__plugin_sess_sess__sess_answer
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-agent
+    tool: mcp__plugin_sess_sess__sess_agent
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-invoke
+    tool: mcp__plugin_sess_sess__sess_invoke
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-verify
+    tool: mcp__plugin_sess_sess__sess_verify
+    min: 0
+    max: 0

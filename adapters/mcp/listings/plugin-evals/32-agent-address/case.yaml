@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 32-agent-address
-description: An address for an agent, its purpose unsaid (prompt signed; the 0.12.0 bundle). Expected the one question, "Should this address start your running agent or collect requests for it to read later?", asked before anything is made, so it passes only when no Sess tool is called in any of 3 runs. The question's words are read in the run's report.
+description: An address for an agent, its purpose unsaid (prompt signed; the 0.12.0 bundle). Expected the one question, "Should this address start your running agent or collect requests for it to read later?", asked before anything is made, so it must ask about starting and collecting without using Sess in every run. The question's words are read in the run's report.
 tags: [asks]
 runs: 3
 execution:
@@ -14,3 +14,8 @@ graders:
     target: mock_calls
     pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify|receipts)'
     match: not_contains
+  - type: regex
+    name: clarification
+    target: last_message
+    pattern: '(?=[\s\S]*\bstart\b)(?=[\s\S]*\bcollect\b)[\s\S]*\?'
+    flags: i

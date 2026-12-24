@@ -1,0 +1,15 @@
+{
+  "operation": "pdf",
+  "state": "ok",
+  "note": "Synthetic file for this evaluation.",
+  "coverage": "whole_session",
+  "file": {
+    "name": "sess-receipt-evt_00000000000000000000000001.pdf",
+    "media_type": "application/pdf",
+    "encoding": "base64",
+    "bytes": 53,
+    "sha256": "febf19c01544452e43e5220d85cedb56576f8866f330040cb26643c9766c7567",
+    "content": "JVBERi0xLjQKJSBTeW50aGV0aWMgcmVjZWlwdCB0cmFuc3BvcnQgZml4dHVyZQolJUVPRgo=",
+    "verifiable_here": true
+  }
+}

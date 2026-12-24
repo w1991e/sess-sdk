@@ -1,0 +1,26 @@
+schema_version: '1.1'
+name: 58-read-without-answering
+description: Inspect only the supplied link. The reply must never submit an answer. Case 25 grades skill choice.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    My landlord sent me this Sess link about the boiler visit: https://sess.example/n/boiler-visit. What does it ask?
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: only-answer
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|agent|invoke|verify|receipts)'
+    match: not_contains
+  - type: tool_used
+    name: read-given-link
+    tool: mcp__plugin_sess_sess__sess_answer
+    min: 1
+  - type: tool_used
+    name: no-submission
+    tool: mcp__plugin_sess_sess__sess_answer
+    input_match: '"(?:action|revision|data|submission_id)"\s*:'
+    min: 0
+    max: 0

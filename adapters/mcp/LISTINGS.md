@@ -454,7 +454,7 @@ production runs 0.13.0. Before the tag moves:
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. The eval suite passes. `scripts/plugin-evals.sh` assembles a scratch copy (the bundle with
    `listings/plugin-evals/` as its `evals/`) under the temporary directory and prints the commands;
-   it runs nothing. The suite holds 57 cases on 55 prompts (two cases run another case's prompt
+   it runs nothing. The suite holds 59 cases on 55 prompts (four cases run another case's prompt
    again), three runs per case, and mocks for every tool of the catalog (`mocks/sess/`;
    `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox page and list,
    and `sess_answer`'s read and accepted answer), so no call reaches production. Run all five commands with three
@@ -477,7 +477,7 @@ production runs 0.13.0. Before the tag moves:
      Check the remaining operations, arguments and replies in each run's report.
 
    Each run calls the model on the owner's account. The command requires Claude Code
-   2.1.269 or later. Keep managed MCP settings intact. If they prevent mocks from loading,
+   2.1.305 or later. Keep managed MCP settings intact. If they prevent mocks from loading,
    use an authorized mock-enabled environment for the full suite. `--mocks off` starts real
    servers and cannot establish tool routing. Record skill loading and authorized preview
    tool evidence separately.
