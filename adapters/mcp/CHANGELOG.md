@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+Tool schemas are `sess-mcp-tools/12` (was `sess-mcp-tools/11`). Only `sess_agent`'s schemas change.
+
+- `sess_agent` now refuses, before anything is sent, a `register`, `update` or `share` that Sess
+  would refuse: no origins, the same origin twice or more than 8; a grant lifetime under 60 or
+  over 86,400 seconds; more than 100 runs at once or 100,000 a day; a capability name or version
+  outside Sess's pattern; a share name over 40 characters or with anything but letters, digits and
+  single hyphens, starting with a letter. A description and an attribution are counted in
+  characters, as Sess counts them, so text with emoji that Sess takes is no longer refused. These
+  bounds are Sess's contract's, and a check fails when the two disagree.
+- `sess_agent` `status`, and every action that returns one agent, now return `description`,
+  `attribution`, `ask_again` and `default_expires_in` as Sess returns them. `list` is unchanged.
+- `sess_agent`'s argument lines now describe `default_expires_in`, `description`, `attribution`
+  and `ask_again`, say that `enabled` also goes with `register`, and say what the grant's
+  `lifetime_seconds` is. After `share`, its description tells the agent to report `canStart` and
+  `missing` to the owner.
+- Reading a connected agent's address whose accepted start has lost its saved run no longer sends
+  the start again: the read sends nothing and says that only the identical start finds the run.
+- The rule for a value over its limit now says not to shorten something the person must approve:
+  put it unchanged in a text component, or stop and ask. It is in the server instructions,
+  `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
+- The server instructions now begin by telling the agent to check the tools this connection has.
+
 ## 0.13.0
 
 Tool schemas are `sess-mcp-tools/11` (was `sess-mcp-tools/10`). Every input schema is unchanged.
