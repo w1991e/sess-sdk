@@ -2313,6 +2313,25 @@ export function responseToolWithoutInboxes() {
   return { ...tool, description: tool.description.replace(`${INBOX_READ_RULE} `, '') };
 }
 
+/**
+ * Exactly what a connection with these permissions lists, as tools/list answers it: the catalog's
+ * tools it may list, sess_response without its inbox fields where inboxes are not allowed, and
+ * sess_verify with the given sizes (a hosted connection's: hostedVerifyBounds). Each a fresh copy.
+ */
+export function advertisedTools(
+  options: ListingOptions & { verifyBounds?: VerifyBounds },
+): readonly CatalogEntry['tool'][] {
+  return listedTools(options).map((tool) =>
+    structuredClone(
+      tool.name === VERIFY_TOOL_NAME && options.verifyBounds
+        ? verifyTool(options.verifyBounds)
+        : tool.name === 'sess_response' && options.inboxes === false
+          ? responseToolWithoutInboxes()
+          : tool,
+    ),
+  ) as readonly CatalogEntry['tool'][];
+}
+
 /** The tools a connection lists: every catalog entry, less those it lacks the scope to list. */
 export function listedTools(options: ListingOptions): readonly CatalogEntry['tool'][] {
   const allowed = new Set<string>([

@@ -23,9 +23,7 @@ import {
   NO_ANSWER_LINE,
   REWAIT_RULE,
   TOOL_NAMES,
-  listedTools,
-  responseToolWithoutInboxes,
-  verifyTool,
+  advertisedTools,
   type ToolName,
 } from './tools.js';
 import { ANSWER_MESSAGES, READ_LINK_TOOL_NAME } from './answer-words.js';
@@ -236,16 +234,15 @@ export function buildToolServer({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
     // sess_verify with the sizes this server takes (a hosted connection's are its transport's).
     // sess_inbox and sess_response's inbox fields only where the connection may use inboxes.
-    tools: listedTools({ answering, agents, invoking, receipts, inboxes, verifying: await verifying() }).map(
-      (tool) =>
-        structuredClone(
-          tool.name === VERIFY_TOOL_NAME && verifier
-            ? verifyTool(verifier.bounds)
-            : tool.name === 'sess_response' && !inboxes
-              ? responseToolWithoutInboxes()
-              : tool,
-        ),
-    ) as never,
+    tools: advertisedTools({
+      answering,
+      agents,
+      invoking,
+      receipts,
+      inboxes,
+      verifying: await verifying(),
+      ...(verifier ? { verifyBounds: verifier.bounds } : {}),
+    }) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;

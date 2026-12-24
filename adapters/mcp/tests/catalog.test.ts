@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AGENTS_SCOPE, INVOKE_SCOPE } from '../src/agent-words.js';
 import { ANSWER_SCOPE } from '../src/answer-words.js';
 import { RECEIPTS_SCOPE } from '../src/receipt-words.js';
+import { hostedTools } from '../src/http.js';
 import { INBOX_PERMISSION_LINE } from '../src/operations.js';
 import { INBOX_SCOPE, TOOL_CATALOG } from '../src/tools.js';
 import { ReceiptVerifier } from '../src/verify.js';
@@ -207,7 +208,12 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       const allowed = new Set(families.flatMap(([, tools]) => tools));
       const hidden = OPTIONAL.flatMap(([, tools]) => tools).filter((t) => !allowed.has(t));
       expect(names).toEqual(ELEVEN.filter((n) => !hidden.includes(n)));
-      const response = (await client.listTools()).tools.find((t) => t.name === 'sess_response')!;
+      const advertised = (await client.listTools()).tools;
+      // The exported read-only view answers exactly what the server lists, tool for tool.
+      expect(JSON.parse(JSON.stringify(advertised))).toEqual(
+        JSON.parse(JSON.stringify(hostedTools(scopes, { receipts: true }))),
+      );
+      const response = advertised.find((t) => t.name === 'sess_response')!;
       const fields = Object.keys(response.inputSchema.properties ?? {}).sort();
       const withInbox = scopes.includes(INBOX_SCOPE);
       expect(fields).toEqual([...RESPONSE_FIELDS, ...(withInbox ? INBOX_FIELDS : [])].sort());

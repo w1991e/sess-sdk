@@ -627,6 +627,10 @@ handler for the same five tools. It is built on `createMcpHandler` from
 request gets a fresh server and adapter. Nothing in this package starts a listener; the hosting
 runtime mounts `handler.fetch` (web-standard) or `handler.node` (`node:http`).
 
+`hostedTools(scopes, deployment)` returns exactly the tools, with their fields, that a connection
+whose grant holds `scopes` lists on a handler composed as `deployment` says; `advertisedTools`
+takes the same decisions one by one. Neither sends anything.
+
 The hosting runtime supplies the authority; this package never decides it:
 
 - `authenticate(request)` (required) sees the method, URL and headers, verifies the request's

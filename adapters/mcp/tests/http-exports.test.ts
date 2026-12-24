@@ -23,6 +23,12 @@ const HTTP_EXPORTS = [
   'INVOKE_SCOPE',
   // Changed expectation (sess-mcp-tools/10, receipts): the scope sess_receipts is listed under.
   'RECEIPTS_SCOPE',
+  // Changed expectation (sess-mcp-tools/13): the catalog's read-only view, what a connection with
+  // given permissions lists (held against the server's tools/list in catalog.test.ts).
+  'INBOX_SCOPE',
+  'INTERACT_SCOPE',
+  'advertisedTools',
+  'hostedTools',
   'ANSWER_CONSENT_LINE',
   'ANSWER_RECORD_SCHEMA',
   'ANSWER_RECOVERY_HEADROOM',
