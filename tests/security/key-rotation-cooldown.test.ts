@@ -323,4 +323,25 @@ describe('through sess.receipts.verifyResponse', () => {
     expect(publicGet).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('a one-millisecond wall-clock adjustment during the wait does not turn a rotated key into an unknown key', async () => {
+    const { f, r, publicGet } = resource([before(), after()]);
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    const pending = r.verifyResponse({ sessionId, response: f.response });
+    const result = pending.then(
+      (v) => v.response.event_id,
+      (e) => e.code,
+    );
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 1);
+    expect(publicGet).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() - 1);
+    await vi.advanceTimersByTimeAsync(2);
+    const outcome = await result;
+    expect({ calls: publicGet.mock.calls.length, outcome }).toEqual({
+      calls: 2,
+      outcome: f.response.event_id,
+    });
+  });
 });
