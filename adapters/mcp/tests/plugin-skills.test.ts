@@ -374,7 +374,7 @@ describe('the plugin skills', () => {
     const version = JSON.parse(read('package.json')).version;
     for (const manifest of [
       'listings/plugin/.claude-plugin/plugin.json',
-      'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json',
       'listings/openai-plugin/plugin.json',
     ])
       expect(JSON.parse(read(manifest)).version, manifest).toBe(version);

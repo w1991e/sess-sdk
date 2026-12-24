@@ -168,29 +168,31 @@ https://modelcontextprotocol.io/registry/authentication.
 
 ## Artifacts
 
-| File                                                           | For                                                                                   | Validated against                                                              |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `server.json`                                                  | MCP Registry (the remote and the npm stdio package)                                   | MCP Registry `server.schema.json` 2025-12-11                                   |
-| `listings/openai-plugin/` (`plugin.json`, `mcp.json`, ...)     | OpenAI (ChatGPT and Codex): the portable Agent Plugins bundle                         | Agent Plugins 1.0.0 `plugin` and `mcp` schemas, plus rules                     |
-| `listings/plugin/` (`.claude-plugin/`, `.cursor-plugin/`, ...) | Claude's plugin directory, and Cursor's repository copy                               | `claude plugin validate --strict --profile directory`, plus rules              |
-| `listings/cursor-install.json`                                 | Cursor install links (remote and stdio)                                               | decodes to its config; no secret in it                                         |
-| `listings/claude-connector.json`                               | Values for Anthropic's connector submission form                                      | documented requirements (no published schema)                                  |
-| `listings/docker/` (`server.yaml`, ...)                        | A pull request to docker/mcp-registry (`servers/sess/`)                               | generated only; Docker's own CI checks it on the pull request                  |
-| `listings/cline-issue.md`                                      | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/mcpso-submission.md`                                 | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/awesome-<owner>-<repo>.md` (three)                   | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/plugin/assets/` (the icons)                          | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
+| File                                                       | For                                                                                   | Validated against                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `server.json`                                              | MCP Registry (the remote and the npm stdio package)                                   | MCP Registry `server.schema.json` 2025-12-11                                   |
+| `listings/openai-plugin/` (`plugin.json`, `mcp.json`, ...) | OpenAI (ChatGPT and Codex): the portable Agent Plugins bundle                         | Agent Plugins 1.0.0 `plugin` and `mcp` schemas, plus rules                     |
+| `listings/plugin/` (`.claude-plugin/`, ...)                | Claude's plugin directory                                                             | `claude plugin validate --strict --profile directory`, plus rules              |
+| `listings/cursor-plugin/` (`.cursor-plugin/`, ...)         | Cursor's plugin: the root of its public repository                                    | rules (its manifest held to this server, the version and the icon)             |
+| `listings/cursor-install.json`                             | Cursor install links (remote and stdio)                                               | decodes to its config; no secret in it                                         |
+| `listings/claude-connector.json`                           | Values for Anthropic's connector submission form                                      | documented requirements (no published schema)                                  |
+| `listings/docker/` (`server.yaml`, ...)                    | A pull request to docker/mcp-registry (`servers/sess/`)                               | generated only; Docker's own CI checks it on the pull request                  |
+| `listings/cline-issue.md`                                  | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
+| `listings/mcpso-submission.md`                             | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
+| `listings/awesome-<owner>-<repo>.md` (three)               | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
+| `listings/plugin/assets/` (the icons)                      | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
 
-Two bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path the
-saved Claude draft names), carries no root `plugin.json` or `mcp.json`: Claude's directory
-validation restricts another provider's server configuration there, so each of its servers is
-declared inline in its own provider's manifest. The portable bundle, `listings/openai-plugin/`
-(`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`), holds `plugin.json` and
-`mcp.json` for OpenAI, beside byte copies of the five signed skills and the two icons it names,
-written by `npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
+Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
+the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
+manifest: Claude's directory validation restricts another provider's server configuration there,
+so its server is declared inline in `.claude-plugin/plugin.json`. The portable bundle,
+`listings/openai-plugin/` (`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`),
+holds `plugin.json` and `mcp.json` for OpenAI. Cursor's plugin, `listings/cursor-plugin/`, holds
+`.cursor-plugin/plugin.json` (see [Cursor](#cursor)) and the same generated `README.md`. Both sit
+beside byte copies of the five signed skills and the two icons their manifests name, written by
+`npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
 
-Claude's directory holds Cursor's `.cursor-plugin/plugin.json` (see [Cursor](#cursor)),
-Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
+Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
 signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the 512 icon, the
 privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
@@ -428,15 +430,16 @@ organization and the Apps Management Write role.
   publisher handle `sess`, logo `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png`, website
   `https://sess.si`, and the public repository https://github.com/w1991e/sess-cursor-plugin, with
   the plugin at its root: `.cursor-plugin/plugin.json` plus this bundle at tag `mcp-v0.1.1`.
-- `listings/plugin/.cursor-plugin/plugin.json` is generated from `listing.json`
+- `listings/cursor-plugin/.cursor-plugin/plugin.json` is generated from `listing.json`
   (`providers.cursorPlugin`) and is the submitted file but for the version, the signed copy and, from
   0.10.0, its server: `check:listing` holds it to this server, `package.json`'s version, its own
   inline `streamable-http` server at the remote URL with the connection marker
   `Sess-Bundle: cursor-plugin` (see [Artifacts](#artifacts)), and the primary icon. Until 0.10.0 it named the
   bundle's `mcp.json`, which the OpenAI manifest reads too; inline, the marker is Cursor's alone.
-- The public repository is regenerated from Claude's directory (`listings/plugin/`, copied to its
-  root; Cursor's manifest declares its server inline, so it needs no `mcp.json`),
-  and the owner pushes it. Nothing here pushes it. Record acceptance or a listing only from
+- The public repository is regenerated from Cursor's own bundle, `listings/cursor-plugin/`
+  (`.cursor-plugin/plugin.json`, `README.md`, the icons and the five skills), copied to its root;
+  until 0.13.0 it was copied from `listings/plugin/`. Cursor's manifest declares its server inline,
+  so it needs no `mcp.json`. The owner pushes it. Nothing here pushes it. Record acceptance or a listing only from
   Cursor's own confirmation.
 
 ### Claude (connector directory review)

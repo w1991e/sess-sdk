@@ -11,6 +11,8 @@ import {
   checkPackets,
   checkSkillFiles,
   cursorDeeplink,
+  CURSOR_DIR,
+  cursorCopies,
   generate,
   PLUGIN_DIR,
   pngSize,
@@ -149,12 +151,12 @@ describe('two plugin bundles from one source: Claude’s directory and the porta
     );
   const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
   const relativeTo = (dir: string, paths: string[]) => paths.map((p) => p.slice(dir.length + 1)).sort();
-  // Exactly these files in Claude's directory: its own manifest with its inline hosted server,
-  // Cursor's, the README, the signed skills and the icons. No root plugin.json or mcp.json.
+  // Exactly these files in Claude's directory: its own manifest with its inline hosted server, the
+  // README, the signed skills and the icons. No root plugin.json or mcp.json, and no other
+  // provider's manifest. Changed expectation: Cursor's manifest moved to its own bundle.
   const CLAUDE_DIRECTORY = [
     '.claude-plugin/icon.png',
     '.claude-plugin/plugin.json',
-    '.cursor-plugin/plugin.json',
     'README.md',
     'assets/icon-192.png',
     'assets/icon-400.png',
@@ -176,6 +178,54 @@ describe('two plugin bundles from one source: Claude’s directory and the porta
     'skills/connect-and-run-an-agent/SKILL.md',
     'skills/keep-an-inbox/SKILL.md',
   ];
+  // Cursor's plugin, the root of its public repository: its manifest with its inline server, the
+  // README, and the same byte copies.
+  const CURSOR_BUNDLE = [
+    '.cursor-plugin/plugin.json',
+    'README.md',
+    'assets/icon-192.png',
+    'assets/icon-512.png',
+    'skills/answer-a-link/SKILL.md',
+    'skills/ask-a-group/SKILL.md',
+    'skills/ask-a-person/SKILL.md',
+    'skills/connect-and-run-an-agent/SKILL.md',
+    'skills/keep-an-inbox/SKILL.md',
+  ];
+
+  it('Cursor’s plugin is generated on its own, from the same source: exactly its files, its inline server, byte copies and the same README', () => {
+    expect(CURSOR_DIR).toBe('listings/cursor-plugin');
+    const i = inputs();
+    expect(i.listing.providers.cursorPlugin.output).toBe(`${CURSOR_DIR}/.cursor-plugin/plugin.json`);
+    expect(relativeTo(CURSOR_DIR, walk(CURSOR_DIR))).toEqual(CURSOR_BUNDLE);
+    const cursor = JSON.parse(read(`${CURSOR_DIR}/.cursor-plugin/plugin.json`));
+    expect(Object.values(cursor.mcpServers)).toEqual([
+      {
+        type: 'streamable-http',
+        url: 'https://mcp.sess.si/mcp',
+        headers: { 'Sess-Bundle': 'cursor-plugin' },
+      },
+    ]);
+    expect(existsSync(join(base, CURSOR_DIR, cursor.logo)), cursor.logo).toBe(true);
+    expect(read(`${CURSOR_DIR}/README.md`)).toBe(read(`${PLUGIN_DIR}/README.md`));
+    const copies = cursorCopies(i.listing);
+    expect(copies.map(([, to]) => to.slice(CURSOR_DIR.length + 1)).sort()).toEqual(
+      CURSOR_BUNDLE.filter((p) => p.startsWith('assets/') || p.startsWith('skills/')),
+    );
+    for (const [from, to] of copies)
+      expect(readFileSync(join(base, to)).equals(readFileSync(join(base, from))), to).toBe(true);
+  });
+
+  it('a Cursor manifest in Claude’s directory fails the check', () => {
+    const i = inputs();
+    const files = generate(i);
+    const inClaude = new Map(files).set(
+      `${PLUGIN_DIR}/.cursor-plugin/plugin.json`,
+      files.get(`${CURSOR_DIR}/.cursor-plugin/plugin.json`)!,
+    );
+    expect(check(i, inClaude).errors).toEqual([
+      `${PLUGIN_DIR}/.cursor-plugin/plugin.json: Claude's directory carries no other provider's manifest`,
+    ]);
+  });
 
   it('the directory Claude validates (the saved draft’s path) holds exactly its files, and no other provider’s server configuration', () => {
     expect(PLUGIN_DIR).toBe('listings/plugin');
@@ -272,7 +322,8 @@ describe('listing.json artifacts', () => {
         'listings/docker/server.yaml',
         'listings/docker/tools.json',
         'listings/plugin/.claude-plugin/plugin.json',
-        'listings/plugin/.cursor-plugin/plugin.json',
+        'listings/cursor-plugin/.cursor-plugin/plugin.json',
+        'listings/cursor-plugin/README.md',
         'listings/plugin/README.md',
         'listings/openai-plugin/mcp.json',
         'listings/openai-plugin/plugin.json',
@@ -641,7 +692,11 @@ describe('listing.json artifacts', () => {
     const readme = files.get(path)!;
     expect(readme.split('\n## ')[0]!.split('\n\n')[3]).toBe(paragraph);
     // The long stays three paragraphs everywhere else: no other generated file carries the paragraph.
-    for (const [other, text] of files) if (other !== path) expect(text, other).not.toContain(paragraph);
+    // Changed expectation: Cursor's bundle carries the same README (generated, the same bytes).
+    expect(files.get('listings/cursor-plugin/README.md')).toBe(readme);
+    for (const [other, text] of files)
+      if (other !== path && other !== 'listings/cursor-plugin/README.md')
+        expect(text, other).not.toContain(paragraph);
     expect(i.listing.copy.long).not.toContain(paragraph);
     const message = `${path}'s third paragraph must be listing.json's inboxParagraph`;
     expect(check(i).errors).toEqual([]);
@@ -733,7 +788,7 @@ describe('listing.json artifacts', () => {
     // asks the server for its tools, so neither changes.
     for (const manifest of [
       'listings/plugin/.claude-plugin/plugin.json',
-      'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json',
     ])
       expect(files.get(manifest)).toBe(generate(inputs()).get(manifest));
   });
@@ -751,7 +806,11 @@ describe('listing.json artifacts', () => {
     expect(plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2]).toBe(answer);
     // Claude's connector form keeps the signed long alone; no other file carries the paragraph.
     for (const [other, text] of files)
-      if (other !== 'listings/plugin/README.md' && other !== 'listings/openai-plugin/plugin.json')
+      if (
+        other !== 'listings/plugin/README.md' &&
+        other !== 'listings/cursor-plugin/README.md' &&
+        other !== 'listings/openai-plugin/plugin.json'
+      )
         expect(text, other).not.toContain(answer);
     expect(scanText('listings/plugin/README.md', readme)).toEqual([]);
     const message =
@@ -806,7 +865,7 @@ describe('listing.json artifacts', () => {
       '}',
       '',
     ].join('\n');
-    const path = 'listings/plugin/.cursor-plugin/plugin.json';
+    const path = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
     const files = generate(inputs());
     // The submission named 0.1.1 and the copy of then; the manifest names package.json's version and
     // the one-liner and keywords signed on 2026-11-10 at 20:18Z, and is otherwise the submitted file
@@ -856,7 +915,7 @@ describe('listing.json artifacts', () => {
 
   it('rejects a Cursor manifest that drifts from the server, the version or the bundle', () => {
     const i = inputs();
-    const path = 'listings/plugin/.cursor-plugin/plugin.json';
+    const path = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
     const files = edit(generate(i), path, (c) => {
       c.version = '0.1.0';
       c.repository = 'http://example.com/sess';
@@ -880,7 +939,7 @@ describe('listing.json artifacts', () => {
     const files = generate(i);
     const servers = (path: string) => Object.values(JSON.parse(files.get(path)!).mcpServers) as any[];
     const claude = servers('listings/plugin/.claude-plugin/plugin.json');
-    const cursor = servers('listings/plugin/.cursor-plugin/plugin.json');
+    const cursor = servers('listings/cursor-plugin/.cursor-plugin/plugin.json');
     expect(claude).toHaveLength(1);
     expect(cursor).toHaveLength(1);
     expect(i.listing.remote.bundleHeader.name).toBe('Sess-Bundle');
@@ -2138,7 +2197,7 @@ describe('one source for the signed one-liner and keywords', () => {
     for (const path of [
       'server.json',
       'listings/openai-plugin/plugin.json',
-      'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json',
       'listings/plugin/.claude-plugin/plugin.json',
     ])
       files = edit(files, path, (v) => {
@@ -2156,7 +2215,7 @@ describe('one source for the signed one-liner and keywords', () => {
     expect(oneSource(i, files)).toEqual([
       "server.json description differs from listing.json's one-liner",
       "listings/openai-plugin/plugin.json description differs from listing.json's one-liner",
-      "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/cursor-plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
       // Changed expectation: Claude's manifest is held to
       // its own signed description, not to the one-liner.
       'listings/plugin/.claude-plugin/plugin.json description differs from providers.claudePlugin.description',
@@ -2172,7 +2231,7 @@ describe('one source for the signed one-liner and keywords', () => {
       "listing.json copy.registry differs from listing.json's one-liner",
       "server.json description differs from listing.json's one-liner",
       "listings/openai-plugin/plugin.json description differs from listing.json's one-liner",
-      "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/cursor-plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
       // Claude's manifest does not take copy.registry.
       "listings/docker/server.yaml description differs from listing.json's one-liner",
     ]);
@@ -2194,7 +2253,7 @@ describe('one source for the signed one-liner and keywords', () => {
     p.cursorPlugin.keywords = drop(p.cursorPlugin.keywords, 'feedback', 'receipts');
     p.docker.tags = drop(p.docker.tags, 'mcp');
     expect(oneSource(providers)).toEqual([
-      'listings/plugin/.cursor-plugin/plugin.json keywords is missing the signed keywords receipts, feedback',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json keywords is missing the signed keywords receipts, feedback',
       'listings/docker/server.yaml tags is missing the signed keywords mcp',
     ]);
     // A generated keyword list edited after generation.
@@ -2238,7 +2297,7 @@ describe('one source for the signed one-liner and keywords', () => {
       v.description = description;
       v.keywords = [...v.keywords, 'polls', 'rsvp'];
     });
-    files = edit(files, 'listings/plugin/.cursor-plugin/plugin.json', (v) => {
+    files = edit(files, 'listings/cursor-plugin/.cursor-plugin/plugin.json', (v) => {
       v.keywords = [...v.keywords, 'sign-off'];
     });
     const pkg = inputs();
@@ -2249,7 +2308,7 @@ describe('one source for the signed one-liner and keywords', () => {
       `listings/openai-plugin/plugin.json carries Claude's description, which is for ${claudePath} only`,
       `package.json keywords carries Claude's keywords rsvp, which are for ${claudePath} only`,
       `listings/openai-plugin/plugin.json keywords carries Claude's keywords polls, rsvp, which are for ${claudePath} only`,
-      `listings/plugin/.cursor-plugin/plugin.json keywords carries Claude's keywords sign-off, which are for ${claudePath} only`,
+      `listings/cursor-plugin/.cursor-plugin/plugin.json keywords carries Claude's keywords sign-off, which are for ${claudePath} only`,
     ]);
   });
 });

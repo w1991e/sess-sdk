@@ -46,8 +46,14 @@ export function skillFiles(listing: any): {
 export const PLUGIN_DIR: string;
 /** The portable Agent Plugins bundle (OpenAI). */
 export const PORTABLE_DIR: string;
+/** Cursor's plugin, the root of its public repository. */
+export const CURSOR_DIR: string;
 /** The portable bundle's byte copies of Claude's directory's signed skills and icons, [from, to]. */
 export function portableCopies(listing: any): [string, string][];
+/** Cursor's byte copies of the same files, [from, to]. */
+export function cursorCopies(listing: any): [string, string][];
+/** Both bundles' byte copies. */
+export function bundleCopies(listing: any): [string, string][];
 export function checkSkillFiles(
   listing: any,
   toolNames: readonly string[],
