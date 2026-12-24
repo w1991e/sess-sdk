@@ -10,7 +10,7 @@
 // (runCli), the command built from source as a real Node process (src/cli/main.ts bundled with
 // esbuild, as tests/unit/cli.test.ts does; not the published package), and the SDK's own receipt
 // verification (sess.receipts). Timing: one test waits the real 5-second key-fetch deadline; the
-// SDK receipt cases move only the Date clock; nothing else sleeps.
+// SDK receipt cases move only the fake Date and elapsed-time (performance) clocks; nothing else sleeps.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -359,7 +359,8 @@ describe('observation 14: the SDK’s receipt verification (sess.receipts)', () 
     ['malformed JSON', () => json('{"keys": [', 200)],
     ['an empty key set', () => json({ keys: [] })],
   ])('never verifies while the keys fail (%s), then verifies the same answer', async (_label, failing) => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    // Date and the elapsed-time clock the key cache measures its cooldown with (performance).
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     const runtime = createFakeRuntime();
     const sess = new Sess({ apiKey: API_KEY, fetch: runtime.fetch, maxRetries: 0 });
     await sess.sessions.create({ interaction: INTERACTION });
@@ -385,8 +386,9 @@ describe('observation 14: the SDK’s receipt verification (sess.receipts)', () 
     const keyRequests = () => runtime.requests.filter((r) => r.path === RECEIPT_KEYS_PATH).length;
     expect(keyRequests()).toBe(1);
     down = false;
-    // The SDK's key cache waits out its documented refresh cooldown after a failed fetch.
-    vi.setSystemTime(Date.now() + 11_000);
+    // The SDK's key cache waits out its documented refresh cooldown after a failed fetch. The
+    // cooldown is elapsed time, so the time passes on the clock; a wall-clock step would not end it.
+    vi.advanceTimersByTime(11_000);
     const verified = await sess.receipts.verifyResponse({ sessionId: FAKE_SESSION_ID, response });
     expect(verified.claims.event_id).toBe(eventId);
     expect(verified.response).toEqual(response);
