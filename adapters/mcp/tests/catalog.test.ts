@@ -259,3 +259,45 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
     }
   });
 });
+
+// The whole advertised tool, not only its input fields: without sess:inboxes no title, description,
+// field help, output schema key or enum names an inbox operation (sess_inbox, reading or listing
+// inboxes, checking names, marking read). Answering someone else's inbox address with
+// sess_read_link and sess_answer is an answer, not an inbox operation, and stays.
+describe('without sess:inboxes, nothing advertised names an inbox operation', () => {
+  // sess_agent's description keeps its signed contrast ("unlike an inbox, which collects requests to
+  // read later") and the plan's shared count of addresses: neither offers an inbox operation.
+  const INBOX_OPERATION =
+    /sess_inbox|list_inboxes|check_names|mark_read|answers and inboxes|read an inbox|inbox's name|with inbox\b/i;
+  const findings = (tools: readonly unknown[]): string[] => {
+    const out: string[] = [];
+    const walk = (v: unknown, path: string) => {
+      if (typeof v === 'string') {
+        if (INBOX_OPERATION.test(v)) out.push(`${path}: ${v}`);
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+      else if (v && typeof v === 'object')
+        for (const [k, x] of Object.entries(v)) {
+          // sess_response's inbox results (sess_verify's `answers` is a receipt's, not an inbox's).
+          if (
+            path.startsWith('sess_response') &&
+            /^(inbox|inboxes|list_inboxes|check_names|names|view|answers)$/.test(k)
+          )
+            out.push(`${path}.${k} (key)`);
+          walk(x, `${path}.${k}`);
+        }
+    };
+    for (const tool of tools) walk(tool, (tool as { name: string }).name);
+    return out;
+  };
+  const OPTIONAL_SCOPES = [ANSWER_SCOPE, AGENTS_SCOPE, INVOKE_SCOPE, RECEIPTS_SCOPE];
+  it.each(
+    Array.from({ length: 16 }, (_v, bits) => OPTIONAL_SCOPES.filter((_s, i) => bits & (1 << i))).map(
+      (held) => [held.join(' + ') || 'only sess:interact', held],
+    ),
+  )('with %s', (_label, held) => {
+    expect(findings(hostedTools([SCOPE, ...(held as string[])], { receipts: true }))).toEqual([]);
+  });
+  it('and with it, the inbox operations are advertised', () => {
+    expect(findings(hostedTools([SCOPE, INBOX_SCOPE], { receipts: true })).length).toBeGreaterThan(0);
+  });
+});

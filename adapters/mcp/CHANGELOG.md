@@ -14,8 +14,9 @@ Tool schemas are `sess-mcp-tools/13` (was `sess-mcp-tools/11`). `sess_agent`'s s
   or a write sent to a reader, is refused with `INVALID_ARGUMENTS` naming the other tool, before
   anything is sent. There is no alias for the old read shapes.
 - A hosted connection without `sess:inboxes` no longer lists `sess_inbox`, and lists
-  `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`) and
-  without the sentences that name them. A call to either is refused with `NOT_ALLOWED` before
+  `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`), its
+  inbox results, and the title, lines and sentences that name them; `sess_agent`'s description
+  leaves out its pointer to `sess_inbox`. A call to either is refused with `NOT_ALLOWED` before
   anything is read or sent. A local server lists both, as before.
 - `sess_publish` is now marked destructive (`destructiveHint: true`): it replaces the live
   revision, and the previous form stops taking answers.

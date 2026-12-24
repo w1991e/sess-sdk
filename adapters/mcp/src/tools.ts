@@ -30,6 +30,7 @@ import {
   AGENTS_SCOPE,
   AGENT_DESCRIPTION,
   AGENT_FIELD_LINES as AF,
+  AGENT_INBOX_POINTER,
   AGENT_TITLE,
   AGENT_TOOL_NAME,
   INVOKE_DESCRIPTION,
@@ -2303,14 +2304,38 @@ export interface ListingOptions {
 export const INBOX_SELECTOR_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'] as const;
 
 /**
- * sess_response as a connection without INBOX_SCOPE lists it: the same tool less the inbox selector
- * fields, and its description less the inbox sentences (INBOX_READ_RULE), which name them.
+ * PROPOSED (unsigned): sess_response's title, and its cursor line, where the connection has no
+ * INBOX_SCOPE; the signed ones name inboxes it cannot read.
+ */
+export const NO_INBOX_RESPONSE_TITLE = 'Read Sess answers';
+export const NO_INBOX_CURSOR_ARGUMENT =
+  'With recent: next_cursor from the page before, to read the next page.';
+
+/** sess_response's result keys that only an inbox read, list or name check returns. */
+const INBOX_RESULT_KEYS = ['inbox', 'view', 'answers', 'inboxes', 'names'];
+
+/**
+ * sess_response as a connection without INBOX_SCOPE lists it, the whole tool checked: no inbox
+ * selector field; its description less the inbox sentences (INBOX_READ_RULE); its title and cursor
+ * line without inboxes; and its result schema less the inbox results and their branches.
  */
 export function responseToolWithoutInboxes() {
   const tool = structuredClone(TOOLS.find((t) => t.name === 'sess_response')!);
-  const properties = tool.inputSchema.properties as Record<string, unknown>;
+  const properties = tool.inputSchema.properties as Record<string, { description?: string }>;
   for (const field of INBOX_SELECTOR_FIELDS) delete properties[field];
-  return { ...tool, description: tool.description.replace(`${INBOX_READ_RULE} `, '') };
+  properties.cursor = { ...properties.cursor, description: NO_INBOX_CURSOR_ARGUMENT };
+  const output = tool.outputSchema as {
+    properties: Record<string, unknown>;
+    anyOf: { required: string[] }[];
+  };
+  for (const key of INBOX_RESULT_KEYS) delete output.properties[key];
+  output.anyOf = output.anyOf.filter((branch) => !branch.required.some((k) => INBOX_RESULT_KEYS.includes(k)));
+  return {
+    ...tool,
+    title: NO_INBOX_RESPONSE_TITLE,
+    description: tool.description.replace(`${INBOX_READ_RULE} `, ''),
+    annotations: { ...tool.annotations, title: NO_INBOX_RESPONSE_TITLE },
+  };
 }
 
 /**
@@ -2327,7 +2352,9 @@ export function advertisedTools(
         ? verifyTool(options.verifyBounds)
         : tool.name === 'sess_response' && options.inboxes === false
           ? responseToolWithoutInboxes()
-          : tool,
+          : tool.name === AGENT_TOOL_NAME && options.inboxes === false
+            ? { ...tool, description: tool.description.replace(` ${AGENT_INBOX_POINTER}`, '') }
+            : tool,
     ),
   ) as readonly CatalogEntry['tool'][];
 }

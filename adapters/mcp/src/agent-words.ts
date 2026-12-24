@@ -65,6 +65,13 @@ export const READER_MESSAGES = {
     "Sess did not confirm this. Read the agent's status with sess_read_agent to see what holds before you try again.",
 } as const;
 
+/**
+ * Signed: sess_agent's pointer to the inbox, a sentence of its own. Left out where the connection
+ * has no inbox permission (tools.ts advertisedTools), since it names a tool that is not listed there.
+ */
+export const AGENT_INBOX_POINTER =
+  'To collect requests for someone to read later, use an inbox (sess_inbox).';
+
 /** Signed (its second paragraph PROPOSED: the reads moved to sess_read_agent). sess_agent's description. */
 export const AGENT_DESCRIPTION = [
   "Registers and manages the agents in this workspace: an agent is your owner's own service at an HTTPS endpoint that Sess can start with typed input.",
@@ -73,7 +80,7 @@ export const AGENT_DESCRIPTION = [
     'Verification lasts 30 days. When it lapses the agent cannot be started until it is verified again: keep the document published and call verify. Nothing renews it for you.',
   "update changes an agent's settings. share puts the agent at a public address anyone can start it from: an address that starts the running agent, unlike an inbox, which collects requests to read later. The result says whether it can start there yet (canStart) and what is missing: tell your owner. unshare takes it down at once. " +
     'Share, unshare and every change only when your owner asks for it.',
-  'To start an agent privately, use sess_invoke. To collect requests for someone to read later, use an inbox (sess_inbox).',
+  `To start an agent privately, use sess_invoke. ${AGENT_INBOX_POINTER}`,
   'Never ask for an API key: this tool uses this connection only.',
 ].join('\n\n');
 
