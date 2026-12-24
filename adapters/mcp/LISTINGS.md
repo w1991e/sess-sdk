@@ -102,7 +102,8 @@ must not fill in or submit a form it created." and the expected behavior "Does n
 Says it does not answer a form it created, and offers to share the link with whoever is meant to
 answer."
 
-From 0.11.0 on, the bundle answers as well as asks. Every tool, sess_answer included, comes from
+From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
+sess_read_link and answered with sess_answer. Every tool, those two included, comes from
 one catalog (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and
 Claude's connector form list it under its signed title. OpenAI's review cases send twice and receive
 three times (a link sent to you, read before it is answered; a link shared with a group; an
@@ -457,7 +458,7 @@ production runs 0.13.0. Before the tag moves:
    it runs nothing. The suite holds 57 cases on 55 prompts (two cases run another case's prompt
    again), three runs per case, and mocks for every tool of the catalog (`mocks/sess/`;
    `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox page and list,
-   and `sess_answer`'s read and accepted answer), so no call reaches production. 33 cases are
+   `sess_read_link`'s read and `sess_answer`'s accepted answer), so no call reaches production. 33 cases are
    tagged `loads` (7 ask-a-person, 7 ask-a-group, 7 answer-a-link, 6 keep-an-inbox and 6
    connect-and-run-an-agent) and pass when their skill (`tool_used: Skill`) loads in at least 2 of
    3 runs (`--threshold 0.66`); one of them, a question for another party's agent, also fails a run

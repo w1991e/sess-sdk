@@ -60,19 +60,19 @@
             {
               "description": "Read a Sess link someone sent, then answer it as the user says",
               "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
-              "tools_triggered": "sess_answer",
+              "tools_triggered": "sess_read_link, sess_answer",
               "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
             },
             {
               "description": "Answer a Sess link shared with a group",
               "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
-              "tools_triggered": "sess_answer",
+              "tools_triggered": "sess_read_link, sess_answer",
               "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
             },
             {
               "description": "Answer the question at a Sess inbox's address",
               "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
-              "tools_triggered": "sess_answer",
+              "tools_triggered": "sess_read_link, sess_answer",
               "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
             }
           ],

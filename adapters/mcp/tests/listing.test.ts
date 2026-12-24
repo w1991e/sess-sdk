@@ -645,9 +645,11 @@ describe('listing.json artifacts', () => {
     expect(cases.positive.map((c: { tools_triggered: string }) => c.tools_triggered)).toEqual([
       'sess_ask, sess_response',
       'sess_request, sess_response',
-      'sess_answer',
-      'sess_answer',
-      'sess_answer',
+      // Changed expectation (sess-mcp-tools/13): each receiving case reads with sess_read_link before
+      // sess_answer answers.
+      'sess_read_link, sess_answer',
+      'sess_read_link, sess_answer',
+      'sess_read_link, sess_answer',
     ]);
     // The receiving cases cover the three kinds of link; the first reads before it answers.
     const receiving = cases.positive.slice(2).map((c: { prompt: string }) => c.prompt);
