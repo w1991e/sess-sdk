@@ -74,13 +74,14 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/13', () => {
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/14', () => {
     // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
     // audited per action in agents.test.ts). sess-mcp-tools/11 changes only two results;
     // sess-mcp-tools/12 changes only sess_agent's bounds and its one-agent result; no hint changes.
     // sess-mcp-tools/13 splits the reads out: the three readers are read-only (catalog.test.ts and
-    // agents.test.ts), and the writers' hints are unchanged.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/13');
+    // agents.test.ts), and the writers' hints are unchanged. sess-mcp-tools/14 adds two read-only
+    // tools, sess_verify_record and sess_export_receipts (annotations.test.ts); no hint changes.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/14');
     expect(READ_LINK_TOOL.annotations).toEqual({
       title: READ_LINK_TOOL.title,
       readOnlyHint: true,
@@ -624,15 +625,26 @@ describe('listing.json artifacts', () => {
       'sess_read_run',
       INVOKE_TOOL.name,
       VERIFY_TOOL.name,
+      // Changed expectation (sess-mcp-tools/14): the record check and the export, each its own tool.
+      'sess_verify_record',
       RECEIPTS_TOOL.name,
+      'sess_export_receipts',
     ]);
     // Changed expectation (signed wording): sess_verify's line says it is listed only where the
     // connection offers it (was "(read-only, safe to repeat)").
     expect(readme).toContain(
       '\n- `sess_verify`: Check a Sess receipt (read-only, safe to repeat; listed only where your Sess connection offers it)\n',
     );
+    // Changed expectation (sess-mcp-tools/14, proposed titles): the record check, in sess_verify's
+    // words for where it is listed; sess_receipts reads; the export is its own row.
     expect(readme).toContain(
-      '\n- `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
+      '\n- `sess_verify_record`: Check a Sess receipt record (read-only, safe to repeat; listed only where your Sess connection offers it)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_receipts`: Read your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_export_receipts`: Export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
     );
     // Changed expectation (sess-mcp-tools/13): the readers' rows, read-only; sess_answer's title.
     expect(readme).toContain(

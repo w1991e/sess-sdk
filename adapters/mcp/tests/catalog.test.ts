@@ -31,8 +31,12 @@ const ELEVEN = [
   'sess_read_run',
   'sess_invoke',
   'sess_verify',
+  // Changed expectation (sess-mcp-tools/14): the record check and the export, each its own tool.
+  'sess_verify_record',
   'sess_receipts',
+  'sess_export_receipts',
 ];
+const RECEIPT_TOOLS = ['sess_receipts', 'sess_export_receipts'];
 /** Each scoped family: its scope, and its reader and writer. */
 const FAMILIES = [
   [ANSWER_SCOPE, ['sess_read_link', 'sess_answer']],
@@ -47,7 +51,10 @@ afterEach(async () => {
 });
 
 /** A hosted connection whose grant holds `scopes`, on a deployment with every option on unless turned off. */
-async function listed(scopes: string[], off: { receipts?: boolean; verify?: boolean } = {}) {
+async function listed(
+  scopes: string[],
+  off: { receipts?: boolean; verify?: boolean; recordOption?: boolean } = {},
+) {
   const sent: string[] = [];
   const touched = new Proxy({} as Record<string, unknown>, {
     get: (_t, key) => {
@@ -93,11 +100,19 @@ async function listed(scopes: string[], off: { receipts?: boolean; verify?: bool
         }) as never,
       startOrigin: START_ORIGIN,
       ...(off.receipts ? {} : { receipts: true }),
-      // An SDK with checkReceiptFile (0.12.0), or without it (0.11.0).
+      // An SDK with checkReceiptFile and its archivalRecord option (0.12.1, its two exports), one
+      // without the option (0.12.0), or one without checkReceiptFile (0.11.0).
       createVerifier: (bounds) =>
         new ReceiptVerifier({
           issuer: () => 'https://api.sess.test',
-          sdk: off.verify ? {} : { checkReceiptFile: () => Promise.reject(new Error('not called')) },
+          sdk: off.verify
+            ? {}
+            : {
+                checkReceiptFile: () => Promise.reject(new Error('not called')),
+                ...(off.recordOption
+                  ? {}
+                  : { ARCHIVAL_RECORD_REFUSED: 'refused', ARCHIVAL_RECORD_REQUIRED: 'required' }),
+              },
           bounds,
         }),
     },
@@ -116,9 +131,12 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
   });
 
   it.each([
-    ['sess:receipts absent', ALL_SCOPES.filter((s) => s !== RECEIPTS_SCOPE), {}, ['sess_receipts']],
-    ['reading receipts turned off', ALL_SCOPES, { receipts: true }, ['sess_receipts']],
-    ['an SDK without checkReceiptFile', ALL_SCOPES, { verify: true }, ['sess_verify']],
+    ['sess:receipts absent', ALL_SCOPES.filter((s) => s !== RECEIPTS_SCOPE), {}, RECEIPT_TOOLS],
+    ['reading receipts turned off', ALL_SCOPES, { receipts: true }, RECEIPT_TOOLS],
+    // Changed expectation (sess-mcp-tools/14): without checkReceiptFile, neither check is listed.
+    ['an SDK without checkReceiptFile', ALL_SCOPES, { verify: true }, ['sess_verify', 'sess_verify_record']],
+    // The rule: sess_verify_record only where the SDK has the archivalRecord option.
+    ['an SDK without the archivalRecord option', ALL_SCOPES, { recordOption: true }, ['sess_verify_record']],
     [
       'only sess:interact',
       [SCOPE],
@@ -132,7 +150,7 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
         'sess_agent',
         'sess_read_run',
         'sess_invoke',
-        'sess_receipts',
+        ...RECEIPT_TOOLS,
       ],
     ],
   ] as const)('with %s, lists exactly the rest', async (_label, scopes, off, absent) => {
@@ -140,9 +158,20 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
     expect(names).toEqual(ELEVEN.filter((n) => !(absent as readonly string[]).includes(n)));
     if ((absent as readonly string[]).includes('sess_receipts')) {
       // Unlisted is also uncallable: refused before anything is read or sent.
-      const result = await client.callTool({ name: 'sess_receipts', arguments: { operation: 'list' } });
+      for (const [name, args] of [
+        ['sess_receipts', { operation: 'list' }],
+        ['sess_export_receipts', { from_sequence: 1, to_sequence: 2 }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: { ...args } });
+        expect(result.isError).toBe(true);
+        expect(toolPayload(result).error).toMatchObject({ code: 'NOT_ALLOWED' });
+      }
+    }
+    if ((absent as readonly string[]).includes('sess_verify_record')) {
+      // Unlisted is also uncallable: refused before its arguments are read, nothing sent.
+      const result = await client.callTool({ name: 'sess_verify_record', arguments: { content: '{}' } });
       expect(result.isError).toBe(true);
-      expect(toolPayload(result).error).toMatchObject({ code: 'NOT_ALLOWED' });
+      expect(toolPayload(result).error).toMatchObject({ code: 'NOT_CONFIGURED' });
     }
     expect(sent).toEqual([]);
   });
@@ -184,7 +213,7 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
     [ANSWER_SCOPE, ['sess_read_link', 'sess_answer']],
     [AGENTS_SCOPE, ['sess_read_agent', 'sess_agent']],
     [INVOKE_SCOPE, ['sess_read_run', 'sess_invoke']],
-    [RECEIPTS_SCOPE, ['sess_receipts']],
+    [RECEIPTS_SCOPE, RECEIPT_TOOLS],
   ];
   const RESPONSE_FIELDS = ['handle', 'revision', 'wait_ms', 'cursor', 'recent'];
   const INBOX_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'];
@@ -211,7 +240,7 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       const advertised = (await client.listTools()).tools;
       // The exported read-only view answers exactly what the server lists, tool for tool.
       expect(JSON.parse(JSON.stringify(advertised))).toEqual(
-        JSON.parse(JSON.stringify(hostedTools(scopes, { receipts: true }))),
+        JSON.parse(JSON.stringify(hostedTools(scopes, { receipts: true, checkingRecords: true }))),
       );
       const response = advertised.find((t) => t.name === 'sess_response')!;
       const fields = Object.keys(response.inputSchema.properties ?? {}).sort();
@@ -245,7 +274,8 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       'sess_read_agent',
       'sess_read_run',
       'sess_verify',
-      'sess_receipts',
+      'sess_verify_record',
+      ...RECEIPT_TOOLS,
     ];
     for (const { tool } of TOOL_CATALOG)
       expect([tool.name, tool.annotations.readOnlyHint]).toEqual([tool.name, readers.includes(tool.name)]);

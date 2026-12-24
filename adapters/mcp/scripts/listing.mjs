@@ -448,9 +448,10 @@ const hintLine = (t) => {
   // A tool listed only on a connection holding its own permission says so (signed 2026-12-15).
   // sess_verify has no scope of its own but is listed only where the connection can check a
   // receipt (src/tools.ts listedTools, `verifying`); its line says so in the signed wording.
+  // sess_verify_record likewise (`verifying` and `checkingRecords`), in the same words (proposed).
   const listed = t.listedWith
     ? `; listed only where the connection allows \`${t.listedWith}\``
-    : t.name === 'sess_verify'
+    : t.name === 'sess_verify' || t.name === 'sess_verify_record'
       ? '; listed only where your Sess connection offers it'
       : '';
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;

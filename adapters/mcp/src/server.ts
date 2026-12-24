@@ -38,10 +38,15 @@ import {
 } from './agent-words.js';
 import { parseAgentArgs, parseInvokeArgs, parseReadAgentArgs, parseReadRunArgs } from './agents.js';
 import { trustedReceiptIssuer } from './config.js';
-import { ReceiptVerifier, parseVerifyArgs } from './verify.js';
-import { VERIFY_MESSAGES, VERIFY_TOOL_NAME } from './verify-words.js';
-import { RECEIPT_MESSAGES, RECEIPTS_TOOL_NAME } from './receipt-words.js';
-import { parseReceiptsArgs } from './receipts.js';
+import { ReceiptVerifier, parseVerifyArgs, parseVerifyRecordArgs } from './verify.js';
+import {
+  VERIFY_MESSAGES,
+  VERIFY_RECORD_MESSAGES,
+  VERIFY_RECORD_TOOL_NAME,
+  VERIFY_TOOL_NAME,
+} from './verify-words.js';
+import { EXPORT_RECEIPTS_TOOL_NAME, RECEIPT_MESSAGES, RECEIPTS_TOOL_NAME } from './receipt-words.js';
+import { parseExportArgs, parseReceiptsArgs } from './receipts.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
@@ -233,6 +238,7 @@ export function buildToolServer({
     { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS },
   );
   const verifying = async () => (verifier ? verifier.ready() : false);
+  const checkingRecords = async () => (verifier ? verifier.recordReady() : false);
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
     // sess_verify with the sizes this server takes (a hosted connection's are its transport's).
@@ -244,6 +250,7 @@ export function buildToolServer({
       receipts,
       inboxes,
       verifying: await verifying(),
+      checkingRecords: await checkingRecords(),
       ...(verifier ? { verifyBounds: verifier.bounds } : {}),
     }) as never,
   }));
@@ -256,8 +263,10 @@ export function buildToolServer({
     const isAnswer = name === ANSWER_TOOL_NAME || isReadLink;
     const isAgent = name === AGENT_TOOL_NAME || isReadAgent;
     const isInvoke = name === INVOKE_TOOL_NAME || isReadRun;
-    const isVerify = name === VERIFY_TOOL_NAME;
-    const isReceipts = name === RECEIPTS_TOOL_NAME;
+    const isVerifyRecord = name === VERIFY_RECORD_TOOL_NAME;
+    const isVerify = name === VERIFY_TOOL_NAME || isVerifyRecord;
+    const isExport = name === EXPORT_RECEIPTS_TOOL_NAME;
+    const isReceipts = name === RECEIPTS_TOOL_NAME || isExport;
     if (
       !isAnswer &&
       !isAgent &&
@@ -293,8 +302,18 @@ export function buildToolServer({
         diagnostics('tool_error', { tool: name, code: 'NOT_CONFIGURED' });
         return failure(new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notAvailable));
       }
+      // sess_verify_record is listed only where the SDK has the archivalRecord option; without it
+      // a call is refused before its arguments are read, and nothing is sent.
+      if (isVerifyRecord && !(await checkingRecords())) {
+        diagnostics('tool_error', { tool: name, code: 'NOT_CONFIGURED' });
+        return failure(new AdapterError('NOT_CONFIGURED', VERIFY_RECORD_MESSAGES.notAvailable));
+      }
       try {
-        return structured(await verifier.verify(parseVerifyArgs(raw, verifier.bounds)));
+        return structured(
+          isVerifyRecord
+            ? await verifier.verifyRecord(parseVerifyRecordArgs(raw, verifier.bounds))
+            : await verifier.verify(parseVerifyArgs(raw, verifier.bounds)),
+        );
       } catch (error) {
         return toolFailure(name, error);
       }
@@ -326,7 +345,8 @@ export function buildToolServer({
         // Each returned file says whether this server's sess_verify takes it (its own sizes), and
         // none can be where sess_verify is not offered.
         const verify = verifier && (await verifying()) ? verifier.bounds : undefined;
-        return structured(await adapter.receipts(parseReceiptsArgs(raw), signal, verify));
+        const args = isExport ? parseExportArgs(raw) : parseReceiptsArgs(raw);
+        return structured(await adapter.receipts(args, signal, verify));
       } catch (error) {
         return toolFailure(name, error);
       }

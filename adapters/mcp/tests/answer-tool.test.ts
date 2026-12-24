@@ -15,7 +15,7 @@ import type { AdapterConfig } from '../src/config.js';
 import { stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import { ANSWER_TOOL, READ_LINK_TOOL, TOOL_CATALOG, TOOL_NAMES } from '../src/tools.js';
-import { verifyingAvailable } from '../src/verify.js';
+import { recordCheckingAvailable, verifyingAvailable } from '../src/verify.js';
 import { API_ORIGIN, FakeLink, FakePublicLink, MemoryAnswerBackend, TEST_ORIGIN } from './answer-fakes.js';
 import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
@@ -306,7 +306,10 @@ describe('sess_answer on a hosted connection', () => {
         const allowed = TOOL_CATALOG.filter(
           (e) =>
             (e.listedWith === undefined || [...scopes, 'sess:inboxes'].includes(e.listedWith)) &&
-            (e.tool.name !== 'sess_verify' || verifyingAvailable()),
+            (e.tool.name !== 'sess_verify' || verifyingAvailable()) &&
+            // Changed expectation (sess-mcp-tools/14): sess_verify_record only where the installed
+            // SDK has checkReceiptFile's archivalRecord option (0.12.1; the pinned 0.12.0 has none).
+            (e.tool.name !== 'sess_verify_record' || recordCheckingAvailable()),
         );
         expect(listed.map((t) => t.name)).toEqual(allowed.map((e) => e.tool.name));
         // What is listed is the catalog's tool as declared, title and annotations included.
@@ -336,6 +339,7 @@ describe('sess_answer on a hosted connection', () => {
         expect((await client.listTools()).tools.map((t) => t.name)).toEqual([
           ...TOOL_NAMES,
           ...(verifyingAvailable() ? ['sess_verify'] : []),
+          ...(recordCheckingAvailable() ? ['sess_verify_record'] : []),
         ]);
         const refused = await client.callTool({ name: 'sess_read_link', arguments: { link: link.href } });
         expect(parsed(refused).error.code).toBe('NOT_ALLOWED');

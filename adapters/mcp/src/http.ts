@@ -27,7 +27,7 @@ import { SERVER_NAME, buildToolServer, failure } from './server.js';
 import { INBOX_SCOPE, advertisedTools } from './tools.js';
 import { grantBinding, sameBinding, type GrantBinding, type HandleStore } from './store.js';
 import { USER_AGENT } from './user-agent.js';
-import { ReceiptVerifier, hostedVerifyBounds, type VerifyBounds } from './verify.js';
+import { ReceiptVerifier, hostedVerifyBounds, recordCheckingAvailable, type VerifyBounds } from './verify.js';
 import { VERSION } from './version.js';
 
 export {
@@ -136,6 +136,11 @@ export interface HostedToolsDeployment {
   receipts?: boolean;
   /** The installed SDK has checkReceiptFile (sess_verify). Default true. */
   verifying?: boolean;
+  /**
+   * The SDK's checkReceiptFile has its archivalRecord option (sess_verify_record). Default: as the
+   * installed SDK has it (recordCheckingAvailable).
+   */
+  checkingRecords?: boolean;
   /** The handler's request body bound (its sess_verify sizes). Default DEFAULT_MAX_BODY_BYTES. */
   maxBodyBytes?: number;
 }
@@ -157,6 +162,7 @@ export function hostedTools(
     receipts: deployment.receipts === true && scopes.includes(RECEIPTS_SCOPE),
     inboxes: scopes.includes(INBOX_SCOPE),
     verifying: deployment.verifying !== false && verifyBounds !== undefined,
+    checkingRecords: deployment.checkingRecords ?? recordCheckingAvailable(),
     ...(verifyBounds ? { verifyBounds } : {}),
   });
 }

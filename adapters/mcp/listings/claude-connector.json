@@ -125,8 +125,24 @@
       "openWorldHint": true
     },
     {
+      "name": "sess_verify_record",
+      "title": "Check a Sess receipt record",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    {
       "name": "sess_receipts",
-      "title": "Read and export your receipts",
+      "title": "Read your receipts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    {
+      "name": "sess_export_receipts",
+      "title": "Export your receipts",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,

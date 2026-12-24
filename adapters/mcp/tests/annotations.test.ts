@@ -10,7 +10,7 @@ import {
   INVOKE_WRITE_ACTIONS,
   RUN_READ_ACTIONS,
 } from '../src/agents.js';
-import { RECEIPT_OPERATIONS } from '../src/receipts.js';
+import { RECEIPT_OPERATIONS, RECEIPT_READ_OPERATIONS } from '../src/receipts.js';
 import { TOOL_CATALOG } from '../src/tools.js';
 import { INBOX_ACTIONS } from '../src/validate.js';
 
@@ -75,8 +75,15 @@ const EFFECTS: Record<string, Record<string, Effect>> = {
     start: write(false, false),
     cancel: write(true, true),
   },
+  // Fetches the issuer's published keys (GETs); never sends the supplied file (sess-mcp-tools/14).
   sess_verify: { check: read },
-  sess_receipts: Object.fromEntries(RECEIPT_OPERATIONS.map((op) => [op, read])),
+  // Sends the supplied record whole to the issuer's public check, which changes nothing and keeps
+  // nothing for the caller: a read that reaches beyond this server.
+  sess_verify_record: { check: read },
+  sess_receipts: Object.fromEntries(RECEIPT_READ_OPERATIONS.map((op) => [op, read])),
+  // Changes nothing at Sess; each export counts toward the workspace's exports only. It returns
+  // records in bulk, with the questions and answers Sess keeps: a read, as the hints define it.
+  sess_export_receipts: { export: read },
 };
 
 const derived = (effects: Effect[]) => ({
@@ -97,7 +104,11 @@ describe('each tool’s hints agree with what its actions do', () => {
     expect(Object.keys(EFFECTS.sess_agent!)).toEqual([...AGENT_WRITE_ACTIONS]);
     expect(Object.keys(EFFECTS.sess_read_run!)).toEqual([...RUN_READ_ACTIONS]);
     expect(Object.keys(EFFECTS.sess_invoke!)).toEqual([...INVOKE_WRITE_ACTIONS]);
-    expect(Object.keys(EFFECTS.sess_receipts!)).toEqual([...RECEIPT_OPERATIONS]);
+    expect(Object.keys(EFFECTS.sess_receipts!)).toEqual([...RECEIPT_READ_OPERATIONS]);
+    // Between them, the two receipt tools take every operation a receipts result names, once.
+    expect([...Object.keys(EFFECTS.sess_receipts!), ...Object.keys(EFFECTS.sess_export_receipts!)]).toEqual([
+      ...RECEIPT_OPERATIONS,
+    ]);
     for (const { tool } of TOOL_CATALOG) {
       const properties = tool.inputSchema.properties as Record<string, { enum?: readonly string[] }>;
       const field = properties.action?.enum ?? properties.operation?.enum;

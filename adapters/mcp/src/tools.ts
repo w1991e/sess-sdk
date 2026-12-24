@@ -56,12 +56,20 @@ import {
 } from './agents.js';
 import {
   VERIFY_FIELD_LINES as VF,
+  VERIFY_RECORD_FIELD_LINES as VRF,
+  VERIFY_RECORD_TITLE,
+  VERIFY_RECORD_TOOL_NAME,
   VERIFY_TITLE,
   VERIFY_TOOL_NAME,
   verifyDescription,
+  verifyRecordDescription,
 } from './verify-words.js';
-import { LOCAL_VERIFY_BOUNDS, type VerifyBounds } from './verify.js';
+import { LOCAL_VERIFY_BOUNDS, recordMaxChars, type VerifyBounds } from './verify.js';
 import {
+  EXPORT_RECEIPTS_DESCRIPTION,
+  EXPORT_RECEIPTS_FIELD_LINES as EF,
+  EXPORT_RECEIPTS_TITLE,
+  EXPORT_RECEIPTS_TOOL_NAME,
   RECEIPTS_DESCRIPTION,
   RECEIPTS_FIELD_LINES as RF,
   RECEIPTS_SCOPE,
@@ -69,7 +77,7 @@ import {
   RECEIPTS_TOOL_NAME,
   RECEIPTS_VERIFIABLE_HERE_LINE,
 } from './receipt-words.js';
-import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, UTC_INSTANT } from './receipts.js';
+import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, RECEIPT_READ_OPERATIONS, UTC_INSTANT } from './receipts.js';
 import {
   CLOSE_GROUP_DESCRIPTION,
   CLOSE_GROUP_FIELD_LINES as CG,
@@ -162,8 +170,17 @@ const RATING_LINE = [
  * allow_start, revoke_start, start and cancel. A read sent to a writer, or a write to a reader, is
  * refused before anything is sent, naming the other tool. No alias: the old read shapes are gone.
  * The descriptions and lines that named a read change with it; results are unchanged.
+ * sess-mcp-tools/14 (unreleased): sixteen tools. sess_export_receipts (EXPORT_RECEIPTS_TOOL) is
+ * sess_receipts' export on its own: a range is required, there is no operation, and it is listed
+ * and allowed with RECEIPTS_SCOPE; sess_receipts keeps list, status, bundle and pdf. Each refuses
+ * the other's call before anything is sent, naming the other tool. Results are unchanged. And
+ * sess_verify_record (VERIFY_RECORD_TOOL): a supplied receipt record only (`content`, at most
+ * 65,536 bytes, and `expected`), sent whole to the trusted issuer's public check, listed only where
+ * the SDK's checkReceiptFile has its archivalRecord option (0.12.1); sess_verify no longer takes a
+ * receipt record and never sends a supplied file: a record is refused, naming sess_verify_record
+ * where it is offered, nothing sent.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/13';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/14';
 
 /** sess_complete's description: the signed private sentences, the question's line, the group paragraph. */
 export const COMPLETE_TOOL_DESCRIPTION = `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`;
@@ -2085,14 +2102,13 @@ export function verifyTool(bounds: VerifyBounds) {
     },
     outputSchema: verifyResultSchema,
     // It reads only what it is given and changes nothing; it fetches the issuer's public keys and
-    // their history (and sends a receipt record to the issuer's public check), so the world is open.
+    // their history, so the world is open. It never sends the file (sess-mcp-tools/14).
     annotations: {
       title: VERIFY_TITLE,
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
-      // Open: some formats fetch the issuer's published keys, and a standalone receipt record is
-      // sent whole to the issuer's public check.
+      // Open: some formats fetch the issuer's published keys (GETs, no credential).
       openWorldHint: true,
     },
     _meta: meta,
@@ -2101,6 +2117,55 @@ export function verifyTool(bounds: VerifyBounds) {
 
 /** sess_verify on a local server (LOCAL_VERIFY_BOUNDS): the catalog's declaration of it. */
 export const VERIFY_TOOL = verifyTool(LOCAL_VERIFY_BOUNDS);
+
+/**
+ * sess_verify_record (sess-mcp-tools/14) with the characters a server takes (recordMaxChars): a
+ * receipt record only, sent whole to the trusted issuer's public check. Its words are proposed,
+ * unsigned (src/verify-words.ts). Same result as sess_verify.
+ */
+export function verifyRecordTool(bounds: VerifyBounds) {
+  const maxChars = recordMaxChars(bounds);
+  return {
+    name: VERIFY_RECORD_TOOL_NAME,
+    title: VERIFY_RECORD_TITLE,
+    description: verifyRecordDescription(maxChars),
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['content'],
+      properties: {
+        content: { type: 'string', minLength: 1, maxLength: maxChars, description: VRF.content },
+        expected: {
+          type: 'object',
+          additionalProperties: false,
+          description: VRF.expected,
+          properties: {
+            workspace_id: idSchema,
+            session_id: idSchema,
+            event_id: idSchema,
+            revision: { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision },
+            action_id: idSchema,
+          },
+        },
+      },
+    },
+    outputSchema: verifyResultSchema,
+    // It changes nothing anywhere: Sess's public check answers whether the record is genuine and
+    // keeps nothing for the caller. It sends the whole supplied record, which can hold a question
+    // and an answer, to that check: open, and the description says so before any call.
+    annotations: {
+      title: VERIFY_RECORD_TITLE,
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    },
+    _meta: meta,
+  } as const;
+}
+
+/** sess_verify_record on a local server: the catalog's declaration of it. */
+export const VERIFY_RECORD_TOOL = verifyRecordTool(LOCAL_VERIFY_BOUNDS);
 
 // ---- sess_receipts (sess-mcp-tools/10) ---------------------------------------------------------
 
@@ -2215,27 +2280,63 @@ export const RECEIPTS_TOOL = {
     additionalProperties: false,
     required: ['operation'],
     properties: {
-      operation: { enum: [...RECEIPT_OPERATIONS], description: RF.operation },
+      operation: { enum: [...RECEIPT_READ_OPERATIONS], description: RF.operation },
       event_id: eventIdSchema,
       session_id: { type: 'string', pattern: '^ses_[0-9A-HJKMNP-TV-Z]{26}$', description: RF.sessionId },
       custody: { enum: ['archival', 'exception'], description: RF.custody },
       target_id: { type: 'string', pattern: '^tgt_[0-9A-HJKMNP-TV-Z]{26}$', description: RF.targetId },
       accepted_from: instantSchema(RF.acceptedFrom),
       accepted_to: instantSchema(RF.acceptedTo),
-      from_sequence: { type: 'integer', minimum: 1, description: RF.fromSequence },
-      to_sequence: { type: 'integer', minimum: 1, description: RF.toSequence },
       limit: { type: 'integer', minimum: 1, maximum: RECEIPT_LIMITS.maxLimit, description: RF.limit },
       cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,400}$', description: RF.cursor },
     },
   },
   outputSchema: receiptsResultSchema,
-  // Every operation reads; nothing changes at Sess (an export counts toward its rate limit only).
+  // Every operation reads; nothing changes at Sess.
   annotations: {
     title: RECEIPTS_TITLE,
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
     // Open: every operation reads the workspace's receipts at Sess; they hold what people entered.
+    openWorldHint: true,
+  },
+  _meta: meta,
+} as const;
+
+/**
+ * sess_export_receipts (sess-mcp-tools/14): sess_receipts' export on its own, a range required.
+ * Its words are proposed, unsigned (src/receipt-words.ts). A range is either both times or both
+ * sequence numbers; the parser (parseExportArgs) holds the pairs, as the schema cannot say "one of
+ * two pairs" without a combinator some hosts refuse.
+ */
+export const EXPORT_RECEIPTS_TOOL = {
+  name: EXPORT_RECEIPTS_TOOL_NAME,
+  title: EXPORT_RECEIPTS_TITLE,
+  description: EXPORT_RECEIPTS_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      accepted_from: instantSchema(EF.acceptedFrom),
+      accepted_to: instantSchema(EF.acceptedTo),
+      from_sequence: { type: 'integer', minimum: 1, description: EF.fromSequence },
+      to_sequence: { type: 'integer', minimum: 1, description: EF.toSequence },
+      custody: { enum: ['archival', 'exception'], description: EF.custody },
+      target_id: { type: 'string', pattern: '^tgt_[0-9A-HJKMNP-TV-Z]{26}$', description: EF.targetId },
+      limit: { type: 'integer', minimum: 1, maximum: RECEIPT_LIMITS.maxLimit, description: EF.limit },
+      cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,400}$', description: EF.cursor },
+    },
+  },
+  outputSchema: receiptsResultSchema,
+  // Nothing changes at Sess (an export counts toward the workspace's exports only), so read-only as
+  // the hints define it. It returns records with the questions and answers Sess keeps, in bulk.
+  annotations: {
+    title: EXPORT_RECEIPTS_TITLE,
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    // Open: it reads the workspace's receipts at Sess; they hold what people entered.
     openWorldHint: true,
   },
   _meta: meta,
@@ -2257,7 +2358,9 @@ export interface CatalogEntry {
     | typeof READ_RUN_TOOL
     | typeof INVOKE_TOOL
     | typeof VERIFY_TOOL
-    | typeof RECEIPTS_TOOL;
+    | typeof VERIFY_RECORD_TOOL
+    | typeof RECEIPTS_TOOL
+    | typeof EXPORT_RECEIPTS_TOOL;
   /** The OAuth scopes a hosted connection needs for the tool's own operations. */
   readonly scopes: readonly string[];
   /** Listed only where the connection holds this scope (absent: listed on every connection). */
@@ -2285,7 +2388,12 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
   { tool: INVOKE_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
   // No scope of its own: it checks only what it is given, with no workspace credential.
   { tool: VERIFY_TOOL, scopes: [INTERACT_SCOPE] },
+  // Nor this: it sends the supplied record to the issuer's public check, with no credential. Listed
+  // only where the SDK has checkReceiptFile's archivalRecord option (ListingOptions.checkingRecords).
+  { tool: VERIFY_RECORD_TOOL, scopes: [INTERACT_SCOPE] },
   { tool: RECEIPTS_TOOL, scopes: [INTERACT_SCOPE, RECEIPTS_SCOPE], listedWith: RECEIPTS_SCOPE },
+  // The export, its own tool: listed and allowed with the same scope as sess_receipts.
+  { tool: EXPORT_RECEIPTS_TOOL, scopes: [INTERACT_SCOPE, RECEIPTS_SCOPE], listedWith: RECEIPTS_SCOPE },
 ];
 
 /**
@@ -2295,13 +2403,21 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
 export interface ListingOptions {
   /** sess_verify: the SDK has checkReceiptFile (no scope of its own). Default false. */
   verifying?: boolean;
+  /**
+   * sess_verify_record: `verifying`, and the SDK's checkReceiptFile has its archivalRecord option
+   * (recordCheckingAvailable; no scope of its own). Default false.
+   */
+  checkingRecords?: boolean;
   /** sess_answer: ANSWER_SCOPE (hosted) and the SDK's link operations. */
   answering: boolean;
   /** sess_agent: AGENTS_SCOPE (hosted) and the SDK's agent operations. */
   agents?: boolean;
   /** sess_invoke: INVOKE_SCOPE (hosted), the SDK's run operations and an origin to start from. */
   invoking?: boolean;
-  /** sess_receipts: RECEIPTS_SCOPE (hosted), reading receipts turned on and the evidence reads. */
+  /**
+   * sess_receipts and sess_export_receipts: RECEIPTS_SCOPE (hosted), reading receipts turned on and
+   * the evidence reads.
+   */
   receipts?: boolean;
   /**
    * sess_inbox and sess_response's inbox selector: INBOX_SCOPE (hosted). Default true: the local
@@ -2361,11 +2477,13 @@ export function advertisedTools(
     structuredClone(
       tool.name === VERIFY_TOOL_NAME && options.verifyBounds
         ? verifyTool(options.verifyBounds)
-        : tool.name === 'sess_response' && options.inboxes === false
-          ? responseToolWithoutInboxes()
-          : tool.name === AGENT_TOOL_NAME && options.inboxes === false
-            ? { ...tool, description: tool.description.replace(` ${AGENT_INBOX_POINTER}`, '') }
-            : tool,
+        : tool.name === VERIFY_RECORD_TOOL_NAME && options.verifyBounds
+          ? verifyRecordTool(options.verifyBounds)
+          : tool.name === 'sess_response' && options.inboxes === false
+            ? responseToolWithoutInboxes()
+            : tool.name === AGENT_TOOL_NAME && options.inboxes === false
+              ? { ...tool, description: tool.description.replace(` ${AGENT_INBOX_POINTER}`, '') }
+              : tool,
     ),
   ) as readonly CatalogEntry['tool'][];
 }
@@ -2382,6 +2500,8 @@ export function listedTools(options: ListingOptions): readonly CatalogEntry['too
   return TOOL_CATALOG.filter(
     (entry) =>
       (entry.listedWith === undefined || allowed.has(entry.listedWith)) &&
-      (entry.tool.name !== VERIFY_TOOL_NAME || options.verifying === true),
+      (entry.tool.name !== VERIFY_TOOL_NAME || options.verifying === true) &&
+      (entry.tool.name !== VERIFY_RECORD_TOOL_NAME ||
+        (options.verifying === true && options.checkingRecords === true)),
   ).map((entry) => entry.tool);
 }

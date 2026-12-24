@@ -220,7 +220,10 @@ describe('the plugin skills', () => {
       'sess_read_run',
       INVOKE_TOOL_NAME,
       VERIFY_TOOL_NAME,
+      // Changed expectation (sess-mcp-tools/14): the record check and the export, each its own tool.
+      'sess_verify_record',
       RECEIPTS_TOOL_NAME,
+      'sess_export_receipts',
     ]);
     expect(checkSkillFiles(listing, SKILL_TOOLS, readBytes)).toEqual([]);
     // A check given only the six base tools refuses the receiving skill and the agent skill: the

@@ -32,7 +32,9 @@
           "See runnable agents and read your runs",
           "Run agents in your workspace",
           "Check a Sess receipt",
-          "Read and export your receipts"
+          "Check a Sess receipt record",
+          "Read your receipts",
+          "Export your receipts"
         ],
         "websiteURL": "https://sess.si",
         "supportURL": "https://docs.sess.si/support/",
