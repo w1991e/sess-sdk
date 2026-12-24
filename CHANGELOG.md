@@ -13,6 +13,13 @@
   sent, as `unsupported` (`archival_record_required`). A record is still checked against its
   contract first. Without the option, or with `'check'`, nothing changes. The two reasons are
   exported as `ARCHIVAL_RECORD_REFUSED` and `ARCHIVAL_RECORD_REQUIRED`.
+- `sess.receipts.verifyResponse` and `verifyClosing` no longer reject a receipt signed under a key
+  published in the ten seconds since the last key fetch. Inside that cooldown, a verification that
+  meets an unknown key waits for the rest of it, never past its own deadline, then refreshes the
+  key set once from the configured Sess origin, shared with every other waiting verification, and
+  verifies the same receipt again. A key still absent then is rejected as `UNKNOWN_KEY_ID`, as
+  before. A verification whose deadline ends during the wait fails with a timeout, not as an
+  unknown key.
 - Contract snapshot from Sess runtime commit `6584cc0` (see `contract/contract-lock.json`). The
   connector's authorization metadata types (`ProtectedResourceMetadata` and
   `AuthorizationServerMetadata`) now take every permission Sess offers in `scopes_supported`,
