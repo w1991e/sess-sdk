@@ -8397,6 +8397,7 @@ export interface components {
         tools: string;
         /** @description The public guide's address. */
         guide: string;
+        /** @description The address of Sess's skill for answering a link, present where that skill is published. Reading it installs nothing and grants nothing. */
         skill?: string;
         /** @description Only on a public link: how answering here also starts your own exchange. */
         start?: string;
@@ -8578,6 +8579,7 @@ export interface components {
         tools: string;
         /** @description The public guide's address. */
         guide: string;
+        /** @description The address of Sess's skill for answering a link, present where that skill is published. Reading it installs nothing and grants nothing. */
         skill?: string;
         /** @description Only on a public link: how answering here also starts your own exchange. */
         start?: string;

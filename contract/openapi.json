@@ -13184,6 +13184,7 @@
             "type": "boolean"
           },
           "default_expires_in": {
+            "minimum": 30,
             "description": "Advanced. The Sess link lifetime, in seconds, suggested to the agent for each Session of a run: at least 30 and at most your plan's link lifetime; null means the plan's lifetime. Sess sends it to the agent as `limits.expires_in` and does not enforce it. Changing it changes no version and leaves grants and runs as they are. On a request, a value out of range fails with `400 INVALID_SCHEMA`.",
             "type": "integer"
           }
@@ -13281,6 +13282,7 @@
           "default_expires_in": {
             "anyOf": [
               {
+                "minimum": 30,
                 "type": "integer"
               },
               {
@@ -13666,6 +13668,7 @@
             "description": "Advanced. The Sess link lifetime, in seconds, suggested to the agent for each Session of a run: at least 30 and at most your plan's link lifetime; null means the plan's lifetime. Sess sends it to the agent as `limits.expires_in` and does not enforce it. Changing it changes no version and leaves grants and runs as they are. On a request, a value out of range fails with `400 INVALID_SCHEMA`.",
             "anyOf": [
               {
+                "minimum": 30,
                 "type": "integer"
               },
               {
@@ -13999,6 +14002,7 @@
                   "description": "Advanced. The Sess link lifetime, in seconds, suggested to the agent for each Session of a run: at least 30 and at most your plan's link lifetime; null means the plan's lifetime. Sess sends it to the agent as `limits.expires_in` and does not enforce it. Changing it changes no version and leaves grants and runs as they are. On a request, a value out of range fails with `400 INVALID_SCHEMA`.",
                   "anyOf": [
                     {
+                      "minimum": 30,
                       "type": "integer"
                     },
                     {
@@ -18421,7 +18425,8 @@
                 "description": "The public guide's address."
               },
               "skill": {
-                "type": "string"
+                "type": "string",
+                "description": "The address of Sess's skill for answering a link, present where that skill is published. Reading it installs nothing and grants nothing."
               },
               "start": {
                 "type": "string",
@@ -19103,7 +19108,8 @@
                 "description": "The public guide's address."
               },
               "skill": {
-                "type": "string"
+                "type": "string",
+                "description": "The address of Sess's skill for answering a link, present where that skill is published. Reading it installs nothing and grants nothing."
               },
               "start": {
                 "type": "string",

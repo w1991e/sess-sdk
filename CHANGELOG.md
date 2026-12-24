@@ -20,7 +20,7 @@
   verifies the same receipt again. A key still absent then is rejected as `UNKNOWN_KEY_ID`, as
   before. A verification whose deadline ends during the wait fails with a timeout, not as an
   unknown key.
-- Contract snapshot from Sess runtime commit `6584cc0` (see `contract/contract-lock.json`). The
+- Contract snapshot from Sess runtime commit `77878bc` (see `contract/contract-lock.json`). The
   connector's authorization metadata types (`ProtectedResourceMetadata` and
   `AuthorizationServerMetadata`) now take every permission Sess offers in `scopes_supported`,
   including `sess:inboxes` and names added later; they took only `sess:interact`. A granted
