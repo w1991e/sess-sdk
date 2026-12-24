@@ -1,5 +1,6 @@
 import { AdapterError, fallbackLabelMessage, lengthMessage } from './errors.js';
 import { RECENT_MESSAGES } from './recent-words.js';
+import { READ_LINK_MESSAGES } from './answer-words.js';
 
 /**
  * Adapter policy limits. They are at or below the runtime's published contract limits and are
@@ -1059,7 +1060,7 @@ export type AnswerArgs =
 /** sess_answer's optional `submission_id`: the same form as the answer store's SUBMISSION_ID. */
 export const SUBMISSION_ID_PATTERN = '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$';
 
-export function parseAnswerArgs(raw: unknown): AnswerArgs {
+export function parseAnswerArgs(raw: unknown): Extract<AnswerArgs, { kind: 'answer' }> {
   const a = args(raw, ['link', 'revision', 'action', 'data', 'submission_id'], ['link']);
   if (typeof a.link !== 'string' || a.link.length < 1 || a.link.length > 2048)
     invalid('link', 'must be the Sess link you were given');
@@ -1069,9 +1070,9 @@ export function parseAnswerArgs(raw: unknown): AnswerArgs {
       ? {}
       : { submissionId: pattern(a.submission_id, 'submission_id', new RegExp(SUBMISSION_ID_PATTERN)) };
   const answering = ['revision', 'action', 'data'].filter((k) => a[k] !== undefined);
-  if (answering.length === 0) return { kind: 'read', link: a.link, ...named };
-  if (answering.length !== 3)
-    invalid('arguments', 'give link alone to read, or link, revision, action and data together to answer');
+  // A read is sess_read_link's: refused here, naming it, before anything is sent.
+  if (answering.length === 0) throw new AdapterError('INVALID_ARGUMENTS', READ_LINK_MESSAGES.readsElsewhere);
+  if (answering.length !== 3) invalid('arguments', 'give link, revision, action and data together to answer');
   return {
     kind: 'answer',
     link: a.link,
@@ -1079,5 +1080,30 @@ export function parseAnswerArgs(raw: unknown): AnswerArgs {
     action: pattern(a.action, 'action', /^[a-z][a-z0-9_]{0,31}$/),
     data: object(a.data, 'data'),
     ...named,
+  };
+}
+
+/**
+ * sess_read_link's arguments: the link, and an inbox submission's `submission_id`. An answer's
+ * argument is refused first, naming sess_answer, before anything else of the call is read.
+ */
+export function parseReadLinkArgs(raw: unknown): Extract<AnswerArgs, { kind: 'read' }> {
+  const value = plainJson(raw ?? {}, '');
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    ['revision', 'action', 'data'].some((key) => key in value)
+  )
+    throw new AdapterError('INVALID_ARGUMENTS', READ_LINK_MESSAGES.writesElsewhere);
+  const a = args(raw, ['link', 'submission_id'], ['link']);
+  if (typeof a.link !== 'string' || a.link.length < 1 || a.link.length > 2048)
+    invalid('link', 'must be the Sess link you were given');
+  return {
+    kind: 'read',
+    link: a.link,
+    ...(a.submission_id === undefined
+      ? {}
+      : { submissionId: pattern(a.submission_id, 'submission_id', new RegExp(SUBMISSION_ID_PATTERN)) }),
   };
 }

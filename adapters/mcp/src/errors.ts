@@ -110,6 +110,17 @@ export function fallbackLabelMessage(field: string, limit: number, length: numbe
   return `${field} is ${length} characters and has no option label, so it is shown as its label; the limit is ${limit}. Give it an option label of at most ${limit} characters, or shorten it. ${APPROVE_UNCHANGED}`;
 }
 
+/**
+ * The fault a reader (sess_read_link, sess_read_agent, sess_read_run) raises if anything ever asks
+ * it to write: it was given no way to, so nothing is sent. Never expected; a test holds that.
+ */
+export class ReaderHasNoWrite extends Error {
+  constructor(operation: string) {
+    super(`A reader has no ${operation}.`);
+    this.name = 'ReaderHasNoWrite';
+  }
+}
+
 export class AdapterError extends Error {
   readonly code: AdapterErrorCode;
   /** True when repeating the same call later may succeed without operator action. */

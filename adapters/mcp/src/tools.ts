@@ -20,6 +20,10 @@ import {
   ANSWER_TITLE,
   CONNECTED_START_NOTE,
   PUBLIC_LINK_NOTE,
+  READ_LINK_DESCRIPTION,
+  READ_LINK_FIELD_LINES,
+  READ_LINK_TITLE,
+  READ_LINK_TOOL_NAME,
   UNSIGNED_FIELD_LINES,
 } from './answer-words.js';
 import {
@@ -32,8 +36,23 @@ import {
   INVOKE_SCOPE,
   INVOKE_TITLE,
   INVOKE_TOOL_NAME,
+  READER_FIELD_LINES as RF2,
+  READ_AGENT_DESCRIPTION,
+  READ_AGENT_TITLE,
+  READ_AGENT_TOOL_NAME,
+  READ_RUN_DESCRIPTION,
+  READ_RUN_TITLE,
+  READ_RUN_TOOL_NAME,
 } from './agent-words.js';
-import { AGENT_ACTIONS, AGENT_CONTRACT, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
+import {
+  AGENT_CONTRACT,
+  AGENT_LIMITS,
+  AGENT_READ_ACTIONS,
+  AGENT_WRITE_ACTIONS,
+  INVOKE_WRITE_ACTIONS,
+  RUN_READ_ACTIONS,
+  START_ID_PATTERN,
+} from './agents.js';
 import {
   VERIFY_FIELD_LINES as VF,
   VERIFY_TITLE,
@@ -135,8 +154,15 @@ const RATING_LINE = [
  * ask_again, enabled and grant. Its one-agent result (status and every action that returns one
  * agent) gains `description`, `attribution`, `ask_again` and `default_expires_in`, as Sess names
  * them; list is unchanged. The other tools change only by the version their meta names.
+ * sess-mcp-tools/13 (unreleased): reads and writes are separate tools. sess_read_link (a link
+ * alone, and `submission_id`), sess_read_agent (list, status) and sess_read_run (list, run) are new,
+ * read-only and listed with their writer's scope; sess_answer now takes link, revision, action and
+ * data together, sess_agent register, verify, update, share and unshare, and sess_invoke
+ * allow_start, revoke_start, start and cancel. A read sent to a writer, or a write to a reader, is
+ * refused before anything is sent, naming the other tool. No alias: the old read shapes are gone.
+ * The descriptions and lines that named a read change with it; results are unchanged.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/12';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/13';
 
 /** sess_complete's description: the signed private sentences, the question's line, the group paragraph. */
 export const COMPLETE_TOOL_DESCRIPTION = `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`;
@@ -1443,12 +1469,12 @@ export const ANSWER_TOOL = {
   name: ANSWER_TOOL_NAME,
   title: ANSWER_TITLE,
   description: ANSWER_DESCRIPTION,
-  // No `required` beyond link: link alone reads; with revision, action and data it answers.
-  // parseAnswerArgs refuses any other mix before anything is sent.
+  // All four: it only answers (sess_read_link reads). parseAnswerArgs refuses a link alone, naming
+  // sess_read_link, before anything is sent.
   inputSchema: {
     type: 'object',
     additionalProperties: false,
-    required: ['link'],
+    required: ['link', 'revision', 'action', 'data'],
     properties: {
       link: { type: 'string', minLength: 1, maxLength: 2048, description: ANSWER_FIELD_LINES.link },
       revision: { ...revision, description: ANSWER_FIELD_LINES.revision },
@@ -1470,6 +1496,42 @@ export const ANSWER_TOOL = {
     title: ANSWER_TITLE,
     readOnlyHint: false,
     destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  _meta: meta,
+} as const;
+
+/**
+ * sess_read_link (sess-mcp-tools/13): sess_answer's read, on its own. It is built on a link client
+ * with no send, Keep or check (linkReader), so it cannot answer, start or resend a start.
+ */
+export const READ_LINK_TOOL = {
+  name: READ_LINK_TOOL_NAME,
+  title: READ_LINK_TITLE,
+  description: READ_LINK_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['link'],
+    properties: {
+      link: { type: 'string', minLength: 1, maxLength: 2048, description: READ_LINK_FIELD_LINES.link },
+      submission_id: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 64,
+        pattern: SUBMISSION_ID_PATTERN,
+        description: UNSIGNED_FIELD_LINES.submission_id,
+      },
+    },
+  },
+  outputSchema: answerResultSchema,
+  // It sends nothing and changes nothing of the user's: it keeps only its own record of the read
+  // (and a ready run's question link), which later calls are checked against.
+  annotations: {
+    title: READ_LINK_TITLE,
+    readOnlyHint: true,
+    destructiveHint: false,
     idempotentHint: true,
     openWorldHint: true,
   },
@@ -1701,7 +1763,7 @@ export const AGENT_TOOL = {
     additionalProperties: false,
     required: ['action'],
     properties: {
-      action: { enum: [...AGENT_ACTIONS], description: AF.agentAction },
+      action: { enum: [...AGENT_WRITE_ACTIONS], description: AF.agentAction },
       agent: agentIdSchema,
       endpoint: { type: 'string', maxLength: AGENT_LIMITS.endpoint, description: AF.endpoint },
       capability: {
@@ -1771,8 +1833,8 @@ export const AGENT_TOOL = {
     },
   },
   outputSchema: agentResultSchema,
-  // list and status read; register and verify are safe to repeat; update makes a new version and
-  // unshare takes an address down (destructive), so the tool as a whole is neither.
+  // Writes only (sess_read_agent reads): register and verify are safe to repeat; update makes a new
+  // version and unshare takes an address down (destructive), so the tool as a whole is neither.
   annotations: {
     title: AGENT_TITLE,
     readOnlyHint: false,
@@ -1793,7 +1855,7 @@ export const INVOKE_TOOL = {
     additionalProperties: false,
     required: ['action'],
     properties: {
-      action: { enum: [...INVOKE_ACTIONS], description: AF.invokeAction },
+      action: { enum: [...INVOKE_WRITE_ACTIONS], description: AF.invokeAction },
       agent: agentIdSchema,
       start_id: { type: 'string', pattern: START_ID_PATTERN.source, description: AF.startId },
       input: { type: 'object', description: AF.input },
@@ -1809,6 +1871,56 @@ export const INVOKE_TOOL = {
     idempotentHint: false,
     openWorldHint: true,
   },
+  _meta: meta,
+} as const;
+
+/** Both readers' annotations: they send nothing and change nothing of the user's. */
+const readerHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+
+/**
+ * sess_read_agent (sess-mcp-tools/13): sess_agent's list and status, on their own, over a client
+ * with only the agents' reads (AgentReadOperations).
+ */
+export const READ_AGENT_TOOL = {
+  name: READ_AGENT_TOOL_NAME,
+  title: READ_AGENT_TITLE,
+  description: READ_AGENT_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['action'],
+    properties: {
+      action: { enum: [...AGENT_READ_ACTIONS], description: RF2.readAgentAction },
+      agent: agentIdSchema,
+    },
+  },
+  outputSchema: agentResultSchema,
+  // It reads only, and keeps nothing.
+  annotations: { title: READ_AGENT_TITLE, ...readerHints },
+  _meta: meta,
+} as const;
+
+/**
+ * sess_read_run (sess-mcp-tools/13): sess_invoke's list and run, on their own, over a client with
+ * only the runs' reads (RunReadOperations).
+ */
+export const READ_RUN_TOOL = {
+  name: READ_RUN_TOOL_NAME,
+  title: READ_RUN_TITLE,
+  description: READ_RUN_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['action'],
+    properties: {
+      action: { enum: [...RUN_READ_ACTIONS], description: RF2.readRunAction },
+      start_id: { type: 'string', pattern: START_ID_PATTERN.source, description: RF2.readStartId },
+    },
+  },
+  outputSchema: invokeResultSchema,
+  // It sends nothing to an agent and changes nothing of the user's: it keeps only its own record
+  // of what Sess last said of a run it started (and drops an ended run's credential).
+  annotations: { title: READ_RUN_TITLE, ...readerHints },
   _meta: meta,
 } as const;
 
@@ -2110,8 +2222,11 @@ export const INBOX_SCOPE = 'sess:inboxes';
 export interface CatalogEntry {
   readonly tool:
     | (typeof TOOLS)[number]
+    | typeof READ_LINK_TOOL
     | typeof ANSWER_TOOL
+    | typeof READ_AGENT_TOOL
     | typeof AGENT_TOOL
+    | typeof READ_RUN_TOOL
     | typeof INVOKE_TOOL
     | typeof VERIFY_TOOL
     | typeof RECEIPTS_TOOL;
@@ -2131,8 +2246,12 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
     tool,
     scopes: tool.name === 'sess_inbox' ? [INTERACT_SCOPE, INBOX_SCOPE] : [INTERACT_SCOPE],
   })),
+  // Each reader is listed and allowed with its writer's scope: one scope still grants both.
+  { tool: READ_LINK_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
   { tool: ANSWER_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
+  { tool: READ_AGENT_TOOL, scopes: [INTERACT_SCOPE, AGENTS_SCOPE], listedWith: AGENTS_SCOPE },
   { tool: AGENT_TOOL, scopes: [INTERACT_SCOPE, AGENTS_SCOPE], listedWith: AGENTS_SCOPE },
+  { tool: READ_RUN_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
   { tool: INVOKE_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
   // No scope of its own: it checks only what it is given, with no workspace credential.
   { tool: VERIFY_TOOL, scopes: [INTERACT_SCOPE] },

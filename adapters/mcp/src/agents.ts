@@ -14,8 +14,8 @@
 // whose outcome cannot be told stays uncertain (START_UNCERTAIN), never a success or a new start.
 import { createHash, randomBytes } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
-import { AGENT_MESSAGES as M, RUN_UNKNOWN_NOTE, verificationNote } from './agent-words.js';
-import { AdapterError, type Diagnostics } from './errors.js';
+import { AGENT_MESSAGES as M, READER_MESSAGES, RUN_UNKNOWN_NOTE, verificationNote } from './agent-words.js';
+import { AdapterError, ReaderHasNoWrite, type Diagnostics } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import {
   FINAL_RUN_STATUSES,
@@ -136,6 +136,23 @@ export const AGENT_ACTIONS = ['list', 'status', 'register', 'verify', 'update', 
 export const INVOKE_ACTIONS = ['list', 'allow_start', 'revoke_start', 'start', 'run', 'cancel'] as const;
 export type AgentAction = (typeof AGENT_ACTIONS)[number];
 export type InvokeAction = (typeof INVOKE_ACTIONS)[number];
+/** sess_read_agent's actions; sess_agent takes the others. */
+export const AGENT_READ_ACTIONS = ['list', 'status'] as const satisfies readonly AgentAction[];
+export const AGENT_WRITE_ACTIONS = [
+  'register',
+  'verify',
+  'update',
+  'share',
+  'unshare',
+] as const satisfies readonly AgentAction[];
+/** sess_read_run's actions; sess_invoke takes the others. */
+export const RUN_READ_ACTIONS = ['list', 'run'] as const satisfies readonly InvokeAction[];
+export const INVOKE_WRITE_ACTIONS = [
+  'allow_start',
+  'revoke_start',
+  'start',
+  'cancel',
+] as const satisfies readonly InvokeAction[];
 
 /**
  * Each action's hints, as MCP annotations put them. A tool's own annotations are the cautious
@@ -298,32 +315,34 @@ function optionalText(a: JsonObject, key: string, max: number, codePoints = fals
     invalid(key, `must be text of at most ${max} characters, or null`);
 }
 
-export type AgentArgs =
-  | { action: 'list' }
-  | { action: 'status' | 'verify' | 'unshare'; agent: string }
+/** sess_read_agent's reads. */
+export type AgentReadArgs = { action: 'list' } | { action: 'status'; agent: string };
+/** sess_agent's writes. */
+export type AgentWriteArgs =
+  | { action: 'verify' | 'unshare'; agent: string }
   | { action: 'register'; body: JsonObject }
   | { action: 'update'; agent: string; patch: JsonObject }
   | { action: 'share'; agent: string; settings: JsonObject };
+export type AgentArgs = AgentReadArgs | AgentWriteArgs;
 
 const REGISTER_KEYS = ['endpoint', 'capability', 'grant', 'budget', 'enabled', 'default_expires_in'];
 const UPDATE_KEYS = ['enabled', 'capability', 'grant', 'budget', 'default_expires_in'];
 const SHARE_KEYS = ['name', 'title', 'description', 'attribution', 'ask_again'];
 
 /** sess_agent's arguments, checked before anything is read or sent. */
-export function parseAgentArgs(raw: unknown): AgentArgs {
+export function parseAgentArgs(raw: unknown): AgentWriteArgs {
   const a = top(raw, ['action', 'agent', ...REGISTER_KEYS, ...SHARE_KEYS], ['action']);
   const action = a.action;
-  if (typeof action !== 'string' || !(AGENT_ACTIONS as readonly string[]).includes(action))
-    invalid('action', `must be one of ${AGENT_ACTIONS.join(', ')}`);
-  switch (action as AgentAction) {
-    case 'list':
-      only(a, action, []);
-      return { action: 'list' };
-    case 'status':
+  // The reads are sess_read_agent's: refused here, naming it, before anything else is read.
+  if (typeof action === 'string' && (AGENT_READ_ACTIONS as readonly string[]).includes(action))
+    throw new AdapterError('INVALID_ARGUMENTS', READER_MESSAGES.agentReadsElsewhere);
+  if (typeof action !== 'string' || !(AGENT_WRITE_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${AGENT_WRITE_ACTIONS.join(', ')}`);
+  switch (action as AgentWriteArgs['action']) {
     case 'verify':
     case 'unshare':
       only(a, action, ['agent']);
-      return { action: action as 'status' | 'verify' | 'unshare', agent: agentId(need(a, 'agent', action)) };
+      return { action: action as 'verify' | 'unshare', agent: agentId(need(a, 'agent', action)) };
     case 'register': {
       only(a, action, REGISTER_KEYS);
       const endpoint = need(a, 'endpoint', action);
@@ -395,11 +414,14 @@ export function parseAgentArgs(raw: unknown): AgentArgs {
   }
 }
 
-export type InvokeArgs =
-  | { action: 'list' }
+/** sess_read_run's reads. */
+export type RunReadArgs = { action: 'list' } | { action: 'run'; startId: string };
+/** sess_invoke's writes. */
+export type InvokeWriteArgs =
   | { action: 'allow_start' | 'revoke_start'; agent: string }
   | { action: 'start'; agent: string; startId: string; input: JsonObject }
-  | { action: 'run' | 'cancel'; startId: string };
+  | { action: 'cancel'; startId: string };
+export type InvokeArgs = RunReadArgs | InvokeWriteArgs;
 
 function startIdArg(value: JsonValue | undefined): string {
   if (typeof value !== 'string' || !START_ID_PATTERN.test(value))
@@ -408,15 +430,15 @@ function startIdArg(value: JsonValue | undefined): string {
 }
 
 /** sess_invoke's arguments, checked before anything is read or sent. */
-export function parseInvokeArgs(raw: unknown): InvokeArgs {
+export function parseInvokeArgs(raw: unknown): InvokeWriteArgs {
   const a = top(raw, ['action', 'agent', 'start_id', 'input'], ['action']);
   const action = a.action;
-  if (typeof action !== 'string' || !(INVOKE_ACTIONS as readonly string[]).includes(action))
-    invalid('action', `must be one of ${INVOKE_ACTIONS.join(', ')}`);
-  switch (action as InvokeAction) {
-    case 'list':
-      only(a, action, []);
-      return { action: 'list' };
+  // The reads are sess_read_run's: refused here, naming it, before anything else is read.
+  if (typeof action === 'string' && (RUN_READ_ACTIONS as readonly string[]).includes(action))
+    throw new AdapterError('INVALID_ARGUMENTS', READER_MESSAGES.runReadsElsewhere);
+  if (typeof action !== 'string' || !(INVOKE_WRITE_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${INVOKE_WRITE_ACTIONS.join(', ')}`);
+  switch (action as InvokeWriteArgs['action']) {
     case 'allow_start':
     case 'revoke_start':
       only(a, action, ['agent']);
@@ -430,11 +452,73 @@ export function parseInvokeArgs(raw: unknown): InvokeArgs {
         invalid('input', `is over ${AGENT_LIMITS.inputBytes} bytes`);
       return { action: 'start', agent, startId, input };
     }
-    case 'run':
     case 'cancel':
       only(a, action, ['start_id']);
-      return { action: action as 'run' | 'cancel', startId: startIdArg(need(a, 'start_id', action)) };
+      return { action: 'cancel', startId: startIdArg(need(a, 'start_id', action)) };
   }
+}
+
+/**
+ * The arguments of a reader: a write argument, or a write action, is refused first, naming the
+ * writer, before anything else of the call is read.
+ */
+function readerTop(
+  raw: unknown,
+  allowed: readonly string[],
+  writeKeys: readonly string[],
+  writeActions: readonly string[],
+  elsewhere: string,
+): JsonObject {
+  const value = plainJson(raw ?? {}, '');
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const action = value.action;
+    if (
+      Object.keys(value).some((key) => writeKeys.includes(key)) ||
+      (typeof action === 'string' && writeActions.includes(action))
+    )
+      throw new AdapterError('INVALID_ARGUMENTS', elsewhere);
+  }
+  return top(raw, allowed, ['action']);
+}
+
+/** sess_read_agent's arguments: list, or status of one agent. Nothing is sent for a refusal. */
+export function parseReadAgentArgs(raw: unknown): AgentReadArgs {
+  const a = readerTop(
+    raw,
+    ['action', 'agent'],
+    [...REGISTER_KEYS, ...SHARE_KEYS],
+    AGENT_WRITE_ACTIONS,
+    READER_MESSAGES.agentWritesElsewhere,
+  );
+  const action = a.action;
+  if (typeof action !== 'string' || !(AGENT_READ_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${AGENT_READ_ACTIONS.join(', ')}`);
+  if (action === 'list') {
+    only(a, action, []);
+    return { action: 'list' };
+  }
+  only(a, action, ['agent']);
+  return { action: 'status', agent: agentId(need(a, 'agent', action)) };
+}
+
+/** sess_read_run's arguments: list, or run by its start_id. Nothing is sent for a refusal. */
+export function parseReadRunArgs(raw: unknown): RunReadArgs {
+  const a = readerTop(
+    raw,
+    ['action', 'start_id'],
+    ['agent', 'input'],
+    INVOKE_WRITE_ACTIONS,
+    READER_MESSAGES.runWritesElsewhere,
+  );
+  const action = a.action;
+  if (typeof action !== 'string' || !(RUN_READ_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${RUN_READ_ACTIONS.join(', ')}`);
+  if (action === 'list') {
+    only(a, action, []);
+    return { action: 'list' };
+  }
+  only(a, action, ['start_id']);
+  return { action: 'run', startId: startIdArg(need(a, 'start_id', action)) };
 }
 
 // ---- Results (never a secret) -----------------------------------------------------------------
@@ -755,11 +839,7 @@ export class AgentTools {
         if (args.action === 'register')
           throw new AdapterError('CREATE_OUTCOME_UNKNOWN', M.registerUnknown, true);
         if (args.action === 'update' || args.action === 'verify')
-          throw new AdapterError(
-            'OUTCOME_UNKNOWN',
-            'Sess did not confirm this. Call status to see what holds before you try again.',
-            true,
-          );
+          throw new AdapterError('OUTCOME_UNKNOWN', READER_MESSAGES.agentUnconfirmed, true);
         if (args.action === 'share' || args.action === 'unshare')
           throw new AdapterError('OUTCOME_UNKNOWN', M.unconfirmed, true);
       }
@@ -1201,6 +1281,65 @@ export class AgentTools {
     }
     return this.#observe(handle, startId, seen);
   }
+}
+
+/** What sess_read_agent is given of the agents client: list and retrieve, nothing that changes one. */
+export type AgentReadOperations = Pick<AgentOperations, 'list' | 'retrieve'>;
+/** What sess_read_run is given of the runs client: runnable and retrieve; no grant, start or cancel. */
+export type RunReadOperations = Pick<RunOperations, 'runnable' | 'retrieve'>;
+
+/** sess_read_agent's and sess_read_run's engine: their reads, and nothing else. */
+export interface AgentReading {
+  agent(args: AgentReadArgs, signal?: AbortSignal): Promise<AgentResult>;
+  invoke(args: RunReadArgs, signal?: AbortSignal): Promise<InvokeResult>;
+}
+
+/**
+ * The readers over clients that hold only the reads. The engine underneath is the one the writers
+ * used for these reads, so a read records exactly what it recorded there (sess_read_run's run: what
+ * Sess last said of a run this connection started, and an ended run's credential dropped) and
+ * nothing a write records; the operations it was not given throw ReaderHasNoWrite before any byte
+ * is sent.
+ */
+export function agentReader(
+  context: Omit<AgentContext, 'agents' | 'runs'> & { agents?: AgentReadOperations; runs?: RunReadOperations },
+): AgentReading {
+  const none = (operation: string) => async (): Promise<never> => {
+    throw new ReaderHasNoWrite(operation);
+  };
+  const { agents, runs, ...rest } = context;
+  const engine = new AgentTools({
+    ...rest,
+    ...(agents
+      ? {
+          agents: {
+            list: (options) => agents.list(options),
+            retrieve: (agent, options) => agents.retrieve(agent, options),
+            register: none('register'),
+            update: none('update'),
+            share: none('share'),
+            unshare: none('unshare'),
+            verify: none('verify'),
+          },
+        }
+      : {}),
+    ...(runs
+      ? {
+          runs: {
+            runnable: (origin, options) => runs.runnable(origin, options),
+            retrieve: (run, participant, options) => runs.retrieve(run, participant, options),
+            issueGrant: none('grant'),
+            revokeGrant: none('revoke'),
+            start: none('start'),
+            cancel: none('cancel'),
+          },
+        }
+      : {}),
+  });
+  return {
+    agent: (args, signal) => engine.agent(args, signal),
+    invoke: (args, signal) => engine.invoke(args, signal),
+  };
 }
 
 /** Either view of an agent (Sess's run-only one, or the owner's) as the run-only view for `origin`. */

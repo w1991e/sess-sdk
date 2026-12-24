@@ -10,6 +10,7 @@
 import {
   LinkAnswering,
   MAX_RUN_RESULT_BYTES,
+  linkReader,
   type LinkAnswerResult,
   type LinkExchangeResult,
   type LinkOperations,
@@ -24,6 +25,7 @@ import {
   FINAL_RESULT_LINE,
   PROPOSED_MESSAGES,
   PUBLIC_LINK_NOTE,
+  READ_LINK_MESSAGES,
   UNSIGNED_MESSAGES,
   exchangeSummary,
   startedSummary,
@@ -827,6 +829,111 @@ export function connectedScenarios(
         }
         expect(await store.loadRead(home)).toBeUndefined();
         expect([address.starts, address.runs.size]).toEqual([0, 0]);
+      }),
+    );
+
+    // sess_read_link (sess-mcp-tools/13): the reader is built from the link client's reads alone.
+    // Handed the whole client here, it still asks nothing but reads, in each state an address's
+    // start can be in: no record, a saved start with its run, an accepted start that lost its run,
+    // and an outcome not known. Only sess_answer's identical start ever sends again.
+    const reader = (store: AnswerStore, address: FakeAgentAddress) =>
+      linkReader({
+        store,
+        links: address.operations(),
+        apiOrigin: API_ORIGIN,
+        allowInsecureLocalhost: false,
+        diagnostics: () => {},
+      });
+    const writesAsked = (address: FakeAgentAddress) => address.asked.filter((a) => a.op !== 'read');
+
+    it(
+      'sess_read_link sends nothing at a connected agent’s address: no record, a saved start with its run, a lost run, an unknown outcome',
+      withHarness(async (h) => {
+        const key = (address: FakeAgentAddress) =>
+          answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(address.href).pathname), 3);
+        // No record: the card, read and recorded; nothing sent.
+        const fresh = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        const card = asRead(await reader(store, fresh).read(fresh.href));
+        expect([card.state, card.start]).toEqual(['active', CONNECTED_START_NOTE]);
+        expect(writesAsked(fresh)).toEqual([]);
+        expect(await store.loadIntent(key(fresh))).toBeUndefined();
+
+        // A saved start with its run: the run's state, then its question once the agent asks.
+        const saved = new FakeAgentAddress();
+        await engine(store, saved).read(saved.href);
+        expect(asStart(await engine(store, saved).answer(startArgs(saved))).outcome).toBe('accepted');
+        const sent = writesAsked(saved).length;
+        expect(asRun(await reader(store, saved).read(saved.href)).state).toBe('pending');
+        saved.ask();
+        expect(asRead(await reader(store, saved).read(saved.href)).state).toBe('active');
+        expect(writesAsked(saved)).toHaveLength(sent);
+        expect(saved.starts).toBe(1);
+
+        // An accepted start that lost its run: recovery is named, never done by a read.
+        const lost = new FakeAgentAddress();
+        await engine(store, lost).read(lost.href);
+        asStart(await engine(store, lost).answer(startArgs(lost)));
+        const was = (await store.loadIntent(key(lost)))!;
+        const gone = { ...was };
+        delete gone.run;
+        delete gone.privateLink;
+        gone.updatedAt = new Date(Date.parse(was.updatedAt) + 1).toISOString();
+        await store.updateIntent(gone, was.updatedAt);
+        for (let i = 0; i < 2; i++) {
+          const e = await failure(reader(store, lost).read(lost.href));
+          expect([e.code, e.message, e.retryable]).toEqual([
+            'OUTCOME_UNKNOWN',
+            CONNECTED_MESSAGES.runLost,
+            true,
+          ]);
+        }
+        expect(lost.starts, 'a reader never resends the start').toBe(1);
+        expect((await store.loadIntent(key(lost)))?.run).toBeUndefined();
+
+        // An unknown outcome (the start applied, its reply lost): named for sess_answer, not resent.
+        const unknown = new FakeAgentAddress();
+        await engine(store, unknown).read(unknown.href);
+        unknown.nextStart = 'drop_ack';
+        await failure(engine(store, unknown).answer(startArgs(unknown)));
+        for (let i = 0; i < 2; i++) {
+          const e = await failure(reader(store, unknown).read(unknown.href));
+          expect([e.code, e.message]).toEqual(['OUTCOME_UNKNOWN', READ_LINK_MESSAGES.startUnknown]);
+        }
+        expect(unknown.starts).toBe(1);
+        // The identical start on sess_answer is still the one way to resolve it.
+        expect(asStart(await engine(store, unknown).answer(startArgs(unknown))).outcome).toBe('accepted');
+        expect([unknown.starts, unknown.runs.size]).toEqual([2, 1]);
+      }),
+    );
+
+    it(
+      'sess_read_link at a public Ask whose answer is not known: named for sess_answer, nothing resent, no Keep asked',
+      withHarness(async (h) => {
+        const link = new FakePublicLink('ask');
+        const store = await h.open(h.bindings.a);
+        const first = asRead(await engine(store, link).read(link.href));
+        link.nextStart = 'drop_ack';
+        await failure(
+          engine(store, link).answer({
+            link: link.href,
+            revision: first.revision,
+            action: 'approve',
+            data: { note: 'ok' },
+          }),
+        );
+        const sends = link.starts;
+        const keeps = link.keeps;
+        const read = linkReader({
+          store,
+          links: link.operations(),
+          apiOrigin: API_ORIGIN,
+          allowInsecureLocalhost: false,
+          diagnostics: () => {},
+        });
+        const e = await failure(read.read(link.href));
+        expect([e.code, e.message]).toEqual(['OUTCOME_UNKNOWN', READ_LINK_MESSAGES.unknown]);
+        expect([link.starts, link.keeps]).toEqual([sends, keeps]);
       }),
     );
   });

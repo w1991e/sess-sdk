@@ -145,8 +145,8 @@ async function answerThrough(
   question: () => string,
 ): Promise<void> {
   const first = await connect(config, url);
-  expect(first.listed).toEqual([...TOOL_NAMES, 'sess_answer', ...VERIFY]);
-  const read = await first.client.callTool({ name: 'sess_answer', arguments: { link: href } });
+  expect(first.listed).toEqual([...TOOL_NAMES, 'sess_read_link', 'sess_answer', ...VERIFY]);
+  const read = await first.client.callTool({ name: 'sess_read_link', arguments: { link: href } });
   expect(read.isError).toBeFalsy();
   const link = structured(read).link;
   expect(link).toMatchObject({ state: 'active', revision: 1 });
@@ -230,7 +230,7 @@ for (const config of CONFIGURATIONS)
       const h = await hosted(link, [SCOPE]);
       const { client, listed } = await connect(config, h.url);
       expect(listed).toEqual([...TOOL_NAMES, ...VERIFY]);
-      const refused = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+      const refused = await client.callTool({ name: 'sess_read_link', arguments: { link: link.href } });
       expect(refused.isError).toBe(true);
       expect(toolPayload(refused).error.code).toBe('NOT_ALLOWED');
       expect(link.reads + link.sends + link.keeps).toBe(0);
@@ -276,7 +276,7 @@ for (const config of CONFIGURATIONS)
         // validated, without the start note and without naming the exchange's link.
         const { client } = await connect(config, h.url);
         const asked = link.asked.length;
-        const again = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+        const again = await client.callTool({ name: 'sess_read_link', arguments: { link: link.href } });
         expect(again.isError).toBeFalsy();
         expect(structured(again).link).toMatchObject({ state: 'waiting', revision: 1 });
         expect(structured(again).link).not.toHaveProperty('start');

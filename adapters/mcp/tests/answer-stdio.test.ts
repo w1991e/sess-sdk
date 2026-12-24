@@ -77,7 +77,7 @@ beforeAll(async () => {
   const { tools } = await client.listTools();
   // Changed expectation (sess_verify): the child runs the repository's 0.12.0 SDK source, which has
   // checkReceiptFile, so sess_verify is listed after sess_answer.
-  expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES, 'sess_answer', 'sess_verify']);
+  expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES, 'sess_read_link', 'sess_answer', 'sess_verify']);
 }, 60_000);
 afterAll(async () => {
   await client?.close();
@@ -85,7 +85,7 @@ afterAll(async () => {
 });
 
 const read = async (path: string) => {
-  const result = await client.callTool({ name: 'sess_answer', arguments: { link: href(path) } });
+  const result = await client.callTool({ name: 'sess_read_link', arguments: { link: href(path) } });
   expect(result.isError).toBeFalsy();
   return (result.structuredContent as { link: Record<string, unknown> }).link;
 };

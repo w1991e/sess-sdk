@@ -1130,8 +1130,12 @@ describe('the catalog', () => {
       'sess_complete',
       'sess_ask',
       'sess_inbox',
+      // Changed expectation (sess-mcp-tools/13): each reader just before its writer.
+      'sess_read_link',
       'sess_answer',
+      'sess_read_agent',
       'sess_agent',
+      'sess_read_run',
       'sess_invoke',
       'sess_verify',
       // Changed expectation (sess_receipts): it follows sess_verify, so sess_verify is found by name.

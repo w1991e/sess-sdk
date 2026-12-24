@@ -25,10 +25,16 @@ import {
   verifyTool,
   type ToolName,
 } from './tools.js';
-import { ANSWER_MESSAGES } from './answer-words.js';
+import { ANSWER_MESSAGES, READ_LINK_TOOL_NAME } from './answer-words.js';
 import { answeringAvailable } from './answer-sdk.js';
-import { AGENT_MESSAGES, AGENT_TOOL_NAME, INVOKE_TOOL_NAME } from './agent-words.js';
-import { parseAgentArgs, parseInvokeArgs } from './agents.js';
+import {
+  AGENT_MESSAGES,
+  AGENT_TOOL_NAME,
+  INVOKE_TOOL_NAME,
+  READ_AGENT_TOOL_NAME,
+  READ_RUN_TOOL_NAME,
+} from './agent-words.js';
+import { parseAgentArgs, parseInvokeArgs, parseReadAgentArgs, parseReadRunArgs } from './agents.js';
 import { trustedReceiptIssuer } from './config.js';
 import { ReceiptVerifier, parseVerifyArgs } from './verify.js';
 import { VERIFY_MESSAGES, VERIFY_TOOL_NAME } from './verify-words.js';
@@ -37,6 +43,7 @@ import { parseReceiptsArgs } from './receipts.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
+  parseReadLinkArgs,
   parseCompleteToolArgs,
   parseInboxArgs,
   parsePublishArgs,
@@ -163,19 +170,19 @@ export interface ToolServerOptions {
   /** Request IDs flagged by a raw-message guard (stdio); such calls are rejected before parsing. */
   flagged?: Set<string | number>;
   /**
-   * Whether sess_answer is listed and callable: the local server always; a hosted connection only
-   * when its grant holds ANSWER_SCOPE. Without it the tool is not listed, and a call to it is
-   * refused NOT_ALLOWED before anything is read or sent.
+   * Whether sess_read_link and sess_answer are listed and callable: the local server always; a
+   * hosted connection only when its grant holds ANSWER_SCOPE. Without it neither is listed, and a
+   * call to either is refused NOT_ALLOWED before anything is read or sent.
    */
   answering?: boolean;
   /**
-   * Whether sess_agent is listed and callable: a hosted connection only when its grant holds
-   * AGENTS_SCOPE and the SDK has the agent operations. Without it the tool is not listed, and a
-   * call is refused NOT_ALLOWED before anything is read or sent.
+   * Whether sess_read_agent and sess_agent are listed and callable: a hosted connection only when
+   * its grant holds AGENTS_SCOPE and the SDK has the agent operations. Without it neither is listed,
+   * and a call is refused NOT_ALLOWED before anything is read or sent.
    */
   agents?: boolean;
   /**
-   * Whether sess_invoke is listed and callable: a hosted connection only when its grant holds
+   * Whether sess_read_run and sess_invoke are listed and callable: a hosted connection only when its grant holds
    * INVOKE_SCOPE, the SDK has the run operations and the composition names the origin it starts
    * from. Otherwise as `agents`.
    */
@@ -223,9 +230,13 @@ export function buildToolServer({
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
     const name = request.params.name;
-    const isAnswer = name === ANSWER_TOOL_NAME;
-    const isAgent = name === AGENT_TOOL_NAME;
-    const isInvoke = name === INVOKE_TOOL_NAME;
+    // Each reader is its writer's family: the same permission, checked before its arguments.
+    const isReadLink = name === READ_LINK_TOOL_NAME;
+    const isReadAgent = name === READ_AGENT_TOOL_NAME;
+    const isReadRun = name === READ_RUN_TOOL_NAME;
+    const isAnswer = name === ANSWER_TOOL_NAME || isReadLink;
+    const isAgent = name === AGENT_TOOL_NAME || isReadAgent;
+    const isInvoke = name === INVOKE_TOOL_NAME || isReadRun;
     const isVerify = name === VERIFY_TOOL_NAME;
     const isReceipts = name === RECEIPTS_TOOL_NAME;
     if (
@@ -263,7 +274,11 @@ export function buildToolServer({
         return failure(new AdapterError('NOT_ALLOWED', ANSWER_MESSAGES.notAllowed));
       }
       try {
-        return structured(await adapter.answerLink(parseAnswerArgs(raw), signal));
+        return structured(
+          isReadLink
+            ? await adapter.readLink(parseReadLinkArgs(raw), signal)
+            : await adapter.answerLink(parseAnswerArgs(raw), signal),
+        );
       } catch (error) {
         return toolFailure(name, error);
       }
@@ -297,9 +312,13 @@ export function buildToolServer({
       }
       try {
         return structured(
-          isAgent
-            ? await adapter.agent(parseAgentArgs(raw), signal)
-            : await adapter.invoke(parseInvokeArgs(raw), signal),
+          isReadAgent
+            ? await adapter.readAgent(parseReadAgentArgs(raw), signal)
+            : isAgent
+              ? await adapter.agent(parseAgentArgs(raw), signal)
+              : isReadRun
+                ? await adapter.readRun(parseReadRunArgs(raw), signal)
+                : await adapter.invoke(parseInvokeArgs(raw), signal),
         );
       } catch (error) {
         return toolFailure(name, error);
@@ -358,11 +377,11 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   diagnostics?: Diagnostics;
   /** Aborted when the host disconnects; in-flight waits end as needs_resume. */
   shutdown?: AbortSignal;
-  /** Lists and allows sess_answer (ToolServerOptions.answering). Default false. */
+  /** Lists and allows sess_read_link and sess_answer (ToolServerOptions.answering). Default false. */
   answering?: boolean;
-  /** Lists and allows sess_agent (ToolServerOptions.agents). Default false. */
+  /** Lists and allows sess_read_agent and sess_agent (ToolServerOptions.agents). Default false. */
   agents?: boolean;
-  /** Lists and allows sess_invoke (ToolServerOptions.invoking). Default false. */
+  /** Lists and allows sess_read_run and sess_invoke (ToolServerOptions.invoking). Default false. */
   invoking?: boolean;
   /** Lists and allows sess_verify (ToolServerOptions.verifier). Default none. */
   verifier?: ReceiptVerifier;

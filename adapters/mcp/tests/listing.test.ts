@@ -20,6 +20,7 @@ import { ENV } from '../src/config.js';
 import {
   AGENT_TOOL,
   ANSWER_TOOL,
+  READ_LINK_TOOL,
   INVOKE_TOOL,
   RECEIPTS_TOOL,
   RECEIPT_CHECK,
@@ -65,11 +66,20 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/12', () => {
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/13', () => {
     // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
     // audited per action in agents.test.ts). sess-mcp-tools/11 changes only two results;
     // sess-mcp-tools/12 changes only sess_agent's bounds and its one-agent result; no hint changes.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/12');
+    // sess-mcp-tools/13 splits the reads out: the three readers are read-only (catalog.test.ts and
+    // agents.test.ts), and the writers' hints are unchanged.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/13');
+    expect(READ_LINK_TOOL.annotations).toEqual({
+      title: READ_LINK_TOOL.title,
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
     // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
     // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
     expect(ANSWER_TOOL.annotations).toEqual({
@@ -418,7 +428,8 @@ describe('listing.json artifacts', () => {
     const readme = generate(inputs()).get('listings/plugin/README.md')!;
     expect(readme).toContain('\n- Server URL: `https://mcp.sess.si/mcp` (Streamable HTTP).\n');
     expect(readme.match(/sign in/gi)).toHaveLength(1);
-    const listed = [...readme.matchAll(/^- `(sess_[a-z]+)`/gm)].map((m) => m[1]);
+    // Changed expectation (sess-mcp-tools/13): a tool's name may hold more than one underscore.
+    const listed = [...readme.matchAll(/^- `(sess_[a-z_]+)`/gm)].map((m) => m[1]);
     // Changed expectation: every tool of the catalog, sess_answer included (it was the six base
     // tools); sess_answer says it is listed only where the connection allows answering.
     const names = TOOL_CATALOG.map((e) => e.tool.name);
@@ -429,10 +440,14 @@ describe('listing.json artifacts', () => {
     // connection (no scope of its own), read-only.
     // Changed expectation (sess-mcp-tools/10, receipts): sess_receipts follows sess_verify, listed
     // only where the connection holds its scope.
+    // Changed expectation (sess-mcp-tools/13): each reader just before its writer, with its scope.
     expect(names).toEqual([
       ...TOOL_NAMES,
+      READ_LINK_TOOL.name,
       ANSWER_TOOL.name,
+      'sess_read_agent',
       AGENT_TOOL.name,
+      'sess_read_run',
       INVOKE_TOOL.name,
       VERIFY_TOOL.name,
       RECEIPTS_TOOL.name,
@@ -445,8 +460,18 @@ describe('listing.json artifacts', () => {
     expect(readme).toContain(
       '\n- `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
     );
+    // Changed expectation (sess-mcp-tools/13): the readers' rows, read-only; sess_answer's title.
     expect(readme).toContain(
-      '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+      '\n- `sess_read_link`: Read a Sess link you were given (read-only, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_answer`: Answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_read_agent`: Read your connected agents (read-only, safe to repeat; listed only where the connection allows `sess:agents`)\n',
+    );
+    expect(readme).toContain(
+      "\n- `sess_read_run`: Read your agents' runs (read-only, safe to repeat; listed only where the connection allows `sess:invoke`)\n",
     );
     expect(readme).toContain(
       '\n- `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)\n',
