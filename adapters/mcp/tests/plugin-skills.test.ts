@@ -69,8 +69,14 @@ const SIGNED = {
   // (the earlier signed bytes were 2e78d511…); its paragraph before Steps confirmed on
   // 20 December 2026.
   // Changed expectation (signed wording): step 5's "holds what the person entered" became "holds
-  // what was entered" (was 7afa7c41…). These bytes.
-  'keep-an-inbox': 'acb0d33ea2e37d90b69c866f473e3a4ff73b9d8d362d2e1f5ec28fd54029219f',
+  // what was entered" (was 7afa7c41…).
+  // Changed expectation (signed wording, 24 December 2026): step 5's "pass `next_cursor` as `cursor`
+  // for the next page" became "for the next page, set `cursor` to the previous page's
+  // `next_cursor`" (was acb0d33e…; the same paging, in words Claude's directory lint does not
+  // misread). The rest of the step is unchanged.
+  // Changed expectation (signed wording, 24 December 2026): step 5's "Call `sess_response`" became
+  // "First call `sess_response`" (was df4f6110…); the paging sentence is unchanged. These bytes.
+  'keep-an-inbox': 'e1dbc8f4c4078f0b44a1c7028c417d77726e09f97d0a3deca9f0e32f5e3a4470',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -80,13 +86,18 @@ const SIGNED = {
   // to step 1 on telling the owner the sender's agent's result as unsigned words, and never
   // reporting "not available" as none. Proposed at first (copy.proposed.items; the signed bytes
   // were 3ca54475…), then signed on 20 December 2026 as quoted, these bytes. Its header is unchanged.
-  'answer-a-link': '676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4',
+  // Changed expectation (sess-mcp-tools/13, the read/write split): tool names only. Reading is
+  // sess_read_link's (steps' intro, step 1, the follow-up); answering stays sess_answer's. Was
+  // 676286975f3d95c6….
+  'answer-a-link': 'e932d290ca89dfa8fcd27528d67ef55cd952bf0f254b532af0f7b1cd65a20e93',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
   // the registration, looks with list and status and asks the owner, and step 4 says what to do after a
   // reconnection or when a repeat answers NOT_READY. Signed as wording, these bytes.
-  'connect-and-run-an-agent': 'd87f3e72b346efcf9021f3df336713a8cd3e35f0445babe4872264fdacc20c4f',
+  // Changed expectation (sess-mcp-tools/13): tool names only. list and status are sess_read_agent's,
+  // list and run sess_read_run's, cancel names sess_invoke. Was d87f3e72b346efcf….
+  'connect-and-run-an-agent': '9b4a79f16094b0c34f8e98326b3fe751db7b34a1cf120c9988ffad8a45ea20ce',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
@@ -199,10 +210,14 @@ describe('the plugin skills', () => {
       expect(readdirSync(join(base, SKILLS_DIR, name))).toEqual(['SKILL.md']);
     // Changed expectation (sess-mcp-tools/10): the catalog ends with sess_agent and sess_invoke,
     // and then sess_verify and sess_receipts.
+    // Changed expectation (sess-mcp-tools/13): each reader just before its writer.
     expect(SKILL_TOOLS).toEqual([
       ...TOOL_NAMES,
+      'sess_read_link',
       ANSWER_TOOL_NAME,
+      'sess_read_agent',
       AGENT_TOOL_NAME,
+      'sess_read_run',
       INVOKE_TOOL_NAME,
       VERIFY_TOOL_NAME,
       RECEIPTS_TOOL_NAME,
@@ -210,10 +225,14 @@ describe('the plugin skills', () => {
     expect(checkSkillFiles(listing, SKILL_TOOLS, readBytes)).toEqual([]);
     // A check given only the six base tools refuses the receiving skill and the agent skill: the
     // catalog is what lets them.
+    // Changed expectation (sess-mcp-tools/13): the readers are named too.
     expect(checkSkillFiles(listing, TOOL_NAMES, readBytes)).toEqual([
+      `${SKILLS_DIR}/answer-a-link/SKILL.md names unknown tool sess_read_link`,
       `${SKILLS_DIR}/answer-a-link/SKILL.md names unknown tool sess_answer`,
       `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_agent`,
       `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_invoke`,
+      `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_read_agent`,
+      `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_read_run`,
     ]);
   });
 
@@ -268,6 +287,16 @@ describe('the plugin skills', () => {
     );
   });
 
+  it('keep-an-inbox pages in the signed words: set `cursor` to the previous page’s `next_cursor`', () => {
+    const text = read(`${SKILLS_DIR}/keep-an-inbox/SKILL.md`);
+    const step5 = text.split('\n').find((line) => line.startsWith('5. '))!;
+    expect(step5).toContain(
+      "You get the answers not yet marked read, ten at a time; for the next page, set `cursor` to the previous page's `next_cursor`.",
+    );
+    // The earlier wording, which Claude's directory lint misread as passing an environment value, is gone.
+    expect(text).not.toMatch(/\bpass `/);
+  });
+
   it('connect-and-run-an-agent and keep-an-inbox ask the one question, word for word, and route each answer', () => {
     const QUESTION =
       '"Should this address start your running agent or collect requests for it to read later?"';
@@ -317,9 +346,10 @@ describe('the plugin skills', () => {
       expect(text, name).not.toMatch(/\bregister again\./i);
       expect(text, name).toContain('ask before using an agent or registering again');
     }
-    // The refusal's signed words, exactly.
+    // The refusal's signed words, exactly. Changed expectation (sess-mcp-tools/13, PROPOSED): list is
+    // sess_read_agent's, so "Call list" names it; nothing else changes.
     expect(AGENT_MESSAGES.registerUnknown).toBe(
-      'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one. If your owner reconnects or reauthorizes Sess first, do not repeat it: the first call may have registered the agent or may still finish. Call list, show your owner what you find, and ask before using an agent or registering again.',
+      'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one. If your owner reconnects or reauthorizes Sess first, do not repeat it: the first call may have registered the agent or may still finish. Call list with sess_read_agent, show your owner what you find, and ask before using an agent or registering again.',
     );
     // Its words speak of the user as "your owner", never "the person", past the one line that says
     // who the owner is (answer-a-link's own).
@@ -344,8 +374,12 @@ describe('the plugin skills', () => {
   it('every JSON example in a plugin skill passes the validator of the version the bundle names', () => {
     // The version the bundle names is package.json's, the connector whose src/validate.ts this is.
     const version = JSON.parse(read('package.json')).version;
-    for (const manifest of ['.claude-plugin/plugin.json', '.cursor-plugin/plugin.json', 'plugin.json'])
-      expect(JSON.parse(read(`listings/plugin/${manifest}`)).version, manifest).toBe(version);
+    for (const manifest of [
+      'listings/plugin/.claude-plugin/plugin.json',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json',
+      'listings/openai-plugin/plugin.json',
+    ])
+      expect(JSON.parse(read(manifest)).version, manifest).toBe(version);
     // Changed expectation (0.13.0 prep): the bundle's manifests take package.json's version, now
     // 0.13.0, the connector whose validators these are (was 0.12.1).
     expect(version).toBe('0.13.0');

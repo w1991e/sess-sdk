@@ -78,8 +78,9 @@ describe('no public package or listing names UppaGo', { timeout: 60_000 }, () =>
     const files = listingFiles();
     expect(files).toContain('adapters/mcp/listing.json');
     expect(files).toContain('adapters/mcp/server.json');
-    expect(files).toContain('adapters/mcp/listings/plugin/plugin.json');
-    expect(files).toContain('adapters/mcp/listings/plugin/.cursor-plugin/plugin.json');
+    expect(files).toContain('adapters/mcp/listings/openai-plugin/plugin.json');
+    expect(files).toContain('adapters/mcp/listings/openai-plugin/mcp.json');
+    expect(files).toContain('adapters/mcp/listings/cursor-plugin/.cursor-plugin/plugin.json');
     expect(files).toContain('adapters/mcp/listings/plugin/.claude-plugin/plugin.json');
     expect(hits(files)).toEqual([]);
   });

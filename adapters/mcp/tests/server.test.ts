@@ -58,8 +58,8 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      // Changed expectation: sess-mcp-tools/12.
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/12');
+      // Changed expectation: sess-mcp-tools/13.
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/13');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -77,6 +77,13 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
+    // Added (signed 24 December 2026): the check-only sentence follows the rule in the server
+    // instructions only. sess_response's description stays as it was (its pin below, 4,085
+    // characters, within the upfront budget).
+    const checkOnly = 'If your user asked only to check on it, report what you see and call neither.';
+    expect(client.getInstructions()).toContain(`${rule} ${checkOnly} `);
+    expect(descriptionOf('sess_response')).not.toContain(checkOnly);
+    expect(descriptionOf('sess_response')).toHaveLength(4085);
     expect(descriptionOf('sess_complete')).toMatch(/^Required once you are done with the person’s answer/);
     // What it does, said once (ruled on w1991e/sess-sdk#43).
     expect(descriptionOf('sess_complete')).toContain(
@@ -573,6 +580,105 @@ describe('MCP server', () => {
         },
       } as T;
     };
+    // The read/write split (sess-mcp-tools/13): the three writers as they were before it (each read
+    // action back in its enum, sess_answer's link alone allowed, and the lines and the title that
+    // named a read). With exactly that put back, each writer hashes to its /10, /11 and /12 pins
+    // below, so nothing else of it changed; the readers are new at /13 and pinned only there.
+    const READERS = ['sess_read_link', 'sess_read_agent', 'sess_read_run'];
+    const OLD_AGENT_LINE = "The agent's ID (tgt_…), as list returned it.";
+    const beforeSplit = <T extends object>(name: string, tool: T): T => {
+      const current = tool as Record<string, any>;
+      const p = current.inputSchema.properties;
+      if (name === 'sess_answer') {
+        // The read's two start notes in its result name the tool a read goes to.
+        const linkOut = current.outputSchema.properties.link;
+        const start = linkOut.properties.start;
+        const outputSchema = {
+          ...current.outputSchema,
+          properties: {
+            ...current.outputSchema.properties,
+            link: {
+              ...linkOut,
+              properties: {
+                ...linkOut.properties,
+                start: {
+                  ...start,
+                  enum: start.enum.map((note: string) =>
+                    note.replace('call sess_read_link with this same', 'call sess_answer with this same'),
+                  ),
+                },
+              },
+            },
+          },
+        };
+        return {
+          ...current,
+          title: 'Read or answer a Sess link you were given',
+          outputSchema,
+          inputSchema: {
+            ...current.inputSchema,
+            required: ['link'],
+            properties: {
+              ...p,
+              link: {
+                ...p.link,
+                description: 'The Sess link you were given to read or answer. Never a link you created.',
+              },
+              revision: { ...p.revision, description: 'To answer: the revision your read returned.' },
+              action: {
+                ...p.action,
+                description: 'To answer: the ID of one of the actions your read returned.',
+              },
+              data: {
+                ...p.data,
+                description: 'To answer: the values for the fields your read returned, each with its type.',
+              },
+            },
+          },
+        } as T;
+      }
+      if (name === 'sess_agent')
+        return {
+          ...current,
+          inputSchema: {
+            ...current.inputSchema,
+            properties: {
+              ...p,
+              action: {
+                enum: ['list', 'status', 'register', 'verify', 'update', 'share', 'unshare'],
+                description:
+                  'What to do: list, status, register, verify, update, share or unshare. Only list and status change nothing.',
+              },
+              agent: { ...p.agent, description: OLD_AGENT_LINE },
+            },
+          },
+        } as T;
+      if (name === 'sess_invoke')
+        return {
+          ...current,
+          inputSchema: {
+            ...current.inputSchema,
+            properties: {
+              ...p,
+              action: {
+                enum: ['list', 'allow_start', 'revoke_start', 'start', 'run', 'cancel'],
+                description:
+                  'What to do: list, allow_start, revoke_start, start, run or cancel. Only list and run change nothing.',
+              },
+              agent: { ...p.agent, description: OLD_AGENT_LINE },
+              start_id: {
+                ...p.start_id,
+                description:
+                  'With start, run or cancel: your ID for this run, 16 to 64 letters, digits, - or _. A new one for each new run; the same one to repeat or read it.',
+              },
+            },
+          },
+        } as T;
+      // sess_publish's hint before sess-mcp-tools/13: not destructive.
+      if (name === 'sess_publish')
+        return { ...current, annotations: { ...current.annotations, destructiveHint: false } } as T;
+      return tool;
+    };
     // Each selector is taken out unless asked for: close_group by default at every version (its
     // renewed /10 pin is checked on its own below), recent at every version before /10, the
     // question at every version before /11, sess_agent's contract at every version before the
@@ -580,19 +686,28 @@ describe('MCP server', () => {
     // `tools` is the list hashed: the six by default; the catalog's later tools are pinned below.
     const V10 = 'sess-mcp-tools/10';
     const V11 = 'sess-mcp-tools/11';
+    const V12 = 'sess-mcp-tools/12';
     const hashes = (
       version: string,
       {
         closeGroup = false,
-        recent = version === TOOL_SCHEMA_VERSION || version === V11 || version === V10,
-        question = version === TOOL_SCHEMA_VERSION || version === V11,
-        agentContract = version === TOOL_SCHEMA_VERSION,
-      }: { closeGroup?: boolean; recent?: boolean; question?: boolean; agentContract?: boolean } = {},
+        recent = version === TOOL_SCHEMA_VERSION || version === V12 || version === V11 || version === V10,
+        question = version === TOOL_SCHEMA_VERSION || version === V12 || version === V11,
+        agentContract = version === TOOL_SCHEMA_VERSION || version === V12,
+        split = version === TOOL_SCHEMA_VERSION,
+      }: {
+        closeGroup?: boolean;
+        recent?: boolean;
+        question?: boolean;
+        agentContract?: boolean;
+        split?: boolean;
+      } = {},
       tools: readonly CatalogEntry['tool'][] = TOOLS,
     ) =>
       Object.fromEntries(
         tools.map(({ name, description: _, ...whole }) => {
-          const listed = agentContract ? whole : beforeAgentContract(name, whole);
+          const unsplit = split ? whole : beforeSplit(name, whole);
+          const listed = agentContract ? unsplit : beforeAgentContract(name, unsplit);
           const withAnswerQuestion = question ? listed : withoutQuestion(name, listed);
           const withRecent = recent ? withAnswerQuestion : withoutRecent(name, withAnswerQuestion);
           const pinned = closeGroup ? withRecent : beforeCloseGroup(name, withRecent);
@@ -628,7 +743,9 @@ describe('MCP server', () => {
     // below are kept, taken without the question.
     // Changed expectation (sess-mcp-tools/12): the version moves again; the pins of /10 and /11 are
     // kept, taken without sess_agent's contract bounds and settings.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/12');
+    // Changed expectation (sess-mcp-tools/13, the read/write split): the version moves again; the
+    // pins of /10, /11 and /12 are kept, taken with the writers as they were before it.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/13');
     expect(hashes(V10, { recent: false })).toEqual({
       ...contract,
       sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
@@ -657,7 +774,9 @@ describe('MCP server', () => {
     // pinned just after). None of the adjustments above touches them. A different hash is a contract
     // change: renew the pin deliberately, with the sess-mcp-tools version the change needs.
     const later = TOOL_CATALOG.map((e) => e.tool).filter((t) => !(TOOLS as readonly object[]).includes(t));
-    expect(hashes(V10, {}, later)).toEqual({
+    // Before the split: the later tools less the three readers, which /13 added.
+    const laterBefore = later.filter((t) => !READERS.includes(t.name));
+    expect(hashes(V10, {}, laterBefore)).toEqual({
       sess_answer: '5ce6b8ba1d39ee22d94a5a456d30581d8d3728177e3c80035e7093d4ec9fa57d',
       sess_agent: '302bedf2266cef6c7f4169817a09994a47873f7f09d7a2594fc89cebf94b5cbc',
       sess_invoke: '8185cc0635d2c49c05022b989e2494af05670a76ed537b6eb9d25b610360c9e7',
@@ -678,7 +797,7 @@ describe('MCP server', () => {
     // Kept at sess-mcp-tools/12: the same, taken at /11 without sess_agent's contract.
     expect({
       ...hashes(V11, { closeGroup: true }),
-      ...hashes(V11, {}, later),
+      ...hashes(V11, {}, laterBefore),
       hosted_verify: hashes(V11, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)]).sess_verify,
     }).toEqual({
       sess_request: '5ac3dca9cbd21affd2fed2a111663990b939f04e70fb6a4bdeaf8a8848e60352',
@@ -698,13 +817,11 @@ describe('MCP server', () => {
     // Without sess_agent's contract each of them hashes to its /11 pin just above with /11 in its
     // meta: only sess_agent's input schema (the contract's bounds and its argument lines) and its
     // one-agent result (the four settings) change; every other tool changes only by the version its
-    // meta names.
+    // meta names. Kept at sess-mcp-tools/13: the same, taken at /12 with the writers before the split.
     expect({
-      ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true }),
-      ...hashes(TOOL_SCHEMA_VERSION, {}, later),
-      hosted_verify: hashes(TOOL_SCHEMA_VERSION, {}, [
-        verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
-      ]).sess_verify,
+      ...hashes(V12, { closeGroup: true }),
+      ...hashes(V12, {}, laterBefore),
+      hosted_verify: hashes(V12, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)]).sess_verify,
     }).toEqual({
       sess_request: 'd41b1d6fc2ceaf6b9c3080021a491971314259897298ef452d84828b0bf685d4',
       sess_response: 'e06b9dd6c6cb7b7bbb74d768f0cd25d0a3c2e908d5401a7a5ab09e5e22e0ed54',
@@ -718,6 +835,38 @@ describe('MCP server', () => {
       sess_verify: '9994e4c48422f84ec88f5bdd613f2f9676e554fa164d8515039390284af1faea',
       sess_receipts: 'edc455dc56d2a8bb6d8218d1502d20f88e8da7670fcfc5583bd731dc16f08e8e',
       hosted_verify: '1872b24685a1065725bcdb56d363e6aa881458834480aa31276feff1bf2c8c70',
+    });
+    // Renewed for sess-mcp-tools/13 (unreleased): every tool as listed, at the current version.
+    // With the writers as they were before the split each of them hashes to its /12 pin just above
+    // with /12 in its meta: only sess_answer (all four arguments required, its title and argument
+    // lines), sess_agent and sess_invoke (their read actions gone, their action, agent and start_id
+    // lines) change, and the three readers are new; every other tool changes only by the version
+    // its meta names.
+    expect({
+      ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true }),
+      ...hashes(TOOL_SCHEMA_VERSION, {}, later),
+      hosted_verify: hashes(TOOL_SCHEMA_VERSION, {}, [
+        verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
+      ]).sess_verify,
+    }).toEqual({
+      sess_request: '38a73643fa241c16fe670f04264a9afb847747a5d09e485ff9e7baa8cd35dfa2',
+      sess_response: 'bc39ce676a9547bbc1f40ce2ebcb50fce3c586a204014c1edac541f59aa43349',
+      // Renewed for its destructive hint (it replaces the live revision); was 62d24913f2fa8ca0….
+      sess_publish: '70bb73950ab477a8799a857b62b066a69c448564ad661b9b0bab7d5c3d5bff53',
+      sess_complete: '6b6d14a6b394870f0284ba22cb9ea80449c0ddb0bc22ae266a418bce2ced2e5e',
+      sess_ask: '6aafdadd7c933945c02f42877538996ebe4b393d650fbcd82dbbf9b8bd82cb16',
+      sess_inbox: '56098413c9f24817f250a99840ab8f6a5ebe12ced75ab8426c0c2ccae25b30f6',
+      sess_read_link: 'b2826e963798c78f796a9e5fbec21f6cbe4da3cebf3d8470454591c108ed7c69',
+      sess_answer: 'decfb16d25a65427af0ea9090639d88f938c09fd6211903feb74d26836b750b7',
+      sess_read_agent: 'aa42c5cdb2b2274fc8bcbc832579ca75c89b72a6cb634057e5439496cd92a4f1',
+      sess_agent: '78277d8fd19349ada0f034fcec631b97eeec6469868b01a4a6374d0aba30d97e',
+      // Renewed for its signed title, "See runnable agents and read your runs" (24 December 2026);
+      // was 5e60791a27d9860f….
+      sess_read_run: 'c76c1bb206df7049c07e91c5314537c33b914a61a0a02eb8be106e332ae36862',
+      sess_invoke: '99d83afa4852619dbd17dbf3d7f2485b4178055b536806563c5547e06c4b72d2',
+      sess_verify: 'a95cb8dd15983129fb6209a5f244e2c26ebf86ae77f2a9dc0b7cd98e3604dbf3',
+      sess_receipts: '85595b60bcab2753304d5464e9d99badb43f015b83eeb04e6fbbc2e155ae1c0e',
+      hosted_verify: 'ff8280b952bf7158939195292a78c51e528220de46170acb98e62977b31b2a0b',
     });
     // Every tool the catalog has is pinned, and nothing else is: the six above and the five later
     // ones, against the full catalog (TOOL_CATALOG: what a hosted connection lists with every scope
@@ -809,17 +958,37 @@ describe('MCP server', () => {
     // Changed expectation (unreleased, after 0.13.0): sess_agent's pin is renewed for the signed
     // sentence after share ("The result says whether it can start there yet (canStart) and what is
     // missing: tell your owner."). Before, bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647.
+    // Changed expectation (sess-mcp-tools/13, the read/write split; PROPOSED words, waiting on their
+    // signature): the three readers are pinned, and the three writers' pins renewed for their
+    // narrowed descriptions. Before, sess_answer's was
+    // 590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a, sess_agent's
+    // d2afadf5da34a0f4f5ee592d3e40dd16decf270437551f0e8fd10a09a92d236a and sess_invoke's
+    // 1caf26037d3262d7da5de8005e3c81cbcd137d430a24065df84ec894e7d5db88.
+    // Changed expectation (signed 24 December 2026): those words are signed as proposed. And two
+    // signed sentences placed: sess_response's "reading marks nothing; a completed exchange counts
+    // toward the plan once, when its answer first reaches you" (was "reading consumes nothing";
+    // before, a93623f2c3951693…), and sess_verify's archival disclosure (before, d7d318d311dc7f11…).
+    // Changed expectation (signed 24 December 2026, the second placing): sess_verify's fetch
+    // sentence loses its parenthesis "(a record holds no question or answer)", which is not
+    // guaranteed (local was 3870dcb5ddc6bedb…, hosted ddbb3685ff34fb3f…).
+    // Changed expectation (signed 24 December 2026, the third placing): sess_verify's fetch sentence
+    // and its disclosure become one statement, "…and sends nothing else, with one exception: to
+    // check a receipt record on its own, the connector sends that whole record to Sess's public
+    // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
-      sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
+      sess_response: 'cb4d5b6db7786fb0da6892377b9af3f8a547750f5c9f6b0cff552e4af22b1a98',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
       sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
       sess_ask: '2f2343057d89e6e7c29077f752491e7d07531280f7d2a5541132c276e03acadf',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
-      sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
-      sess_agent: 'd2afadf5da34a0f4f5ee592d3e40dd16decf270437551f0e8fd10a09a92d236a',
-      sess_invoke: '1caf26037d3262d7da5de8005e3c81cbcd137d430a24065df84ec894e7d5db88',
-      sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
+      sess_read_link: '7bbb099a0d064258d7cc5c873bb61ff2ed841724e6c240175fb1dd571e66dbc6',
+      sess_answer: 'd540bd20731379b03c3e50674d3bf949c02d7e4ea73a44ab3eb9224b3008aade',
+      sess_read_agent: '041f0de86a7088fc5c729650661df57fac89d06f3e9da6fe3b65a9d068999c5b',
+      sess_agent: '55d6a1d64e99cc92605cc1779425238f12f9dcd878cc702ef5b475b3de0584a0',
+      sess_read_run: '04e0619db9d0ce7408a8fa9d3b202fa222e2fc58a13bbb53d50609f0958a81d9',
+      sess_invoke: '93bac54774bcfb5c72223196887a566398bcc64fea16f4de7127b59d81e27f13',
+      sess_verify: 'a76151ef34914c321671a75a4dd03aa392365555abb8f5f86b060546c8d8052d',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
     };
     const descriptions = Object.fromEntries(
@@ -832,7 +1001,8 @@ describe('MCP server', () => {
     expect(
       digest(hostedVerify),
       'sess_verify’s hosted description changed: renew its pin only with the signed text',
-    ).toBe('680d07b47348e8976b395a18f8853c85bd97138d63dc50cd4024da9dfe3c1d00');
+      // Renewed for the signed archival disclosure (24 December 2026); was 680d07b47348e897….
+    ).toBe('e4c70f797dff94ac37d701a2eeef1dbfa7b1adcfafd7bfca9131eff5619adfd5');
     // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
     // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
     expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());

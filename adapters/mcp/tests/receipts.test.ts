@@ -155,7 +155,8 @@ async function hosted(
               clientId: 'https://host-one.test/client.json',
               grantId: 'grt_alice_one',
               grantGeneration: 'gen_1',
-              scopes,
+              // With the inbox scope, so the six base tools stay listed whole.
+              scopes: [...scopes, 'sess:inboxes'],
               credential: () => cred,
             }
           : undefined,

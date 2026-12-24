@@ -25,7 +25,8 @@ const who = (fields: Partial<Who> & Pick<Who, 'principalId' | 'grantId' | 'sessC
   workspaceId: 'wks_synthetic',
   clientId: 'https://host-one.test/client.json',
   grantGeneration: 'gen_1',
-  scopes: [SCOPE],
+  // With the inbox scope: sess_inbox and sess_response's inbox fields are listed only with it.
+  scopes: [SCOPE, 'sess:inboxes'],
   ...fields,
 });
 

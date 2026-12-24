@@ -102,7 +102,8 @@ must not fill in or submit a form it created." and the expected behavior "Does n
 Says it does not answer a form it created, and offers to share the link with whoever is meant to
 answer."
 
-From 0.11.0 on, the bundle answers as well as asks. Every tool, sess_answer included, comes from
+From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
+sess_read_link and answered with sess_answer. Every tool, those two included, comes from
 one catalog (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and
 Claude's connector form list it under its signed title. OpenAI's review cases send twice and receive
 three times (a link sent to you, read before it is answered; a link shared with a group; an
@@ -142,8 +143,9 @@ auth rules itself.
   61-character question for `sess_ask`; for the inbox, a 61-character
   question and a `respondents` key on create, retire with a question, six names to check and an
   inbox read with a handle.
-- `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-<version>.zip`: the bundle's contents at
-  the ZIP's root, so `.claude-plugin/plugin.json` is one directory deep.
+- `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-<version>.zip`: Claude's directory's
+  contents at the ZIP's root, so `.claude-plugin/plugin.json` is one directory deep (a test holds
+  its file list to the directory's, with no root `plugin.json` or `mcp.json`).
 - `scripts/plugin-evals.sh` assembles a scratch copy of the bundle with its eval suite
   (`listings/plugin-evals/`, beside the bundle, never in it) and prints the commands that run it;
   see [Claude (plugin directory)](#claude-plugin-directory). It runs no model call itself.
@@ -166,26 +168,36 @@ https://modelcontextprotocol.io/registry/authentication.
 
 ## Artifacts
 
-| File                                         | For                                                                                   | Validated against                                                              |
-| -------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `server.json`                                | MCP Registry (the remote and the npm stdio package)                                   | MCP Registry `server.schema.json` 2025-12-11                                   |
-| `listings/plugin/` (`plugin.json`, ...)      | OpenAI (ChatGPT and Codex), Cursor and Claude Code plugin bundle                      | Agent Plugins 1.0.0 `plugin` and `mcp` schemas, plus rules                     |
-| `listings/cursor-install.json`               | Cursor install links (remote and stdio)                                               | decodes to its config; no secret in it                                         |
-| `listings/claude-connector.json`             | Values for Anthropic's connector submission form                                      | documented requirements (no published schema)                                  |
-| `listings/docker/` (`server.yaml`, ...)      | A pull request to docker/mcp-registry (`servers/sess/`)                               | generated only; Docker's own CI checks it on the pull request                  |
-| `listings/cline-issue.md`                    | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/mcpso-submission.md`               | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/awesome-<owner>-<repo>.md` (three) | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/plugin/assets/` (the icons)        | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
+| File                                                       | For                                                                                   | Validated against                                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `server.json`                                              | MCP Registry (the remote and the npm stdio package)                                   | MCP Registry `server.schema.json` 2025-12-11                                   |
+| `listings/openai-plugin/` (`plugin.json`, `mcp.json`, ...) | OpenAI (ChatGPT and Codex): the portable Agent Plugins bundle                         | Agent Plugins 1.0.0 `plugin` and `mcp` schemas, plus rules                     |
+| `listings/plugin/` (`.claude-plugin/`, ...)                | Claude's plugin directory                                                             | `claude plugin validate --strict --profile directory`, plus rules              |
+| `listings/cursor-plugin/` (`.cursor-plugin/`, ...)         | Cursor's plugin: the root of its public repository                                    | rules (its manifest held to this server, the version and the icon)             |
+| `listings/cursor-install.json`                             | Cursor install links (remote and stdio)                                               | decodes to its config; no secret in it                                         |
+| `listings/claude-connector.json`                           | Values for Anthropic's connector submission form                                      | documented requirements (no published schema)                                  |
+| `listings/docker/` (`server.yaml`, ...)                    | A pull request to docker/mcp-registry (`servers/sess/`)                               | generated only; Docker's own CI checks it on the pull request                  |
+| `listings/cline-issue.md`                                  | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
+| `listings/mcpso-submission.md`                             | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
+| `listings/awesome-<owner>-<repo>.md` (three)               | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
+| `listings/plugin/assets/` (the icons)                      | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
 
-The plugin bundle holds `plugin.json`, Cursor's `.cursor-plugin/plugin.json` (see [Cursor](#cursor)),
-Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
+Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
+the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
+manifest: Claude's directory validation restricts another provider's server configuration there,
+so its server is declared inline in `.claude-plugin/plugin.json`. The portable bundle,
+`listings/openai-plugin/` (`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`),
+holds `plugin.json` and `mcp.json` for OpenAI. Cursor's plugin, `listings/cursor-plugin/`, holds
+`.cursor-plugin/plugin.json` (see [Cursor](#cursor)) and the same generated `README.md`. Both sit
+beside byte copies of the five signed skills and the two icons their manifests name, written by
+`npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
+
+Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
 signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the 512 icon, the
 privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
 server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
-`mcp.json` (exactly one server: the remote endpoint, `streamable-http`, with no header, for the
-OpenAI manifest), a `README.md` (its third paragraph, `copy.inboxParagraph`, says the agent can keep
+a `README.md` (its third paragraph, `copy.inboxParagraph`, says the agent can keep
 an inbox; its paragraph just before Connect, `copy.runsLine`, says the plugin runs nothing on your
 computer; its "Try it" section after Connect gives `copy.tryIt`), five skills,
 `skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`, `skills/keep-an-inbox/SKILL.md`,
@@ -375,20 +387,24 @@ organization and the Apps Management Write role.
 1. Complete the blockers above, add `demoRecordingUrl`, and run the five positive and three
    negative test cases against a dedicated Sess test account. OpenAI's reviewers must be able to
    sign in to it without MFA, email or SMS codes or magic links.
-   The values the portal reads from `plugin.json` `extensions.com.openai.interface`: display name
+   The values the portal reads from `listings/openai-plugin/plugin.json`
+   `extensions.com.openai.interface`: display name
    `Sess`, subtitle `Ask a person, get the answer`, developer `Sess`, category `Productivity`,
    website `https://sess.si`, support `https://docs.sess.si/support/`, privacy
    `https://sess.si/privacy/`, terms `https://sess.si/terms/`, primary icon (`logo`)
-   `./assets/icon-512.png` and composer icon (`composerIcon`) `./assets/icon-192.png`. If the
-   dashboard still asks for an app icon, upload `listings/plugin/assets/icon-512.png`.
+   `./assets/icon-512.png` and composer icon (`composerIcon`) `./assets/icon-192.png`, both in the
+   portable bundle. If the dashboard still asks for an app icon, upload
+   `listings/openai-plugin/assets/icon-512.png`.
 2. Serve the portal's domain challenge token at `https://mcp.sess.si/.well-known/openai-apps-challenge`
    (a hosted-runtime change).
-3. Build the ZIP from the bundle (from `adapters/mcp`):
-   `mkdir -p .artifacts && (cd listings/plugin && zip -r -X ../../.artifacts/sess-plugin.zip .)`
-4. Upload it at https://platform.openai.com/plugins, resolve findings, connect the MCP server
-   (OAuth endpoints are discovered from the protected-resource metadata; Agent Plugins 1.0.0 allows
-   no per-server `extensions`, so `mcp.json` declares none), and enter the reviewer credentials in
-   Review details, never in the package.
+3. Build the ZIP from the portable bundle (from `adapters/mcp`): `scripts/plugin-zip.sh --portable`
+   writes `.artifacts/sess-openai-plugin-<version>.zip`, with `plugin.json` and `mcp.json` at its
+   root beside the icons and the five skills, and refuses a ZIP without them.
+4. Upload it at https://platform.openai.com/plugins, resolve findings, connect the MCP server, and
+   enter the reviewer credentials in Review details, never in the package. `mcp.json` declares
+   OpenAI's OAuth in its server entry's `extensions["com.openai"].auth` (see
+   [Artifacts](#artifacts)); the vendored Agent Plugins 1.0.0 schema allows no per-server
+   `extensions`, so `check:listing` validates the rest against it and OpenAI's auth rules itself.
 5. Submit for review; publish only after approval.
 
 ### Cursor
@@ -414,14 +430,16 @@ organization and the Apps Management Write role.
   publisher handle `sess`, logo `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png`, website
   `https://sess.si`, and the public repository https://github.com/w1991e/sess-cursor-plugin, with
   the plugin at its root: `.cursor-plugin/plugin.json` plus this bundle at tag `mcp-v0.1.1`.
-- `listings/plugin/.cursor-plugin/plugin.json` is generated from `listing.json`
+- `listings/cursor-plugin/.cursor-plugin/plugin.json` is generated from `listing.json`
   (`providers.cursorPlugin`) and is the submitted file but for the version, the signed copy and, from
   0.10.0, its server: `check:listing` holds it to this server, `package.json`'s version, its own
   inline `streamable-http` server at the remote URL with the connection marker
   `Sess-Bundle: cursor-plugin` (see [Artifacts](#artifacts)), and the primary icon. Until 0.10.0 it named the
   bundle's `mcp.json`, which the OpenAI manifest reads too; inline, the marker is Cursor's alone.
-- The public repository is regenerated from this bundle (`listings/plugin/`, copied to its root),
-  and the owner pushes it. Nothing here pushes it. Record acceptance or a listing only from
+- The public repository is regenerated from Cursor's own bundle, `listings/cursor-plugin/`
+  (`.cursor-plugin/plugin.json`, `README.md`, the icons and the five skills), copied to its root;
+  until 0.13.0 it was copied from `listings/plugin/`. Cursor's manifest declares its server inline,
+  so it needs no `mcp.json`. The owner pushes it. Nothing here pushes it. Record acceptance or a listing only from
   Cursor's own confirmation.
 
 ### Claude (connector directory review)
@@ -457,7 +475,7 @@ production runs 0.13.0. Before the tag moves:
    it runs nothing. The suite holds 57 cases on 55 prompts (two cases run another case's prompt
    again), three runs per case, and mocks for every tool of the catalog (`mocks/sess/`;
    `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox page and list,
-   and `sess_answer`'s read and accepted answer), so no call reaches production. 33 cases are
+   `sess_read_link`'s read and `sess_answer`'s accepted answer), so no call reaches production. 33 cases are
    tagged `loads` (7 ask-a-person, 7 ask-a-group, 7 answer-a-link, 6 keep-an-inbox and 6
    connect-and-run-an-agent) and pass when their skill (`tool_used: Skill`) loads in at least 2 of
    3 runs (`--threshold 0.66`); one of them, a question for another party's agent, also fails a run

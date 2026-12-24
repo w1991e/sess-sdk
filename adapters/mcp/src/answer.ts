@@ -50,6 +50,7 @@ import {
   CONNECTED_START_NOTE,
   PROPOSED_MESSAGES as P,
   PUBLIC_LINK_NOTE,
+  READ_LINK_MESSAGES as R,
   exchangeSummary,
   startedSummary,
   QUOTED_AS_DATA,
@@ -58,7 +59,7 @@ import {
   acceptedSummary,
   fileTooLargeSummary,
 } from './answer-words.js';
-import { AdapterError, type Diagnostics } from './errors.js';
+import { AdapterError, ReaderHasNoWrite, type Diagnostics } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import { answerData, returnedAgentResult, type JsonObject } from './validate.js';
 
@@ -1635,4 +1636,67 @@ export class LinkAnswering {
       },
     };
   }
+}
+
+/**
+ * What sess_read_link is given of the link client: its two reads, and no send, Keep or check. A
+ * reader is built only from this, so nothing it does can answer, start, resend a start
+ * (`#recoverRun`) or ask Keep for a file (`#keepAt`).
+ */
+export type LinkReadOperations = Pick<LinkOperations, 'read' | 'exchange'>;
+
+/** sess_read_link's engine: a link read, and nothing else. */
+export interface LinkReading {
+  read(
+    raw: string,
+    signal?: AbortSignal,
+    submissionId?: string,
+  ): Promise<LinkReadResult | LinkExchangeResult>;
+}
+
+/**
+ * A link reader over `links`, which holds only the reads. The engine underneath is the one
+ * sess_answer used for its reads, so a read records exactly what a read recorded there (the read it
+ * served, and a connected agent's run's question link once it is ready) and nothing an answer
+ * records; the operations it was not given throw ReaderHasNoWrite before any byte is sent.
+ */
+export function linkReader(
+  options: Omit<AnsweringOptions, 'links'> & { links: LinkReadOperations },
+): LinkReading {
+  const links = options.links;
+  const none = (operation: string) => async (): Promise<never> => {
+    throw new ReaderHasNoWrite(operation);
+  };
+  const engine = new LinkAnswering({
+    ...options,
+    links: {
+      read: (link, signal) => links.read(link, signal),
+      ...(links.exchange
+        ? {
+            exchange: (link: string, run: AgentRun, apiOrigin: string, signal?: AbortSignal) =>
+              links.exchange!(link, run, apiOrigin, signal),
+          }
+        : {}),
+      send: none('send'),
+      keep: none('Keep'),
+      check: none('check'),
+    },
+  });
+  return {
+    async read(raw, signal, submissionId) {
+      try {
+        return await engine.read(raw, signal, submissionId);
+      } catch (error) {
+        // An outcome only the identical answer or start resolves: a read cannot, so it says to tell
+        // the owner, and names the writer only for what they ask. Not retryable, so a host does not
+        // re-read on its own: a repeated read can never resolve it. Nothing was sent either way.
+        if (error instanceof AdapterError && error.code === 'OUTCOME_UNKNOWN') {
+          if (error.message === M.unknown) throw new AdapterError('OUTCOME_UNKNOWN', R.unknown, false);
+          if (error.message === C.startUnknown)
+            throw new AdapterError('OUTCOME_UNKNOWN', R.startUnknown, false);
+        }
+        throw error;
+      }
+    },
+  };
 }

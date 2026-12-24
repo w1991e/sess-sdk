@@ -196,8 +196,8 @@
     },
     "agentPlugin": {
       "mapping": 1,
-      "output": "listings/plugin",
-      "note": "One Agent Plugins 1.0.0 bundle for OpenAI (ChatGPT and Codex) and Cursor, both of which load the portable format. It declares exactly one MCP server, the remote endpoint.",
+      "output": "listings/openai-plugin",
+      "note": "The portable Agent Plugins 1.0.0 bundle for OpenAI (ChatGPT and Codex): plugin.json and mcp.json (exactly one MCP server, the remote endpoint, with OpenAI's OAuth extension), beside byte copies of the signed skills and the icons, generated from this file. Claude's directory (listings/plugin) carries no root plugin.json or mcp.json and no other provider's manifest: Claude's directory validation restricts another provider's server configuration there, so its server is declared inline in .claude-plugin/plugin.json. Cursor's plugin (listings/cursor-plugin, the root of its public repository) declares its own inline in .cursor-plugin/plugin.json, beside the README and the same byte copies.",
       "schemas": {
         "plugin": {
           "id": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
@@ -230,7 +230,7 @@
           "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
           "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess and answer-a-link-with-sess, and only production's bytes are copied (preview's ask-a-person-with-sess carries preview's origins). When another skill reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
         },
-        "note": "The bundle's skills, committed byte for byte, as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives; connect-and-run-an-agent, for sess_agent and sess_invoke, connects and starts the user's own agent. All five are signed. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
+        "note": "The bundle's skills, committed byte for byte, as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_read_link and sess_answer, receives; connect-and-run-an-agent, for sess_read_agent, sess_agent, sess_read_run and sess_invoke, connects and starts the user's own agent. All five are signed. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
           {
             "name": "ask-a-person",
@@ -250,12 +250,12 @@
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "acb0d33ea2e37d90b69c866f473e3a4ff73b9d8d362d2e1f5ec28fd54029219f"
+            "sha256": "e1dbc8f4c4078f0b44a1c7028c417d77726e09f97d0a3deca9f0e32f5e3a4470"
           },
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4",
+            "sha256": "e932d290ca89dfa8fcd27528d67ef55cd952bf0f254b532af0f7b1cd65a20e93",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
@@ -265,7 +265,7 @@
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "d87f3e72b346efcf9021f3df336713a8cd3e35f0445babe4872264fdacc20c4f"
+            "sha256": "9b4a79f16094b0c34f8e98326b3fe751db7b34a1cf120c9988ffad8a45ea20ce"
           }
         ]
       },
@@ -291,19 +291,19 @@
           {
             "description": "Read a Sess link someone sent, then answer it as the user says",
             "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
-            "tools": ["sess_answer"],
+            "tools": ["sess_read_link", "sess_answer"],
             "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
           },
           {
             "description": "Answer a Sess link shared with a group",
             "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
-            "tools": ["sess_answer"],
+            "tools": ["sess_read_link", "sess_answer"],
             "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           },
           {
             "description": "Answer the question at a Sess inbox's address",
             "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
-            "tools": ["sess_answer"],
+            "tools": ["sess_read_link", "sess_answer"],
             "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           }
         ],
@@ -339,7 +339,7 @@
     },
     "cursorPlugin": {
       "mapping": 1,
-      "output": "listings/plugin/.cursor-plugin/plugin.json",
+      "output": "listings/cursor-plugin/.cursor-plugin/plugin.json",
       "repository": "https://github.com/w1991e/sess-cursor-plugin",
       "keywords": [
         "human-in-the-loop",

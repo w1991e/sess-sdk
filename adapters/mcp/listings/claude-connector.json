@@ -40,7 +40,7 @@
       "name": "sess_publish",
       "title": "Show the next Sess step",
       "readOnlyHint": false,
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": true
     },
@@ -69,10 +69,26 @@
       "openWorldHint": true
     },
     {
+      "name": "sess_read_link",
+      "title": "Read a Sess link you were given",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    {
       "name": "sess_answer",
-      "title": "Read or answer a Sess link you were given",
+      "title": "Answer a Sess link you were given",
       "readOnlyHint": false,
       "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    {
+      "name": "sess_read_agent",
+      "title": "Read your connected agents",
+      "readOnlyHint": true,
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": true
     },
@@ -82,6 +98,14 @@
       "readOnlyHint": false,
       "destructiveHint": true,
       "idempotentHint": false,
+      "openWorldHint": true
+    },
+    {
+      "name": "sess_read_run",
+      "title": "See runnable agents and read your runs",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true
     },
     {

@@ -288,6 +288,12 @@ export class ReceiptVerifier {
 function finish(v: FileCheck): VerifyResult {
   const lines: string[] = [VERIFY_OUTCOME_LINES[v.outcome]];
   if (v.reason === 'newer') lines.push(VERIFY_NOTES.newer);
+  // A receipt record refused before anything left (an SDK that checks a record first): why. Where
+  // the record was sent and the public check refused it, `sent` says so and no note is added.
+  if (v.kind === 'archival_envelope' && v.sent === 'nothing') {
+    if (v.reason === 'malformed') lines.push(VERIFY_NOTES.recordMalformed);
+    if (v.reason === 'too_large') lines.push(VERIFY_NOTES.recordTooLarge);
+  }
   if (v.eligible_now === 'expired') lines.push(VERIFY_NOTES.expired);
   if (v.eligible_now === 'no' && v.genuine_at_signing === 'yes') lines.push(VERIFY_NOTES.notUsable);
   if (v.content === 'not_included' || v.content === 'partial') lines.push(VERIFY_NOTES.noContent);

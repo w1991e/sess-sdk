@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,10 +11,16 @@ import {
   checkPackets,
   checkSkillFiles,
   cursorDeeplink,
+  CURSOR_DIR,
+  cursorCopies,
   generate,
+  PLUGIN_DIR,
   pngSize,
+  PORTABLE_DIR,
+  portableCopies,
   readSchemas,
   scanText,
+  skillFiles,
   validate,
   type ListingInputs,
 } from '../scripts/listing.mjs';
@@ -20,6 +28,7 @@ import { ENV } from '../src/config.js';
 import {
   AGENT_TOOL,
   ANSWER_TOOL,
+  READ_LINK_TOOL,
   INVOKE_TOOL,
   RECEIPTS_TOOL,
   RECEIPT_CHECK,
@@ -65,11 +74,20 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/12', () => {
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/13', () => {
     // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
     // audited per action in agents.test.ts). sess-mcp-tools/11 changes only two results;
     // sess-mcp-tools/12 changes only sess_agent's bounds and its one-agent result; no hint changes.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/12');
+    // sess-mcp-tools/13 splits the reads out: the three readers are read-only (catalog.test.ts and
+    // agents.test.ts), and the writers' hints are unchanged.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/13');
+    expect(READ_LINK_TOOL.annotations).toEqual({
+      title: READ_LINK_TOOL.title,
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
     // sess_answer (ANSWER_TOOL, listed only where answering is allowed): it writes, and an accepted
     // answer cannot be taken back (one answer a revision); an identical call resumes, never resends.
     expect(ANSWER_TOOL.annotations).toEqual({
@@ -98,9 +116,11 @@ describe('tool annotation audit', () => {
       openWorldHint: true,
     });
     // Appends the next immutable revision; the answered one stays; an identical replay is answered.
+    // Changed expectation (sess-mcp-tools/13): destructive, because it replaces the live revision a
+    // person sees and the previous form stops taking answers.
     expect(table.sess_publish).toEqual({
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: true,
     });
@@ -124,6 +144,168 @@ describe('tool annotation audit', () => {
   });
 });
 
+describe('two plugin bundles from one source: Claude’s directory and the portable bundle', () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(join(base, dir), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`],
+    );
+  const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  const relativeTo = (dir: string, paths: string[]) => paths.map((p) => p.slice(dir.length + 1)).sort();
+  // Exactly these files in Claude's directory: its own manifest with its inline hosted server, the
+  // README, the signed skills and the icons. No root plugin.json or mcp.json, and no other
+  // provider's manifest. Changed expectation: Cursor's manifest moved to its own bundle.
+  const CLAUDE_DIRECTORY = [
+    '.claude-plugin/icon.png',
+    '.claude-plugin/plugin.json',
+    'README.md',
+    'assets/icon-192.png',
+    'assets/icon-400.png',
+    'assets/icon-512.png',
+    'skills/answer-a-link/SKILL.md',
+    'skills/ask-a-group/SKILL.md',
+    'skills/ask-a-person/SKILL.md',
+    'skills/connect-and-run-an-agent/SKILL.md',
+    'skills/keep-an-inbox/SKILL.md',
+  ];
+  const PORTABLE_BUNDLE = [
+    'assets/icon-192.png',
+    'assets/icon-512.png',
+    'mcp.json',
+    'plugin.json',
+    'skills/answer-a-link/SKILL.md',
+    'skills/ask-a-group/SKILL.md',
+    'skills/ask-a-person/SKILL.md',
+    'skills/connect-and-run-an-agent/SKILL.md',
+    'skills/keep-an-inbox/SKILL.md',
+  ];
+  // Cursor's plugin, the root of its public repository: its manifest with its inline server, the
+  // README, and the same byte copies.
+  const CURSOR_BUNDLE = [
+    '.cursor-plugin/plugin.json',
+    'README.md',
+    'assets/icon-192.png',
+    'assets/icon-512.png',
+    'skills/answer-a-link/SKILL.md',
+    'skills/ask-a-group/SKILL.md',
+    'skills/ask-a-person/SKILL.md',
+    'skills/connect-and-run-an-agent/SKILL.md',
+    'skills/keep-an-inbox/SKILL.md',
+  ];
+
+  it('Cursor’s plugin is generated on its own, from the same source: exactly its files, its inline server, byte copies and the same README', () => {
+    expect(CURSOR_DIR).toBe('listings/cursor-plugin');
+    const i = inputs();
+    expect(i.listing.providers.cursorPlugin.output).toBe(`${CURSOR_DIR}/.cursor-plugin/plugin.json`);
+    expect(relativeTo(CURSOR_DIR, walk(CURSOR_DIR))).toEqual(CURSOR_BUNDLE);
+    const cursor = JSON.parse(read(`${CURSOR_DIR}/.cursor-plugin/plugin.json`));
+    expect(Object.values(cursor.mcpServers)).toEqual([
+      {
+        type: 'streamable-http',
+        url: 'https://mcp.sess.si/mcp',
+        headers: { 'Sess-Bundle': 'cursor-plugin' },
+      },
+    ]);
+    expect(existsSync(join(base, CURSOR_DIR, cursor.logo)), cursor.logo).toBe(true);
+    expect(read(`${CURSOR_DIR}/README.md`)).toBe(read(`${PLUGIN_DIR}/README.md`));
+    const copies = cursorCopies(i.listing);
+    expect(copies.map(([, to]) => to.slice(CURSOR_DIR.length + 1)).sort()).toEqual(
+      CURSOR_BUNDLE.filter((p) => p.startsWith('assets/') || p.startsWith('skills/')),
+    );
+    for (const [from, to] of copies)
+      expect(readFileSync(join(base, to)).equals(readFileSync(join(base, from))), to).toBe(true);
+  });
+
+  it('a Cursor manifest in Claude’s directory fails the check', () => {
+    const i = inputs();
+    const files = generate(i);
+    const inClaude = new Map(files).set(
+      `${PLUGIN_DIR}/.cursor-plugin/plugin.json`,
+      files.get(`${CURSOR_DIR}/.cursor-plugin/plugin.json`)!,
+    );
+    expect(check(i, inClaude).errors).toEqual([
+      `${PLUGIN_DIR}/.cursor-plugin/plugin.json: Claude's directory carries no other provider's manifest`,
+    ]);
+  });
+
+  it('the directory Claude validates (the saved draft’s path) holds exactly its files, and no other provider’s server configuration', () => {
+    expect(PLUGIN_DIR).toBe('listings/plugin');
+    expect(relativeTo(PLUGIN_DIR, walk(PLUGIN_DIR))).toEqual(CLAUDE_DIRECTORY);
+    for (const name of ['mcp.json', '.mcp.json', 'plugin.json'])
+      expect(existsSync(join(base, PLUGIN_DIR, name)), name).toBe(false);
+    for (const path of generate(inputs()).keys())
+      if (path.startsWith(`${PLUGIN_DIR}/`)) expect(path).not.toMatch(/\bcom\.openai\b/);
+    for (const path of walk(PLUGIN_DIR).filter((p) => p.endsWith('.json')))
+      expect(read(path), path).not.toContain('com.openai');
+    // Its servers are declared inline, each in its own provider's manifest.
+    const claude = JSON.parse(read(`${PLUGIN_DIR}/.claude-plugin/plugin.json`));
+    expect(Object.values(claude.mcpServers)).toEqual([
+      { type: 'http', url: 'https://mcp.sess.si/mcp', headers: { 'Sess-Bundle': 'claude-plugin' } },
+    ]);
+  });
+
+  it('each upload zip has its bundle at its root, exactly its files, each with the bundle’s bytes', () => {
+    for (const [args, dir, list] of [
+      [[], PLUGIN_DIR, CLAUDE_DIRECTORY],
+      [['--portable'], PORTABLE_DIR, PORTABLE_BUNDLE],
+    ] as const) {
+      const out = join(mkdtempSync(join(tmpdir(), 'sess-plugin-zip-')), 'bundle.zip');
+      execFileSync('bash', [join(base, 'scripts/plugin-zip.sh'), ...args, out], { stdio: 'pipe' });
+      const entries = execFileSync('unzip', ['-Z1', out], { encoding: 'utf8' })
+        .split('\n')
+        .filter((e) => e !== '' && !e.endsWith('/'));
+      expect(entries.sort(), dir).toEqual([...list]);
+      for (const entry of entries)
+        expect(
+          execFileSync('unzip', ['-p', out, entry], { maxBuffer: 1 << 24 }).equals(
+            readFileSync(join(base, dir, entry)),
+          ),
+          `${dir}: ${entry}`,
+        ).toBe(true);
+    }
+  });
+
+  it('the portable bundle carries OpenAI’s OAuth extension, from the same listing.json, beside byte copies of the signed skills and icons', () => {
+    expect(PORTABLE_DIR).toBe('listings/openai-plugin');
+    const i = inputs();
+    expect(i.listing.providers.agentPlugin.output).toBe(PORTABLE_DIR);
+    expect(relativeTo(PORTABLE_DIR, walk(PORTABLE_DIR))).toEqual(PORTABLE_BUNDLE);
+    const mcp = JSON.parse(read(`${PORTABLE_DIR}/mcp.json`));
+    expect(mcp.mcpServers.sess.extensions['com.openai'].auth).toMatchObject({ type: 'oauth' });
+    // One source: every copy is the byte-identical file of Claude's directory, and every signed skill
+    // and committed icon has its copy.
+    const copies = portableCopies(i.listing);
+    expect(copies.map(([, to]) => to.slice(PORTABLE_DIR.length + 1)).sort()).toEqual(
+      PORTABLE_BUNDLE.filter((p) => p !== 'mcp.json' && p !== 'plugin.json'),
+    );
+    for (const [from, to] of copies)
+      expect(readFileSync(join(base, to)).equals(readFileSync(join(base, from))), to).toBe(true);
+    for (const skill of skillFiles(i.listing))
+      expect(sha(readFileSync(join(base, `${PORTABLE_DIR}${skill.path.slice(PLUGIN_DIR.length)}`)))).toBe(
+        skill.sha256,
+      );
+    // The manifests both bundles name come from the one listing.json: the same name and version.
+    const files = generate(i);
+    const portable = JSON.parse(files.get(`${PORTABLE_DIR}/plugin.json`)!);
+    const claude = JSON.parse(files.get(`${PLUGIN_DIR}/.claude-plugin/plugin.json`)!);
+    expect([portable.name, portable.version]).toEqual([claude.name, claude.version]);
+  });
+
+  it('a root mcp.json or plugin.json in Claude’s directory, or a portable path other than the one constant, fails the check', () => {
+    const i = inputs();
+    const files = generate(i);
+    const moved = new Map(files)
+      .set(`${PLUGIN_DIR}/mcp.json`, files.get(`${PORTABLE_DIR}/mcp.json`)!)
+      .set(`${PLUGIN_DIR}/plugin.json`, files.get(`${PORTABLE_DIR}/plugin.json`)!);
+    expect(check(i, moved).errors).toEqual([
+      `${PLUGIN_DIR}/mcp.json: Claude's directory carries no root server configuration or portable manifest`,
+      `${PLUGIN_DIR}/plugin.json: Claude's directory carries no root server configuration or portable manifest`,
+    ]);
+    const elsewhere = inputs();
+    elsewhere.listing.providers.agentPlugin.output = PLUGIN_DIR;
+    expect(check(elsewhere, files).errors).toEqual([`providers.agentPlugin.output must be ${PORTABLE_DIR}`]);
+  });
+});
+
 describe('listing.json artifacts', () => {
   it('the checked-in artifacts are exactly what listing.json, package.json and tools.ts generate', () => {
     const files = generate(inputs());
@@ -140,10 +322,11 @@ describe('listing.json artifacts', () => {
         'listings/docker/server.yaml',
         'listings/docker/tools.json',
         'listings/plugin/.claude-plugin/plugin.json',
-        'listings/plugin/.cursor-plugin/plugin.json',
+        'listings/cursor-plugin/.cursor-plugin/plugin.json',
+        'listings/cursor-plugin/README.md',
         'listings/plugin/README.md',
-        'listings/plugin/mcp.json',
-        'listings/plugin/plugin.json',
+        'listings/openai-plugin/mcp.json',
+        'listings/openai-plugin/plugin.json',
         // The skills are signed bytes, committed and pinned, not generated
         // (tests/plugin-skills.test.ts).
         'server.json',
@@ -297,7 +480,7 @@ describe('listing.json artifacts', () => {
     const server = JSON.parse(files.get('server.json')!);
     expect(server.websiteUrl).toBe('https://sess.si');
     expect(server.repository).toEqual({ url: 'https://github.com/w1991e/sess-sdk', source: 'github' });
-    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!);
+    const plugin = JSON.parse(files.get('listings/openai-plugin/plugin.json')!);
     expect(plugin.homepage).toBe('https://sess.si');
     expect(plugin.repository).toBeUndefined();
     expect(files.get('listings/plugin/README.md')).not.toContain('github.com');
@@ -335,7 +518,8 @@ describe('listing.json artifacts', () => {
     // Changed expectation (the answering listing): OpenAI's longDescription is the long with the
     // answer paragraph after its second paragraph (was the long alone); the long itself is unchanged.
     expect(
-      JSON.parse(read('listings/plugin/plugin.json')).extensions['com.openai'].interface.longDescription,
+      JSON.parse(read('listings/openai-plugin/plugin.json')).extensions['com.openai'].interface
+        .longDescription,
     ).toBe([first, second, listing.copy.answerParagraph, third].join('\n\n'));
     // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
     // paragraph just before Connect. Changed expectation: the README's third paragraph is the inbox's,
@@ -418,7 +602,8 @@ describe('listing.json artifacts', () => {
     const readme = generate(inputs()).get('listings/plugin/README.md')!;
     expect(readme).toContain('\n- Server URL: `https://mcp.sess.si/mcp` (Streamable HTTP).\n');
     expect(readme.match(/sign in/gi)).toHaveLength(1);
-    const listed = [...readme.matchAll(/^- `(sess_[a-z]+)`/gm)].map((m) => m[1]);
+    // Changed expectation (sess-mcp-tools/13): a tool's name may hold more than one underscore.
+    const listed = [...readme.matchAll(/^- `(sess_[a-z_]+)`/gm)].map((m) => m[1]);
     // Changed expectation: every tool of the catalog, sess_answer included (it was the six base
     // tools); sess_answer says it is listed only where the connection allows answering.
     const names = TOOL_CATALOG.map((e) => e.tool.name);
@@ -429,10 +614,14 @@ describe('listing.json artifacts', () => {
     // connection (no scope of its own), read-only.
     // Changed expectation (sess-mcp-tools/10, receipts): sess_receipts follows sess_verify, listed
     // only where the connection holds its scope.
+    // Changed expectation (sess-mcp-tools/13): each reader just before its writer, with its scope.
     expect(names).toEqual([
       ...TOOL_NAMES,
+      READ_LINK_TOOL.name,
       ANSWER_TOOL.name,
+      'sess_read_agent',
       AGENT_TOOL.name,
+      'sess_read_run',
       INVOKE_TOOL.name,
       VERIFY_TOOL.name,
       RECEIPTS_TOOL.name,
@@ -445,8 +634,19 @@ describe('listing.json artifacts', () => {
     expect(readme).toContain(
       '\n- `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)\n',
     );
+    // Changed expectation (sess-mcp-tools/13): the readers' rows, read-only; sess_answer's title.
     expect(readme).toContain(
-      '\n- `sess_answer`: Read or answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+      '\n- `sess_read_link`: Read a Sess link you were given (read-only, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_answer`: Answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)\n',
+    );
+    expect(readme).toContain(
+      '\n- `sess_read_agent`: Read your connected agents (read-only, safe to repeat; listed only where the connection allows `sess:agents`)\n',
+    );
+    expect(readme).toContain(
+      // Changed expectation (signed 24 December 2026): the run reader's title in the signer's words.
+      '\n- `sess_read_run`: See runnable agents and read your runs (read-only, safe to repeat; listed only where the connection allows `sess:invoke`)\n',
     );
     expect(readme).toContain(
       '\n- `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)\n',
@@ -492,7 +692,11 @@ describe('listing.json artifacts', () => {
     const readme = files.get(path)!;
     expect(readme.split('\n## ')[0]!.split('\n\n')[3]).toBe(paragraph);
     // The long stays three paragraphs everywhere else: no other generated file carries the paragraph.
-    for (const [other, text] of files) if (other !== path) expect(text, other).not.toContain(paragraph);
+    // Changed expectation: Cursor's bundle carries the same README (generated, the same bytes).
+    expect(files.get('listings/cursor-plugin/README.md')).toBe(readme);
+    for (const [other, text] of files)
+      if (other !== path && other !== 'listings/cursor-plugin/README.md')
+        expect(text, other).not.toContain(paragraph);
     expect(i.listing.copy.long).not.toContain(paragraph);
     const message = `${path}'s third paragraph must be listing.json's inboxParagraph`;
     expect(check(i).errors).toEqual([]);
@@ -535,7 +739,7 @@ describe('listing.json artifacts', () => {
     undeclared.listing.providers.agentPlugin.openai.positive[0].tools = ['sess_ask', 'sess_synthetic'];
     expect(check(undeclared).errors).toContain('test case names unknown tool sess_synthetic');
     // OpenAI: capabilities and the review case.
-    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!).extensions['com.openai'];
+    const plugin = JSON.parse(files.get('listings/openai-plugin/plugin.json')!).extensions['com.openai'];
     expect(plugin.interface.capabilities.at(-1)).toBe(title);
     expect(plugin.review.test_cases.positive[0].tools_triggered).toBe('sess_ask, sess_synthetic');
     // The plugin README every bundle carries (Claude, Cursor and OpenAI alike), with where it is listed.
@@ -584,7 +788,7 @@ describe('listing.json artifacts', () => {
     // asks the server for its tools, so neither changes.
     for (const manifest of [
       'listings/plugin/.claude-plugin/plugin.json',
-      'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json',
     ])
       expect(files.get(manifest)).toBe(generate(inputs()).get(manifest));
   });
@@ -598,11 +802,15 @@ describe('listing.json artifacts', () => {
     const files = generate(i);
     const readme = files.get('listings/plugin/README.md')!;
     expect(readme.split('\n## ')[0]!.split('\n\n')[4]).toBe(answer);
-    const plugin = JSON.parse(files.get('listings/plugin/plugin.json')!);
+    const plugin = JSON.parse(files.get('listings/openai-plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2]).toBe(answer);
     // Claude's connector form keeps the signed long alone; no other file carries the paragraph.
     for (const [other, text] of files)
-      if (other !== 'listings/plugin/README.md' && other !== 'listings/plugin/plugin.json')
+      if (
+        other !== 'listings/plugin/README.md' &&
+        other !== 'listings/cursor-plugin/README.md' &&
+        other !== 'listings/openai-plugin/plugin.json'
+      )
         expect(text, other).not.toContain(answer);
     expect(scanText('listings/plugin/README.md', readme)).toEqual([]);
     const message =
@@ -613,14 +821,16 @@ describe('listing.json artifacts', () => {
   });
 
   it('the review cases send and receive: a private link, a group’s link and an inbox’s address; the refusals are true', () => {
-    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/plugin.json')!);
     const cases = plugin.extensions['com.openai'].review.test_cases;
     expect(cases.positive.map((c: { tools_triggered: string }) => c.tools_triggered)).toEqual([
       'sess_ask, sess_response',
       'sess_request, sess_response',
-      'sess_answer',
-      'sess_answer',
-      'sess_answer',
+      // Changed expectation (sess-mcp-tools/13): each receiving case reads with sess_read_link before
+      // sess_answer answers.
+      'sess_read_link, sess_answer',
+      'sess_read_link, sess_answer',
+      'sess_read_link, sess_answer',
     ]);
     // The receiving cases cover the three kinds of link; the first reads before it answers.
     const receiving = cases.positive.slice(2).map((c: { prompt: string }) => c.prompt);
@@ -655,7 +865,7 @@ describe('listing.json artifacts', () => {
       '}',
       '',
     ].join('\n');
-    const path = 'listings/plugin/.cursor-plugin/plugin.json';
+    const path = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
     const files = generate(inputs());
     // The submission named 0.1.1 and the copy of then; the manifest names package.json's version and
     // the one-liner and keywords signed on 2026-11-10 at 20:18Z, and is otherwise the submitted file
@@ -705,7 +915,7 @@ describe('listing.json artifacts', () => {
 
   it('rejects a Cursor manifest that drifts from the server, the version or the bundle', () => {
     const i = inputs();
-    const path = 'listings/plugin/.cursor-plugin/plugin.json';
+    const path = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
     const files = edit(generate(i), path, (c) => {
       c.version = '0.1.0';
       c.repository = 'http://example.com/sess';
@@ -729,7 +939,7 @@ describe('listing.json artifacts', () => {
     const files = generate(i);
     const servers = (path: string) => Object.values(JSON.parse(files.get(path)!).mcpServers) as any[];
     const claude = servers('listings/plugin/.claude-plugin/plugin.json');
-    const cursor = servers('listings/plugin/.cursor-plugin/plugin.json');
+    const cursor = servers('listings/cursor-plugin/.cursor-plugin/plugin.json');
     expect(claude).toHaveLength(1);
     expect(cursor).toHaveLength(1);
     expect(i.listing.remote.bundleHeader.name).toBe('Sess-Bundle');
@@ -739,7 +949,7 @@ describe('listing.json artifacts', () => {
     expect(Object.keys(claude[0].headers)).toEqual(Object.keys(cursor[0].headers));
     expect(claude[0].headers['Sess-Bundle']).not.toBe(cursor[0].headers['Sess-Bundle']);
     // The URL unchanged: the production endpoint itself, no query, in every manifest and file.
-    for (const server of [...claude, ...cursor, ...servers('listings/plugin/mcp.json')]) {
+    for (const server of [...claude, ...cursor, ...servers('listings/openai-plugin/mcp.json')]) {
       expect(server.url).toBe('https://mcp.sess.si/mcp');
       expect(new URL(server.url).search).toBe('');
     }
@@ -748,8 +958,8 @@ describe('listing.json artifacts', () => {
     ]);
     // mcp.json, the portable bundle's file (OpenAI's manifest reads it), carries no header: a missing
     // value counts as not stated. A header there still fails.
-    expect(servers('listings/plugin/mcp.json')[0].headers).toBeUndefined();
-    const inMcp = edit(files, 'listings/plugin/mcp.json', (c) => {
+    expect(servers('listings/openai-plugin/mcp.json')[0].headers).toBeUndefined();
+    const inMcp = edit(files, 'listings/openai-plugin/mcp.json', (c) => {
       c.mcpServers.sess.headers = { 'Sess-Bundle': 'openai-plugin' };
     });
     expect(check(i, inMcp).errors).toEqual(['mcp.json server must not carry headers']);
@@ -870,7 +1080,7 @@ describe('listing.json artifacts', () => {
     // mcp.json, which the OpenAI manifest reads (Cursor's until 0.10.0), keeps streamable-http.
     // Changed expectation: with OpenAI's auth declaration, its packaging layer alone (was
     // type and url alone); the Claude and Cursor manifests carry none.
-    expect(Object.values(JSON.parse(read('listings/plugin/mcp.json')).mcpServers)).toEqual([
+    expect(Object.values(JSON.parse(read('listings/openai-plugin/mcp.json')).mcpServers)).toEqual([
       {
         type: 'streamable-http',
         url: 'https://mcp.sess.si/mcp',
@@ -893,7 +1103,7 @@ describe('listing.json artifacts', () => {
   it('declares OpenAI’s auth from the hosted server’s OAuth facts, with the client mode cimd', () => {
     const i = inputs();
     const mcpOf = (x: ListingInputs) =>
-      Object.values(JSON.parse(generate(x).get('listings/plugin/mcp.json')!).mcpServers)[0] as any;
+      Object.values(JSON.parse(generate(x).get('listings/openai-plugin/mcp.json')!).mcpServers)[0] as any;
     // Chosen 2026-12-15: cimd, ChatGPT's proven path; the client carries only the mode, no blocker.
     expect(i.listing.providers.agentPlugin.openaiAuth.clientMode).toBe('cimd');
     expect(mcpOf(i).extensions['com.openai'].auth.client).toEqual({ mode: 'cimd' });
@@ -931,7 +1141,7 @@ describe('listing.json artifacts', () => {
     const tamper = (change: (auth: any) => void) =>
       check(
         i,
-        edit(files, 'listings/plugin/mcp.json', (m) =>
+        edit(files, 'listings/openai-plugin/mcp.json', (m) =>
           change(Object.values<any>(m.mcpServers)[0].extensions['com.openai'].auth),
         ),
       ).errors;
@@ -1027,7 +1237,7 @@ describe('listing.json artifacts', () => {
     expect(listing.copy.oneLiner).toBe(readmeFirstLine);
     const files = generate(inputs());
     expect(JSON.parse(files.get('server.json')!).description).toBe(readmeFirstLine);
-    expect(JSON.parse(files.get('listings/plugin/plugin.json')!).description).toBe(readmeFirstLine);
+    expect(JSON.parse(files.get('listings/openai-plugin/plugin.json')!).description).toBe(readmeFirstLine);
     expect(JSON.parse(files.get('listings/claude-connector.json')!).oneLiner).toBe(readmeFirstLine);
     expect(files.get('listings/docker/server.yaml')).toContain(`  description: ${readmeFirstLine}\n`);
     expect(files.get('listings/cline-issue.md')).toContain(`\n${readmeFirstLine}\n`);
@@ -1157,7 +1367,7 @@ describe('listing.json artifacts', () => {
 
   it('every prompt that reaches Cursor names Sess; the negative cases do not', () => {
     const files = generate(inputs());
-    const openai = JSON.parse(files.get('listings/plugin/plugin.json')!).extensions['com.openai'];
+    const openai = JSON.parse(files.get('listings/openai-plugin/plugin.json')!).extensions['com.openai'];
     // On Cursor a plain "Ask me…" is answered by its own question panel (2026-11-05).
     // One prompt everywhere, the docs prompt word for word (2026-11-10); it names
     // Sess. It replaces the three "Use Sess to ask me…" prompts of 2026-11-05 05:50Z.
@@ -1413,7 +1623,9 @@ describe('listing.json artifacts', () => {
     changed.tools[0].title = 'Something else';
     const files = generate(changed);
     expect(files.get('listings/claude-connector.json')).not.toBe(read('listings/claude-connector.json'));
-    expect(files.get('listings/plugin/plugin.json')).not.toBe(read('listings/plugin/plugin.json'));
+    expect(files.get('listings/openai-plugin/plugin.json')).not.toBe(
+      read('listings/openai-plugin/plugin.json'),
+    );
     expect(files.get('listings/plugin/README.md')).not.toBe(read('listings/plugin/README.md'));
   });
 
@@ -1461,11 +1673,11 @@ describe('listing.json artifacts', () => {
 
   it('validates plugin.json and mcp.json against the pinned Agent Plugins schemas', () => {
     const i = inputs();
-    let files = edit(generate(i), 'listings/plugin/plugin.json', (p) => {
+    let files = edit(generate(i), 'listings/openai-plugin/plugin.json', (p) => {
       p.name = 'Sess Plugin';
       p.unknown = true;
     });
-    files = edit(files, 'listings/plugin/mcp.json', (m) => {
+    files = edit(files, 'listings/openai-plugin/mcp.json', (m) => {
       m.mcpServers.sess.headers = { Authorization: 'x' };
       m.mcpServers.other = { type: 'stdio', command: 'x' };
     });
@@ -1512,7 +1724,7 @@ describe('listing.json artifacts', () => {
     expect(check(refusal).errors).toContain(
       'every negative test case needs description (why not to act), prompt and expected_behavior (the refusal)',
     );
-    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/plugin.json')!);
     const cases = plugin.extensions['com.openai'].review.test_cases;
     expect([cases.positive.length, cases.negative.length]).toEqual([5, 3]);
     for (const c of cases.negative)
@@ -1521,7 +1733,7 @@ describe('listing.json artifacts', () => {
 
   it('the first negative case is the agent’s own form: it declines, and offers the link to whoever is meant to answer', () => {
     // Signed 2026-12-14. It does not say that only a person can answer.
-    const plugin = JSON.parse(generate(inputs()).get('listings/plugin/plugin.json')!);
+    const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
       description: 'Its own form: the agent must not fill in or submit a form it created.',
       prompt: 'Fill in the form for me and submit it yourself.',
@@ -1532,7 +1744,8 @@ describe('listing.json artifacts', () => {
 
   it('requires all four HTTPS listing URLs for OpenAI and refuses “MCP” or “Plugin” in the name', () => {
     const i = inputs();
-    const ui = JSON.parse(generate(i).get('listings/plugin/plugin.json')!).extensions['com.openai'].interface;
+    const ui = JSON.parse(generate(i).get('listings/openai-plugin/plugin.json')!).extensions['com.openai']
+      .interface;
     expect([ui.websiteURL, ui.supportURL, ui.privacyPolicyURL, ui.termsOfServiceURL]).toEqual([
       'https://sess.si',
       'https://docs.sess.si/support/',
@@ -1799,7 +2012,8 @@ describe('listing icons', () => {
       { src: `${ICON_URL}/icon-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
       { src: `${ICON_URL}/icon-192.png`, mimeType: 'image/png', sizes: ['192x192'] },
     ]);
-    const ui = JSON.parse(files.get('listings/plugin/plugin.json')!).extensions['com.openai'].interface;
+    const ui = JSON.parse(files.get('listings/openai-plugin/plugin.json')!).extensions['com.openai']
+      .interface;
     expect([ui.logo, ui.composerIcon]).toEqual(['./assets/icon-512.png', './assets/icon-192.png']);
     expect(JSON.parse(files.get('listings/claude-connector.json')!).icon).toBe(
       'listings/plugin/assets/icon-512.png',
@@ -1860,7 +2074,7 @@ describe('listing icons', () => {
     let files = edit(generate(i), 'server.json', (s) => {
       s.icons.pop();
     });
-    files = edit(files, 'listings/plugin/plugin.json', (p) => {
+    files = edit(files, 'listings/openai-plugin/plugin.json', (p) => {
       delete p.extensions['com.openai'].interface.logo;
     });
     files = edit(files, 'listings/claude-connector.json', (c) => {
@@ -1982,8 +2196,8 @@ describe('one source for the signed one-liner and keywords', () => {
     let files = generate(i);
     for (const path of [
       'server.json',
-      'listings/plugin/plugin.json',
-      'listings/plugin/.cursor-plugin/plugin.json',
+      'listings/openai-plugin/plugin.json',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json',
       'listings/plugin/.claude-plugin/plugin.json',
     ])
       files = edit(files, path, (v) => {
@@ -2000,8 +2214,8 @@ describe('one source for the signed one-liner and keywords', () => {
       files.set(path, files.get(path)!.split(oneLiner).join(old));
     expect(oneSource(i, files)).toEqual([
       "server.json description differs from listing.json's one-liner",
-      "listings/plugin/plugin.json description differs from listing.json's one-liner",
-      "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/openai-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/cursor-plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
       // Changed expectation: Claude's manifest is held to
       // its own signed description, not to the one-liner.
       'listings/plugin/.claude-plugin/plugin.json description differs from providers.claudePlugin.description',
@@ -2016,8 +2230,8 @@ describe('one source for the signed one-liner and keywords', () => {
     expect(oneSource(registry)).toEqual([
       "listing.json copy.registry differs from listing.json's one-liner",
       "server.json description differs from listing.json's one-liner",
-      "listings/plugin/plugin.json description differs from listing.json's one-liner",
-      "listings/plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/openai-plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/cursor-plugin/.cursor-plugin/plugin.json description differs from listing.json's one-liner",
       // Claude's manifest does not take copy.registry.
       "listings/docker/server.yaml description differs from listing.json's one-liner",
     ]);
@@ -2039,12 +2253,12 @@ describe('one source for the signed one-liner and keywords', () => {
     p.cursorPlugin.keywords = drop(p.cursorPlugin.keywords, 'feedback', 'receipts');
     p.docker.tags = drop(p.docker.tags, 'mcp');
     expect(oneSource(providers)).toEqual([
-      'listings/plugin/.cursor-plugin/plugin.json keywords is missing the signed keywords receipts, feedback',
+      'listings/cursor-plugin/.cursor-plugin/plugin.json keywords is missing the signed keywords receipts, feedback',
       'listings/docker/server.yaml tags is missing the signed keywords mcp',
     ]);
     // A generated keyword list edited after generation.
     const i = inputs();
-    let files = edit(generate(i), 'listings/plugin/plugin.json', (v) => {
+    let files = edit(generate(i), 'listings/openai-plugin/plugin.json', (v) => {
       v.keywords = drop(v.keywords, 'forms');
     });
     files = edit(files, 'listings/plugin/.claude-plugin/plugin.json', (v) => {
@@ -2054,7 +2268,7 @@ describe('one source for the signed one-liner and keywords', () => {
     files = new Map(files).set(mcpso, files.get(mcpso)!.replace(', surveys\n', '\n'));
     expect(oneSource(i, files)).toEqual([
       'listings/plugin/.claude-plugin/plugin.json keywords differ from providers.claudePlugin.keywords',
-      'listings/plugin/plugin.json keywords is missing the signed keywords forms',
+      'listings/openai-plugin/plugin.json keywords is missing the signed keywords forms',
       'listings/plugin/.claude-plugin/plugin.json keywords is missing the signed keywords approvals',
       'listings/mcpso-submission.md Tags is missing the signed keywords surveys',
     ]);
@@ -2079,22 +2293,22 @@ describe('one source for the signed one-liner and keywords', () => {
     ]);
     // A and B used elsewhere: the description in another generated file or the README, the keywords
     // Claude's list adds in another keyword list.
-    files = edit(generate(i), 'listings/plugin/plugin.json', (v) => {
+    files = edit(generate(i), 'listings/openai-plugin/plugin.json', (v) => {
       v.description = description;
       v.keywords = [...v.keywords, 'polls', 'rsvp'];
     });
-    files = edit(files, 'listings/plugin/.cursor-plugin/plugin.json', (v) => {
+    files = edit(files, 'listings/cursor-plugin/.cursor-plugin/plugin.json', (v) => {
       v.keywords = [...v.keywords, 'sign-off'];
     });
     const pkg = inputs();
     pkg.manifest.keywords = [...pkg.manifest.keywords, 'rsvp'];
     expect(oneSource(pkg, files, `${readme}\n${description}\n`)).toEqual([
-      "listings/plugin/plugin.json description differs from listing.json's one-liner",
+      "listings/openai-plugin/plugin.json description differs from listing.json's one-liner",
       `README.md carries Claude's description, which is for ${claudePath} only`,
-      `listings/plugin/plugin.json carries Claude's description, which is for ${claudePath} only`,
+      `listings/openai-plugin/plugin.json carries Claude's description, which is for ${claudePath} only`,
       `package.json keywords carries Claude's keywords rsvp, which are for ${claudePath} only`,
-      `listings/plugin/plugin.json keywords carries Claude's keywords polls, rsvp, which are for ${claudePath} only`,
-      `listings/plugin/.cursor-plugin/plugin.json keywords carries Claude's keywords sign-off, which are for ${claudePath} only`,
+      `listings/openai-plugin/plugin.json keywords carries Claude's keywords polls, rsvp, which are for ${claudePath} only`,
+      `listings/cursor-plugin/.cursor-plugin/plugin.json keywords carries Claude's keywords sign-off, which are for ${claudePath} only`,
     ]);
   });
 });

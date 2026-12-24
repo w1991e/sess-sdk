@@ -2,8 +2,24 @@
 
 ## Unreleased
 
-Tool schemas are `sess-mcp-tools/12` (was `sess-mcp-tools/11`). Only `sess_agent`'s schemas change.
+Tool schemas are `sess-mcp-tools/13` (was `sess-mcp-tools/11`). `sess_agent`'s schemas change
+(`sess-mcp-tools/12`), then reads and writes become separate tools (`sess-mcp-tools/13`).
 
+- Reads are their own tools, read-only: `sess_read_link` reads a link (with `link`, and an inbox
+  submission's `submission_id`), `sess_read_agent` lists agents and reads one's `status`, and
+  `sess_read_run` lists the agents this connection could run and reads a `run`. Each is listed and
+  allowed with the same permission as its writer. `sess_answer` now needs `link`, `revision`,
+  `action` and `data`; `sess_agent` takes `register`, `verify`, `update`, `share` and `unshare`;
+  `sess_invoke` takes `allow_start`, `revoke_start`, `start` and `cancel`. A read sent to a writer,
+  or a write sent to a reader, is refused with `INVALID_ARGUMENTS` naming the other tool, before
+  anything is sent. There is no alias for the old read shapes.
+- A hosted connection without `sess:inboxes` no longer lists `sess_inbox`, and lists
+  `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`), its
+  inbox results, and the title, lines and sentences that name them; `sess_agent`'s description
+  leaves out its pointer to `sess_inbox`. A call to either is refused with `NOT_ALLOWED` before
+  anything is read or sent. A local server lists both, as before.
+- `sess_publish` is now marked destructive (`destructiveHint: true`): it replaces the live
+  revision, and the previous form stops taking answers.
 - `sess_agent` now refuses, before anything is sent, these values in a `register`, `update` or
   `share`, which Sess would refuse: no origins, the same origin twice or more than 8; a grant
   lifetime under 60 or over 86,400 seconds; more than 100 runs at once or 100,000 a day; a
