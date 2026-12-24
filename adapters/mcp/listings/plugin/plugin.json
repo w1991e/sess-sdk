@@ -25,8 +25,11 @@
           "Finish an exchange or close a group",
           "Ask a short question through Sess",
           "Manage your Sess inboxes",
-          "Read or answer a Sess link you were given",
+          "Read a Sess link you were given",
+          "Answer a Sess link you were given",
+          "Read your connected agents",
           "Manage your connected agents",
+          "Read your agents' runs",
           "Run agents in your workspace",
           "Check a Sess receipt",
           "Read and export your receipts"

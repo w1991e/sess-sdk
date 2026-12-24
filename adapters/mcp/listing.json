@@ -255,7 +255,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4",
+            "sha256": "e932d290ca89dfa8fcd27528d67ef55cd952bf0f254b532af0f7b1cd65a20e93",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
@@ -265,7 +265,7 @@
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "d87f3e72b346efcf9021f3df336713a8cd3e35f0445babe4872264fdacc20c4f"
+            "sha256": "9b4a79f16094b0c34f8e98326b3fe751db7b34a1cf120c9988ffad8a45ea20ce"
           }
         ]
       },

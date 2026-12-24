@@ -80,13 +80,18 @@ const SIGNED = {
   // to step 1 on telling the owner the sender's agent's result as unsigned words, and never
   // reporting "not available" as none. Proposed at first (copy.proposed.items; the signed bytes
   // were 3ca54475…), then signed on 20 December 2026 as quoted, these bytes. Its header is unchanged.
-  'answer-a-link': '676286975f3d95c6b93417db78e04e5a76284ac391a37e3e99565b5f90583ce4',
+  // Changed expectation (sess-mcp-tools/13, the read/write split): tool names only. Reading is
+  // sess_read_link's (steps' intro, step 1, the follow-up); answering stays sess_answer's. Was
+  // 676286975f3d95c6….
+  'answer-a-link': 'e932d290ca89dfa8fcd27528d67ef55cd952bf0f254b532af0f7b1cd65a20e93',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
   // the registration, looks with list and status and asks the owner, and step 4 says what to do after a
   // reconnection or when a repeat answers NOT_READY. Signed as wording, these bytes.
-  'connect-and-run-an-agent': 'd87f3e72b346efcf9021f3df336713a8cd3e35f0445babe4872264fdacc20c4f',
+  // Changed expectation (sess-mcp-tools/13): tool names only. list and status are sess_read_agent's,
+  // list and run sess_read_run's, cancel names sess_invoke. Was d87f3e72b346efcf….
+  'connect-and-run-an-agent': '9b4a79f16094b0c34f8e98326b3fe751db7b34a1cf120c9988ffad8a45ea20ce',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
@@ -199,10 +204,14 @@ describe('the plugin skills', () => {
       expect(readdirSync(join(base, SKILLS_DIR, name))).toEqual(['SKILL.md']);
     // Changed expectation (sess-mcp-tools/10): the catalog ends with sess_agent and sess_invoke,
     // and then sess_verify and sess_receipts.
+    // Changed expectation (sess-mcp-tools/13): each reader just before its writer.
     expect(SKILL_TOOLS).toEqual([
       ...TOOL_NAMES,
+      'sess_read_link',
       ANSWER_TOOL_NAME,
+      'sess_read_agent',
       AGENT_TOOL_NAME,
+      'sess_read_run',
       INVOKE_TOOL_NAME,
       VERIFY_TOOL_NAME,
       RECEIPTS_TOOL_NAME,
@@ -210,10 +219,14 @@ describe('the plugin skills', () => {
     expect(checkSkillFiles(listing, SKILL_TOOLS, readBytes)).toEqual([]);
     // A check given only the six base tools refuses the receiving skill and the agent skill: the
     // catalog is what lets them.
+    // Changed expectation (sess-mcp-tools/13): the readers are named too.
     expect(checkSkillFiles(listing, TOOL_NAMES, readBytes)).toEqual([
+      `${SKILLS_DIR}/answer-a-link/SKILL.md names unknown tool sess_read_link`,
       `${SKILLS_DIR}/answer-a-link/SKILL.md names unknown tool sess_answer`,
       `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_agent`,
       `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_invoke`,
+      `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_read_agent`,
+      `${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md names unknown tool sess_read_run`,
     ]);
   });
 
@@ -317,9 +330,10 @@ describe('the plugin skills', () => {
       expect(text, name).not.toMatch(/\bregister again\./i);
       expect(text, name).toContain('ask before using an agent or registering again');
     }
-    // The refusal's signed words, exactly.
+    // The refusal's signed words, exactly. Changed expectation (sess-mcp-tools/13, PROPOSED): list is
+    // sess_read_agent's, so "Call list" names it; nothing else changes.
     expect(AGENT_MESSAGES.registerUnknown).toBe(
-      'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one. If your owner reconnects or reauthorizes Sess first, do not repeat it: the first call may have registered the agent or may still finish. Call list, show your owner what you find, and ask before using an agent or registering again.',
+      'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one. If your owner reconnects or reauthorizes Sess first, do not repeat it: the first call may have registered the agent or may still finish. Call list with sess_read_agent, show your owner what you find, and ask before using an agent or registering again.',
     );
     // Its words speak of the user as "your owner", never "the person", past the one line that says
     // who the owner is (answer-a-link's own).
