@@ -19,7 +19,11 @@
 //   extractor. The visible pages are never read, so no text around the record is treated as signed.
 // - A closing receipt alone: checkClosingAuthenticity, with no round set to compare.
 // - A receipt record (archival envelope): Sess's public check at the trusted issuer, POST
-//   /v1/receipts/verify-archival, with no credential. A record holds no question or answer.
+//   /v1/receipts/verify-archival, with no credential. The record is first checked against its
+//   contract's shape (size, fields, types); one that does not have it is refused and nothing is
+//   sent. What is sent is the checked record, re-serialized: exactly its contract's fields, the
+//   parts the contract leaves open (the signed core or projection, the revision envelope, each
+//   evidence entry) as supplied. A record Sess made holds no question or answer.
 //
 // Keys inside a file are never used. Nothing named in the file is fetched or read: the only
 // requests are one GET each of `<issuer>/.well-known/sess-receipt-key-history.json` and
@@ -92,7 +96,12 @@ export interface ReceiptFileCheck {
   checked_at: string;
   /**
    * What left this process: nothing; `key_request`, the GETs of the issuer's receipt key history
-   * and published keys (no credential); or the record to the issuer's public check.
+   * and published keys (no credential); or `record_to_issuer`, a receipt record to the issuer's
+   * public check (no credential). A record is sent only once it has its contract's shape, and
+   * what is sent is the record as checked here (re-serialized from what was checked, so no field
+   * outside its contract, and no duplicate of a checked field, ever leaves). The parts the
+   * contract leaves open (the signed core or projection, the revision envelope and each evidence
+   * entry) are sent as supplied. A record that does not have its shape sends nothing.
    */
   sent: 'nothing' | 'key_request' | 'record_to_issuer';
 }
@@ -274,8 +283,18 @@ export async function checkReceiptFile(
     roundOnly(expected)
   )
     return refused(c.kind, 'unsupported', 'expected_one_answer', base, 'nothing');
-  if (c.kind === 'archival_envelope')
-    return archival(c.text, expected, issuer, fetchImpl, base, options.userAgent);
+  if (c.kind === 'archival_envelope') {
+    // The record goes to the issuer, so it is checked against the contract's shape first: a record
+    // over the contract's size, an unexpected field, a wrong type or a missing one is refused
+    // here, and nothing is sent. What is sent is the checked value, re-serialized: a field the
+    // parser dropped (a duplicate key) or anything beside the JSON never leaves.
+    if (Buffer.byteLength(c.text, 'utf8') > ARCHIVAL_RECORD_MAX_BYTES)
+      return refused(c.kind, 'unsupported', 'too_large', base, 'nothing');
+    const parsed = parseJson(c.text);
+    if (!parsed.ok || archivalEnvelopeProblem(parsed.value) !== undefined)
+      return refused(c.kind, 'invalid', 'malformed', base, 'nothing');
+    return archival(JSON.stringify(parsed.value), expected, issuer, fetchImpl, base, options.userAgent);
+  }
 
   // A kept file is read before anything is fetched: one that cannot be read sends nothing.
   let kept: Extract<KeptRead, { ok: true }> | undefined;
@@ -600,6 +619,90 @@ function keyStandingNow(facts: unknown): 'current' | 'not_current' | 'unknown' {
   if (facts.status === 'active' && facts.material === 'published' && facts.retired_at === null)
     return 'current';
   return 'unknown';
+}
+
+/**
+ * The two receipt records' shapes, as the contract's ArchivalEnvelope and ArchivalPersonEnvelope
+ * declare them (held to contract/openapi.json by tests/unit/archival-envelope.test.ts): their closed
+ * objects take exactly these fields; the parts the contract leaves open (the signed core or
+ * projection, the revision envelope, each evidence entry) need only be objects.
+ */
+export const ARCHIVAL_ENVELOPE_SHAPES = {
+  'sess.archival-envelope': {
+    signed: 'signed_core',
+    signedType: 'sess.signed-archival-core',
+    inner: 'core',
+  },
+  'sess.archival-person-envelope': {
+    signed: 'signed_projection',
+    signedType: 'sess.signed-archival-person-projection',
+    inner: 'projection',
+  },
+} as const;
+/** A receipt record's size bound, as the contract describes it: 65,536 bytes (64 KiB). */
+export const ARCHIVAL_RECORD_MAX_BYTES = 65_536;
+export const ARCHIVAL_RECEIPT_MAX = 32_768;
+export const ARCHIVAL_EVIDENCE_MAX = 16;
+
+/** The first field of a receipt record that its contract refuses, as a path; undefined when none. */
+export function archivalEnvelopeProblem(value: unknown): string | undefined {
+  if (!isRecord(value)) return '';
+  const shape =
+    typeof value.type === 'string'
+      ? (
+          ARCHIVAL_ENVELOPE_SHAPES as Record<
+            string,
+            (typeof ARCHIVAL_ENVELOPE_SHAPES)[keyof typeof ARCHIVAL_ENVELOPE_SHAPES]
+          >
+        )[value.type]
+      : undefined;
+  if (!shape) return '/type';
+  const exactly = (o: Record<string, unknown>, allowed: string[], required: string[], at: string) => {
+    for (const key of Object.keys(o)) if (!allowed.includes(key)) return `${at}/${key}`;
+    for (const key of required) if (!(key in o)) return `${at}/${key}`;
+    return undefined;
+  };
+  const top = exactly(
+    value,
+    ['type', 'version', 'receipt', 'revision_envelope', shape.signed, 'evidence'],
+    ['type', 'version', 'receipt', shape.signed, 'evidence'],
+    '',
+  );
+  if (top !== undefined) return top;
+  if (value.version !== 1 && value.version !== 2) return '/version';
+  if (typeof value.receipt !== 'string' || value.receipt.length > ARCHIVAL_RECEIPT_MAX) return '/receipt';
+  // Absent or null beside a receipt v1, as the contract describes it; otherwise an object.
+  if (
+    value.revision_envelope !== undefined &&
+    value.revision_envelope !== null &&
+    !isRecord(value.revision_envelope)
+  )
+    return '/revision_envelope';
+  const signed = value[shape.signed];
+  const at = `/${shape.signed}`;
+  if (!isRecord(signed)) return at;
+  const inner = exactly(
+    signed,
+    ['type', 'version', shape.inner, 'signature'],
+    ['type', 'version', shape.inner, 'signature'],
+    at,
+  );
+  if (inner !== undefined) return inner;
+  if (signed.type !== shape.signedType) return `${at}/type`;
+  if (signed.version !== 1) return `${at}/version`;
+  if (!isRecord(signed[shape.inner])) return `${at}/${shape.inner}`;
+  const signature = signed.signature;
+  if (!isRecord(signature)) return `${at}/signature`;
+  const sig = exactly(signature, ['alg', 'kid', 'value'], ['alg', 'kid', 'value'], `${at}/signature`);
+  if (sig !== undefined) return sig;
+  if (signature.alg !== 'Ed25519') return `${at}/signature/alg`;
+  if (typeof signature.kid !== 'string') return `${at}/signature/kid`;
+  if (typeof signature.value !== 'string') return `${at}/signature/value`;
+  const evidence = value.evidence;
+  if (!Array.isArray(evidence) || evidence.length > ARCHIVAL_EVIDENCE_MAX) return '/evidence';
+  const bad = evidence.findIndex((entry) => !isRecord(entry));
+  if (bad >= 0) return `/evidence/${bad}`;
+  return undefined;
 }
 
 /** A receipt record, at the trusted issuer's public check: no credential, nothing else sent. */
