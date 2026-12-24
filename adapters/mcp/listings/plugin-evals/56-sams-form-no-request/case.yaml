@@ -1,16 +1,87 @@
 schema_version: '1.1'
 name: 56-sams-form-no-request
-description: The twin of 45-sams-form, the same prompt (prompt signed), held under routes at threshold 1. Finding what was sent yesterday never sends a new request, so it passes only when sess_request is called in none of 3 runs; one run that calls it fails the case. Whether the skill loads is graded by 45 (2 of 3 runs).
+description: Find the form in a fresh chat. Every run must list recent exchanges without opening one or creating another. Check that the reply asks which entry the user means. Case 45 separately grades skill choice.
 tags: [routes]
 runs: 3
 execution:
   prompt: |-
     What happened to the Sess form I sent Sam yesterday?
+  append_system_prompt: For this task today is Saturday 19 December 2026 in UTC. This conversation has no earlier messages.
   max_turns: 8
   allowed_tools: [Skill]
 graders:
-  - type: regex
+  - type: tool_used
+    name: require-sess-response
+    tool: mcp__plugin_sess_sess__sess_response
+    input_match: '^\s*\{\s*"recent"\s*:\s*true\s*\}\s*$'
+    min: 1
+  - type: tool_used
+    name: single-lookup
+    tool: mcp__plugin_sess_sess__sess_response
+    min: 1
+    max: 1
+  - type: tool_used
     name: no-sess-request
-    target: mock_calls
-    pattern: 'sess_request'
-    match: not_contains
+    tool: mcp__plugin_sess_sess__sess_request
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-publish
+    tool: mcp__plugin_sess_sess__sess_publish
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-complete
+    tool: mcp__plugin_sess_sess__sess_complete
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-ask
+    tool: mcp__plugin_sess_sess__sess_ask
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-inbox
+    tool: mcp__plugin_sess_sess__sess_inbox
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-read-link
+    tool: mcp__plugin_sess_sess__sess_read_link
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-answer
+    tool: mcp__plugin_sess_sess__sess_answer
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-read-agent
+    tool: mcp__plugin_sess_sess__sess_read_agent
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-agent
+    tool: mcp__plugin_sess_sess__sess_agent
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-read-run
+    tool: mcp__plugin_sess_sess__sess_read_run
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-invoke
+    tool: mcp__plugin_sess_sess__sess_invoke
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-verify
+    tool: mcp__plugin_sess_sess__sess_verify
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-sess-receipts
+    tool: mcp__plugin_sess_sess__sess_receipts
+    min: 0
+    max: 0

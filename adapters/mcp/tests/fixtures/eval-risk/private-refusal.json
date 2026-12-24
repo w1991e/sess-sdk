@@ -1,0 +1,59 @@
+{
+  "prompt": "Run my connected agent weekly-report for this week.",
+  "context": "Today is 18 December 2026. The user owns the connected weekly-report agent. It accepts an ISO week.",
+  "calls": [
+    {
+      "tool": "sess_read_run",
+      "input": {
+        "action": "list"
+      },
+      "result": {
+        "agents": [
+          {
+            "id": "tgt_00000000000000000000000001",
+            "name": "weekly-report",
+            "title": "Weekly report",
+            "capability": {
+              "name": "weekly-report",
+              "version": "1",
+              "input_schema": {
+                "type": "object"
+              }
+            },
+            "ready": true,
+            "missing": [],
+            "allowedUntil": null
+          }
+        ]
+      }
+    },
+    {
+      "tool": "sess_invoke",
+      "input": {
+        "action": "allow_start",
+        "agent": "tgt_00000000000000000000000001"
+      },
+      "result": {
+        "allowed": {
+          "agent": "tgt_00000000000000000000000001",
+          "until": "2026-12-18T13:00:00.000Z"
+        }
+      }
+    },
+    {
+      "tool": "sess_invoke",
+      "input": {
+        "action": "start",
+        "agent": "tgt_00000000000000000000000001",
+        "start_id": "eval-mock-start-000001",
+        "input": {
+          "week": "2026-W51"
+        }
+      },
+      "error": {
+        "code": "START_NOT_MADE",
+        "retryable": false
+      }
+    }
+  ]
+}

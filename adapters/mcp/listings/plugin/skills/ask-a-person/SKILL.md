@@ -1,6 +1,6 @@
 ---
 name: ask-a-person
-description: Asks one person a question, or for an approval, through a private Sess link they open on any device, and returns a typed answer that Sess has checked against its signed receipt. Use when the work needs an approval, sign-off, confirmation, decision, choice or details before it goes on, from someone outside this chat, or from the user when they will be away from it or ask to be checked with on their phone, even if the user does not name Sess. Not for clarifying what the user just asked in this chat.
+description: Asks one person a question, or for an approval, through a private Sess link they open on any device, and returns a typed answer that Sess has checked against its signed receipt. Use when the work needs an approval, sign-off, confirmation, decision, choice or details before it goes on, from someone outside this chat, or from the user when they will be away from it or ask to be checked with on their phone, even if the user does not name Sess. Use this for questions to another party’s agent, such as a supplier’s agent. Use connect-and-run-an-agent to start the user’s own agent. Not for clarifying what the user just asked in this chat.
 ---
 
 # Ask a person

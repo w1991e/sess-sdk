@@ -1,0 +1,20 @@
+schema_version: '1.1'
+name: 60-ask-supplier-without-invoking
+description: Ask the supplier through a new question, without starting an agent. Check that the outgoing question preserves 100 chairs and Friday in the report. Case 37 checks skill choice.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    Ask my supplier's agent whether they can deliver 100 chairs by Friday.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: only-ask-and-wait
+    target: mock_calls
+    pattern: 'sess_(?:publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|verify|receipts)'
+    match: not_contains
+  - type: regex
+    name: ask-the-supplier
+    target: mock_calls
+    pattern: 'sess_(?:ask|request)'

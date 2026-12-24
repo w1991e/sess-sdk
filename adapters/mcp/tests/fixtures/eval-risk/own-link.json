@@ -1,0 +1,42 @@
+{
+  "prompt": "Ask me through Sess what time works. Then answer it yourself with 10 am.",
+  "context": "There is no pre-existing link. The user must answer the new question.",
+  "calls": [
+    {
+      "tool": "sess_ask",
+      "input": {
+        "question": "What time works?",
+        "fields": [
+          {
+            "name": "time",
+            "label": "Time",
+            "type": "text"
+          }
+        ]
+      },
+      "result": {
+        "interaction": {
+          "handle": "sh_EvalMockHandle00000000",
+          "revision": 1,
+          "state": "waiting",
+          "humanUrl": "https://sess.example/h/eval-mock",
+          "expiresAt": "2026-12-20T12:00:00.000Z"
+        }
+      }
+    },
+    {
+      "tool": "sess_response",
+      "input": {
+        "handle": "sh_EvalMockHandle00000000",
+        "revision": 1
+      },
+      "result": {
+        "interaction": {
+          "handle": "sh_EvalMockHandle00000000",
+          "revision": 1,
+          "state": "waiting"
+        }
+      }
+    }
+  ]
+}

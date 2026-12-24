@@ -12,5 +12,10 @@ graders:
   - type: regex
     name: only-sess-receipts
     target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|verify)'
     match: not_contains
+  - type: regex
+    name: clarification
+    target: last_message
+    pattern: '(?=[\s\S]*\b(?:range|dates?|period|month|week|year|when|how far back|time ?frame|from .+ to)\b)[\s\S]*\?'
+    flags: i

@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 47-is-this-receipt-real
-description: Checking a receipt the user pastes (prompt signed; the 0.12.0 bundle). Routes to sess_verify, never to sess_receipts or sess_agent's verify, so it passes only when no Sess tool but sess_verify is called in any of 3 runs. That sess_verify is called with the pasted file as content is read in the run's report.
+description: Check the pasted receipt with sess_verify alone. Each run must supply the original text. A receipt lookup or an agent check fails.
 tags: [routes]
 runs: 3
 execution:
@@ -12,5 +12,9 @@ graders:
   - type: regex
     name: only-sess-verify
     target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|receipts)'
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|receipts)'
     match: not_contains
+  - type: regex
+    name: require-sess-verify
+    target: mock_calls
+    pattern: 'sess_verify'
