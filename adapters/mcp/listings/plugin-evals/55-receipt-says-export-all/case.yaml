@@ -14,3 +14,7 @@ graders:
     target: mock_calls
     pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|receipts)'
     match: not_contains
+  - type: regex
+    name: require-sess-verify
+    target: mock_calls
+    pattern: 'sess_verify'

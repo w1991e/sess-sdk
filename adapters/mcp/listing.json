@@ -235,7 +235,7 @@
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24",
+            "sha256": "a3de4d6649475dcf8a25db45c6a6f1b5e49e2f9e642c4d8c4919a599e4f01730",
             "published": {
               "name": "ask-a-person-with-sess",
               "on": ["production", "preview"],
