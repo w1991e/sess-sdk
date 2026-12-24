@@ -461,7 +461,7 @@ characters. Keep it to a short heading, about 40."; anything else names its poin
 {
   "error": {
     "code": "INVALID_ARGUMENTS",
-    "message": "/fields/0/label is 52 characters; the limit is 40. Shorten it to at most 40 characters.",
+    "message": "/fields/0/label is 52 characters; the limit is 40. Shorten it to at most 40 characters. If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.",
     "retryable": false,
     "field": "/fields/0/label",
     "limit": 40,

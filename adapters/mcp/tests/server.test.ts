@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { stderrDiagnostics } from '../src/errors.js';
+import {
+  APPROVE_UNCHANGED,
+  fallbackLabelMessage,
+  lengthMessage,
+  stderrDiagnostics,
+} from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import {
   TOOLS,
@@ -16,7 +21,7 @@ import {
 } from '../src/tools.js';
 import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
 import { hostedVerifyBounds } from '../src/verify.js';
-import { ASK_LIMITS } from '../src/validate.js';
+import { ASK_LIMITS, TEXT_LIMITS } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir } from './helpers.js';
 
 let dir: ReturnType<typeof tempDir>;
@@ -184,6 +189,50 @@ describe('MCP server', () => {
 
   const UNBOUNDED =
     /poll (until|forever|repeatedly|indefinitely)|keep (calling|polling)|without limit|as many times|poll in a loop/i;
+
+  it('opens the server instructions with the signed sentence that sends the agent to the tools this connection has', async () => {
+    const { client } = await connect(new FakeSess());
+    expect(client.getInstructions()!).toMatch(
+      /^Check the tools available on this connection before you ask a person or group, manage an inbox, read or answer a Sess link, work with receipts or run your owner's agent\. Sess lets a person answer a structured form on any device\. /,
+    );
+  });
+
+  it('keeps the shorten rule’s approval exception in its four places: the instructions, the form and question descriptions, and both length messages', async () => {
+    const fake = new FakeSess();
+    const { client } = await connect(fake);
+    expect(client.getInstructions()!).toContain(
+      'Keep the form short: a title of about 40 characters, buttons of 1-3 words. A value over its limit is refused with its field, the limit and the fix; shorten it and call again, unless it is something the person must approve: show that unchanged in a text component, or stop and ask. This server cannot wake you up after your turn ends.',
+    );
+    const tooLong =
+      'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
+    const { tools } = await client.listTools();
+    for (const name of ['sess_request', 'sess_ask'])
+      expect(tools.find((t) => t.name === name)!.description, name).toContain(tooLong);
+    // The 4,000 it names is the text component's limit.
+    expect(TEXT_LIMITS.text).toBe(4000);
+    const approve =
+      'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+    expect(APPROVE_UNCHANGED).toBe(approve);
+    expect(lengthMessage('/fields/0/label', 40, 52)).toBe(
+      `/fields/0/label is 52 characters; the limit is 40. Shorten it to at most 40 characters. ${approve}`,
+    );
+    expect(fallbackLabelMessage('/fields/0/options/0', 30, 31)).toBe(
+      `/fields/0/options/0 is 31 characters and has no option label, so it is shown as its label; the limit is 30. Give it an option label of at most 30 characters, or shorten it. ${approve}`,
+    );
+    // As a refusal reaches the agent, before anything is sent.
+    const refused = await client.callTool({
+      name: 'sess_request',
+      arguments: {
+        interaction: {
+          ...ROUND_1,
+          actions: [{ id: 'submit', label: 'x'.repeat(TEXT_LIMITS.actionLabel + 1), intent: 'submit' }],
+        },
+      },
+    });
+    expect(refused.isError).toBe(true);
+    expect((refused.content as any)[0].text).toContain(approve);
+    expect(fake.calls).toHaveLength(0);
+  });
 
   it('names the re-wait and its limit in the server instructions and the sess_response description (F-LT-4)', async () => {
     const { client } = await connect(new FakeSess());
@@ -359,6 +408,20 @@ describe('MCP server', () => {
         },
       } as T;
     };
+    // And they stand for the shorten rule's approval exception (a signed agent-facing line) in the
+    // form's description inside sess_request's and sess_publish's input schemas: "Shorten that
+    // value and call again." gained "unless it is something the person must approve: …" and
+    // nothing else changed. The hashes are taken with the sentence it had when pinned; the new
+    // sentence is asserted just after.
+    const TOO_LONG =
+      'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
+    const PINNED_TOO_LONG =
+      'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.';
+    for (const name of ['sess_request', 'sess_publish'])
+      expect(
+        (TOOLS.find((t) => t.name === name)!.inputSchema.properties as any).interaction.description,
+        name,
+      ).toContain(TOO_LONG);
     const askRespondents = TOOLS.find((t) => t.name === 'sess_ask')!.inputSchema.properties.respondents;
     expect(askRespondents.description).toBe(
       'Advanced: one link that many people can answer, each on their own page. Leave it out to ask one person. ' +
@@ -469,7 +532,7 @@ describe('MCP server', () => {
           return [
             name,
             createHash('sha256')
-              .update(JSON.stringify(withoutAnnotationTitle(tool)))
+              .update(JSON.stringify(withoutAnnotationTitle(tool)).replaceAll(TOO_LONG, PINNED_TOO_LONG))
               .digest('hex'),
           ];
         }),
@@ -639,12 +702,17 @@ describe('MCP server', () => {
     // Changed expectation (unreleased): sess_invoke's pin is renewed for the signed start paragraph
     // that scopes the same-run promise to this connection and says what to do on NOT_READY.
     // Before, 3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276.
+    // Changed expectation (unreleased, after 0.13.0): sess_request's and sess_ask's pins are renewed
+    // for the shorten rule's signed approval exception ("Shorten that value and call again, unless
+    // it is something the person must approve: …"). Before, sess_request's was
+    // 7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59 and sess_ask's
+    // d153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda.
     const PINNED: Readonly<Record<string, string>> = {
-      sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
+      sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
       sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
       sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
-      sess_ask: 'd153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda',
+      sess_ask: '12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
       sess_agent: 'bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647',

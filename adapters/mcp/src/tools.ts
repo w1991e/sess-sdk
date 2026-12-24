@@ -209,7 +209,7 @@ export const TEXT_DOCS = {
 
 /** What a model needs to fix a refused value in one try. */
 const TOO_LONG =
-  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.';
+  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
 
 /**
  * The rule after an answer, verbatim in the server instructions and the sess_response description.

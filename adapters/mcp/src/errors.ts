@@ -79,15 +79,22 @@ export interface LengthDetail {
 }
 
 /**
- * Sess's own sentences for a length error (`field` is a JSON pointer); the title (sess_ask's
- * question) and the result's rows (Sess copy RES-2) have their own.
+ * Signed: the shorten rule's approval exception, added at the end of Sess's sentence for a value
+ * over its limit (`lengthMessage`, `fallbackLabelMessage`).
+ */
+export const APPROVE_UNCHANGED =
+  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+
+/**
+ * Sess's own sentences for a length error (`field` is a JSON pointer), with the approval
+ * exception; the title (sess_ask's question) and the result's rows (Sess copy RES-2) have their own.
  */
 export function lengthMessage(field: string, limit: number, length: number): string {
   if (field === '/interaction/title' || field === '/question')
     return `The title can be at most ${limit} characters. Keep it to a short heading, about 40.`;
   if (field === '/result/rows')
     return `${field} has ${length} rows; the limit is ${limit}. Send at most ${limit}.`;
-  return `${field} is ${length} characters; the limit is ${limit}. Shorten it to at most ${limit} characters.`;
+  return `${field} is ${length} characters; the limit is ${limit}. Shorten it to at most ${limit} characters. ${APPROVE_UNCHANGED}`;
 }
 
 /**
@@ -100,7 +107,7 @@ export function receiptNewerMessage(): string {
 
 /** Sess's sentence for an enum ID with no option label, shown as its own label and too long. */
 export function fallbackLabelMessage(field: string, limit: number, length: number): string {
-  return `${field} is ${length} characters and has no option label, so it is shown as its label; the limit is ${limit}. Give it an option label of at most ${limit} characters, or shorten it.`;
+  return `${field} is ${length} characters and has no option label, so it is shown as its label; the limit is ${limit}. Give it an option label of at most ${limit} characters, or shorten it. ${APPROVE_UNCHANGED}`;
 }
 
 export class AdapterError extends Error {

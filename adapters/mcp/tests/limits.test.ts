@@ -10,6 +10,13 @@ import { ASK_EXAMPLE, INTERACTION_EXAMPLE, TOOLS, interactionSchema } from '../s
 import { TEXT_LIMITS, parseAskArgs, parseRequestArgs } from '../src/validate.js';
 import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 
+/**
+ * Changed expectation (unreleased, after 0.13.0): the length messages end with the shorten rule's
+ * signed approval exception.
+ */
+const APPROVE =
+  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+
 type Schema = Record<string, any>;
 const tool = (name: string) => TOOLS.find((t) => t.name === name)!.inputSchema as Schema;
 const components = (interactionSchema as Schema).properties.source.properties.components.items
@@ -185,7 +192,7 @@ describe('every limit: N accepted, N+1 refused with field, limit, length and the
       expect(error.message).toBe(
         field === '/interaction/title'
           ? 'The title can be at most 60 characters. Keep it to a short heading, about 40.'
-          : `${field} is ${limit + 1} characters; the limit is ${limit}. Shorten it to at most ${limit} characters.`,
+          : `${field} is ${limit + 1} characters; the limit is ${limit}. Shorten it to at most ${limit} characters. ${APPROVE}`,
       );
       // The value itself never appears in the error.
       expect(JSON.stringify(error.toJSON())).not.toContain(unit.repeat(limit));
@@ -263,7 +270,7 @@ describe('every limit: N accepted, N+1 refused with field, limit, length and the
           const error = refused(() => parseRequestArgs(withChoice(schemaOf(unit.repeat(31)), labels)));
           expect(error.toJSON()).toMatchObject({ code: 'INVALID_ARGUMENTS', field, limit: 30, length: 31 });
           expect(error.message).toBe(
-            `${field} is 31 characters and has no option label, so it is shown as its label; the limit is 30. Give it an option label of at most 30 characters, or shorten it.`,
+            `${field} is 31 characters and has no option label, so it is shown as its label; the limit is 30. Give it an option label of at most 30 characters, or shorten it. ${APPROVE}`,
           );
         }
         // A long opaque ID stays legal when its visible label is short.
