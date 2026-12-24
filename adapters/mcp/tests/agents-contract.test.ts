@@ -190,7 +190,10 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
     });
     expect(p.capability.properties.name.pattern).toBe(AGENT_CONTRACT.capabilityName);
     expect(p.capability.properties.version.pattern).toBe(AGENT_CONTRACT.capabilityVersion);
-    expect(p.name).toMatchObject({ pattern: AGENT_CONTRACT.shareName, maxLength: AGENT_CONTRACT.shareNameLength });
+    expect(p.name).toMatchObject({
+      pattern: AGENT_CONTRACT.shareName,
+      maxLength: AGENT_CONTRACT.shareNameLength,
+    });
     expect(p.description.maxLength).toBe(AGENT_CONTRACT.description);
     expect(p.attribution.maxLength).toBe(AGENT_CONTRACT.attribution);
   });
@@ -216,7 +219,11 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
       'With register or update: the exact origins allowed to start the agent (https://host) and, in lifetime_seconds, how long each allow_start lasts. Change them only when your owner asks.',
     );
     // Each from the one signed file.
-    expect([p.default_expires_in, p.description, p.attribution, p.ask_again, p.enabled, p.grant].map((x) => x.description)).toEqual([
+    expect(
+      [p.default_expires_in, p.description, p.attribution, p.ask_again, p.enabled, p.grant].map(
+        (x) => x.description,
+      ),
+    ).toEqual([
       AGENT_FIELD_LINES.defaultExpiresIn,
       AGENT_FIELD_LINES.description,
       AGENT_FIELD_LINES.attribution,

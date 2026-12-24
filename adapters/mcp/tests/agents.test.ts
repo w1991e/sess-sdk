@@ -740,7 +740,17 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       // list is unchanged: none of the four.
       const [summary] = (await tools.agent({ action: 'list' })).agents;
       expect(Object.keys(summary).sort()).toEqual(
-        ['id', 'name', 'title', 'shared', 'enabled', 'verified', 'verifiedUntil', 'canStart', 'missing'].sort(),
+        [
+          'id',
+          'name',
+          'title',
+          'shared',
+          'enabled',
+          'verified',
+          'verifiedUntil',
+          'canStart',
+          'missing',
+        ].sort(),
       );
       // A reply that lacks one is not Sess's: refused, never filled in.
       delete (api.targets.get(agent)!.sharing as Partial<TargetApi['sharing']>).ask_again;
@@ -759,7 +769,11 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       const agent = api.addTarget({ verified: false, enabled: false });
       const tools = await connect(await s.open(), api);
       const waiting = (await tools.agent({ action: 'share', agent, name: 'weekend' })).agent;
-      expect([waiting.shared, waiting.canStart, waiting.missing]).toEqual([true, false, ['verified', 'enabled']]);
+      expect([waiting.shared, waiting.canStart, waiting.missing]).toEqual([
+        true,
+        false,
+        ['verified', 'enabled'],
+      ]);
       await tools.agent({ action: 'verify', agent });
       await tools.agent({ action: 'update', agent, enabled: true });
       const ready = (await tools.agent({ action: 'share', agent, name: 'weekend' })).agent;

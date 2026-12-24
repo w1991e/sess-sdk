@@ -33,13 +33,7 @@ import {
   INVOKE_TITLE,
   INVOKE_TOOL_NAME,
 } from './agent-words.js';
-import {
-  AGENT_ACTIONS,
-  AGENT_CONTRACT,
-  AGENT_LIMITS,
-  INVOKE_ACTIONS,
-  START_ID_PATTERN,
-} from './agents.js';
+import { AGENT_ACTIONS, AGENT_CONTRACT, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
 import {
   VERIFY_FIELD_LINES as VF,
   VERIFY_TITLE,
@@ -1730,7 +1724,11 @@ export const AGENT_TOOL = {
             minItems: AGENT_CONTRACT.audiences.min,
             maxItems: AGENT_CONTRACT.audiences.max,
             uniqueItems: true,
-            items: { type: 'string', pattern: AGENT_CONTRACT.audience, maxLength: AGENT_CONTRACT.audienceLength },
+            items: {
+              type: 'string',
+              pattern: AGENT_CONTRACT.audience,
+              maxLength: AGENT_CONTRACT.audienceLength,
+            },
           },
           lifetime_seconds: {
             type: 'integer',

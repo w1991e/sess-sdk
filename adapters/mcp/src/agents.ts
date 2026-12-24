@@ -248,7 +248,10 @@ function capabilityArg(value: JsonValue | undefined): JsonObject {
       'must be 1 to 64 lower-case letters, digits, _, . or -, starting with a letter',
     );
   if (typeof c.version !== 'string' || !CAPABILITY_VERSION.test(c.version))
-    invalid('capability.version', 'must be 1 to 32 letters, digits, ., + or -, starting with a letter or digit');
+    invalid(
+      'capability.version',
+      'must be 1 to 32 letters, digits, ., + or -, starting with a letter or digit',
+    );
   objectArg(c.input_schema, 'capability.input_schema');
   return c;
 }
@@ -268,7 +271,11 @@ function grantArg(value: JsonValue | undefined): JsonObject {
   inRange(g.lifetime_seconds, 'grant.lifetime_seconds', AGENT_CONTRACT.lifetimeSeconds);
   return g;
 }
-function inRange(value: JsonValue | undefined, path: string, { min, max }: { min: number; max: number }): void {
+function inRange(
+  value: JsonValue | undefined,
+  path: string,
+  { min, max }: { min: number; max: number },
+): void {
   if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > max)
     invalid(path, `must be a whole number from ${min} to ${max}`);
 }
