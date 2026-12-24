@@ -100,7 +100,9 @@ async function hosted(link: FakeLink | FakePublicLink, scopes: string[]): Promis
       authenticate: (request) => {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
         if (token !== TOKEN) return undefined;
-        const { sessCredential, ...rest } = { ...PRINCIPALS[token]!, scopes };
+        // With the inbox scope, so the six base tools stay listed whole (catalog.test.ts holds the
+        // inbox's own visibility).
+        const { sessCredential, ...rest } = { ...PRINCIPALS[token]!, scopes: [...scopes, 'sess:inboxes'] };
         return { ...rest, credential: () => sessCredential };
       },
       answerStore: (binding) => backend.view(binding),

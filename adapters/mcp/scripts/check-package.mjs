@@ -320,16 +320,15 @@ process.stdout.write(JSON.stringify({
 `,
   );
   const httpSmoke = JSON.parse(run(process.execPath, ['http-smoke.mjs'], consumer));
-  // The smoke grant holds no sess:answer (ANSWER_SCOPE), so the hosted list is the local one
-  // without sess_read_link and sess_answer: a hosted connection lists them only with that permission. sess_verify needs
-  // no scope, so the hosted list keeps it; the smoke grant holds none of sess_agent's, sess_invoke's
-  // or sess_receipts' scopes.
+  // The smoke grant holds no sess:answer (ANSWER_SCOPE) and no sess:inboxes, so the hosted list is
+  // the local one without sess_read_link, sess_answer and sess_inbox: a hosted connection lists them
+  // only with those permissions. sess_verify needs no scope, so the hosted list keeps it; the smoke
+  // grant holds none of sess_agent's, sess_invoke's or sess_receipts' scopes.
+  const hostedHidden = ['sess_read_link', 'sess_answer', 'sess_inbox'];
   assert(
     httpSmoke.listStatus === 200 &&
       JSON.stringify(httpSmoke.tools) ===
-        JSON.stringify(
-          tools.map((t) => t.name).filter((name) => name !== 'sess_answer' && name !== 'sess_read_link'),
-        ),
+        JSON.stringify(tools.map((t) => t.name).filter((name) => !hostedHidden.includes(name))),
     'HTTP export tools/list drift',
   );
   assert(

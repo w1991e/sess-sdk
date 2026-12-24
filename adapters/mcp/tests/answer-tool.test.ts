@@ -126,9 +126,11 @@ describe('sess_answer on the local server', () => {
 });
 
 describe('sess_answer on a hosted connection', () => {
+  // With the inbox scope, so the six base tools stay listed whole (catalog.test.ts holds the inbox's
+  // own visibility).
   const withScopes = (token: string, scopes: string[]) => ({
     ...PRINCIPALS[token]!,
-    scopes,
+    scopes: [...scopes, 'sess:inboxes'],
   });
 
   async function hosted(
@@ -303,7 +305,7 @@ describe('sess_answer on a hosted connection', () => {
         // installed SDK has checkReceiptFile (0.12.0, the pin; 0.11.0 has none).
         const allowed = TOOL_CATALOG.filter(
           (e) =>
-            (e.listedWith === undefined || scopes.includes(e.listedWith)) &&
+            (e.listedWith === undefined || [...scopes, 'sess:inboxes'].includes(e.listedWith)) &&
             (e.tool.name !== 'sess_verify' || verifyingAvailable()),
         );
         expect(listed.map((t) => t.name)).toEqual(allowed.map((e) => e.tool.name));

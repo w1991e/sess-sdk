@@ -1023,7 +1023,9 @@ describe('sess_verify on a server', () => {
       },
     });
     try {
-      expect(PRINCIPALS['mcp-token-alice']!.scopes).toEqual([SCOPE]);
+      // Changed expectation (inbox visibility): the harness's grant also holds sess:inboxes, which
+      // gives sess_verify nothing; it still holds none of the scopes a listed-with tool needs.
+      expect(PRINCIPALS['mcp-token-alice']!.scopes).toEqual([SCOPE, 'sess:inboxes']);
       const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
       const names = (await client.listTools()).tools.map((t) => t.name);
       expect(names).toContain('sess_verify');

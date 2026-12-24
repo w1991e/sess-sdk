@@ -24,6 +24,7 @@ import { AdapterError, type Diagnostics } from './errors.js';
 import { UNSAFE_KEY_MESSAGE, isUnsafeToolCall } from './guard.js';
 import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } from './operations.js';
 import { SERVER_NAME, buildToolServer, failure } from './server.js';
+import { INBOX_SCOPE } from './tools.js';
 import { grantBinding, sameBinding, type GrantBinding, type HandleStore } from './store.js';
 import { USER_AGENT } from './user-agent.js';
 import { ReceiptVerifier, hostedVerifyBounds, type VerifyBounds } from './verify.js';
@@ -447,6 +448,8 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
         invoking: invokingFor(scope.principal),
         ...(verifier ? { verifier } : {}),
         receipts: receiptsFor(scope.principal),
+        // sess_inbox and sess_response's inbox fields: listed and callable only with INBOX_SCOPE.
+        inboxes: scope.principal.scopes.includes(INBOX_SCOPE),
       });
     },
     {

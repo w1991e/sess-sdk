@@ -472,7 +472,9 @@ describe('sess_agent and sess_invoke: listing', () => {
         authenticate: (request) => {
           if (request.headers.get('authorization') !== 'Bearer mcp-token-alice') return undefined;
           const { sessCredential, ...rest } = PRINCIPALS['mcp-token-alice']!;
-          return { ...rest, scopes, credential: () => sessCredential };
+          // With the inbox scope, so the six base tools stay listed whole (the inbox's own
+          // visibility is catalog.test.ts's 32-combination table).
+          return { ...rest, scopes: [...scopes, 'sess:inboxes'], credential: () => sessCredential };
         },
         createClient: () =>
           (options.operations === false

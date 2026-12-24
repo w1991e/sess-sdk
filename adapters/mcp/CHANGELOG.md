@@ -13,6 +13,10 @@ Tool schemas are `sess-mcp-tools/13` (was `sess-mcp-tools/11`). `sess_agent`'s s
   `sess_invoke` takes `allow_start`, `revoke_start`, `start` and `cancel`. A read sent to a writer,
   or a write sent to a reader, is refused with `INVALID_ARGUMENTS` naming the other tool, before
   anything is sent. There is no alias for the old read shapes.
+- A hosted connection without `sess:inboxes` no longer lists `sess_inbox`, and lists
+  `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`) and
+  without the sentences that name them. A call to either is refused with `NOT_ALLOWED` before
+  anything is read or sent. A local server lists both, as before.
 
 - `sess_agent` now refuses, before anything is sent, a `register`, `update` or `share` that Sess
   would refuse: no origins, the same origin twice or more than 8; a grant lifetime under 60 or

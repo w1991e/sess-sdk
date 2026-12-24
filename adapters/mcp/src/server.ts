@@ -9,6 +9,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { AdapterError, stderrDiagnostics, type Diagnostics } from './errors.js';
 import { UNSAFE_KEY_MESSAGE, isUnsafeToolCall } from './guard.js';
 import {
+  INBOX_PERMISSION_LINE,
   SessMcpAdapter,
   type AdapterOptions,
   type AdapterResult,
@@ -18,10 +19,12 @@ import {
 import {
   ANSWER_TOOL_NAME,
   COMPLETE_RULE,
+  INBOX_SELECTOR_FIELDS,
   NO_ANSWER_LINE,
   REWAIT_RULE,
   TOOL_NAMES,
   listedTools,
+  responseToolWithoutInboxes,
   verifyTool,
   type ToolName,
 } from './tools.js';
@@ -199,6 +202,13 @@ export interface ToolServerOptions {
    * as `agents`; the local server never lists it.
    */
   receipts?: boolean;
+  /**
+   * Whether sess_inbox and sess_response's inbox selector are listed and callable: a hosted
+   * connection only when its grant holds INBOX_SCOPE. Without it sess_inbox is not listed and
+   * sess_response is listed without its inbox fields; a call to sess_inbox, or to sess_response with
+   * any of those fields, is refused NOT_ALLOWED before anything is read or sent. Default false.
+   */
+  inboxes?: boolean;
 }
 
 /**
@@ -215,6 +225,7 @@ export function buildToolServer({
   invoking = false,
   verifier,
   receipts = false,
+  inboxes = false,
 }: ToolServerOptions): Server {
   const server = new Server(
     { name: SERVER_NAME, version: VERSION },
@@ -224,8 +235,16 @@ export function buildToolServer({
   server.setRequestHandler('tools/list', async () => ({
     // From the one catalog (TOOL_CATALOG): sess_answer only where the connection may answer.
     // sess_verify with the sizes this server takes (a hosted connection's are its transport's).
-    tools: listedTools({ answering, agents, invoking, receipts, verifying: await verifying() }).map((tool) =>
-      structuredClone(tool.name === VERIFY_TOOL_NAME && verifier ? verifyTool(verifier.bounds) : tool),
+    // sess_inbox and sess_response's inbox fields only where the connection may use inboxes.
+    tools: listedTools({ answering, agents, invoking, receipts, inboxes, verifying: await verifying() }).map(
+      (tool) =>
+        structuredClone(
+          tool.name === VERIFY_TOOL_NAME && verifier
+            ? verifyTool(verifier.bounds)
+            : tool.name === 'sess_response' && !inboxes
+              ? responseToolWithoutInboxes()
+              : tool,
+        ),
     ) as never,
   }));
   server.setRequestHandler('tools/call', async (request, ctx): Promise<CallToolResult> => {
@@ -254,6 +273,19 @@ export function buildToolServer({
     if (flagged?.delete(ctx.mcpReq.id)) {
       diagnostics('tool_error', { tool: name, code: 'INVALID_ARGUMENTS' });
       return failure(new AdapterError('INVALID_ARGUMENTS', UNSAFE_KEY_MESSAGE));
+    }
+    // Checked before the arguments are read: a connection without INBOX_SCOPE reaches no inbox, by
+    // sess_inbox or by sess_response's inbox fields, and nothing is read or sent.
+    if (
+      !inboxes &&
+      (name === 'sess_inbox' ||
+        (name === 'sess_response' &&
+          typeof raw === 'object' &&
+          raw !== null &&
+          INBOX_SELECTOR_FIELDS.some((field) => Object.hasOwn(raw, field))))
+    ) {
+      diagnostics('tool_error', { tool: name, code: 'NOT_ALLOWED' });
+      return failure(new AdapterError('NOT_ALLOWED', INBOX_PERMISSION_LINE));
     }
     if (isVerify) {
       // No adapter context is opened: no workspace credential, store or lookup is ever involved.
@@ -387,6 +419,11 @@ export type ServerOptions = WithoutDiagnostics<LocalAdapterOptions | ContextAdap
   verifier?: ReceiptVerifier;
   /** Lists and allows sess_receipts (ToolServerOptions.receipts). Default false. */
   receipts?: boolean;
+  /**
+   * Lists and allows sess_inbox and sess_response's inbox fields (ToolServerOptions.inboxes).
+   * Default true: a local server's API key has no scopes, and Sess decides what it may do.
+   */
+  inboxes?: boolean;
 };
 
 export interface SessMcpServer {
@@ -411,6 +448,7 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
     agents = false,
     invoking = false,
     receipts = false,
+    inboxes = true,
     verifier,
     ...adapterOptions
   } = options;
@@ -424,6 +462,7 @@ export function createSessMcpServer(options: ServerOptions): SessMcpServer {
     invoking,
     ...(verifier ? { verifier } : {}),
     receipts,
+    inboxes,
     ...(options.shutdown ? { shutdown: options.shutdown } : {}),
   });
   return { server, adapter, connect: (transport) => server.connect(guardTransport(transport, flagged)) };

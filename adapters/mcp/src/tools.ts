@@ -2242,10 +2242,12 @@ export interface CatalogEntry {
  * from. Adding a tool here changes all of them.
  */
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
-  ...TOOLS.map((tool) => ({
-    tool,
-    scopes: tool.name === 'sess_inbox' ? [INTERACT_SCOPE, INBOX_SCOPE] : [INTERACT_SCOPE],
-  })),
+  // sess_inbox is listed only with INBOX_SCOPE: a connection without it never sees a tool it cannot use.
+  ...TOOLS.map((tool) =>
+    tool.name === 'sess_inbox'
+      ? { tool, scopes: [INTERACT_SCOPE, INBOX_SCOPE], listedWith: INBOX_SCOPE }
+      : { tool, scopes: [INTERACT_SCOPE] },
+  ),
   // Each reader is listed and allowed with its writer's scope: one scope still grants both.
   { tool: READ_LINK_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
   { tool: ANSWER_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
@@ -2270,11 +2272,32 @@ export interface ListingOptions {
   invoking?: boolean;
   /** sess_receipts: RECEIPTS_SCOPE (hosted), reading receipts turned on and the evidence reads. */
   receipts?: boolean;
+  /**
+   * sess_inbox and sess_response's inbox selector: INBOX_SCOPE (hosted). Default true: the local
+   * server's API key has no scopes, and Sess decides there. Without it sess_inbox is not listed and
+   * sess_response is listed without its inbox fields (responseToolWithoutInboxes).
+   */
+  inboxes?: boolean;
+}
+
+/** sess_response's inbox selector fields, hidden and refused where the connection has no INBOX_SCOPE. */
+export const INBOX_SELECTOR_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'] as const;
+
+/**
+ * sess_response as a connection without INBOX_SCOPE lists it: the same tool less the inbox selector
+ * fields, and its description less the inbox sentences (INBOX_READ_RULE), which name them.
+ */
+export function responseToolWithoutInboxes() {
+  const tool = structuredClone(TOOLS.find((t) => t.name === 'sess_response')!);
+  const properties = tool.inputSchema.properties as Record<string, unknown>;
+  for (const field of INBOX_SELECTOR_FIELDS) delete properties[field];
+  return { ...tool, description: tool.description.replace(`${INBOX_READ_RULE} `, '') };
 }
 
 /** The tools a connection lists: every catalog entry, less those it lacks the scope to list. */
 export function listedTools(options: ListingOptions): readonly CatalogEntry['tool'][] {
   const allowed = new Set<string>([
+    ...(options.inboxes === false ? [] : [INBOX_SCOPE]),
     ...(options.answering ? [ANSWER_SCOPE] : []),
     ...(options.agents ? [AGENTS_SCOPE] : []),
     ...(options.invoking ? [INVOKE_SCOPE] : []),

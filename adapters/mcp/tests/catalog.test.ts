@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AGENTS_SCOPE, INVOKE_SCOPE } from '../src/agent-words.js';
 import { ANSWER_SCOPE } from '../src/answer-words.js';
 import { RECEIPTS_SCOPE } from '../src/receipt-words.js';
+import { INBOX_PERMISSION_LINE } from '../src/operations.js';
 import { INBOX_SCOPE, TOOL_CATALOG } from '../src/tools.js';
 import { ReceiptVerifier } from '../src/verify.js';
 import { FakeLink, MemoryAnswerBackend } from './answer-fakes.js';
@@ -53,6 +54,14 @@ async function listed(scopes: string[], off: { receipts?: boolean; verify?: bool
       return undefined;
     },
   });
+  // The inbox operations: any touch is recorded (a call that reaches them would read or send).
+  const inboxes: string[] = [];
+  const inboxTouched = new Proxy({} as Record<string, unknown>, {
+    get: (_t, key) => {
+      if (typeof key === 'string' && key !== 'then') inboxes.push(key);
+      return undefined;
+    },
+  });
   const backend = new MemoryAnswerBackend();
   const link = new FakeLink();
   h = await startHttp({
@@ -73,7 +82,14 @@ async function listed(scopes: string[], off: { receipts?: boolean; verify?: bool
       createLinks: () => link.operations(),
       // Every operation the tools are listed by is present; none is ever called by a listing.
       createClient: () =>
-        ({ sessions: {}, receipts: {}, agents: touched, runs: touched, evidence: touched }) as never,
+        ({
+          sessions: {},
+          receipts: {},
+          agents: touched,
+          runs: touched,
+          evidence: touched,
+          inboxes: inboxTouched,
+        }) as never,
       startOrigin: START_ORIGIN,
       ...(off.receipts ? {} : { receipts: true }),
       // An SDK with checkReceiptFile (0.12.0), or without it (0.11.0).
@@ -87,7 +103,7 @@ async function listed(scopes: string[], off: { receipts?: boolean; verify?: bool
   });
   const client = await modernClient(h.url, 'mcp-token-alice');
   const names = (await client.listTools()).tools.map((t) => t.name);
-  return { client, names, sent, link };
+  return { client, names, sent, link, inboxes };
 }
 
 describe('the hosted catalog: eleven tools, each listed only under its own condition', () => {
@@ -106,7 +122,9 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       'only sess:interact',
       [SCOPE],
       {},
+      // Changed expectation (inbox visibility): sess_inbox is listed only with sess:inboxes.
       [
+        'sess_inbox',
         'sess_read_link',
         'sess_answer',
         'sess_read_agent',
@@ -153,6 +171,63 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
         expect(toolPayload(result).error).toMatchObject({ code: 'NOT_ALLOWED' });
       }
       expect(sent).toEqual([]);
+      expect(link.reads + link.sends + link.keeps).toBe(0);
+    },
+  );
+
+  // Visibility by permission: every one of the 32 combinations of the five optional scopes beside
+  // sess:interact. The exact tool list, sess_response's exact fields, and every hidden tool or field
+  // refused NOT_ALLOWED before dispatch, with nothing read or sent.
+  const OPTIONAL: readonly (readonly [string, readonly string[]])[] = [
+    [INBOX_SCOPE, ['sess_inbox']],
+    [ANSWER_SCOPE, ['sess_read_link', 'sess_answer']],
+    [AGENTS_SCOPE, ['sess_read_agent', 'sess_agent']],
+    [INVOKE_SCOPE, ['sess_read_run', 'sess_invoke']],
+    [RECEIPTS_SCOPE, ['sess_receipts']],
+  ];
+  const RESPONSE_FIELDS = ['handle', 'revision', 'wait_ms', 'cursor', 'recent'];
+  const INBOX_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'];
+  const DENIED_INBOX_CALLS: Record<string, unknown>[] = [
+    { inbox: 'weekly-report' },
+    { list_inboxes: true },
+    { check_names: ['weekly-report'] },
+    { handle: 'not-a-handle', revision: 1, view: 'all' },
+  ];
+  it.each(
+    Array.from({ length: 32 }, (_v, bits) => OPTIONAL.filter((_o, i) => bits & (1 << i))).map((held) => [
+      held.map(([scope]) => scope).join(' + ') || 'only sess:interact',
+      held,
+    ]),
+  )(
+    'with %s, lists exactly its tools and fields, and refuses the rest before dispatch',
+    async (_label, held) => {
+      const families = held as typeof OPTIONAL;
+      const scopes = [SCOPE, ...families.map(([scope]) => scope)];
+      const { client, names, sent, link, inboxes } = await listed(scopes);
+      const allowed = new Set(families.flatMap(([, tools]) => tools));
+      const hidden = OPTIONAL.flatMap(([, tools]) => tools).filter((t) => !allowed.has(t));
+      expect(names).toEqual(ELEVEN.filter((n) => !hidden.includes(n)));
+      const response = (await client.listTools()).tools.find((t) => t.name === 'sess_response')!;
+      const fields = Object.keys(response.inputSchema.properties ?? {}).sort();
+      const withInbox = scopes.includes(INBOX_SCOPE);
+      expect(fields).toEqual([...RESPONSE_FIELDS, ...(withInbox ? INBOX_FIELDS : [])].sort());
+      expect(response.description?.includes('list_inboxes')).toBe(withInbox);
+      for (const tool of hidden) {
+        const result = await client.callTool({ name: tool, arguments: { not_an_argument: true } });
+        expect(result.isError, tool).toBe(true);
+        expect(toolPayload(result).error, tool).toMatchObject({ code: 'NOT_ALLOWED' });
+      }
+      if (!withInbox)
+        for (const args of DENIED_INBOX_CALLS) {
+          const result = await client.callTool({ name: 'sess_response', arguments: args });
+          expect(result.isError).toBe(true);
+          expect(toolPayload(result).error).toMatchObject({
+            code: 'NOT_ALLOWED',
+            message: INBOX_PERMISSION_LINE,
+          });
+        }
+      expect(sent).toEqual([]);
+      expect(inboxes).toEqual([]);
       expect(link.reads + link.sends + link.keeps).toBe(0);
     },
   );

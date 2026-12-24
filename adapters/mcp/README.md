@@ -325,7 +325,9 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `unavailable`. `sess_response` reads one instead of a handle: `inbox` with its name (optional `view`
 `unread` or `all`, and `cursor`) returns one page of `answers`, each verified before it is released;
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
-free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later.
+free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later. A hosted
+connection lists `sess_inbox` and these `sess_response` fields only with `sess:inboxes`; without it,
+a call to either is refused with `NOT_ALLOWED` before anything is read or sent.
 
 Since 0.12.0. To find an exchange or a group
 question from an earlier conversation, `sess_response` takes `recent: true` (optional `cursor`)
