@@ -853,7 +853,9 @@ describe('MCP server', () => {
       sess_answer: 'decfb16d25a65427af0ea9090639d88f938c09fd6211903feb74d26836b750b7',
       sess_read_agent: 'aa42c5cdb2b2274fc8bcbc832579ca75c89b72a6cb634057e5439496cd92a4f1',
       sess_agent: '78277d8fd19349ada0f034fcec631b97eeec6469868b01a4a6374d0aba30d97e',
-      sess_read_run: '5e60791a27d9860f14a525f782f71f929a4d4e440cd3a956ee1938dac57f42fe',
+      // Renewed for its signed title, "See runnable agents and read your runs" (24 December 2026);
+      // was 5e60791a27d9860f….
+      sess_read_run: 'c76c1bb206df7049c07e91c5314537c33b914a61a0a02eb8be106e332ae36862',
       sess_invoke: '99d83afa4852619dbd17dbf3d7f2485b4178055b536806563c5547e06c4b72d2',
       sess_verify: 'a95cb8dd15983129fb6209a5f244e2c26ebf86ae77f2a9dc0b7cd98e3604dbf3',
       sess_receipts: '85595b60bcab2753304d5464e9d99badb43f015b83eeb04e6fbbc2e155ae1c0e',
@@ -955,9 +957,13 @@ describe('MCP server', () => {
     // 590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a, sess_agent's
     // d2afadf5da34a0f4f5ee592d3e40dd16decf270437551f0e8fd10a09a92d236a and sess_invoke's
     // 1caf26037d3262d7da5de8005e3c81cbcd137d430a24065df84ec894e7d5db88.
+    // Changed expectation (signed 24 December 2026): those words are signed as proposed. And two
+    // signed sentences placed: sess_response's "reading marks nothing; a completed exchange counts
+    // toward the plan once, when its answer first reaches you" (was "reading consumes nothing";
+    // before, a93623f2c3951693…), and sess_verify's archival disclosure (before, d7d318d311dc7f11…).
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
-      sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
+      sess_response: 'cb4d5b6db7786fb0da6892377b9af3f8a547750f5c9f6b0cff552e4af22b1a98',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
       sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
       sess_ask: '2f2343057d89e6e7c29077f752491e7d07531280f7d2a5541132c276e03acadf',
@@ -968,7 +974,7 @@ describe('MCP server', () => {
       sess_agent: '55d6a1d64e99cc92605cc1779425238f12f9dcd878cc702ef5b475b3de0584a0',
       sess_read_run: '04e0619db9d0ce7408a8fa9d3b202fa222e2fc58a13bbb53d50609f0958a81d9',
       sess_invoke: '93bac54774bcfb5c72223196887a566398bcc64fea16f4de7127b59d81e27f13',
-      sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
+      sess_verify: '3870dcb5ddc6bedb8a8fb027baf6ab3dd2e581c68b3c811d155791509a6ff115',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
     };
     const descriptions = Object.fromEntries(
@@ -981,7 +987,8 @@ describe('MCP server', () => {
     expect(
       digest(hostedVerify),
       'sess_verify’s hosted description changed: renew its pin only with the signed text',
-    ).toBe('680d07b47348e8976b395a18f8853c85bd97138d63dc50cd4024da9dfe3c1d00');
+      // Renewed for the signed archival disclosure (24 December 2026); was 680d07b47348e897….
+    ).toBe('ddbb3685ff34fb3f5c1775065e5a591384cd362b1b3cf9a7fefc82ca9a71947f');
     // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
     // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
     expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());

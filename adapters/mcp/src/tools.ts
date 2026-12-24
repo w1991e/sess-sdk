@@ -853,7 +853,7 @@ const askFieldsSchema = {
  * They come before CD-07, which stays last.
  */
 export const INBOX_READ_RULE =
-  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading consumes nothing. ' +
+  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks nothing; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
   "Pass list_inboxes to see this workspace's inboxes. " +
   'Before create, pass check_names with up to five names and offer the person one that is free. ' +
   'Never guess an address: use one the person gave you or one Sess returned, character for character.';

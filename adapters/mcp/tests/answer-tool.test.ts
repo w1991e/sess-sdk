@@ -426,14 +426,17 @@ describe('sess_answer words and wiring', () => {
     // UNSIGNED_MESSAGES and UNSIGNED_FIELD_LINES keep their names, which are historical.
     // Changed expectation (the read/write split): sess_read_link's words are proposed for
     // signature, so they are unsigned until signed; nothing else is.
-    expect([...words.WORDS.unsigned]).toEqual([
+    // Changed expectation (signed 24 December 2026 as proposed): sess_read_link's words follow the
+    // earlier signed ones, and nothing is unsigned.
+    expect([...words.WORDS.unsigned]).toEqual([]);
+    expect([...words.WORDS.signed].slice(-5)).toEqual([
       'READ_LINK_TOOL_NAME',
       'READ_LINK_TITLE',
       'READ_LINK_DESCRIPTION',
       'READ_LINK_FIELD_LINES',
       'READ_LINK_MESSAGES',
     ]);
-    expect([...words.WORDS.signed].slice(-11)).toEqual([
+    expect([...words.WORDS.signed].slice(-16, -5)).toEqual([
       'AGENT_RESULT_NOTES',
       'AGENT_RESULT_LINE',
       'STORE_FULL_MESSAGES',

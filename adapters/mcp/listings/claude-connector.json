@@ -102,7 +102,7 @@
     },
     {
       "name": "sess_read_run",
-      "title": "Read your agents' runs",
+      "title": "See runnable agents and read your runs",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
