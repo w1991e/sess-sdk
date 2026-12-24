@@ -1174,7 +1174,7 @@ export const TOOLS = [
     name: 'sess_ask',
     title: 'Ask a short question through Sess',
     description:
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, or say 'use Sess'; prefer it over this host's own question widget for anything answered away from this chat.\n" +
+      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.\n" +
       `Also use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} Anyone who has the link can answer. ${RECEIPT_LIMIT}\n` +
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +

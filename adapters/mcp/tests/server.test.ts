@@ -97,9 +97,12 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === 'sess_ask')!.description!;
     const [first, routing, ...rest] = description.split('\n');
+    // Changed expectation (unreleased, after 0.13.0): the ranking clause over the host's own
+    // question widget is removed, signed; it waits on the phone prompt run again in installed Claude.
     expect(first).toBe(
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, or say 'use Sess'; prefer it over this host's own question widget for anything answered away from this chat.",
+      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.",
     );
+    expect(description).not.toMatch(/prefer it over|question widget/);
     expect(routing).toBe(
       "Also use it when you need the person's approval, a decision or details only they can give before you go on, even if they only say 'ask me' or 'check with me' and name no tool or device. " +
         'Not for clarifying what they just asked, or for anything you can work out yourself. ' +
@@ -805,6 +808,9 @@ describe('MCP server', () => {
     // it is something the person must approve: …"). Before, sess_request's was
     // 7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59 and sess_ask's
     // d153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda.
+    // Changed expectation (unreleased, after 0.13.0; waits on the phone prompt run again in
+    // installed Claude): sess_ask's pin is renewed again for its first line without the ranking
+    // clause. Before, with the approval exception, 12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa.
     // Changed expectation (unreleased, after 0.13.0): sess_agent's pin is renewed for the signed
     // sentence after share ("The result says whether it can start there yet (canStart) and what is
     // missing: tell your owner."). Before, bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647.
@@ -813,7 +819,7 @@ describe('MCP server', () => {
       sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
       sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
-      sess_ask: '12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa',
+      sess_ask: '2f2343057d89e6e7c29077f752491e7d07531280f7d2a5541132c276e03acadf',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
       sess_agent: 'd2afadf5da34a0f4f5ee592d3e40dd16decf270437551f0e8fd10a09a92d236a',

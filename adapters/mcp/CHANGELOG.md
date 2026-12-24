@@ -23,6 +23,9 @@ Tool schemas are `sess-mcp-tools/12` (was `sess-mcp-tools/11`). Only `sess_agent
   put it unchanged in a text component, or stop and ask. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
 - The server instructions now begin by telling the agent to check the tools this connection has.
+- `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
+  widget; it is for answering on a phone or another device, where an in-chat question cannot reach
+  the person, or when they say "use Sess".
 
 ## 0.13.0
 
