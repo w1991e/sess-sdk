@@ -41,7 +41,7 @@ const SIGNED = {
   // finding an exchange again in a new conversation, and one sentence added to the last rule.
   // Proposed at first (copy.proposed.items; the signed bytes were 1674497b…), then signed on
   // 20 December 2026 as quoted, these bytes.
-  // Changed expectation (2026-12-24, founder signed the two sentences for the draft in #179):
+  // Changed expectation (two sentences signed for the draft in #179 on 2026-12-24):
   // distinguish asking another party’s agent from starting the user’s own agent. Previous pin:
   // 2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24. No publication implied.
   'ask-a-person': 'a3de4d6649475dcf8a25db45c6a6f1b5e49e2f9e642c4d8c4919a599e4f01730',
