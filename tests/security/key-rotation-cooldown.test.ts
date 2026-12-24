@@ -141,6 +141,121 @@ describe('an unknown key inside the cooldown: one bounded wait, one shared refre
   });
 });
 
+describe('a failed shared refresh after the wait', () => {
+  const outage = new Error('synthetic key outage');
+  /** The first fetch is the older set; the refresh after the wait fails; later fetches succeed. */
+  function failing() {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(before())
+      .mockRejectedValueOnce(outage)
+      .mockResolvedValue(after());
+    const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
+    return { cache, load };
+  }
+
+  it('every waiting unknown-key caller gets that one failure; exactly one fetch', async () => {
+    const { cache, load } = failing();
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const waiting = Array.from({ length: 6 }, (_, i) =>
+      watch(cache.resolve({ kid: i % 2 ? KID : `never-published-${i}`, issuer })),
+    );
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 2_000);
+    expect(waiting.every((w) => w.done)).toBe(true);
+    for (const w of waiting) {
+      expect(w.value).toBeUndefined();
+      expect(w.error).toBe(outage);
+    }
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a known key during the same window answers at once and is never failed by it', async () => {
+    const { cache, load } = failing();
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const waiting = watch(cache.resolve({ kid: KID, issuer }));
+    const known = watch(cache.resolve({ kid: 'retired-0', issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(known.done).toBe(true);
+    expect(kids(known.value!)).toEqual(['retired-0']);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    expect(waiting.error).toBe(outage);
+    const afterFailure = watch(cache.resolve({ kid: 'retired-0', issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kids(afterFailure.value!)).toEqual(['retired-0']);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('one waiter aborting ends only its own wait', async () => {
+    const { cache, load } = failing();
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const controller = new AbortController();
+    const aborted = watch(cache.resolve({ kid: KID, issuer, signal: controller.signal }));
+    const others = [watch(cache.resolve({ kid: KID, issuer })), watch(cache.resolve({ kid: KID, issuer }))];
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(aborted.error).toMatchObject({ kind: 'aborted' });
+    expect(others.every((w) => !w.done)).toBe(true);
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    for (const w of others) expect(w.error).toBe(outage);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('the failure is not kept as an answer: the next unknown key waits for the next cooldown and tries again', async () => {
+    const { cache, load } = failing();
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const first = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    expect(first.error).toBe(outage);
+    expect(load).toHaveBeenCalledTimes(2);
+    // A caller arriving after the failure, inside its cooldown, is not handed the old failure: it
+    // waits out that cooldown and makes the next single refresh, which here succeeds.
+    await vi.advanceTimersByTimeAsync(4_000);
+    const next = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 4_000 - 1);
+    expect(next.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kids(next.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('through verifyResponse every waiting caller fails as a key resolution failure, never an unknown key', async () => {
+    const f = fixture();
+    let call = 0;
+    const publicGet = vi.fn(async () => {
+      call += 1;
+      if (call === 2) throw new Error('synthetic key outage');
+      return { data: structuredClone(call === 1 ? before() : after()), meta: { status: 200, attempts: 1 } };
+    });
+    const r = createReceiptResource({
+      receiptIssuer: issuer,
+      operationTimeoutMs: 30_000,
+      baseUrl: 'https://api.sess.example',
+      retrieveSession: async () => ({
+        data: structuredClone(f.session),
+        meta: { status: 200, attempts: 1, etag: '"current-1"', workspaceId: workspace },
+      }),
+      retrieveSurface: async () => ({ data: structuredClone(f.surface), meta: { status: 200, attempts: 1 } }),
+      publicGet,
+    } as never);
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    const pending = Array.from({ length: 4 }, () => r.verifyResponse({ sessionId, response: f.response }));
+    const outcomes = Promise.allSettled(pending);
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    for (const o of await outcomes) {
+      expect(o.status).toBe('rejected');
+      expect((o as PromiseRejectedResult).reason).toMatchObject({ code: 'KEY_RESOLUTION_FAILED' });
+    }
+    expect(publicGet).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('through sess.receipts.verifyResponse', () => {
   function resource(sets: ReceiptKeySet[]) {
     const f = fixture();

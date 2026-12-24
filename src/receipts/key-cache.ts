@@ -128,13 +128,18 @@ export class ReceiptKeyCache {
     timeoutMs?: number;
     maxRetries?: number;
   }): Promise<ReceiptKeySet> {
-    const remaining = Math.min(this.#attemptedAt + this.#cooldown - Date.now(), this.#cooldown);
+    const waitedOn = this.#attemptedAt;
+    const remaining = Math.min(waitedOn + this.#cooldown - Date.now(), this.#cooldown);
     if (remaining > 0) await pause(remaining, context.signal);
     const fresh = this.#keys !== undefined && Date.now() - this.#loadedAt < this.#ttl;
     if (fresh && this.#keys?.keys.some((key) => key.kid === context.kid)) return this.#keys;
     if (this.#flight) return this.#join(this.#flight, context.signal);
-    // Another waiter's refresh already ran in this new cooldown: its answer is the answer.
-    if (Date.now() - this.#attemptedAt < this.#cooldown) return this.#coolingDown(fresh);
+    // Another waiter's refresh already ran in this new cooldown: its answer is the answer, and
+    // a refresh that failed fails every caller that waited for it, as it failed the one that ran it.
+    if (Date.now() - this.#attemptedAt < this.#cooldown) {
+      if (this.#attemptedAt !== waitedOn && this.#lastFailure !== undefined) throw this.#lastFailure;
+      return this.#coolingDown(fresh);
+    }
     return this.#join(this.#start(context), context.signal);
   }
 
