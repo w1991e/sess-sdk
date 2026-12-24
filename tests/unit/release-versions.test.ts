@@ -183,9 +183,11 @@ function readmeSinceProblems(readme: string, version: string): string[] {
 // Changed expectation (the 0.12.0 prep): the SDK is 0.12.0 (was 0.11.0), and @sess.si/mcp 0.12.0
 // is released on it; until the SDK's registry transition the root packs 0.12.0 as the prepared
 // successor and every consumer, mcp included, stays on the published pin (0.11.0).
+// Changed expectation (the 0.12.1 prep): the SDK is the patch 0.12.1 (was 0.12.0), prepared as the
+// successor; every consumer stays on the published pin (0.12.0) until its registry transition.
 describe('the 0.12.0 release versions', () => {
-  it('the SDK is 0.12.0, and the root packs it as the prepared successor or as the pin', () => {
-    expect(sdk).toBe('0.12.0');
+  it('the SDK is 0.12.1, and the root packs it as the prepared successor or as the pin', () => {
+    expect(sdk).toBe('0.12.1');
     expect(SDK_VERSION).toBe(sdk);
     expect((next ?? pin).version).toBe(sdk);
   });
