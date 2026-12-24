@@ -90,6 +90,8 @@ class FakeAgentApi {
   log: string[] = [];
   sends: { grant: string; requestId: string; input: string; origin: string }[] = [];
   faults: Partial<Record<'register' | 'issue' | 'start' | 'verify', Fault[]>> = {};
+  /** What Sess says of a shared address's readiness on the next share: set by each test. */
+  readiness: { missing: string[]; can_start: boolean } = { missing: [], can_start: true };
   #n = 0;
 
   #fault(kind: keyof FakeAgentApi['faults']): Fault | undefined {
@@ -196,11 +198,13 @@ class FakeAgentApi {
           ...(settings.ask_again !== undefined ? { ask_again: settings.ask_again as boolean } : {}),
           shared: true,
         };
-        t.sharing.missing = [
-          ...(t.verification.status === 'verified' ? [] : ['verified']),
-          ...(t.enabled ? [] : ['enabled']),
-        ];
-        t.sharing.can_start = t.sharing.missing.length === 0;
+        // A first share names the address and titles it; a fixture without them is not a share Sess
+        // takes, so it fails here rather than passing as one.
+        if (!t.sharing.name || !t.sharing.title)
+          throw new Error('fixture: a first share needs a name and a title');
+        // Readiness is the service's to work out; the fake returns what the test says it is.
+        t.sharing.missing = [...this.readiness.missing];
+        t.sharing.can_start = this.readiness.can_start;
         return structuredClone(t);
       },
       unshare: async (agent) => {
@@ -768,6 +772,8 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       await tools.agent({
         action: 'share',
         agent,
+        name: 'weekend',
+        title: 'Weekend',
         description: 'Plans a weekend.\n\nIt books nothing.',
         attribution: 'Data: open weather records',
         ask_again: true,
@@ -825,16 +831,35 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       const api = new FakeAgentApi();
       const agent = api.addTarget({ verified: false, enabled: false });
       const tools = await connect(await s.open(), api);
-      const waiting = (await tools.agent({ action: 'share', agent, name: 'weekend' })).agent;
-      expect([waiting.shared, waiting.canStart, waiting.missing]).toEqual([
+      // A valid first share, and Sess's readiness as it returns it: all four reasons, in its order.
+      // Changed expectation: the adapter maps what Sess returns; the fake no longer works it out.
+      const ALL_MISSING = ['verified', 'enabled', 'accepts_empty_input', 'sess_site_audience'];
+      api.readiness = { missing: ALL_MISSING, can_start: false };
+      const waiting = (await tools.agent({ action: 'share', agent, name: 'weekend', title: 'Weekend' }))
+        .agent;
+      expect([waiting.shared, waiting.name, waiting.title, waiting.canStart, waiting.missing]).toEqual([
         true,
+        'weekend',
+        'Weekend',
         false,
-        ['verified', 'enabled'],
+        ALL_MISSING,
       ]);
-      await tools.agent({ action: 'verify', agent });
-      await tools.agent({ action: 'update', agent, enabled: true });
-      const ready = (await tools.agent({ action: 'share', agent, name: 'weekend' })).agent;
-      expect([ready.canStart, ready.missing]).toEqual([true, []]);
+      // Each reason on its own, as Sess returns it.
+      for (const reason of ALL_MISSING) {
+        api.readiness = { missing: [reason], can_start: false };
+        const one = (await tools.agent({ action: 'share', agent })).agent;
+        expect([one.canStart, one.missing], reason).toEqual([false, [reason]]);
+      }
+      // Genuinely ready: nothing missing, and Sess says it can start.
+      api.readiness = { missing: [], can_start: true };
+      const ready = (await tools.agent({ action: 'share', agent })).agent;
+      expect([ready.shared, ready.name, ready.title, ready.canStart, ready.missing]).toEqual([
+        true,
+        'weekend',
+        'Weekend',
+        true,
+        [],
+      ]);
     } finally {
       s.cleanup();
     }
