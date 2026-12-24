@@ -345,3 +345,168 @@ describe('through sess.receipts.verifyResponse', () => {
     });
   });
 });
+
+// The cooldown and the key set's freshness are lengths of time. A step of the wall clock, forwards
+// or backwards, during a wait or between calls, changes neither: no refresh is skipped, none is
+// added, no wait is cut short or made longer than the cooldown, and no waiter gets the older set.
+describe('wall-clock steps do not move the cooldown or the freshness window', () => {
+  const step = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+  it.each([
+    ['1 ms', -1],
+    ['a whole cooldown', -COOLDOWN],
+  ])('a step back of %s during the wait: the rotated key is found by one refresh', async (_, by) => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 1);
+    step(by);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pending.error).toBeUndefined();
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a step forward of a whole cooldown during the wait does not end it early or add a refresh', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(3_000);
+    step(COOLDOWN);
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 3_000 - 1);
+    expect(pending.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a step back between two calls does not lengthen the cooldown', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    step(-5_000);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a step forward between two calls does not end the cooldown early', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(2_000);
+    step(COOLDOWN);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 2_000);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a step while the refresh is in flight: one refresh for every waiter, and the next cooldown still holds', async () => {
+    let release!: (set: ReceiptKeySet) => void;
+    const gate = new Promise<ReceiptKeySet>((resolve) => (release = resolve));
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(before())
+      .mockImplementationOnce(() => gate)
+      .mockResolvedValue(after());
+    const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const first = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    expect(load).toHaveBeenCalledTimes(2);
+    step(-COOLDOWN);
+    const joined = watch(cache.resolve({ kid: KID, issuer }));
+    release(after());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kids(first.value!)).toContain(KID);
+    expect(kids(joined.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    const next = watch(cache.resolve({ kid: 'never-published', issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 1);
+    expect(next.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(next.done).toBe(true);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('several waiters with a step back in the middle still share exactly one refresh', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const waiting = [watch(cache.resolve({ kid: KID, issuer }))];
+    await vi.advanceTimersByTimeAsync(2_000);
+    waiting.push(watch(cache.resolve({ kid: KID, issuer })));
+    step(-3_000);
+    waiting.push(watch(cache.resolve({ kid: KID, issuer })));
+    await vi.advanceTimersByTimeAsync(4_000);
+    waiting.push(watch(cache.resolve({ kid: 'never-published', issuer })));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 6_000);
+    expect(waiting.every((w) => w.done && w.error === undefined)).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('an early wake (elapsed time 1 ms short when the timer fires) waits the remainder, then refreshes once', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const fakeNow = performance.now.bind(performance);
+    let lag = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => fakeNow() - lag);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    lag = 1;
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 2_000);
+    expect(pending.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a clock that stops advancing cannot keep a waiter beyond the cooldown: one wait, then one refresh', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const stuck = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => stuck);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 1);
+    expect(pending.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a step forward past the freshness window does not cut it: a known key is answered from the set', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    step(6 * 60_000);
+    const known = watch(cache.resolve({ kid: 'retired-0', issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kids(known.value!)).toEqual(['retired-0']);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a step back does not lengthen the freshness window: once it has elapsed, a known key is read again', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    step(-5 * 60_000);
+    const known = watch(cache.resolve({ kid: 'retired-0', issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(known.done).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

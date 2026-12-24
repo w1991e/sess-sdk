@@ -17,6 +17,16 @@ export interface ReceiptKeyCacheOptions {
   requestTimeoutMs?: number;
 }
 
+/**
+ * Elapsed milliseconds from a clock that never goes backwards. The key set's freshness and the
+ * refresh cooldown are lengths of time, so a step of the wall clock neither lengthens, shortens
+ * nor skips them.
+ */
+const elapsed = (): number => performance.now();
+
+/** At most this many timer waits for one cooldown: the first, and re-waits after an early wake. */
+const MAX_COOLDOWN_WAITS = 3;
+
 /** Waits `ms`; the signal ends the wait at once with the verification's abort error. */
 function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -92,12 +102,12 @@ export class ReceiptKeyCache {
       throw verificationError('ISSUER_MISMATCH', 'The key cache belongs to a different trusted issuer.');
     }
     if (context.signal?.aborted) throw abortError(context.signal);
-    const fresh = this.#keys !== undefined && Date.now() - this.#loadedAt < this.#ttl;
+    const fresh = this.#keys !== undefined && elapsed() - this.#loadedAt < this.#ttl;
     if (fresh && this.#keys?.keys.some((key) => key.kid === context.kid)) return this.#keys;
     if (this.#flight) return this.#join(this.#flight, context.signal);
     // Every unknown key can trigger at most one shared refresh in this cooldown, including
     // failures. Cold-start misses use the initial fetch, never an immediate redundant fetch.
-    if (Date.now() - this.#attemptedAt < this.#cooldown) {
+    if (elapsed() - this.#attemptedAt < this.#cooldown) {
       // A key the fresh set does not hold may have been published since the last fetch (a
       // rotation). Wait out the rest of the cooldown, then look once more: one refresh from the
       // configured source, shared by every waiting caller. A key still absent after it is unknown.
@@ -129,23 +139,35 @@ export class ReceiptKeyCache {
     maxRetries?: number;
   }): Promise<ReceiptKeySet> {
     const waitedOn = this.#attemptedAt;
-    const remaining = Math.min(waitedOn + this.#cooldown - Date.now(), this.#cooldown);
-    if (remaining > 0) await pause(remaining, context.signal);
-    const fresh = this.#keys !== undefined && Date.now() - this.#loadedAt < this.#ttl;
+    // Wait until the cooldown since `waitedOn` has elapsed. A timer that wakes before it has (an
+    // early wake) waits again for the remainder: at most MAX_COOLDOWN_WAITS waits, and never more
+    // than the cooldown in all, whatever the clock reads. A refresh by another caller ends the
+    // waiting.
+    let budget = this.#cooldown;
+    for (let waits = 0; waits < MAX_COOLDOWN_WAITS && budget > 0; waits += 1) {
+      if (this.#attemptedAt !== waitedOn || this.#flight) break;
+      const remaining = Math.min(waitedOn + this.#cooldown - elapsed(), budget);
+      if (remaining <= 0) break;
+      budget -= remaining;
+      await pause(remaining, context.signal);
+    }
+    const fresh = this.#keys !== undefined && elapsed() - this.#loadedAt < this.#ttl;
     if (fresh && this.#keys?.keys.some((key) => key.kid === context.kid)) return this.#keys;
     if (this.#flight) return this.#join(this.#flight, context.signal);
-    // Another waiter's refresh already ran in this new cooldown: its answer is the answer, and
-    // a refresh that failed fails every caller that waited for it, as it failed the one that ran it.
-    if (Date.now() - this.#attemptedAt < this.#cooldown) {
-      if (this.#attemptedAt !== waitedOn && this.#lastFailure !== undefined) throw this.#lastFailure;
+    // Another caller's refresh ran while this one waited: its answer is the answer, and a refresh
+    // that failed fails every caller that waited for it, as it failed the one that ran it.
+    if (this.#attemptedAt > waitedOn) {
+      if (this.#lastFailure !== undefined) throw this.#lastFailure;
       return this.#coolingDown(fresh);
     }
+    // No refresh since the attempt this caller waited on: its wait is over, so it makes the one
+    // refresh, which every caller still waiting joins.
     return this.#join(this.#start(context), context.signal);
   }
 
   #start(options: { timeoutMs?: number; maxRetries?: number }): Flight {
     const controller = new AbortController();
-    this.#attemptedAt = Date.now();
+    this.#attemptedAt = elapsed();
     const timer = setTimeout(
       () => controller.abort(new SessError('timeout', 'Receipt-key retrieval exceeded its deadline.')),
       this.#requestTimeout,
@@ -163,7 +185,7 @@ export class ReceiptKeyCache {
       .then((raw) => {
         const keys = validateKeySet(raw);
         this.#keys = keys;
-        this.#loadedAt = Date.now();
+        this.#loadedAt = elapsed();
         this.#lastFailure = undefined;
         return keys;
       })
