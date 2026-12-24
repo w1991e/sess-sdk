@@ -319,6 +319,9 @@ export const CONNECTED_MESSAGES = {
   /** A start whose outcome is not known. */
   startUnknown:
     'Sess may have accepted the start. Repeat only the identical call on this connection: it checks first and never starts the agent twice. If it is still uncertain, tell your owner and stop.',
+  /** A read at the address whose accepted start has lost its run: only the identical start finds it. */
+  runLost:
+    'Sess accepted the start made from this address, but this server no longer holds its run. Reading sends nothing. To find the run, repeat the identical start on this connection (the same link, revision, action and data): it checks first and never starts the agent twice. If it is still uncertain, tell your owner and stop.',
   /** An accepted start whose run cannot be read now. */
   runUnreachable:
     'Sess accepted the start, but this server could not read its run just now. Repeat the same call in a moment; it never starts the agent twice.',

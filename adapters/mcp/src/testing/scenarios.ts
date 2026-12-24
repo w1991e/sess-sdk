@@ -1091,6 +1091,43 @@ export function answerScenarios(
 
     for (const kind of ['ask', 'address'] as const)
       it(
+        `${kind}: an accepted start whose continuation is gone: a read and a follow-up send nothing; only the identical start asks again, once, and gets the same exchange`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          await engine(store, link).read(link.href);
+          expectAccepted(await engine(store, link).answer(publicArgs(link)), h.savesFiles);
+          const url = new URL(link.href);
+          const key = answerKey(store.binding, linkDigest(url.origin, url.pathname), 1);
+          const saved = (await store.loadIntent(key))!;
+          expect(saved.state).toBe('accepted');
+          // The saved start keeps its acceptance and loses its continuation. Settled (its secret
+          // dropped, where the file is saved) it cannot: the store refuses that record.
+          const lost = { ...saved, updatedAt: new Date(Date.parse(saved.updatedAt) + 1).toISOString() };
+          delete lost.privateLink;
+          if (saved.secret === undefined) {
+            expect(await code(store.updateIntent(lost, saved.updatedAt))).toBe('STATE_STORE_ERROR');
+            return;
+          }
+          await store.updateIntent(lost, saved.updatedAt);
+          expect((await store.loadIntent(key))?.privateLink).toBeUndefined();
+          const starts = link.starts;
+          // A read and a follow-up answer never reach the keep path's resend.
+          expect(await code(engine(store, link).read(link.href))).toBe('OUTCOME_UNKNOWN');
+          expect(await code(engine(store, link).answer({ ...publicArgs(link), revision: 2 }))).toBe(
+            'OUTCOME_UNKNOWN',
+          );
+          expect(link.starts, 'a read and a follow-up send nothing').toBe(starts);
+          // The identical start: the keep path asks again with the identical start, once.
+          expectAccepted(await engine(store, link).answer(publicArgs(link)), h.savesFiles);
+          expect(link.starts).toBe(starts + 1);
+          expect((await store.loadIntent(key))?.privateLink).toBe([...link.children.values()][0]!.href);
+          expect(link.children.size, 'one exchange').toBe(1);
+        }),
+      );
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
         `${kind}: the card and the start carry the public link’s identity; every save in the exchange carries the continuation’s token hash; exactly one identity per save`,
         withHarness(async (h) => {
           const link = new FakePublicLink(kind);
