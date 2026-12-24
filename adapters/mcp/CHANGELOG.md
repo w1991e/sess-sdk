@@ -2,8 +2,6 @@
 
 ## 0.13.0
 
-Prepared, not yet published.
-
 Tool schemas are `sess-mcp-tools/11` (was `sess-mcp-tools/10`). Every input schema is unchanged.
 This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
 

@@ -9,7 +9,7 @@ version.
 
 - `@sess.si/mcp@0.13.0`, tool schema `sess-mcp-tools/11` (the question returned with a recovered
   answer), on `@sess.si/sdk@0.12.0`, is prepared and not yet published (`release.prepared` in
-  `compatibility.json`, dated 2026-12-22). It depends exactly on `@sess.si/sdk@0.12.0`, from the
+  `compatibility.json`, dated 2026-12-23). It depends exactly on `@sess.si/sdk@0.12.0`, from the
   registry, on `@modelcontextprotocol/node@2.1.2` and on `@modelcontextprotocol/server@2.4.0`.
   Until it is published, npm `latest` is `0.12.1`.
 - `@sess.si/mcp@0.12.1`, tool schema `sess-mcp-tools/10` (unchanged), on `@sess.si/sdk@0.12.0`, is
@@ -44,7 +44,7 @@ version.
   0.4.0, 0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The copy packed in the 0.12.1 tarball is the
   snapshot dated at the artifact's preparation (2026-12-21), which records 0.12.1 as prepared and
   not yet published; it stays true of that moment. It now records 0.13.0 as prepared and not yet
-  published (`release.prepared`), as a snapshot dated at the artifact's preparation (2026-12-22).
+  published (`release.prepared`), as a snapshot dated at the artifact's preparation (2026-12-23).
 - The README names `@sess.si/mcp@0.13.0` in every install line; the line is bumped on each release.
   Until 0.13.0 is published, that line does not install.
 

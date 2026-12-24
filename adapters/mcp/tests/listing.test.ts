@@ -204,7 +204,8 @@ describe('listing.json artifacts', () => {
     // Changed expectation (0.13.0 prep, as at the 0.12.1 prep): package.json's version, 0.13.0, is
     // prepared and not on npm yet, and the listing's npm readback is 0.12.1's (published
     // 2026-12-21, mcpName si.sess/sess), so both npm blockers stand until 0.13.0 is published and
-    // read back. The Registry's own latest (0.9.0, read 2026-12-13) is the owner's submission.
+    // read back. The Registry's own latest (0.11.1, read 2026-12-22, with no 0.12.1 entry; this
+    // comment said 0.9.0, the 2026-12-13 read) is the owner's submission.
     expect(text).not.toMatch(/icon URLs/);
     expect(text).toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
     expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.12\.1 on npm declares mcpName si\.sess\/sess;/);

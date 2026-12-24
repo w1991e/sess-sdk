@@ -333,7 +333,7 @@ changes. Only the read of the one the person chooses, with its `handle` and `rev
 A hosted connection lists only its own work: never another user's, workspace's, agent host's or an
 earlier authorization's. A local server lists its profile's, for the same API origin and key.
 
-In 0.13.0, not yet published: when `sess_response` returns an answer (state `answered` or
+Since 0.13.0. When `sess_response` returns an answer (state `answered` or
 `completed`), or `sess_complete` finishes a private exchange, the result carries
 `interaction.question`, the question as it was shown at the answer's own revision: its title,
 description, field labels with the options chosen, and the buttons with the one pressed. It is read
@@ -671,7 +671,7 @@ The adapter is an independent package with its own lockfile. `package.json` alwa
 exact SDK version from the repository's single pin, `release/sdk-candidate.json` (name, version,
 filename, SHA-256, SHA-512). `package-lock.json` is a maintainer file only; npm never ships it to
 consumers. The lock resolves the SDK to the genuine npm registry tarball
-(`https://registry.npmjs.org/@sess.si/sdk/-/sdk-0.6.0.tgz`, dist-tag `latest`) with the pinned
+(`https://registry.npmjs.org/@sess.si/sdk/-/sdk-0.12.0.tgz`, dist-tag `latest`) with the pinned
 integrity, so no local SDK build or pack is needed. `compatibility.json` mirrors the pin;
 `npm run pin:update` at the root keeps both, the lockfile and the dependency in step after a
 deliberate change, and the root `npm run check` fails on drift.

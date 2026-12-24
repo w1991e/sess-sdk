@@ -630,10 +630,10 @@ describe('MCP server', () => {
     // hosted form at the default request body bound (DEFAULT_MAX_BODY_BYTES). Every other
     // description is one constant, listed alike wherever its tool is listed.
     const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-    // Changed expectation (sess-mcp-tools/11, unreleased): sess_response's and
-    // sess_complete's pins are renewed for the PROPOSED, unsigned sentences of question-words.ts
-    // (QUESTION_RULE, COMPLETE_QUESTION_LINE); sess_response's renewed again for the review repair
-    // (the "not_verified" clause and "or its answer"). Renew them again with the signed text. Before them,
+    // Changed expectation (sess-mcp-tools/11, released in 0.13.0): sess_response's and
+    // sess_complete's pins hold the sentences of question-words.ts (QUESTION_RULE,
+    // COMPLETE_QUESTION_LINE) as signed on 22 December 2026, the "not_verified" clause and "or its
+    // answer" included; the signature changed no word, so the pins are unchanged. Before them,
     // sess_response's was 340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034 and
     // sess_complete's fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6.
     // Changed expectation (unreleased): sess_invoke's pin is renewed for the signed start paragraph
