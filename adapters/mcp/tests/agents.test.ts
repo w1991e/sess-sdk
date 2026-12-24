@@ -1547,6 +1547,81 @@ describe.each(STORES)('the readers, %s', (_label, makeStore) => {
   });
 });
 
+// sess_read_run reads only the runs this connection started: another connection of the same
+// workspace, given the same start_id, finds none and sends nothing, while both list the same
+// runnable agents (Sess decides that view, not the connector).
+const TWO_CONNECTIONS: [string, () => { open(which: 'a' | 'b'): Promise<HandleStore>; cleanup(): void }][] = [
+  [
+    'two local profiles',
+    () => {
+      const dir = tempDir();
+      return {
+        open: (which) =>
+          ProfileHandleStore.open(
+            dir.path,
+            which === 'a' ? 'default' : 'second',
+            'https://api.sess.test',
+            'synthetic-owner-key-one',
+          ),
+        cleanup: dir.cleanup,
+      };
+    },
+  ],
+  [
+    'two hosted grants',
+    () => {
+      const backend = new MemoryHandleBackend();
+      const binding = (which: 'a' | 'b') =>
+        grantBinding({
+          origin: 'https://api.sess.test',
+          workspaceId: 'wks_synthetic',
+          principalId: 'usr_alice',
+          clientId: which === 'a' ? 'https://host-one.test/client.json' : 'https://host-two.test/client.json',
+          grantId: which === 'a' ? 'grt_alice_one' : 'grt_alice_two',
+          grantGeneration: 'gen_1',
+        });
+      return { open: async (which) => backend.view(binding(which)), cleanup: () => undefined };
+    },
+  ],
+];
+
+describe.each(TWO_CONNECTIONS)('sess_read_run across two connections, %s', (_label, make) => {
+  it('a run started on one connection is not read on the other, which sends nothing; both list the same runnable agents', async () => {
+    const s = make();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget();
+      const one = await connect(await s.open('a'), api);
+      const two = await connect(await s.open('b'), api);
+      const START = 'weekly-2026-w52-two';
+      await one.call('sess_invoke', { action: 'allow_start', agent });
+      const started = (
+        await one.call('sess_invoke', { action: 'start', agent, start_id: START, input: { week: 52 } })
+      ).run;
+      const before = { sends: api.sends.length, log: [...api.log] };
+      // The other connection, the same start_id: no run of its own, and nothing sent.
+      expect((await two.call('sess_read_run', { action: 'run', start_id: START })).error).toMatchObject({
+        code: 'NOT_FOUND',
+        message: AGENT_MESSAGES.runUnknownStart,
+      });
+      expect({ sends: api.sends.length, log: [...api.log] }).toEqual(before);
+      // The connection that started it reads it.
+      expect((await one.call('sess_read_run', { action: 'run', start_id: START })).run.id).toBe(started.id);
+      // Both list the same runnable agents, as Sess returns them; only allowedUntil, this
+      // connection's own permission to start, differs: the first allowed it, the second did not.
+      const listOne = (await one.call('sess_read_run', { action: 'list' })).agents;
+      const listTwo = (await two.call('sess_read_run', { action: 'list' })).agents;
+      expect(listOne.map((a: { allowedUntil: unknown }) => typeof a.allowedUntil)).toEqual(['string']);
+      expect(listTwo.map((a: { allowedUntil: unknown }) => a.allowedUntil)).toEqual([null]);
+      const without = (list: Record<string, unknown>[]) => list.map(({ allowedUntil: _, ...rest }) => rest);
+      expect(without(listTwo)).toEqual(without(listOne));
+      expect({ sends: api.sends.length, log: [...api.log] }).toEqual(before);
+    } finally {
+      s.cleanup();
+    }
+  });
+});
+
 describe('the readers are built from the reads alone', () => {
   it('agentReader forwards only list, retrieve, runnable and retrieve, even when handed whole clients', async () => {
     const api = new FakeAgentApi();
