@@ -2304,8 +2304,8 @@ export interface ListingOptions {
 export const INBOX_SELECTOR_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'] as const;
 
 /**
- * PROPOSED (unsigned): sess_response's title, and its cursor line, where the connection has no
- * INBOX_SCOPE; the signed ones name inboxes it cannot read.
+ * Signed 24 December 2026, as written: sess_response's title, and its cursor line, where the
+ * connection has no INBOX_SCOPE (the others name inboxes it cannot read).
  */
 export const NO_INBOX_RESPONSE_TITLE = 'Read Sess answers';
 export const NO_INBOX_CURSOR_ARGUMENT =

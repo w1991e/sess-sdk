@@ -73,8 +73,10 @@ const SIGNED = {
   // Changed expectation (signed wording, 24 December 2026): step 5's "pass `next_cursor` as `cursor`
   // for the next page" became "for the next page, set `cursor` to the previous page's
   // `next_cursor`" (was acb0d33e…; the same paging, in words Claude's directory lint does not
-  // misread). The rest of the step is unchanged. These bytes.
-  'keep-an-inbox': 'df4f6110f2b3c45345e8f8906fbda2f85c67b5c4ee9f4cf998b05831b72edb69',
+  // misread). The rest of the step is unchanged.
+  // Changed expectation (signed wording, 24 December 2026): step 5's "Call `sess_response`" became
+  // "First call `sess_response`" (was df4f6110…); the paging sentence is unchanged. These bytes.
+  'keep-an-inbox': 'e1dbc8f4c4078f0b44a1c7028c417d77726e09f97d0a3deca9f0e32f5e3a4470',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).

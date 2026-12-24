@@ -961,6 +961,9 @@ describe('MCP server', () => {
     // signed sentences placed: sess_response's "reading marks nothing; a completed exchange counts
     // toward the plan once, when its answer first reaches you" (was "reading consumes nothing";
     // before, a93623f2c3951693…), and sess_verify's archival disclosure (before, d7d318d311dc7f11…).
+    // Changed expectation (signed 24 December 2026, the second placing): sess_verify's fetch
+    // sentence loses its parenthesis "(a record holds no question or answer)", which is not
+    // guaranteed (local was 3870dcb5ddc6bedb…, hosted ddbb3685ff34fb3f…).
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
       sess_response: 'cb4d5b6db7786fb0da6892377b9af3f8a547750f5c9f6b0cff552e4af22b1a98',
@@ -974,7 +977,7 @@ describe('MCP server', () => {
       sess_agent: '55d6a1d64e99cc92605cc1779425238f12f9dcd878cc702ef5b475b3de0584a0',
       sess_read_run: '04e0619db9d0ce7408a8fa9d3b202fa222e2fc58a13bbb53d50609f0958a81d9',
       sess_invoke: '93bac54774bcfb5c72223196887a566398bcc64fea16f4de7127b59d81e27f13',
-      sess_verify: '3870dcb5ddc6bedb8a8fb027baf6ab3dd2e581c68b3c811d155791509a6ff115',
+      sess_verify: '2699b5fb494f93cdc0094477aab93b2c77b2f8a8e9fe04c46853436c6422fd65',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
     };
     const descriptions = Object.fromEntries(
@@ -988,7 +991,7 @@ describe('MCP server', () => {
       digest(hostedVerify),
       'sess_verify’s hosted description changed: renew its pin only with the signed text',
       // Renewed for the signed archival disclosure (24 December 2026); was 680d07b47348e897….
-    ).toBe('ddbb3685ff34fb3f5c1775065e5a591384cd362b1b3cf9a7fefc82ca9a71947f');
+    ).toBe('f1d7f2e18d82ecc6ac74f246d36a6739123693284f4bed9a51952874bfb503f9');
     // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
     // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
     expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());
