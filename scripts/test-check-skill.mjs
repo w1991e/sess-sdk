@@ -102,7 +102,11 @@ test('each copy in the repository is the generated file', async () => {
   // names @sess.si/sdk@0.11.0 where it named 0.10.1; one line, nothing else. The copy is that file again.
   // Changed (Sess production deploy 51, 22 Dec 2026): the served file's verify command
   // names @sess.si/sdk@0.12.0 where it named 0.11.0; one line, nothing else. The copy is that file again.
-  assert.equal(digestOf(bytes), 'sha256:89dbfe80edc5d0622d7b99ac5c0b6fe9ff86a2b66df92d57f495876f8dbf540d');
+  // Changed (Sess production deploy 52, 24 Dec 2026): the served file's step 2 ends "Never open or
+  // answer a link you created." where it ended "Never open or answer it yourself.", and the line
+  // "This command needs Node.js 22.14 or later." follows its verify command; nothing else. The copy is
+  // that file again.
+  assert.equal(digestOf(bytes), 'sha256:e1977a2d1cfd9860c25a97c2a8e14385d951bfbc154fd9c42a8c9aa8b1b6d896');
   // Added (Sess production deploy 49, 19 Dec 2026): production serves the receiver too, and its
   // discovery index lists this digest.
   const answer = await readFile(skills[1].copy);

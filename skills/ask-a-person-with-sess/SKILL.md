@@ -44,7 +44,7 @@ The `201` response holds `id`, `human_url`, `management_credential` and `action_
 To ask again, send the same call with `Authorization: Bearer <management_credential>`. One trial takes up to 10 Sessions in its first 24 hours, 3 active at a time.
 For more, a person can create a free Sess account at https://app.sess.si/app/sign-in and give the agent an API key.
 
-2. Show `human_url` to the person. They open it on any device and answer. Send it only to them. Never open or answer it yourself.
+2. Show `human_url` to the person. They open it on any device and answer. Send it only to them. Never open or answer a link you created.
 
 Show the link whole, on a line of its own. Where the person cannot tap it, such as a terminal, add a QR code if you can draw one without installing anything.
 
@@ -62,6 +62,8 @@ Any agent can check a Sess receipt with no account and no key, on [Verify](https
 ```sh
 npx @sess.si/sdk@0.12.0 verify receipt.pdf
 ```
+
+This command needs Node.js 22.14 or later.
 
 - The receipt for one answer, in its bundle: `POST https://api.sess.si/v1/receipts/verify`
 - A closing receipt, with the answers' receipts: `POST https://api.sess.si/v1/receipts/verify-closing`
