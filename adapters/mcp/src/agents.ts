@@ -59,9 +59,13 @@ export interface TargetApi {
     name: string | null;
     shared: boolean;
     title: string | null;
+    description: string | null;
+    attribution: string | null;
+    ask_again: boolean;
     can_start: boolean;
     missing: string[];
   };
+  default_expires_in: number | null;
 }
 /** What a connection that may run agents reads of one (Sess's run-only view, or the owner's). */
 export interface RunnableApi {
@@ -168,12 +172,39 @@ export const INVOKE_ACTION_HINTS: Readonly<
 const AGENT_ID = /^tgt_[0-9A-HJKMNP-TV-Z]{26}$/;
 /** A start_id: the caller's own name for one run (never sent to Sess; its record is derived from it). */
 export const START_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
-const HTTPS_ORIGIN = /^https:\/\/[a-z0-9.-]{1,253}(?::[0-9]{1,5})?$/;
+/**
+ * Sess's bounds for register, update and share, exactly as its contract states them
+ * (contract/openapi.json: TargetRegisterRequest, TargetUpdateRequest, TargetSharingRequest, and
+ * TargetResponse's `sharing` for the description's and attribution's lengths in characters). The
+ * tool's input schema and parseAgentArgs read them from here; tests/agents-contract.test.ts fails
+ * when they and the contract disagree.
+ */
+export const AGENT_CONTRACT = Object.freeze({
+  capabilityName: '^[a-z][a-z0-9_.-]{0,63}$',
+  capabilityVersion: '^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$',
+  audience:
+    '^https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[0-9]{1,5})?$',
+  audienceLength: 300,
+  audiences: { min: 1, max: 8 },
+  lifetimeSeconds: { min: 60, max: 86_400 },
+  maxConcurrent: { min: 1, max: 100 },
+  maxStartsPerDay: { min: 1, max: 100_000 },
+  shareName: '^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$',
+  shareNameLength: 40,
+  /** In characters (code points), as Sess counts them. */
+  title: 60,
+  description: 500,
+  attribution: 200,
+});
+const CAPABILITY_NAME = new RegExp(AGENT_CONTRACT.capabilityName);
+const CAPABILITY_VERSION = new RegExp(AGENT_CONTRACT.capabilityVersion);
+const HTTPS_ORIGIN = new RegExp(AGENT_CONTRACT.audience);
+const SHARE_NAME = new RegExp(AGENT_CONTRACT.shareName);
 export const AGENT_LIMITS = Object.freeze({
   argumentBytes: 16 * 1024,
   /** Sess's start input limit (4 KiB of canonical JSON). */
   inputBytes: 4096,
-  audiences: 10,
+  audiences: AGENT_CONTRACT.audiences.max,
   endpoint: 2048,
 });
 
@@ -212,10 +243,16 @@ function capabilityArg(value: JsonValue | undefined): JsonObject {
   const c = objectArg(value, 'capability');
   for (const key of Object.keys(c))
     if (!['name', 'version', 'input_schema'].includes(key)) invalid(`capability.${key}`, 'is not allowed');
-  if (typeof c.name !== 'string' || c.name.length < 1 || c.name.length > 64)
-    invalid('capability.name', 'must be 1 to 64 characters');
-  if (typeof c.version !== 'string' || c.version.length < 1 || c.version.length > 32)
-    invalid('capability.version', 'must be 1 to 32 characters');
+  if (typeof c.name !== 'string' || !CAPABILITY_NAME.test(c.name))
+    invalid(
+      'capability.name',
+      'must be 1 to 64 lower-case letters, digits, _, . or -, starting with a letter',
+    );
+  if (typeof c.version !== 'string' || !CAPABILITY_VERSION.test(c.version))
+    invalid(
+      'capability.version',
+      'must be 1 to 32 letters, digits, ., + or -, starting with a letter or digit',
+    );
   objectArg(c.input_schema, 'capability.input_schema');
   return c;
 }
@@ -224,28 +261,41 @@ function grantArg(value: JsonValue | undefined): JsonObject {
   for (const key of Object.keys(g))
     if (!['audiences', 'lifetime_seconds'].includes(key)) invalid(`grant.${key}`, 'is not allowed');
   const audiences = g.audiences;
-  if (!Array.isArray(audiences) || audiences.length > AGENT_LIMITS.audiences)
-    invalid('grant.audiences', `must list at most ${AGENT_LIMITS.audiences} origins`);
+  const { min, max } = AGENT_CONTRACT.audiences;
+  if (!Array.isArray(audiences) || audiences.length < min || audiences.length > max)
+    invalid('grant.audiences', `must list ${min} to ${max} origins`);
   audiences.forEach((o, i) => {
-    if (typeof o !== 'string' || o.length > 300 || !HTTPS_ORIGIN.test(o))
+    if (typeof o !== 'string' || o.length > AGENT_CONTRACT.audienceLength || !HTTPS_ORIGIN.test(o))
       invalid(`grant.audiences[${i}]`, 'must be an exact https origin, with no path');
+    if (audiences.indexOf(o) !== i) invalid(`grant.audiences[${i}]`, 'is listed twice');
   });
-  if (!Number.isSafeInteger(g.lifetime_seconds) || (g.lifetime_seconds as number) < 1)
-    invalid('grant.lifetime_seconds', 'must be a positive integer');
+  inRange(g.lifetime_seconds, 'grant.lifetime_seconds', AGENT_CONTRACT.lifetimeSeconds);
   return g;
+}
+function inRange(
+  value: JsonValue | undefined,
+  path: string,
+  { min, max }: { min: number; max: number },
+): void {
+  if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > max)
+    invalid(path, `must be a whole number from ${min} to ${max}`);
 }
 function budgetArg(value: JsonValue | undefined): JsonObject {
   const b = objectArg(value, 'budget');
   for (const key of Object.keys(b))
     if (!['max_concurrent', 'max_starts_per_day'].includes(key)) invalid(`budget.${key}`, 'is not allowed');
-  for (const key of ['max_concurrent', 'max_starts_per_day'])
-    if (!Number.isSafeInteger(b[key]) || (b[key] as number) < 1)
-      invalid(`budget.${key}`, 'must be a positive integer');
+  inRange(b.max_concurrent, 'budget.max_concurrent', AGENT_CONTRACT.maxConcurrent);
+  inRange(b.max_starts_per_day, 'budget.max_starts_per_day', AGENT_CONTRACT.maxStartsPerDay);
   return b;
 }
-function optionalText(a: JsonObject, key: string, max: number): void {
+/** Text of at most `max` characters, or null. `codePoints`: counted in characters, as Sess counts. */
+function optionalText(a: JsonObject, key: string, max: number, codePoints = false): void {
   const v = a[key];
-  if (v !== undefined && v !== null && (typeof v !== 'string' || v.length > max))
+  if (
+    v !== undefined &&
+    v !== null &&
+    (typeof v !== 'string' || (codePoints ? [...v].length : v.length) > max)
+  )
     invalid(key, `must be text of at most ${max} characters, or null`);
 }
 
@@ -323,10 +373,20 @@ export function parseAgentArgs(raw: unknown): AgentArgs {
     case 'share': {
       only(a, action, ['agent', ...SHARE_KEYS]);
       const agent = agentId(need(a, 'agent', action));
-      optionalText(a, 'name', 64);
-      optionalText(a, 'title', 60);
-      optionalText(a, 'description', 500);
-      optionalText(a, 'attribution', 200);
+      if (
+        a.name !== undefined &&
+        a.name !== null &&
+        (typeof a.name !== 'string' ||
+          a.name.length > AGENT_CONTRACT.shareNameLength ||
+          !SHARE_NAME.test(a.name))
+      )
+        invalid(
+          'name',
+          `must be at most ${AGENT_CONTRACT.shareNameLength} characters: letters and digits, with single hyphens between them, starting with a letter; or null`,
+        );
+      optionalText(a, 'title', AGENT_CONTRACT.title, true);
+      optionalText(a, 'description', AGENT_CONTRACT.description, true);
+      optionalText(a, 'attribution', AGENT_CONTRACT.attribution, true);
       if (a.ask_again !== undefined && typeof a.ask_again !== 'boolean')
         invalid('ask_again', 'must be a boolean');
       const settings: JsonObject = {};
@@ -402,6 +462,11 @@ export interface AgentDetailView extends AgentSummaryView {
   budget: { maxConcurrent: number; maxStartsPerDay: number };
   started: number;
   completed: number;
+  /** The address's own words and setting, and the link lifetime suggested to each run, as Sess names them. */
+  description: string | null;
+  attribution: string | null;
+  ask_again: boolean;
+  default_expires_in: number | null;
   verification: {
     status: 'pending' | 'verified';
     verifiedAt: string | null;
@@ -470,6 +535,16 @@ function detailOf(t: TargetApi, now: number): AgentDetailView {
   } catch {
     throw protocolFault();
   }
+  // Read back as Sess returned them, never made up: a reply without them is not Sess's.
+  const { description, attribution, ask_again } = t.sharing;
+  const expiresIn = t.default_expires_in;
+  if (
+    (description !== null && typeof description !== 'string') ||
+    (attribution !== null && typeof attribution !== 'string') ||
+    typeof ask_again !== 'boolean' ||
+    (expiresIn !== null && !Number.isSafeInteger(expiresIn))
+  )
+    throw protocolFault();
   return {
     ...summaryOf(t),
     site,
@@ -480,6 +555,10 @@ function detailOf(t: TargetApi, now: number): AgentDetailView {
     budget: { maxConcurrent: t.budget.max_concurrent, maxStartsPerDay: t.budget.max_starts_per_day },
     started: t.counts.started,
     completed: t.counts.completed,
+    description,
+    attribution,
+    ask_again,
+    default_expires_in: expiresIn,
     verification: {
       status: t.verification.status,
       verifiedAt: t.verification.verified_at,

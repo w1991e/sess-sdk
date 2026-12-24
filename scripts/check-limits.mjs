@@ -105,7 +105,10 @@ const FILES = {
         S`"The title can be at most (\d+)\s+characters\. Keep it to a short heading, about (\d+)\."`,
         ['title', 'titleGuide'],
       ],
-      [S`the limit is (\d+)\. Shorten it to at most (\d+) characters\.",`, ['fieldLabel', 'fieldLabel']],
+      [
+        S`the limit is (\d+)\. Shorten it to at most (\d+) characters\. If it is something the person must approve`,
+        ['fieldLabel', 'fieldLabel'],
+      ],
       [S`"limit": (\d+),\s+"length": 52`, ['fieldLabel']],
     ],
     other: [S`at most 45 seconds`, S`at most once per`],

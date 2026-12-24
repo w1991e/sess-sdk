@@ -33,7 +33,7 @@ import {
   INVOKE_TITLE,
   INVOKE_TOOL_NAME,
 } from './agent-words.js';
-import { AGENT_ACTIONS, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
+import { AGENT_ACTIONS, AGENT_CONTRACT, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
 import {
   VERIFY_FIELD_LINES as VF,
   VERIFY_TITLE,
@@ -127,8 +127,16 @@ const RATING_LINE = [
  * `interaction.response_unavailable` (the same values but `too_large`). sess_response's and sess_complete's descriptions gain their
  * sentences. Every input schema, sess_response's `recent` and the other tools are unchanged except
  * for the version their meta names.
+ * sess-mcp-tools/12 (unreleased): sess_agent only. Its input schema takes Sess's contract bounds
+ * for register, update and share (AGENT_CONTRACT: one to eight distinct origins, a grant lifetime
+ * of 60 to 86,400 seconds, 1 to 100 runs at once and 1 to 100,000 a day, the capability's name and
+ * version patterns, the share name's pattern and length, and a description and attribution counted
+ * in characters), and its argument lines for default_expires_in, description, attribution,
+ * ask_again, enabled and grant. Its one-agent result (status and every action that returns one
+ * agent) gains `description`, `attribution`, `ask_again` and `default_expires_in`, as Sess names
+ * them; list is unchanged. The other tools change only by the version their meta names.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/11';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/12';
 
 /** sess_complete's description: the signed private sentences, the question's line, the group paragraph. */
 export const COMPLETE_TOOL_DESCRIPTION = `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`;
@@ -209,7 +217,7 @@ export const TEXT_DOCS = {
 
 /** What a model needs to fix a refused value in one try. */
 const TOO_LONG =
-  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.';
+  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
 
 /**
  * The rule after an answer, verbatim in the server instructions and the sess_response description.
@@ -1160,7 +1168,7 @@ export const TOOLS = [
     name: 'sess_ask',
     title: 'Ask a short question through Sess',
     description:
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, or say 'use Sess'; prefer it over this host's own question widget for anything answered away from this chat.\n" +
+      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.\n" +
       `Also use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} Anyone who has the link can answer. ${RECEIPT_LIMIT}\n` +
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +
@@ -1520,10 +1528,19 @@ const agentDetailSchema = {
     'budget',
     'started',
     'completed',
+    'description',
+    'attribution',
+    'ask_again',
+    'default_expires_in',
     'verification',
   ],
   properties: {
     ...agentSummarySchema.properties,
+    // The four settings as Sess names them, read back as it returned them.
+    description: { type: ['string', 'null'] },
+    attribution: { type: ['string', 'null'] },
+    ask_again: { type: 'boolean' },
+    default_expires_in: { type: ['integer', 'null'] },
     site: { type: 'string', description: "The origin of the agent's endpoint." },
     version: { type: 'integer', minimum: 1 },
     capability: capabilitySchema,
@@ -1687,19 +1704,37 @@ export const AGENT_TOOL = {
       action: { enum: [...AGENT_ACTIONS], description: AF.agentAction },
       agent: agentIdSchema,
       endpoint: { type: 'string', maxLength: AGENT_LIMITS.endpoint, description: AF.endpoint },
-      capability: { ...capabilitySchema, description: AF.capability },
+      capability: {
+        ...capabilitySchema,
+        properties: {
+          ...capabilitySchema.properties,
+          name: { type: 'string', pattern: AGENT_CONTRACT.capabilityName },
+          version: { type: 'string', pattern: AGENT_CONTRACT.capabilityVersion },
+        },
+        description: AF.capability,
+      },
       grant: {
         type: 'object',
         additionalProperties: false,
         required: ['audiences', 'lifetime_seconds'],
-        description: AF.audiences,
+        description: AF.grant,
         properties: {
           audiences: {
             type: 'array',
-            maxItems: AGENT_LIMITS.audiences,
-            items: { type: 'string', maxLength: 300 },
+            minItems: AGENT_CONTRACT.audiences.min,
+            maxItems: AGENT_CONTRACT.audiences.max,
+            uniqueItems: true,
+            items: {
+              type: 'string',
+              pattern: AGENT_CONTRACT.audience,
+              maxLength: AGENT_CONTRACT.audienceLength,
+            },
           },
-          lifetime_seconds: { type: 'integer', minimum: 1 },
+          lifetime_seconds: {
+            type: 'integer',
+            minimum: AGENT_CONTRACT.lifetimeSeconds.min,
+            maximum: AGENT_CONTRACT.lifetimeSeconds.max,
+          },
         },
       },
       budget: {
@@ -1708,17 +1743,31 @@ export const AGENT_TOOL = {
         required: ['max_concurrent', 'max_starts_per_day'],
         description: AF.budget,
         properties: {
-          max_concurrent: { type: 'integer', minimum: 1 },
-          max_starts_per_day: { type: 'integer', minimum: 1 },
+          max_concurrent: {
+            type: 'integer',
+            minimum: AGENT_CONTRACT.maxConcurrent.min,
+            maximum: AGENT_CONTRACT.maxConcurrent.max,
+          },
+          max_starts_per_day: {
+            type: 'integer',
+            minimum: AGENT_CONTRACT.maxStartsPerDay.min,
+            maximum: AGENT_CONTRACT.maxStartsPerDay.max,
+          },
         },
       },
       enabled: { type: 'boolean', description: AF.enabled },
-      default_expires_in: { type: ['integer', 'null'] },
-      name: { ...nullableText(64), description: AF.name },
-      title: { ...nullableText(60), description: AF.title },
-      description: nullableText(500),
-      attribution: nullableText(200),
-      ask_again: { type: 'boolean' },
+      default_expires_in: { type: ['integer', 'null'], description: AF.defaultExpiresIn },
+      name: {
+        type: ['string', 'null'],
+        pattern: AGENT_CONTRACT.shareName,
+        maxLength: AGENT_CONTRACT.shareNameLength,
+        description: AF.name,
+      },
+      // JSON Schema counts maxLength in characters (code points), as Sess counts these three.
+      title: { ...nullableText(AGENT_CONTRACT.title), description: AF.title },
+      description: { ...nullableText(AGENT_CONTRACT.description), description: AF.description },
+      attribution: { ...nullableText(AGENT_CONTRACT.attribution), description: AF.attribution },
+      ask_again: { type: 'boolean', description: AF.askAgain },
     },
   },
   outputSchema: agentResultSchema,

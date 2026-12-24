@@ -783,6 +783,10 @@ export class LinkAnswering {
       throw new AdapterError('OUTCOME_UNKNOWN', C.startUnknown, true);
     }
     if (start.privateLink !== undefined) return this.#continuation(start.privateLink);
+    // Nothing but the identical start recovers a lost run (`#recoverRun`): it took its own route at
+    // the top. A read, another action or another revision is refused here before anything is sent.
+    // Not retryable, so a host does not repeat it on its own: only the identical start finds the run.
+    if (start.run === undefined) throw new AdapterError('OUTCOME_UNKNOWN', C.runLost, false);
     this.#contexts.set(start, { publicLink: publicLinkIdentity(new URL(given.href).pathname) });
     const run = await this.#exchange(link.href, start, signal);
     if (run.state === 'unavailable') throw new AdapterError('SESS_UNAVAILABLE', C.runUnreachable, true);

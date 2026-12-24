@@ -26,7 +26,7 @@ export const AGENT_DESCRIPTION = [
   'list shows every agent; status shows one, with what it still needs. register adds one; it stays private and cannot be started until verified. ' +
     "verify checks that your owner controls the agent's site: first publish the document status shows at its address, then call verify. " +
     'Verification lasts 30 days. When it lapses the agent cannot be started until it is verified again: keep the document published and call verify. Nothing renews it for you.',
-  "update changes an agent's settings. share puts the agent at a public address anyone can start it from: an address that starts the running agent, unlike an inbox, which collects requests to read later. unshare takes it down at once. " +
+  "update changes an agent's settings. share puts the agent at a public address anyone can start it from: an address that starts the running agent, unlike an inbox, which collects requests to read later. The result says whether it can start there yet (canStart) and what is missing: tell your owner. unshare takes it down at once. " +
     'Share, unshare and every change only when your owner asks for it.',
   'To start an agent privately, use sess_invoke. To collect requests for someone to read later, use an inbox (sess_inbox).',
   'Never ask for an API key: this tool uses this connection only.',
@@ -56,12 +56,20 @@ export const AGENT_FIELD_LINES = {
   endpoint: "With register: the agent's HTTPS endpoint Sess sends runs to.",
   capability:
     'With register or update: what the agent does (name and version) and the JSON Schema of the input it takes.',
-  audiences:
-    'With register or update: the exact origins allowed to start the agent (https://host). Change them only when your owner asks.',
-  enabled: 'With update: false turns the agent off; nothing starts it until it is on again.',
+  grant:
+    'With register or update: the exact origins allowed to start the agent (https://host) and, in lifetime_seconds, how long each allow_start lasts. Change them only when your owner asks.',
+  enabled: 'With register or update: false turns the agent off; nothing starts it until it is on again.',
   budget: 'With register or update: how many runs at once, and per day.',
+  defaultExpiresIn:
+    "Advanced. With register or update: how long, in whole seconds, each link the agent makes during a run should stay open: from 30 up to the plan's link lifetime. Sess passes it to the agent with each run as a suggestion and does not enforce it. With register, leave it out to use the plan's lifetime; with update, null clears it.",
   name: 'With share: the public name of the address, the last part of it.',
   title: 'With share: the heading people see at the address.',
+  description:
+    "With share: what the agent does, in plain text, shown at the address as your owner's words. Use theirs, or show them yours before you share. At most 500 characters and 4 paragraphs separated by blank lines; never markup. Leave it out to keep what is there; null clears it.",
+  attribution:
+    'With share: one line of plain text, at most 200 characters, naming the data sources the agent uses; people see it at the address. Leave it out to keep what is there; null clears it.',
+  askAgain:
+    'With share: true lets someone who started the agent at the address start it again once their run has finished: a new run that carries nothing over. Off unless set; leave it out to keep what is there.',
   startId:
     'With start, run or cancel: your ID for this run, 16 to 64 letters, digits, - or _. A new one for each new run; the same one to repeat or read it.',
   input: "With start: the agent's input, valid against its input schema.",

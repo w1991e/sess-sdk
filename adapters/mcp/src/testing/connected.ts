@@ -498,6 +498,60 @@ export function connectedScenarios(
     );
 
     it(
+      'an accepted start whose saved run is gone: a read sends nothing and says only the identical start finds the run; the identical start recovers the one run; later reads send nothing',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        expect(asStart(await engine(store, address).answer(startArgs(address))).outcome).toBe('accepted');
+        expect(address.starts).toBe(1);
+        // The saved start keeps its acceptance and loses its run and continuation.
+        const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(address.href).pathname), 3);
+        const saved = await store.loadIntent(key);
+        expect(saved?.state).toBe('accepted');
+        expect(saved?.run).toBeDefined();
+        const lost = { ...saved! };
+        delete lost.run;
+        delete lost.privateLink;
+        lost.updatedAt = new Date(Date.parse(saved!.updatedAt) + 1).toISOString();
+        await store.updateIntent(lost, saved!.updatedAt);
+        expect((await store.loadIntent(key))?.run).toBeUndefined();
+        // A read sends nothing.
+        const read = await failure(engine(store, address).read(address.href));
+        expect([read.code, read.message, read.retryable]).toEqual([
+          'OUTCOME_UNKNOWN',
+          CONNECTED_MESSAGES.runLost,
+          false,
+        ]);
+        expect(address.starts, 'a read sends nothing').toBe(1);
+        // Nor does any call but the identical start: another action, another revision, or the
+        // original start with changed data. Each is refused and sends nothing.
+        for (const [label, args] of [
+          ['another action', { ...startArgs(address), action: 'other' }],
+          ['another revision', startArgs(address, { revision: address.revision + 1 })],
+          ['changed data', startArgs(address, { data: { changed: true } })],
+        ] as const) {
+          const refused = await failure(engine(store, address).answer(args));
+          expect(refused.code, label).not.toBe(undefined);
+          expect(address.starts, `${label} sends nothing`).toBe(1);
+        }
+        expect(
+          (await failure(engine(store, address).answer({ ...startArgs(address), action: 'other' }))).message,
+          'another action is told only the identical start finds the run',
+        ).toBe(CONNECTED_MESSAGES.runLost);
+        // The identical start recovers the one run.
+        expect(asStart(await engine(store, address).answer(startArgs(address))).outcome).toBe('accepted');
+        expect(address.starts, 'the identical start, once').toBe(2);
+        expect(address.runs.size, 'one run').toBe(1);
+        expect((await store.loadIntent(key))?.run?.invocationId).toBe([...address.runs.values()][0]!.id);
+        // Later reads send nothing.
+        expect(asRun(await engine(store, address).read(address.href)).state).toBe('pending');
+        expect(asRun(await engine(store, address).read(address.href)).state).toBe('pending');
+        expect(address.starts, 'nothing more sent').toBe(2);
+      }),
+    );
+
+    it(
       'a reply that is no start’s (no run, or a link beside it) is not acceptance: unknown, then resolved by the identical call',
       withHarness(async (h) => {
         for (const reply of ['no_run', 'with_link'] as const) {

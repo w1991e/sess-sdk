@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { stderrDiagnostics } from '../src/errors.js';
+import { APPROVE_UNCHANGED, fallbackLabelMessage, lengthMessage, stderrDiagnostics } from '../src/errors.js';
 import { createSessMcpServer } from '../src/server.js';
 import {
   TOOLS,
@@ -16,7 +16,7 @@ import {
 } from '../src/tools.js';
 import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
 import { hostedVerifyBounds } from '../src/verify.js';
-import { ASK_LIMITS } from '../src/validate.js';
+import { ASK_LIMITS, TEXT_LIMITS } from '../src/validate.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir } from './helpers.js';
 
 let dir: ReturnType<typeof tempDir>;
@@ -58,8 +58,8 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      // Changed expectation: sess-mcp-tools/11.
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/11');
+      // Changed expectation: sess-mcp-tools/12.
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/12');
       expect(tool.outputSchema).toBeDefined();
       expect(Object.keys(tool.inputSchema.properties ?? {})).not.toEqual(
         expect.arrayContaining(['api_key', 'origin', 'session_id', 'workspace_id']),
@@ -92,9 +92,12 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === 'sess_ask')!.description!;
     const [first, routing, ...rest] = description.split('\n');
+    // Changed expectation (unreleased, after 0.13.0): the ranking clause over the host's own
+    // question widget is removed, signed; it waits on the phone prompt run again in installed Claude.
     expect(first).toBe(
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, or say 'use Sess'; prefer it over this host's own question widget for anything answered away from this chat.",
+      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.",
     );
+    expect(description).not.toMatch(/prefer it over|question widget/);
     expect(routing).toBe(
       "Also use it when you need the person's approval, a decision or details only they can give before you go on, even if they only say 'ask me' or 'check with me' and name no tool or device. " +
         'Not for clarifying what they just asked, or for anything you can work out yourself. ' +
@@ -184,6 +187,50 @@ describe('MCP server', () => {
 
   const UNBOUNDED =
     /poll (until|forever|repeatedly|indefinitely)|keep (calling|polling)|without limit|as many times|poll in a loop/i;
+
+  it('opens the server instructions with the signed sentence that sends the agent to the tools this connection has', async () => {
+    const { client } = await connect(new FakeSess());
+    expect(client.getInstructions()!).toMatch(
+      /^Check the tools available on this connection before you ask a person or group, manage an inbox, read or answer a Sess link, work with receipts or run your owner's agent\. Sess lets a person answer a structured form on any device\. /,
+    );
+  });
+
+  it('keeps the shorten rule’s approval exception in its four places: the instructions, the form and question descriptions, and both length messages', async () => {
+    const fake = new FakeSess();
+    const { client } = await connect(fake);
+    expect(client.getInstructions()!).toContain(
+      'Keep the form short: a title of about 40 characters, buttons of 1-3 words. A value over its limit is refused with its field, the limit and the fix; shorten it and call again, unless it is something the person must approve: show that unchanged in a text component, or stop and ask. This server cannot wake you up after your turn ends.',
+    );
+    const tooLong =
+      'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
+    const { tools } = await client.listTools();
+    for (const name of ['sess_request', 'sess_ask'])
+      expect(tools.find((t) => t.name === name)!.description, name).toContain(tooLong);
+    // The 4,000 it names is the text component's limit.
+    expect(TEXT_LIMITS.text).toBe(4000);
+    const approve =
+      'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+    expect(APPROVE_UNCHANGED).toBe(approve);
+    expect(lengthMessage('/fields/0/label', 40, 52)).toBe(
+      `/fields/0/label is 52 characters; the limit is 40. Shorten it to at most 40 characters. ${approve}`,
+    );
+    expect(fallbackLabelMessage('/fields/0/options/0', 30, 31)).toBe(
+      `/fields/0/options/0 is 31 characters and has no option label, so it is shown as its label; the limit is 30. Give it an option label of at most 30 characters, or shorten it. ${approve}`,
+    );
+    // As a refusal reaches the agent, before anything is sent.
+    const refused = await client.callTool({
+      name: 'sess_request',
+      arguments: {
+        interaction: {
+          ...ROUND_1,
+          actions: [{ id: 'submit', label: 'x'.repeat(TEXT_LIMITS.actionLabel + 1), intent: 'submit' }],
+        },
+      },
+    });
+    expect(refused.isError).toBe(true);
+    expect((refused.content as any)[0].text).toContain(approve);
+    expect(fake.calls).toHaveLength(0);
+  });
 
   it('names the re-wait and its limit in the server instructions and the sess_response description (F-LT-4)', async () => {
     const { client } = await connect(new FakeSess());
@@ -359,6 +406,20 @@ describe('MCP server', () => {
         },
       } as T;
     };
+    // And they stand for the shorten rule's approval exception (a signed agent-facing line) in the
+    // form's description inside sess_request's and sess_publish's input schemas: "Shorten that
+    // value and call again." gained "unless it is something the person must approve: …" and
+    // nothing else changed. The hashes are taken with the sentence it had when pinned; the new
+    // sentence is asserted just after.
+    const TOO_LONG =
+      'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
+    const PINNED_TOO_LONG =
+      'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.';
+    for (const name of ['sess_request', 'sess_publish'])
+      expect(
+        (TOOLS.find((t) => t.name === name)!.inputSchema.properties as any).interaction.description,
+        name,
+      ).toContain(TOO_LONG);
     const askRespondents = TOOLS.find((t) => t.name === 'sess_ask')!.inputSchema.properties.respondents;
     expect(askRespondents.description).toBe(
       'Advanced: one link that many people can answer, each on their own page. Leave it out to ask one person. ' +
@@ -444,22 +505,94 @@ describe('MCP server', () => {
         },
       } as T;
     };
+    // sess_agent's contract bounds and one-agent settings (sess-mcp-tools/12): its input schema as it
+    // was before them (the earlier argument lines, no contract bounds) and its one-agent result
+    // without `description`, `attribution`, `ask_again` and `default_expires_in`. With exactly that
+    // put back, sess_agent hashes to its /10 and /11 pins below, so nothing else of it changed.
+    const AGENT_SETTINGS = ['description', 'attribution', 'ask_again', 'default_expires_in'];
+    const beforeAgentContract = <T extends object>(name: string, tool: T): T => {
+      if (name !== 'sess_agent') return tool;
+      const current = tool as Record<string, any>;
+      const p = current.inputSchema.properties;
+      const { name: _n, version: _v, ...capabilityProperties } = p.capability.properties;
+      const detail = current.outputSchema.properties.agent;
+      const detailProperties = Object.fromEntries(
+        Object.entries(detail.properties).filter(([key]) => !AGENT_SETTINGS.includes(key)),
+      );
+      return {
+        ...current,
+        inputSchema: {
+          ...current.inputSchema,
+          properties: {
+            ...p,
+            capability: {
+              ...p.capability,
+              properties: {
+                name: { type: 'string', minLength: 1, maxLength: 64 },
+                version: { type: 'string', minLength: 1, maxLength: 32 },
+                ...capabilityProperties,
+              },
+            },
+            grant: {
+              ...p.grant,
+              description:
+                'With register or update: the exact origins allowed to start the agent (https://host). Change them only when your owner asks.',
+              properties: {
+                audiences: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 300 } },
+                lifetime_seconds: { type: 'integer', minimum: 1 },
+              },
+            },
+            budget: {
+              ...p.budget,
+              properties: {
+                max_concurrent: { type: 'integer', minimum: 1 },
+                max_starts_per_day: { type: 'integer', minimum: 1 },
+              },
+            },
+            enabled: {
+              type: 'boolean',
+              description: 'With update: false turns the agent off; nothing starts it until it is on again.',
+            },
+            default_expires_in: { type: ['integer', 'null'] },
+            name: { type: ['string', 'null'], maxLength: 64, description: p.name.description },
+            description: { type: ['string', 'null'], maxLength: 500 },
+            attribution: { type: ['string', 'null'], maxLength: 200 },
+            ask_again: { type: 'boolean' },
+          },
+        },
+        outputSchema: {
+          ...current.outputSchema,
+          properties: {
+            ...current.outputSchema.properties,
+            agent: {
+              ...detail,
+              required: detail.required.filter((key: string) => !AGENT_SETTINGS.includes(key)),
+              properties: detailProperties,
+            },
+          },
+        },
+      } as T;
+    };
     // Each selector is taken out unless asked for: close_group by default at every version (its
     // renewed /10 pin is checked on its own below), recent at every version before /10, the
-    // question at every version before the current one.
+    // question at every version before /11, sess_agent's contract at every version before the
+    // current one.
     // `tools` is the list hashed: the six by default; the catalog's later tools are pinned below.
     const V10 = 'sess-mcp-tools/10';
+    const V11 = 'sess-mcp-tools/11';
     const hashes = (
       version: string,
       {
         closeGroup = false,
-        recent = version === TOOL_SCHEMA_VERSION || version === V10,
-        question = version === TOOL_SCHEMA_VERSION,
-      }: { closeGroup?: boolean; recent?: boolean; question?: boolean } = {},
+        recent = version === TOOL_SCHEMA_VERSION || version === V11 || version === V10,
+        question = version === TOOL_SCHEMA_VERSION || version === V11,
+        agentContract = version === TOOL_SCHEMA_VERSION,
+      }: { closeGroup?: boolean; recent?: boolean; question?: boolean; agentContract?: boolean } = {},
       tools: readonly CatalogEntry['tool'][] = TOOLS,
     ) =>
       Object.fromEntries(
-        tools.map(({ name, description: _, ...listed }) => {
+        tools.map(({ name, description: _, ...whole }) => {
+          const listed = agentContract ? whole : beforeAgentContract(name, whole);
           const withAnswerQuestion = question ? listed : withoutQuestion(name, listed);
           const withRecent = recent ? withAnswerQuestion : withoutRecent(name, withAnswerQuestion);
           const pinned = closeGroup ? withRecent : beforeCloseGroup(name, withRecent);
@@ -469,7 +602,7 @@ describe('MCP server', () => {
           return [
             name,
             createHash('sha256')
-              .update(JSON.stringify(withoutAnnotationTitle(tool)))
+              .update(JSON.stringify(withoutAnnotationTitle(tool)).replaceAll(TOO_LONG, PINNED_TOO_LONG))
               .digest('hex'),
           ];
         }),
@@ -493,7 +626,9 @@ describe('MCP server', () => {
     const contract = hashes(V10);
     // Changed expectation (sess-mcp-tools/11): the version moves; the pins of /10 above and
     // below are kept, taken without the question.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/11');
+    // Changed expectation (sess-mcp-tools/12): the version moves again; the pins of /10 and /11 are
+    // kept, taken without sess_agent's contract bounds and settings.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/12');
     expect(hashes(V10, { recent: false })).toEqual({
       ...contract,
       sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
@@ -540,12 +675,11 @@ describe('MCP server', () => {
     // `question_unavailable`; every other tool changes only by the version its meta names.
     // Renewed again for the review repair: `not_verified` joins both reason enums (and the result
     // lines that name them).
+    // Kept at sess-mcp-tools/12: the same, taken at /11 without sess_agent's contract.
     expect({
-      ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true }),
-      ...hashes(TOOL_SCHEMA_VERSION, {}, later),
-      hosted_verify: hashes(TOOL_SCHEMA_VERSION, {}, [
-        verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
-      ]).sess_verify,
+      ...hashes(V11, { closeGroup: true }),
+      ...hashes(V11, {}, later),
+      hosted_verify: hashes(V11, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)]).sess_verify,
     }).toEqual({
       sess_request: '5ac3dca9cbd21affd2fed2a111663990b939f04e70fb6a4bdeaf8a8848e60352',
       sess_response: 'f7b3ddcd0a8adb184f01614bc4d5ddcce2a4a8c922310c50af6eec564330312b',
@@ -559,6 +693,31 @@ describe('MCP server', () => {
       sess_verify: 'f490163839cfcb3527ebd6f5b7b40105bd03ed5929f6f7ad681bb37d6b717cd9',
       sess_receipts: 'dea0173c6950c6f8510754dd36431fb4055005dd306e8dc6eefd002fc5458c04',
       hosted_verify: 'b868e38cadcd9f8dfb515609d28d7a1f978ab5ea34fa6017df4cba71b9c9619f',
+    });
+    // Renewed for sess-mcp-tools/12 (unreleased): every tool as listed, at the current version.
+    // Without sess_agent's contract each of them hashes to its /11 pin just above with /11 in its
+    // meta: only sess_agent's input schema (the contract's bounds and its argument lines) and its
+    // one-agent result (the four settings) change; every other tool changes only by the version its
+    // meta names.
+    expect({
+      ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true }),
+      ...hashes(TOOL_SCHEMA_VERSION, {}, later),
+      hosted_verify: hashes(TOOL_SCHEMA_VERSION, {}, [
+        verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
+      ]).sess_verify,
+    }).toEqual({
+      sess_request: 'd41b1d6fc2ceaf6b9c3080021a491971314259897298ef452d84828b0bf685d4',
+      sess_response: 'e06b9dd6c6cb7b7bbb74d768f0cd25d0a3c2e908d5401a7a5ab09e5e22e0ed54',
+      sess_publish: 'e38f05875966a3ca9ab75b3459fa25404b3eb78da02bc166d2a5ffaf18af2637',
+      sess_complete: '89f68280e3cd09f1806aca962ac1a5d50cc77def24790ee4283c0fb1c06a5b8a',
+      sess_ask: '1cf536ab6a86b05d964d5974fccb7d477094044be1f3f859a0130628cdafa0c0',
+      sess_inbox: 'c04292972afbd1dd0f0b907e252c2d28f60d9d2a75464e2fae5c91f32c5bae5b',
+      sess_answer: '5ede27dc34ca3d6ce48019028e94bbf435e54660f585382baa419f1ab555c9d1',
+      sess_agent: '4e7c38d210a942b96745fdbf95fa49837b4cd6088689ba8fdf5b3940c1b1da58',
+      sess_invoke: '7320421433be77475e5532821aaea20496c8bfb25a8ad2eff52386ea515058c2',
+      sess_verify: '9994e4c48422f84ec88f5bdd613f2f9676e554fa164d8515039390284af1faea',
+      sess_receipts: 'edc455dc56d2a8bb6d8218d1502d20f88e8da7670fcfc5583bd731dc16f08e8e',
+      hosted_verify: '1872b24685a1065725bcdb56d363e6aa881458834480aa31276feff1bf2c8c70',
     });
     // Every tool the catalog has is pinned, and nothing else is: the six above and the five later
     // ones, against the full catalog (TOOL_CATALOG: what a hosted connection lists with every scope
@@ -639,15 +798,26 @@ describe('MCP server', () => {
     // Changed expectation (unreleased): sess_invoke's pin is renewed for the signed start paragraph
     // that scopes the same-run promise to this connection and says what to do on NOT_READY.
     // Before, 3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276.
+    // Changed expectation (unreleased, after 0.13.0): sess_request's and sess_ask's pins are renewed
+    // for the shorten rule's signed approval exception ("Shorten that value and call again, unless
+    // it is something the person must approve: …"). Before, sess_request's was
+    // 7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59 and sess_ask's
+    // d153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda.
+    // Changed expectation (unreleased, after 0.13.0; waits on the phone prompt run again in
+    // installed Claude): sess_ask's pin is renewed again for its first line without the ranking
+    // clause. Before, with the approval exception, 12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa.
+    // Changed expectation (unreleased, after 0.13.0): sess_agent's pin is renewed for the signed
+    // sentence after share ("The result says whether it can start there yet (canStart) and what is
+    // missing: tell your owner."). Before, bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647.
     const PINNED: Readonly<Record<string, string>> = {
-      sess_request: '7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59',
+      sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
       sess_response: 'a93623f2c3951693a87289cb958028caec0474edf68042f2773e99e581a3bd49',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
       sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
-      sess_ask: 'd153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda',
+      sess_ask: '2f2343057d89e6e7c29077f752491e7d07531280f7d2a5541132c276e03acadf',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       sess_answer: '590850b7d300a40f31cbce7d1e4d2c0c386029996d95fb60a9f2851da307037a',
-      sess_agent: 'bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647',
+      sess_agent: 'd2afadf5da34a0f4f5ee592d3e40dd16decf270437551f0e8fd10a09a92d236a',
       sess_invoke: '1caf26037d3262d7da5de8005e3c81cbcd137d430a24065df84ec894e7d5db88',
       sess_verify: 'd7d318d311dc7f1119823815dd34224d7550abef29f9b5675ed95514bf2f9908',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
