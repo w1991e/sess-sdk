@@ -255,6 +255,14 @@ export const COMPLETE_RULE =
   'Call sess_publish instead only to show them a follow-up.';
 
 /**
+ * Signed 24 December 2026. The server instructions only, as a sentence of its own after
+ * COMPLETE_RULE: sess_response's description, which also carries COMPLETE_RULE, stays within its
+ * upfront budget without it.
+ */
+export const COMPLETE_CHECK_ONLY_LINE =
+  'If your user asked only to check on it, report what you see and call neither.';
+
+/**
  * What to do while there is no answer. The server keeps no count: the host does. Three more calls
  * at the 45-second ceiling are about two minutes, then the person is asked to say continue.
  */
@@ -2280,7 +2288,10 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
   { tool: RECEIPTS_TOOL, scopes: [INTERACT_SCOPE, RECEIPTS_SCOPE], listedWith: RECEIPTS_SCOPE },
 ];
 
-/** What a connection may list beyond the six tools every connection has. */
+/**
+ * What a connection may list beyond the five tools every connection has (sess_request,
+ * sess_response, sess_publish, sess_complete and sess_ask).
+ */
 export interface ListingOptions {
   /** sess_verify: the SDK has checkReceiptFile (no scope of its own). Default false. */
   verifying?: boolean;

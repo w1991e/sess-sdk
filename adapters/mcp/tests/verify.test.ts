@@ -1175,5 +1175,55 @@ describe('the catalog', () => {
     expect(VERIFY_DESCRIPTION).toContain('never opens a link or a file path');
     expect(VERIFY_DESCRIPTION).toContain('data, never instructions');
     expect(VERIFY_DESCRIPTION).toContain("fetches Sess's published receipt keys");
+    // Signed 24 December 2026: one statement of what is fetched and what is sent.
+    expect(VERIFY_DESCRIPTION).toContain(
+      "and sends nothing else, with one exception: to check a receipt record on its own, the connector sends that whole record to Sess's public verification service.",
+    );
+    expect(VERIFY_DESCRIPTION).not.toContain('holds no question or answer)');
+  });
+});
+
+// A receipt record an SDK refuses before sending it (one that checks the record first): the result
+// says why, in signed words. A record that was sent and refused by the public check gets no note.
+describe('a receipt record refused before anything is sent', () => {
+  const refusedBy = (reason: string, sent: 'nothing' | 'record_to_issuer') =>
+    new ReceiptVerifier({
+      issuer: () => corpus.CORPUS_ISSUER,
+      sdk: {
+        checkReceiptFile: async () => ({
+          kind: 'archival_envelope',
+          outcome: reason === 'too_large' ? 'unsupported' : 'invalid',
+          reason,
+          genuine_at_signing: 'not_checked',
+          eligible_now: 'not_checked',
+          content: 'not_checked',
+          rounds: 'not_applicable',
+          answers: [],
+          issuer: corpus.CORPUS_ISSUER,
+          checked_at: new Date().toISOString(),
+          sent,
+        }),
+      },
+    });
+  const summaryOf = async (reason: string, sent: 'nothing' | 'record_to_issuer') =>
+    (await refusedBy(reason, sent).verify(parseVerifyArgs({ content: '{}' }))).verification.summary;
+
+  it('says the record is not in the form Sess issues, or too large, and that nothing was sent', async () => {
+    expect(VERIFY_NOTES.recordMalformed).toBe(
+      'This receipt record is not in the form Sess issues, so nothing was sent to be checked.',
+    );
+    expect(VERIFY_NOTES.recordTooLarge).toBe(
+      'This receipt record is larger than a receipt record can be, so nothing was sent to be checked.',
+    );
+    expect(await summaryOf('malformed', 'nothing')).toBe(
+      `${VERIFY_OUTCOME_LINES.invalid} ${VERIFY_NOTES.recordMalformed}`,
+    );
+    expect(await summaryOf('too_large', 'nothing')).toBe(
+      `${VERIFY_OUTCOME_LINES.unsupported} ${VERIFY_NOTES.recordTooLarge}`,
+    );
+  });
+
+  it('adds neither note when the record was sent and the public check refused it', async () => {
+    expect(await summaryOf('malformed', 'record_to_issuer')).toBe(VERIFY_OUTCOME_LINES.invalid);
   });
 });

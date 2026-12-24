@@ -300,8 +300,8 @@ or 40,960 characters as `content`, so that its request always fits. Optionally g
 its own, `genuine_at_signing`, `eligible_now`, `content` and `rounds`. Genuine when signed is judged
 under the issuer's receipt key history, so a receipt signed by a key since retired is still
 genuine, though no longer usable now. It never opens a link or a path and uses no workspace
-credential: it fetches the issuer's published receipt keys and their history, and sends a receipt
-record (which holds no question or answer) to the issuer's public check. It is read-only and needs
+credential: it fetches the issuer's published receipt keys and their history. To check a receipt
+record on its own, the connector sends that whole record to Sess's public verification service. It is read-only and needs
 no permission beyond `sess:interact`. A receipt shows what Sess accepted from someone holding the link, not who answered
 or that anything was done afterwards.
 

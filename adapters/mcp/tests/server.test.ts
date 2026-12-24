@@ -77,6 +77,13 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
+    // Added (signed 24 December 2026): the check-only sentence follows the rule in the server
+    // instructions only. sess_response's description stays as it was (its pin below, 4,085
+    // characters, within the upfront budget).
+    const checkOnly = 'If your user asked only to check on it, report what you see and call neither.';
+    expect(client.getInstructions()).toContain(`${rule} ${checkOnly} `);
+    expect(descriptionOf('sess_response')).not.toContain(checkOnly);
+    expect(descriptionOf('sess_response')).toHaveLength(4085);
     expect(descriptionOf('sess_complete')).toMatch(/^Required once you are done with the person’s answer/);
     // What it does, said once (ruled on w1991e/sess-sdk#43).
     expect(descriptionOf('sess_complete')).toContain(
@@ -964,6 +971,10 @@ describe('MCP server', () => {
     // Changed expectation (signed 24 December 2026, the second placing): sess_verify's fetch
     // sentence loses its parenthesis "(a record holds no question or answer)", which is not
     // guaranteed (local was 3870dcb5ddc6bedb…, hosted ddbb3685ff34fb3f…).
+    // Changed expectation (signed 24 December 2026, the third placing): sess_verify's fetch sentence
+    // and its disclosure become one statement, "…and sends nothing else, with one exception: to
+    // check a receipt record on its own, the connector sends that whole record to Sess's public
+    // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
       sess_response: 'cb4d5b6db7786fb0da6892377b9af3f8a547750f5c9f6b0cff552e4af22b1a98',
@@ -977,7 +988,7 @@ describe('MCP server', () => {
       sess_agent: '55d6a1d64e99cc92605cc1779425238f12f9dcd878cc702ef5b475b3de0584a0',
       sess_read_run: '04e0619db9d0ce7408a8fa9d3b202fa222e2fc58a13bbb53d50609f0958a81d9',
       sess_invoke: '93bac54774bcfb5c72223196887a566398bcc64fea16f4de7127b59d81e27f13',
-      sess_verify: '2699b5fb494f93cdc0094477aab93b2c77b2f8a8e9fe04c46853436c6422fd65',
+      sess_verify: 'a76151ef34914c321671a75a4dd03aa392365555abb8f5f86b060546c8d8052d',
       sess_receipts: 'df54ec6e0f9bc9d2aed843bf7565b63c7ce2c7e4bbe7087fa5348e8ce49c81d8',
     };
     const descriptions = Object.fromEntries(
@@ -991,7 +1002,7 @@ describe('MCP server', () => {
       digest(hostedVerify),
       'sess_verify’s hosted description changed: renew its pin only with the signed text',
       // Renewed for the signed archival disclosure (24 December 2026); was 680d07b47348e897….
-    ).toBe('f1d7f2e18d82ecc6ac74f246d36a6739123693284f4bed9a51952874bfb503f9');
+    ).toBe('e4c70f797dff94ac37d701a2eeef1dbfa7b1adcfafd7bfca9131eff5619adfd5');
     // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
     // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
     expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());
