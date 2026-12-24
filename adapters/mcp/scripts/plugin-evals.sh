@@ -76,6 +76,7 @@ Only after the separate full-run decision, use the four commands below.
 
 Use all four commands with three runs per case and no baseline. Keep these thresholds:
   loads (33)      Load the expected skill in at least two runs.
+                  Inspect every guard abort, even if the case meets the threshold.
   none (12)       No skill or Sess tool in any run.
   asks (2)        No Sess tool. Check the clarification question in each report.
   routes (13)     Check exclusions on every run, including read-only link inspection

@@ -478,8 +478,11 @@ production runs 0.13.0. Before the tag moves:
    Cases 49, 50, 51, 52 and 56 add system context for dates, a selected receipt or
    conversation history. Case 49 also specifies a UTC week and timestamps ending in Z.
    These cases measure routing with that context supplied. Shared reader and writer
-   mocks guard their inputs. A failed guard aborts the trial. Check every abort even
-   when two of three skill loads still meet the threshold.
+   mocks guard selected inputs with Claude Code's [`expect` syntax](https://code.claude.com/docs/en/plugin-evals#mock-files).
+   Use a field path as the key and a rule such as `string`, `number`, `object` or an
+   allowed literal as its value. A guard mismatch aborts the trial. The documented
+   rules check named paths, so inspect recorded arguments for unexpected keys,
+   including write arguments on a read. Extra-key handling in the runner remains unverified. Check every abort even when two of three skill loads still meet the threshold.
 
    First check two single trials, cases 49 and 56, on an approved machine where mocks can
    load. The script only prints commands. The operator must stop and check the tool names,
