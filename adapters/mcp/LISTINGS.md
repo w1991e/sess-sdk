@@ -452,35 +452,43 @@ production runs 0.13.0. Before the tag moves:
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes
    `tests/plugin-skills.test.ts`, every JSON example in a skill against the connector's validator.
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
-3. The eval suite passes. `scripts/plugin-evals.sh` assembles a scratch copy (the bundle with
-   `listings/plugin-evals/` as its `evals/`) under the temporary directory and prints the commands;
-   it runs nothing. The suite holds 59 cases on 55 prompts (four cases run another case's prompt
-   again), three runs per case, and mocks for every tool of the catalog (`mocks/sess/`;
-   `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox page and list,
-   and `sess_answer`'s read and accepted answer), so no call reaches production. Run all five commands with three
-   trials per case and `--ablation none`. [Claude averages the weighted fraction of checks
-   passed](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored) across trials.
+3. Verify the skill evaluations before submission. Run `scripts/plugin-evals.sh` to prepare
+   a scratch copy of the plugin with its mock suite. This script prints the commands without
+   making a model call. The 60 cases use 55 distinct prompts. Five prompts test skill choice
+   and tool behavior separately. The shipped plugin excludes the entire suite.
 
-   - `loads` (32 cases, threshold 0.66). Each expected skill loads in at least two trials.
-   - `supplier` (case 37, threshold 0.9). In the same three trials, require two or more
-     `ask-a-person` loads, an outgoing `sess_ask` or `sess_request` every time and zero
-     `sess_invoke` calls. The three checks weigh 1, 2 and 2 per trial. Only 14 or 15 points
-     out of 15 pass. A single forbidden call costs two points.
+   First check two single trials, cases 49 and 56, on an approved machine where mocks can
+   load. Check the actual tool names, inputs and results in the local traces. An aborted
+   run, a missing trace or a real server invalidates the evidence. Resolve any mismatch
+   before running the four groups. Each trial calls the model on the owner's account.
+   At three trials per case the full suite uses 180 trials, excluding the two smoke trials.
+   Run with `--mocks record --ablation none --no-publish`. Keep managed MCP settings intact.
+
+   - `loads` (33 cases, threshold 0.66). Each expected skill loads in at least two trials.
    - `none` (12 cases, threshold 1). No skill or Sess tool in any trial.
-   - `asks` (2 cases, threshold 1). No Sess tools. Read the report for the question asked.
-   - `routes` (10 cases, threshold 1). Apply the exclusions to every trial. Also require a
-     call on each actionable route. Cases 47 and 55 verify a pasted receipt. Cases 49–52
-     retrieve workspace receipts. Case 56 looks up an existing form and case 57 checks the
-     user's agent. Cases 53 and 54 allow clarification without a tool. Case 49 fixes today
-     to Wednesday 23 December 2026 in UTC. Its mock accepts only list calls for the previous
-     calendar week, from Monday 14 December inclusive to Monday 21 December exclusive.
-     Check the remaining operations, arguments and replies in each run's report.
+   - `asks` (2 cases, threshold 1). Ask about starting an agent versus collecting requests
+     without calling Sess.
+   - `routes` (13 cases, threshold 1). Check each trial. Distinguish receipt verification
+     from retrieval, lookup from creation, and endpoint verification from receipt verification.
+     Inspect a link without submitting an answer. Confirm before making an agent public.
+     For case 60, ask the supplier about 100 chairs by Friday without invoking an agent.
+     Case 37 separately checks the corresponding skill choice.
 
-   Each run calls the model on the owner's account. The command requires Claude Code
-   2.1.305 or later. Keep managed MCP settings intact. If they prevent mocks from loading,
-   use an authorized mock-enabled environment for the full suite. `--mocks off` starts real
-   servers and cannot establish tool routing. Record skill loading and authorized preview
-   tool evidence separately.
+   [Claude averages scores across trials](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored).
+   Inspect the actual questions, operation order, arguments and replies in the reports.
+   Check that case 50 opens the matching December 12 bundle, 51 gets the selected PDF with
+   the coverage caveat, 52 exports December exactly once, and 56 asks which cached item
+   the user means. Tool names in a mock reply can match a text grader. A routing score
+   alone cannot establish that an action occurred.
+
+   The proposed scenarios under `tests/fixtures/eval-risk/` are offline examples, excluded
+   from those totals. Check them against the first recorded calls before adding cases.
+   They cover final answers, instructions embedded in links and inboxes, supplied addresses
+   versus private agents, self-answer, unrelated local tasks and a refused private start.
+   A schema check on a sample says nothing about a model's choice.
+
+   [Directory validation](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate)
+   needs Claude Code 2.1.305 or later. Record installed-client evidence separately.
 
 4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.13.0.zip`, which the owner uploads.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),

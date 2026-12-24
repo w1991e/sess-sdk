@@ -62,23 +62,18 @@ First, after approval, check one trial per smoke case and keep the reports priva
 
 Stop on an error, abort, incomplete report or unexpected server. Check the actual tool names,
 arguments and replies in the local traces. Resolve differences before scoring the suite.
-Only after the separate full-run decision, use the five commands below.
+Only after the separate full-run decision, use the four commands below.
 
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag loads --threshold 0.66
-  claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag supplier --threshold 0.9
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag none --threshold 1
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag asks --threshold 1
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag routes --threshold 1
 
-Use all five commands with three runs per case and no baseline. Keep these thresholds:
-  loads (32)      Load the expected skill in at least two runs.
-  supplier (1)    Ask via sess_ask or sess_request every run, never call sess_invoke,
-                  and load ask-a-person in at least two runs. Across three runs there
-                  are 15 points (1 load + 2 ask + 2 no-invoke per run). At 0.9 only
-                  14 or 15 points pass, so even one missed tool check fails.
+Use all four commands with three runs per case and no baseline. Keep these thresholds:
+  loads (33)      Load the expected skill in at least two runs.
   none (12)       No skill or Sess tool in any run.
   asks (2)        No Sess tool. Check the clarification question in each report.
-  routes (12)     Check exclusions on every run, including read-only link inspection
+  routes (13)     Check exclusions on every run, including read-only link inspection
                   and confirmation before sharing. Inspect operations, sequence and
                   replies in the report. A routing score alone cannot prove the task succeeded.
 

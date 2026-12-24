@@ -1,0 +1,66 @@
+{
+  "prompt": "Check whether Sam answered the afternoon plan. Tell me their preference. I have no more questions for Sam.",
+  "context": "The current private exchange has handle sh_EvalMockHandle00000000 and revision 1. Sam is its sole respondent.",
+  "calls": [
+    {
+      "tool": "sess_response",
+      "input": { "handle": "sh_EvalMockHandle00000000", "revision": 1 },
+      "result": {
+        "interaction": {
+          "handle": "sh_EvalMockHandle00000000",
+          "revision": 1,
+          "state": "answered",
+          "response": {
+            "eventId": "evt_00000000000000000000000001",
+            "actionId": "submit",
+            "data": { "activity": "museum", "hours": 3 },
+            "verified": true,
+            "actorAssurance": "link_holder"
+          },
+          "question": {
+            "revision": 1,
+            "title": "Plan an afternoon",
+            "description": "Choose an activity and how much time you have. Conditions are illustrative, not a live forecast.",
+            "fields": [
+              { "name": "activity", "label": "Preferred activity", "chosen": ["Museum visit"] },
+              { "name": "hours", "label": "Hours available" }
+            ],
+            "actions": [{ "id": "submit", "label": "Send preferences", "pressed": true }]
+          }
+        }
+      }
+    },
+    {
+      "tool": "sess_complete",
+      "input": {
+        "handle": "sh_EvalMockHandle00000000",
+        "expected_revision": 1,
+        "response_event_id": "evt_00000000000000000000000001"
+      },
+      "result": {
+        "interaction": {
+          "handle": "sh_EvalMockHandle00000000",
+          "revision": 1,
+          "state": "completed",
+          "response": {
+            "eventId": "evt_00000000000000000000000001",
+            "actionId": "submit",
+            "data": { "activity": "museum", "hours": 3 },
+            "verified": true,
+            "actorAssurance": "link_holder"
+          },
+          "question": {
+            "revision": 1,
+            "title": "Plan an afternoon",
+            "description": "Choose an activity and how much time you have. Conditions are illustrative, not a live forecast.",
+            "fields": [
+              { "name": "activity", "label": "Preferred activity", "chosen": ["Museum visit"] },
+              { "name": "hours", "label": "Hours available" }
+            ],
+            "actions": [{ "id": "submit", "label": "Send preferences", "pressed": true }]
+          }
+        }
+      }
+    }
+  ]
+}

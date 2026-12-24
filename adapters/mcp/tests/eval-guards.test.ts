@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { Ajv, type AnySchema } from 'ajv';
 import { expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 
@@ -66,4 +67,32 @@ it('binds the ambiguous lookup to recent entries and the inspection to the suppl
   const entries = JSON.parse(recent.body).recent;
   expect(new Set(entries.map((x: { handle: string }) => x.handle)).size).toBe(2);
   expect(mock(58, 'sess_answer').guard).toEqual({ link: 'https://sess.example/n/boiler-visit' });
+});
+
+it('validates every case-specific reply against the tool that will return it', () => {
+  const { tools } = JSON.parse(readFileSync(join(suite, 'mocks/sess/_tools.json'), 'utf8')) as {
+    tools: { name: string; outputSchema: AnySchema }[];
+  };
+  const ajv = new Ajv({ strict: false });
+  for (const name of readdirSync(suite).filter((n) => /^\d\d-/.test(n))) {
+    const dir = join(suite, name, 'mocks/sess');
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
+      const tool = file.slice(0, -3);
+      const schema = tools.find((t) => t.name === tool)!.outputSchema;
+      const { guard, body } = mock(Number(name.slice(0, 2)), tool);
+      const selector = /^\{\{file:fixtures\/\{input\.(\w+)\}\.json\}\}$/.exec(body)?.[1];
+      const outputs = selector
+        ? (guard[selector] as string[]).map((op) => readFileSync(join(dir, 'fixtures', op + '.json'), 'utf8'))
+        : [body];
+      for (const output of outputs) {
+        const result = JSON.parse(
+          output.replace(/\{\{input\.(\w+)\}\}/g, (_, key: string) =>
+            String((guard[key] as string[] | undefined)?.[0] ?? ''),
+          ),
+        );
+        expect(ajv.validate(schema, result), name + ' ' + tool + ' ' + ajv.errorsText()).toBe(true);
+      }
+    }
+  }
 });
