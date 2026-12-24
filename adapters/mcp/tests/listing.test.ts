@@ -108,9 +108,11 @@ describe('tool annotation audit', () => {
       openWorldHint: true,
     });
     // Appends the next immutable revision; the answered one stays; an identical replay is answered.
+    // Changed expectation (sess-mcp-tools/13): destructive, because it replaces the live revision a
+    // person sees and the previous form stops taking answers.
     expect(table.sess_publish).toEqual({
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: true,
     });

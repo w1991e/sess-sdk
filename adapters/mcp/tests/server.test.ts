@@ -667,6 +667,9 @@ describe('MCP server', () => {
             },
           },
         } as T;
+      // sess_publish's hint before sess-mcp-tools/13: not destructive.
+      if (name === 'sess_publish')
+        return { ...current, annotations: { ...current.annotations, destructiveHint: false } } as T;
       return tool;
     };
     // Each selector is taken out unless asked for: close_group by default at every version (its
@@ -841,7 +844,8 @@ describe('MCP server', () => {
     }).toEqual({
       sess_request: '38a73643fa241c16fe670f04264a9afb847747a5d09e485ff9e7baa8cd35dfa2',
       sess_response: 'bc39ce676a9547bbc1f40ce2ebcb50fce3c586a204014c1edac541f59aa43349',
-      sess_publish: '62d24913f2fa8ca023bc3ee1ed19c589177dac51dcf4b24b8a1997b7c6787b46',
+      // Renewed for its destructive hint (it replaces the live revision); was 62d24913f2fa8ca0….
+      sess_publish: '70bb73950ab477a8799a857b62b066a69c448564ad661b9b0bab7d5c3d5bff53',
       sess_complete: '6b6d14a6b394870f0284ba22cb9ea80449c0ddb0bc22ae266a418bce2ced2e5e',
       sess_ask: '6aafdadd7c933945c02f42877538996ebe4b393d650fbcd82dbbf9b8bd82cb16',
       sess_inbox: '56098413c9f24817f250a99840ab8f6a5ebe12ced75ab8426c0c2ccae25b30f6',

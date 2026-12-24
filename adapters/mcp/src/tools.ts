@@ -1058,6 +1058,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
+      // Open: it creates an exchange at Sess and returns a link a person outside this chat opens.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1124,6 +1125,8 @@ export const TOOLS = [
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
+      // Open: every read but `recent` (this connection's own records) reaches Sess, and the answers
+      // it returns are what people outside this chat entered.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1149,8 +1152,11 @@ export const TOOLS = [
     annotations: {
       title: 'Show the next Sess step',
       readOnlyHint: false,
-      destructiveHint: false,
+      // Destructive: it replaces the live revision; the person's page shows the next step, and the
+      // previous form stops taking answers. The same call again is the same revision (idempotent).
+      destructiveHint: true,
       idempotentHint: true,
+      // Open: it changes the page a person outside this chat sees, at Sess.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1186,6 +1192,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,
+      // Open: it closes an exchange at Sess and shows the result on a person's page.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1224,6 +1231,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
+      // Open: it creates a question at Sess whose link people outside this chat open.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1293,6 +1301,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: false,
+      // Open: it changes a public address at Sess that anyone who has it can answer.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1497,6 +1506,7 @@ export const ANSWER_TOOL = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: true,
+    // Open: it sends an answer to a link someone else made, at Sess, and can start their agent.
     openWorldHint: true,
   },
   _meta: meta,
@@ -1533,6 +1543,7 @@ export const READ_LINK_TOOL = {
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
+    // Open: it reads a link someone else made, at Sess; its question is their words.
     openWorldHint: true,
   },
   _meta: meta,
@@ -1840,6 +1851,7 @@ export const AGENT_TOOL = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: false,
+    // Open: verify has Sess fetch the agent's own site, and share puts it at a public address.
     openWorldHint: true,
   },
   _meta: meta,
@@ -1869,12 +1881,16 @@ export const INVOKE_TOOL = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: false,
+    // Open: a start has Sess send the input to the agent's own endpoint.
     openWorldHint: true,
   },
   _meta: meta,
 } as const;
 
-/** Both readers' annotations: they send nothing and change nothing of the user's. */
+/**
+ * Both readers' annotations: they send nothing and change nothing of the user's. Open: they read
+ * the workspace's agents and runs at Sess, and a run's result is the agent's own words.
+ */
 const readerHints = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
 /**
@@ -2066,6 +2082,8 @@ export function verifyTool(bounds: VerifyBounds) {
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
+      // Open: some formats fetch the issuer's published keys, and a standalone receipt record is
+      // sent whole to the issuer's public check.
       openWorldHint: true,
     },
     _meta: meta,
@@ -2208,6 +2226,7 @@ export const RECEIPTS_TOOL = {
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
+    // Open: every operation reads the workspace's receipts at Sess; they hold what people entered.
     openWorldHint: true,
   },
   _meta: meta,

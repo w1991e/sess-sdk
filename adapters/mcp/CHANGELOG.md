@@ -17,6 +17,8 @@ Tool schemas are `sess-mcp-tools/13` (was `sess-mcp-tools/11`). `sess_agent`'s s
   `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`) and
   without the sentences that name them. A call to either is refused with `NOT_ALLOWED` before
   anything is read or sent. A local server lists both, as before.
+- `sess_publish` is now marked destructive (`destructiveHint: true`): it replaces the live
+  revision, and the previous form stops taking answers.
 - `sess_agent` now refuses, before anything is sent, these values in a `register`, `update` or
   `share`, which Sess would refuse: no origins, the same origin twice or more than 8; a grant
   lifetime under 60 or over 86,400 seconds; more than 100 runs at once or 100,000 a day; a
