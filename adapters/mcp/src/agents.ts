@@ -1339,7 +1339,16 @@ export function agentReader(
   });
   return {
     agent: (args, signal) => engine.agent(args, signal),
-    invoke: (args, signal) => engine.invoke(args, signal),
+    invoke: async (args, signal) => {
+      try {
+        return await engine.invoke(args, signal);
+      } catch (error) {
+        // A read never prompts a start on its own: the owner decides.
+        if (error instanceof AdapterError && error.message === M.runNotConfirmed)
+          throw new AdapterError(error.code, READER_MESSAGES.runNotConfirmed, false);
+        throw error;
+      }
+    },
   };
 }
 

@@ -94,10 +94,11 @@ export const READ_LINK_MESSAGES = {
   readsElsewhere:
     'To read a link, use sess_read_link. To answer, give the link, the revision you read, one action ID and the data. Nothing was sent.',
   writesElsewhere: 'sess_read_link only reads. To answer, use sess_answer. Nothing was sent.',
+  // A reader's uncertain outcome never prompts a write on its own: the owner decides.
   unknown:
-    'Sess may have accepted an answer to this link. Reading cannot tell: repeat only the identical answer with sess_answer on this connection. It checks first and never sends a second answer. If it is still uncertain, tell your owner and stop.',
+    'Sess may have accepted an answer to this link, and reading cannot tell. Tell your owner and stop. Only if they ask you to finish it, repeat the identical answer with sess_answer on this connection: it checks first and never sends a second answer. Nothing was sent.',
   startUnknown:
-    'Sess may have accepted the start. Reading cannot tell: repeat only the identical start with sess_answer on this connection. It checks first and never starts the agent twice. If it is still uncertain, tell your owner and stop.',
+    'Sess may have accepted the start, and reading cannot tell. Tell your owner and stop. Only if they ask you to finish it, repeat the identical start with sess_answer on this connection: it checks first and never starts the agent twice. Nothing was sent.',
 } as const;
 
 /** The read's reminder when an action is an approval or cannot be undone: rule 3 without its number. */

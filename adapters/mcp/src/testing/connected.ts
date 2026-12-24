@@ -932,7 +932,11 @@ export function connectedScenarios(
           diagnostics: () => {},
         });
         const e = await failure(read.read(link.href));
-        expect([e.code, e.message]).toEqual(['OUTCOME_UNKNOWN', READ_LINK_MESSAGES.unknown]);
+        expect([e.code, e.message, e.retryable]).toEqual([
+          'OUTCOME_UNKNOWN',
+          READ_LINK_MESSAGES.unknown,
+          false,
+        ]);
         expect([link.starts, link.keeps]).toEqual([sends, keeps]);
       }),
     );

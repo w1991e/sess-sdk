@@ -1687,13 +1687,13 @@ export function linkReader(
       try {
         return await engine.read(raw, signal, submissionId);
       } catch (error) {
-        // An outcome only the identical answer or start resolves: a read cannot, so it names the
-        // writer. Code and retryability as the engine said; nothing was sent either way.
+        // An outcome only the identical answer or start resolves: a read cannot, so it says to tell
+        // the owner, and names the writer only for what they ask. Not retryable, so a host does not
+        // re-read on its own: a repeated read can never resolve it. Nothing was sent either way.
         if (error instanceof AdapterError && error.code === 'OUTCOME_UNKNOWN') {
-          if (error.message === M.unknown)
-            throw new AdapterError('OUTCOME_UNKNOWN', R.unknown, error.retryable);
+          if (error.message === M.unknown) throw new AdapterError('OUTCOME_UNKNOWN', R.unknown, false);
           if (error.message === C.startUnknown)
-            throw new AdapterError('OUTCOME_UNKNOWN', R.startUnknown, error.retryable);
+            throw new AdapterError('OUTCOME_UNKNOWN', R.startUnknown, false);
         }
         throw error;
       }

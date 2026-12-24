@@ -1129,9 +1129,11 @@ describe.each(STORES)('sess_invoke, %s', (label, makeStore) => {
       ).toMatchObject({
         code: 'START_UNCERTAIN',
       });
+      // Read with sess_read_run: its own line, which sends the agent to its owner, not to start.
       expect((await tools.invoke({ action: 'run', start_id: START })).error).toMatchObject({
         code: 'START_UNCERTAIN',
-        message: AGENT_MESSAGES.runNotConfirmed,
+        message: READER_MESSAGES.runNotConfirmed,
+        retryable: false,
       });
       expect(api.sends.length).toBe(sends);
       expect(api.admissions()).toBe(0);
@@ -1438,7 +1440,8 @@ describe.each(STORES)('the readers, %s', (_label, makeStore) => {
       for (let i = 0; i < 2; i++)
         expect((await tools.call('sess_read_run', { action: 'run', start_id: other })).error).toMatchObject({
           code: 'START_UNCERTAIN',
-          message: AGENT_MESSAGES.runNotConfirmed,
+          message: READER_MESSAGES.runNotConfirmed,
+          retryable: false,
         });
       expect(writes(api)).toEqual(uncertain);
       // list reads only, held permissions included.
