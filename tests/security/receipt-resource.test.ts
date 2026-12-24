@@ -203,11 +203,18 @@ describe('bounded, trust-scoped key caching', () => {
     const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
     await Promise.all(Array.from({ length: 12 }, () => cache.resolve({ kid: 'rfc8032-test-1', issuer })));
     expect(load).toHaveBeenCalledTimes(1);
-    await cache.resolve({ kid: 'unknown', issuer });
+    // An unknown key inside the cooldown no longer answers at once from the older set (a key
+    // rotated in since the last fetch read as unknown): it waits out the cooldown, then makes the
+    // one refresh. Nothing is fetched before the cooldown ends.
+    const unknown = cache.resolve({ kid: 'unknown', issuer });
+    await vi.advanceTimersByTimeAsync(9_999);
     expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await unknown;
+    expect(load).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(10_001);
     await Promise.all(Array.from({ length: 12 }, (_, i) => cache.resolve({ kid: `unknown${i}`, issuer })));
-    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);
   });
 

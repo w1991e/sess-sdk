@@ -244,7 +244,10 @@ Key sets are limited to 256 KiB and 64 public keys. Receipts are limited to 64 K
 JSON snapshots reject cycles, accessors, special objects, malformed Unicode, coercing
 non-JSON values, nesting beyond 128 levels, and excessive node counts. Keys are cached
 for five minutes. An unknown key may cause one shared refresh after a ten-second
-cooldown. A cold miss performs one initial fetch; it does not immediately fetch again.
+cooldown. A verification that meets an unknown key inside the cooldown waits for the rest
+of it, never longer and never past its own deadline, then uses that refresh, so a key
+published since the last fetch is found. A key still absent after the refresh is rejected
+as unknown. A cold miss performs one initial fetch; it does not immediately fetch again.
 Failures also respect the cooldown. Each shared key fetch has a five-second deadline.
 Sess must retain the public key for an unexpired receipt; the client cannot invent or
 recover retired key material.

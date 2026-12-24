@@ -1,0 +1,211 @@
+// A receipt signed under a key published since the cache's last fetch (a rotation inside its
+// ten-second refresh cooldown) is no longer read as an unknown key. The cache waits out the rest of
+// the cooldown, at most the cooldown and only while the caller's deadline allows, then makes one
+// refresh from the configured source, shared by every waiting caller, and the same receipt is
+// verified again. A key still absent after that refresh is a genuine unknown key, rejected as
+// before. Verification repeats no request but the key set's GET. Outside the cooldown, and for every
+// other outcome, nothing changed.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReceiptKeyCache } from '../../src/receipts/key-cache.js';
+import { createReceiptResource } from '../../src/receipts/resource.js';
+import type { ReceiptKeySet } from '../../src/receipts/verify.js';
+import { fixture, issuer, now, sessionId, workspace } from './fixtures.js';
+
+const KEY_PATH = '/.well-known/sess-receipt-keys.json';
+const COOLDOWN = 10_000;
+
+beforeEach(() => vi.useFakeTimers({ now }));
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** The set before the rotation: another key only, so the receipt's key is not in it. */
+function before(f = fixture()): ReceiptKeySet {
+  return { keys: [{ ...f.keys.keys[0]!, kid: 'retired-0', x: Buffer.alloc(32, 1).toString('base64url') }] };
+}
+/** The set after the rotation: the older key and the receipt's own. */
+function after(f = fixture()): ReceiptKeySet {
+  return { keys: [...before(f).keys, ...f.keys.keys] };
+}
+const KID = 'rfc8032-test-1';
+
+/** A cache whose first fetch is the older set and every later one is `next`. */
+function rotating(next: ReceiptKeySet) {
+  const load = vi.fn().mockResolvedValueOnce(before()).mockResolvedValue(next);
+  const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
+  return { cache, load };
+}
+const kids = (set: ReceiptKeySet) => set.keys.map((k) => k.kid);
+
+/** Settles `promise` into a readable state without awaiting it. */
+function watch<T>(promise: Promise<T>) {
+  const state: { done: boolean; value?: T; error?: unknown } = { done: false };
+  promise.then(
+    (value) => Object.assign(state, { done: true, value }),
+    (error: unknown) => Object.assign(state, { done: true, error }),
+  );
+  return state;
+}
+
+describe('an unknown key inside the cooldown: one bounded wait, one shared refresh', () => {
+  it('a rotation inside the cooldown resolves after the wait with exactly one more fetch', async () => {
+    const { cache, load } = rotating(after());
+    expect(kids(await cache.resolve({ kid: 'retired-0', issuer }))).toEqual(['retired-0']);
+    await vi.advanceTimersByTimeAsync(3_000);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 3_000 - 1);
+    expect(pending.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pending.done).toBe(true);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('the wait is never longer than what remains of the cooldown', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(9_990);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(9);
+    expect(pending.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pending.done).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('concurrent callers waiting on unknown keys share that one fetch', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const waiting = Array.from({ length: 12 }, (_, i) =>
+      watch(cache.resolve({ kid: i % 2 ? KID : `never-published-${i}`, issuer })),
+    );
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    expect(waiting.every((w) => w.done && w.error === undefined)).toBe(true);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a key still absent after the refresh is not waited on again: one refresh, then the set without it', async () => {
+    const { cache, load } = rotating(before());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const pending = watch(cache.resolve({ kid: 'never-published', issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    expect(pending.done).toBe(true);
+    expect(kids(pending.value!)).not.toContain('never-published');
+    expect(load).toHaveBeenCalledTimes(2);
+    // A second miss right after is inside the new cooldown: it waits once more, never sooner.
+    const again = watch(cache.resolve({ kid: 'never-published', issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 1);
+    expect(again.done).toBe(false);
+    expect(load).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(again.done).toBe(true);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('an aborted caller stops waiting at once, fetches nothing and leaves no timer', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const controller = new AbortController();
+    const pending = cache.resolve({ kid: KID, issuer, signal: controller.signal });
+    const rejected = expect(pending).rejects.toMatchObject({ kind: 'aborted' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort();
+    await rejected;
+    expect(vi.getTimerCount()).toBe(0);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('outside the cooldown nothing changed: an unknown key refreshes at once, with no wait', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending.done).toBe(true);
+    expect(kids(pending.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('inside the cooldown with no fresh set (a failed fetch) it still answers at once, as before', async () => {
+    const load = vi.fn().mockRejectedValue(new Error('synthetic outage'));
+    const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
+    await expect(cache.resolve({ kid: KID, issuer })).rejects.toThrow();
+    const pending = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending.done).toBe(true);
+    expect(pending.error).toBeDefined();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('through sess.receipts.verifyResponse', () => {
+  function resource(sets: ReceiptKeySet[]) {
+    const f = fixture();
+    let call = 0;
+    const publicGet = vi.fn(async (_path: string, _options?: unknown) => ({
+      data: structuredClone(sets[Math.min(call++, sets.length - 1)]),
+      meta: { status: 200, attempts: 1 },
+    }));
+    const r = createReceiptResource({
+      receiptIssuer: issuer,
+      operationTimeoutMs: 30_000,
+      baseUrl: 'https://api.sess.example',
+      retrieveSession: async () => ({
+        data: structuredClone(f.session),
+        meta: { status: 200, attempts: 1, etag: '"current-1"', workspaceId: workspace },
+      }),
+      retrieveSurface: async () => ({ data: structuredClone(f.surface), meta: { status: 200, attempts: 1 } }),
+      publicGet,
+    } as never);
+    return { f, r, publicGet };
+  }
+
+  it('the same receipt verifies after the wait; the only requests are the configured key set', async () => {
+    // The first verification's receipt names a key the first set lacks: rejected (a cold start,
+    // unchanged). The second, a few seconds later, is inside the cooldown: it waits, refreshes once
+    // and verifies the same receipt.
+    const { f, r, publicGet } = resource([before(), after()]);
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    const pending = r.verifyResponse({ sessionId, response: f.response });
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 2_000 - 1);
+    expect(publicGet).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    // The signature check itself runs outside the fake clock: await it.
+    const verified = await pending;
+    expect(verified.response.event_id).toBe(f.response.event_id);
+    expect(publicGet).toHaveBeenCalledTimes(2);
+    for (const [path] of publicGet.mock.calls) expect(path).toBe(KEY_PATH);
+  });
+
+  it('a genuinely unknown key is rejected after exactly one refresh, never accepted', async () => {
+    const { f, r, publicGet } = resource([before(), before()]);
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    const pending = r.verifyResponse({ sessionId, response: f.response });
+    const rejected = expect(pending).rejects.toMatchObject({ code: 'UNKNOWN_KEY_ID' });
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    await rejected;
+    expect(publicGet).toHaveBeenCalledTimes(2);
+    for (const [path] of publicGet.mock.calls) expect(path).toBe(KEY_PATH);
+  });
+
+  it('a caller whose deadline ends during the wait gets a timeout, not an unknown key', async () => {
+    const { f, r, publicGet } = resource([before(), after()]);
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    const pending = r.verifyResponse({ sessionId, response: f.response }, { operationTimeoutMs: 1_000 });
+    const rejected = expect(pending).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await rejected;
+    expect(publicGet).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

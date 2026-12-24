@@ -17,6 +17,25 @@ export interface ReceiptKeyCacheOptions {
   requestTimeoutMs?: number;
 }
 
+/** Waits `ms`; the signal ends the wait at once with the verification's abort error. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError(signal));
+      return;
+    }
+    const aborted = () => {
+      clearTimeout(timer);
+      reject(abortError(signal as AbortSignal));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', aborted);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', aborted, { once: true });
+  });
+}
+
 interface Flight {
   controller: AbortController;
   promise: Promise<ReceiptKeySet>;
@@ -79,13 +98,43 @@ export class ReceiptKeyCache {
     // Every unknown key can trigger at most one shared refresh in this cooldown, including
     // failures. Cold-start misses use the initial fetch, never an immediate redundant fetch.
     if (Date.now() - this.#attemptedAt < this.#cooldown) {
-      if (fresh && this.#keys) return this.#keys;
-      if (this.#lastFailure instanceof SessError) throw this.#lastFailure;
-      throw verificationError(
-        'KEY_FETCH_COOLDOWN',
-        'Receipt-key refresh is cooling down after a recent attempt.',
-      );
+      // A key the fresh set does not hold may have been published since the last fetch (a
+      // rotation). Wait out the rest of the cooldown, then look once more: one refresh from the
+      // configured source, shared by every waiting caller. A key still absent after it is unknown.
+      if (fresh && this.#keys) return this.#afterCooldown(context);
+      return this.#coolingDown(fresh);
     }
+    return this.#join(this.#start(context), context.signal);
+  }
+
+  /** Inside the cooldown with no refresh allowed: the fresh set, or the reason there is none. */
+  #coolingDown(fresh: boolean): ReceiptKeySet {
+    if (fresh && this.#keys) return this.#keys;
+    if (this.#lastFailure instanceof SessError) throw this.#lastFailure;
+    throw verificationError(
+      'KEY_FETCH_COOLDOWN',
+      'Receipt-key refresh is cooling down after a recent attempt.',
+    );
+  }
+
+  /**
+   * An unknown key inside the cooldown: wait no longer than the cooldown's remainder (the
+   * caller's signal ends the wait), then one shared refresh. At most one wait and one refresh per
+   * call; the source is the configured one, never anything named by a receipt.
+   */
+  async #afterCooldown(context: {
+    kid: string;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    maxRetries?: number;
+  }): Promise<ReceiptKeySet> {
+    const remaining = Math.min(this.#attemptedAt + this.#cooldown - Date.now(), this.#cooldown);
+    if (remaining > 0) await pause(remaining, context.signal);
+    const fresh = this.#keys !== undefined && Date.now() - this.#loadedAt < this.#ttl;
+    if (fresh && this.#keys?.keys.some((key) => key.kid === context.kid)) return this.#keys;
+    if (this.#flight) return this.#join(this.#flight, context.signal);
+    // Another waiter's refresh already ran in this new cooldown: its answer is the answer.
+    if (Date.now() - this.#attemptedAt < this.#cooldown) return this.#coolingDown(fresh);
     return this.#join(this.#start(context), context.signal);
   }
 
