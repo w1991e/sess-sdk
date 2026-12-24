@@ -63,6 +63,9 @@ export const READER_MESSAGES = {
   /** An update or verify Sess did not confirm (it was "Call status to see what holds…"). */
   agentUnconfirmed:
     "Sess did not confirm this. Read the agent's status with sess_read_agent to see what holds before you try again.",
+  /** sess_read_run's run of an unconfirmed start (the writer's says to call start again). */
+  runNotConfirmed:
+    'This start is not confirmed, so there is no run to read yet. Tell your owner. Only if they ask, repeat the same start with sess_invoke, the same start_id and the same input, to confirm it.',
 } as const;
 
 /**

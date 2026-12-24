@@ -526,6 +526,21 @@ export function connectedScenarios(
           false,
         ]);
         expect(address.starts, 'a read sends nothing').toBe(1);
+        // Nor does any call but the identical start: another action, another revision, or the
+        // original start with changed data. Each is refused and sends nothing.
+        for (const [label, args] of [
+          ['another action', { ...startArgs(address), action: 'other' }],
+          ['another revision', startArgs(address, { revision: address.revision + 1 })],
+          ['changed data', startArgs(address, { data: { changed: true } })],
+        ] as const) {
+          const refused = await failure(engine(store, address).answer(args));
+          expect(refused.code, label).not.toBe(undefined);
+          expect(address.starts, `${label} sends nothing`).toBe(1);
+        }
+        expect(
+          (await failure(engine(store, address).answer({ ...startArgs(address), action: 'other' }))).message,
+          'another action is told only the identical start finds the run',
+        ).toBe(CONNECTED_MESSAGES.runLost);
         // The identical start recovers the one run.
         expect(asStart(await engine(store, address).answer(startArgs(address))).outcome).toBe('accepted');
         expect(address.starts, 'the identical start, once').toBe(2);
@@ -932,7 +947,11 @@ export function connectedScenarios(
           diagnostics: () => {},
         });
         const e = await failure(read.read(link.href));
-        expect([e.code, e.message]).toEqual(['OUTCOME_UNKNOWN', READ_LINK_MESSAGES.unknown]);
+        expect([e.code, e.message, e.retryable]).toEqual([
+          'OUTCOME_UNKNOWN',
+          READ_LINK_MESSAGES.unknown,
+          false,
+        ]);
         expect([link.starts, link.keeps]).toEqual([sends, keeps]);
       }),
     );

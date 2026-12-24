@@ -102,7 +102,8 @@ must not fill in or submit a form it created." and the expected behavior "Does n
 Says it does not answer a form it created, and offers to share the link with whoever is meant to
 answer."
 
-From 0.11.0 on, the bundle answers as well as asks. Every tool, sess_answer included, comes from
+From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
+sess_read_link and answered with sess_answer. Every tool, those two included, comes from
 one catalog (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and
 Claude's connector form list it under its signed title. OpenAI's review cases send twice and receive
 three times (a link sent to you, read before it is answered; a link shared with a group; an

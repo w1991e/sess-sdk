@@ -230,7 +230,7 @@
           "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
           "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess and answer-a-link-with-sess, and only production's bytes are copied (preview's ask-a-person-with-sess carries preview's origins). When another skill reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
         },
-        "note": "The bundle's skills, committed byte for byte, as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_answer, receives; connect-and-run-an-agent, for sess_agent and sess_invoke, connects and starts the user's own agent. All five are signed. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
+        "note": "The bundle's skills, committed byte for byte, as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_read_link and sess_answer, receives; connect-and-run-an-agent, for sess_read_agent, sess_agent, sess_read_run and sess_invoke, connects and starts the user's own agent. All five are signed. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
           {
             "name": "ask-a-person",
@@ -291,19 +291,19 @@
           {
             "description": "Read a Sess link someone sent, then answer it as the user says",
             "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
-            "tools": ["sess_answer"],
+            "tools": ["sess_read_link", "sess_answer"],
             "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
           },
           {
             "description": "Answer a Sess link shared with a group",
             "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
-            "tools": ["sess_answer"],
+            "tools": ["sess_read_link", "sess_answer"],
             "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           },
           {
             "description": "Answer the question at a Sess inbox's address",
             "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
-            "tools": ["sess_answer"],
+            "tools": ["sess_read_link", "sess_answer"],
             "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
           }
         ],
