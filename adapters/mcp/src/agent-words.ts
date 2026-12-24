@@ -98,8 +98,7 @@ export const AGENT_MESSAGES = {
         : 'This agent cannot be started now.',
   notForThisConnection:
     'This agent does not accept starts from this connection, so nothing was allowed. Only its owner can change who may start it.',
-  // PROPOSED, not yet signed: the last sentence (on a repeat of an unconfirmed start). The start
-  // path's NOT_READY only. The first two sentences are signed.
+  // The start path's NOT_READY only. Its last sentence is on a repeat of an unconfirmed start.
   notAllowedYet:
     'This connection is not allowed to start this agent now. Ask your owner, then call allow_start for it. If you were repeating a start that timed out or was not confirmed, do not send it again: tell your owner it may already have run.',
   startUnresolved:
