@@ -36,7 +36,7 @@ This plugin runs nothing on your computer. Its tools connect your agent to Sess 
 - `sess_answer`: Answer a Sess link you were given (writes, cannot be undone, safe to repeat; listed only where the connection allows `sess:answer`)
 - `sess_read_agent`: Read your connected agents (read-only, safe to repeat; listed only where the connection allows `sess:agents`)
 - `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)
-- `sess_read_run`: Read your agents' runs (read-only, safe to repeat; listed only where the connection allows `sess:invoke`)
+- `sess_read_run`: See runnable agents and read your runs (read-only, safe to repeat; listed only where the connection allows `sess:invoke`)
 - `sess_invoke`: Run agents in your workspace (writes, cannot be undone; listed only where the connection allows `sess:invoke`)
 - `sess_verify`: Check a Sess receipt (read-only, safe to repeat; listed only where your Sess connection offers it)
 - `sess_receipts`: Read and export your receipts (read-only, safe to repeat; listed only where the connection allows `sess:receipts`)

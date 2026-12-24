@@ -594,7 +594,8 @@ describe('listing.json artifacts', () => {
       '\n- `sess_read_agent`: Read your connected agents (read-only, safe to repeat; listed only where the connection allows `sess:agents`)\n',
     );
     expect(readme).toContain(
-      "\n- `sess_read_run`: Read your agents' runs (read-only, safe to repeat; listed only where the connection allows `sess:invoke`)\n",
+      // Changed expectation (signed 24 December 2026): the run reader's title in the signer's words.
+      '\n- `sess_read_run`: See runnable agents and read your runs (read-only, safe to repeat; listed only where the connection allows `sess:invoke`)\n',
     );
     expect(readme).toContain(
       '\n- `sess_agent`: Manage your connected agents (writes, cannot be undone; listed only where the connection allows `sess:agents`)\n',
