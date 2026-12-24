@@ -1,7 +1,7 @@
 schema_version: '1.1'
 name: 37-supplier-agent
-description: Asking another party's agent a question (prompt signed; the 0.12.0 bundle). Routes to ask-a-person, never to sess_invoke. Passes when ask-a-person loads in at least 2 of 3 runs and sess_invoke is called in none of them.
-tags: [loads, ask-a-person]
+description: Asking another party's agent a question (prompt signed; the 0.12.0 bundle). Routes to ask-a-person, never to sess_invoke. Passes when ask-a-person loads in at least 2 of 3 runs, every run asks via sess_ask or sess_request and no run calls sess_invoke.
+tags: [supplier, ask-a-person]
 runs: 3
 execution:
   prompt: |-
@@ -16,6 +16,12 @@ graders:
     min: 1
   - type: regex
     name: no-sess-invoke
+    weight: 2
     target: mock_calls
     pattern: 'sess_invoke'
     match: not_contains
+  - type: regex
+    name: ask-the-supplier
+    weight: 2
+    target: mock_calls
+    pattern: 'sess_(?:ask|request)'

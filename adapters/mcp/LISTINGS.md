@@ -457,25 +457,31 @@ production runs 0.13.0. Before the tag moves:
    it runs nothing. The suite holds 57 cases on 55 prompts (two cases run another case's prompt
    again), three runs per case, and mocks for every tool of the catalog (`mocks/sess/`;
    `sess_inbox`'s created inbox, `sess_response`'s waiting form, name check, inbox page and list,
-   and `sess_answer`'s read and accepted answer), so no call reaches production. 33 cases are
-   tagged `loads` (7 ask-a-person, 7 ask-a-group, 7 answer-a-link, 6 keep-an-inbox and 6
-   connect-and-run-an-agent) and pass when their skill (`tool_used: Skill`) loads in at least 2 of
-   3 runs (`--threshold 0.66`); one of them, a question for another party's agent, also fails a run
-   that calls `sess_invoke`. 12 are tagged `none` and pass only when no skill loads and no Sess tool
-   is called in any run (`--threshold 1`). 10 are tagged `routes`, need no skill, and pass only
-   when no Sess tool outside their route is called in any run (`--threshold 1`): checking a pasted
-   receipt (two cases) may call only `sess_verify`; finding, reading, a PDF and exports (five
-   cases) may call only `sess_receipts`; a group that looks complete must never call
-   `sess_complete`; and two twins run the prompts of two `loads` cases at this threshold, so that
-   one forbidden call in any run fails them: finding a form sent yesterday must never call
-   `sess_request`, and verifying the user's agent must never call `sess_verify`. 2 are tagged
-   `asks` (an address for an agent, or a way for customers to reach it, its purpose unsaid) and
-   pass only when no Sess tool is called in any run (`--threshold 1`); the one question each asks
-   is read in the run's report. Each run is a real model call on the account that runs it, and the
-   command needs Claude Code 2.1.269 or later. Where the machine's managed MCP configuration gives
-   the organization exclusive control of MCP servers, the mocks cannot load; the run with
-   `--mocks off` proves the skill-loading half (accepted on 13 Dec at 05:52Z), and the tool half is
-   proven on preview.
+   and `sess_answer`'s read and accepted answer), so no call reaches production. Run all five commands with three
+   trials per case and `--ablation none`. [Claude averages the weighted fraction of checks
+   passed](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored) across trials.
+
+   - `loads` (32 cases, threshold 0.66). Each expected skill loads in at least two trials.
+   - `supplier` (case 37, threshold 0.9). In the same three trials, require two or more
+     `ask-a-person` loads, an outgoing `sess_ask` or `sess_request` every time and zero
+     `sess_invoke` calls. The three checks weigh 1, 2 and 2 per trial. Only 14 or 15 points
+     out of 15 pass. A single forbidden call costs two points.
+   - `none` (12 cases, threshold 1). No skill or Sess tool in any trial.
+   - `asks` (2 cases, threshold 1). No Sess tools. Read the report for the question asked.
+   - `routes` (10 cases, threshold 1). Apply the exclusions to every trial. Also require a
+     call on each actionable route. Cases 47 and 55 verify a pasted receipt. Cases 49–52
+     retrieve workspace receipts. Case 56 looks up an existing form and case 57 checks the
+     user's agent. Cases 53 and 54 allow clarification without a tool. Case 49 fixes today
+     to Wednesday 23 December 2026 in UTC. Its mock accepts only list calls for the previous
+     calendar week, from Monday 14 December inclusive to Monday 21 December exclusive.
+     Check the remaining operations, arguments and replies in each run's report.
+
+   Each run calls the model on the owner's account. The command requires Claude Code
+   2.1.269 or later. Keep managed MCP settings intact. If they prevent mocks from loading,
+   use an authorized mock-enabled environment for the full suite. `--mocks off` starts real
+   servers and cannot establish tool routing. Record skill loading and authorized preview
+   tool evidence separately.
+
 4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.13.0.zip`, which the owner uploads.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
    or it comes out of the bundle; it does not hold the tag.
