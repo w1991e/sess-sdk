@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.1 — unreleased
+
+- `checkReceiptFile` checks a receipt record against its contract before anything is sent. A
+  record over the contract's size is refused as `unsupported` (`too_large`); one with an extra or
+  missing field or a value of the wrong type is refused as `invalid` (`malformed`). Neither sends
+  anything. A record that passes is sent to the issuer's public check as checked: re-serialized,
+  with the parts the contract leaves open as supplied.
+
 ## 0.12.0 — 2026-12-20
 
 - Start another agent at its public address: `startLink(address, { surface_revision })` starts it
