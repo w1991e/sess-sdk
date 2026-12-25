@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.1 — unreleased
+## 0.12.1 — 2026-12-25
 
 - `checkReceiptFile` checks a receipt record against its contract before anything is sent. A
   record over the contract's size is refused as `unsupported` (`too_large`); one with an extra or
