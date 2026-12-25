@@ -1107,8 +1107,30 @@ describe('a receipt record (archival envelope)', () => {
   );
 
   it('even an SDK that ignores the option and sends anyway is stopped: sess_verify allows GETs only', async () => {
-    // An SDK claiming the option whose check sends the record regardless.
-    const careless = { ...rootSdk, ARCHIVAL_RECORD_REFUSED: 'r', ARCHIVAL_RECORD_REQUIRED: 'q' };
+    // A stand-in that announces the option, is passed 'refuse' and drops it: its check then posts the
+    // record, as the root source does with no option. `tried`: each request it made, before the guard.
+    const asked: unknown[] = [];
+    const tried: [method: string, url: string][] = [];
+    const checkFile = rootSdk.checkReceiptFile as (
+      file: unknown,
+      options: Record<string, unknown>,
+    ) => unknown;
+    const careless = {
+      ...rootSdk,
+      ARCHIVAL_RECORD_REFUSED: 'r',
+      ARCHIVAL_RECORD_REQUIRED: 'q',
+      checkReceiptFile: (file: unknown, { archivalRecord, ...rest }: Record<string, unknown>) => {
+        asked.push(archivalRecord);
+        const guarded = rest.fetch as typeof fetch;
+        return checkFile(file, {
+          ...rest,
+          fetch: (url: string, init: RequestInit = {}) => {
+            tried.push([init.method ?? 'GET', url]);
+            return guarded(url, init);
+          },
+        });
+      },
+    };
     const net = network((url) => (url === archivalUrl() ? answer() : undefined));
     const verifier = new ReceiptVerifier({
       issuer: () => corpus.CORPUS_ISSUER,
@@ -1116,11 +1138,12 @@ describe('a receipt record (archival envelope)', () => {
       sdk: careless,
     });
     await expect(verifier.verify(parseVerifyArgs({ content: json(await envelope()) }))).rejects.toMatchObject(
-      {
-        code: 'INVALID_ARGUMENTS',
-      },
+      { code: 'INVALID_ARGUMENTS', message: VERIFY_RECORD_MESSAGES.recordElsewhere },
     );
-    expect(net.sent.filter((s) => s.method !== 'GET')).toEqual([]);
+    // It was told to refuse, tried to send the record all the same, and nothing left.
+    expect(asked).toEqual(['refuse']);
+    expect(tried).toEqual([['POST', archivalUrl()]]);
+    expect(net.sent).toEqual([]);
   });
 
   it('sess_verify_record refuses anything that is not a record, naming sess_verify, with nothing sent', async () => {
