@@ -24,9 +24,10 @@ import { AdapterError, type Diagnostics } from './errors.js';
 import { UNSAFE_KEY_MESSAGE, isUnsafeToolCall } from './guard.js';
 import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } from './operations.js';
 import { SERVER_NAME, buildToolServer, failure } from './server.js';
+import { INBOX_SCOPE, advertisedTools } from './tools.js';
 import { grantBinding, sameBinding, type GrantBinding, type HandleStore } from './store.js';
 import { USER_AGENT } from './user-agent.js';
-import { ReceiptVerifier, hostedVerifyBounds, type VerifyBounds } from './verify.js';
+import { ReceiptVerifier, hostedVerifyBounds, recordCheckingAvailable, type VerifyBounds } from './verify.js';
 import { VERSION } from './version.js';
 
 export {
@@ -122,6 +123,49 @@ export { ANSWER_CONSENT_LINE, ANSWER_SCOPE } from './answer-words.js';
 export { AGENTS_SCOPE, INVOKE_SCOPE } from './agent-words.js';
 // sess_receipts: the scope it is listed under.
 export { RECEIPTS_SCOPE } from './receipt-words.js';
+// The catalog's read-only view: what a connection with given permissions lists.
+export { INBOX_SCOPE, INTERACT_SCOPE, advertisedTools, type ListingOptions } from './tools.js';
+
+/** The deployment's side of hostedTools: what this handler was composed with. */
+export interface HostedToolsDeployment {
+  /** The handler has an answer store (sess_read_link and sess_answer). Default true. */
+  answering?: boolean;
+  /** The handler names an origin to start from (sess_read_run and sess_invoke). Default true. */
+  invoking?: boolean;
+  /** Reading receipts is turned on (sess_receipts). Default false, as the handler's option. */
+  receipts?: boolean;
+  /** The installed SDK has checkReceiptFile (sess_verify). Default true. */
+  verifying?: boolean;
+  /**
+   * The SDK's checkReceiptFile has its archivalRecord option (sess_verify_record). Default: as the
+   * installed SDK has it (recordCheckingAvailable).
+   */
+  checkingRecords?: boolean;
+  /** The handler's request body bound (its sess_verify sizes). Default DEFAULT_MAX_BODY_BYTES. */
+  maxBodyBytes?: number;
+}
+
+/**
+ * Exactly the tools, with their fields, that a hosted connection whose grant holds `scopes` lists
+ * on a handler composed as `deployment` describes, with the SDK's agent, run and evidence
+ * operations present: tools/list's answer, for a host or a test to compare with.
+ */
+export function hostedTools(
+  scopes: readonly string[],
+  deployment: HostedToolsDeployment = {},
+): ReturnType<typeof advertisedTools> {
+  const verifyBounds = hostedVerifyBounds(deployment.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES);
+  return advertisedTools({
+    answering: deployment.answering !== false && scopes.includes(ANSWER_SCOPE),
+    agents: scopes.includes(AGENTS_SCOPE),
+    invoking: deployment.invoking !== false && scopes.includes(INVOKE_SCOPE),
+    receipts: deployment.receipts === true && scopes.includes(RECEIPTS_SCOPE),
+    inboxes: scopes.includes(INBOX_SCOPE),
+    verifying: deployment.verifying !== false && verifyBounds !== undefined,
+    checkingRecords: deployment.checkingRecords ?? recordCheckingAvailable(),
+    ...(verifyBounds ? { verifyBounds } : {}),
+  });
+}
 
 /**
  * The authority of one HTTP request, resolved server-side by the composer's `authenticate` hook
@@ -447,6 +491,8 @@ export function createSessMcpHttpHandler(options: SessMcpHttpHandlerOptions): Se
         invoking: invokingFor(scope.principal),
         ...(verifier ? { verifier } : {}),
         receipts: receiptsFor(scope.principal),
+        // sess_inbox and sess_response's inbox fields: listed and callable only with INBOX_SCOPE.
+        inboxes: scope.principal.scopes.includes(INBOX_SCOPE),
       });
     },
     {

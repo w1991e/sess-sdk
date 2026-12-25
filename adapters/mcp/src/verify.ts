@@ -12,6 +12,13 @@
 // `checkReceiptFile` is looked up on the SDK at run time, as sess_answer's link operations are: on
 // an SDK without it (0.11.0 has none; the pinned 0.12.0 has it) sess_verify is not listed, and a
 // call is refused before anything is read or sent.
+//
+// sess-mcp-tools/14: a receipt record, the one kind checked by sending it, is sess_verify_record's
+// alone. sess_verify never forwards a supplied record: with the SDK's `archivalRecord` option
+// (0.12.1) it asks the SDK to refuse one; on an SDK without the option its fetch allows GETs only,
+// so a record's request is refused before it leaves; either way the call is refused, nothing sent.
+// sess_verify_record is listed only where the SDK has the option, and asks it to check a record
+// only. Which kind a file is stays the SDK's to say.
 import * as sdk from '@sess.si/sdk';
 import { AdapterError } from './errors.js';
 import { USER_AGENT } from './user-agent.js';
@@ -21,6 +28,8 @@ import {
   VERIFY_MESSAGES,
   VERIFY_NOTES,
   VERIFY_OUTCOME_LINES,
+  VERIFY_RECORD_MAX_BYTES,
+  VERIFY_RECORD_MESSAGES,
   verifyTextTooLong,
   verifyTooLarge,
   type VerifySizes,
@@ -32,6 +41,35 @@ export const VERIFY_EXPORT = 'checkReceiptFile';
 /** True when `ns` (the SDK by default) has `checkReceiptFile`. */
 export function verifyingAvailable(ns: unknown = sdk): boolean {
   return typeof (ns as Partial<Record<string, unknown>> | undefined)?.[VERIFY_EXPORT] === 'function';
+}
+
+/**
+ * The SDK's exports that come with checkReceiptFile's `archivalRecord` option (@sess.si/sdk
+ * 0.12.1): the reasons of its two refusals. Their presence is how this package knows the option is
+ * there; their values are the SDK's, never copied here.
+ */
+export const RECORD_OPTION_EXPORTS = {
+  refused: 'ARCHIVAL_RECORD_REFUSED',
+  required: 'ARCHIVAL_RECORD_REQUIRED',
+} as const;
+
+/** The two refusal reasons of `ns`'s `archivalRecord` option, or undefined without the option. */
+function recordOption(ns: unknown): { refused: string; required: string } | undefined {
+  if (!verifyingAvailable(ns)) return undefined;
+  const n = ns as Partial<Record<string, unknown>>;
+  const refused = n[RECORD_OPTION_EXPORTS.refused];
+  const required = n[RECORD_OPTION_EXPORTS.required];
+  return typeof refused === 'string' && typeof required === 'string' && refused !== required
+    ? { refused, required }
+    : undefined;
+}
+
+/**
+ * True when `ns` (the SDK by default) has checkReceiptFile with its `archivalRecord` option:
+ * sess_verify_record is listed only then.
+ */
+export function recordCheckingAvailable(ns: unknown = sdk): boolean {
+  return recordOption(ns) !== undefined;
 }
 
 // ---- Arguments ------------------------------------------------------------------------------
@@ -94,6 +132,7 @@ export function hostedVerifyBounds(maxBodyBytes: number): VerifyBounds | undefin
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const ARGUMENT_KEYS = ['content', 'content_base64', 'expected'];
+const RECORD_ARGUMENT_KEYS = ['content', 'expected'];
 const EXPECTED_KEYS = ['workspace_id', 'session_id', 'event_id', 'revision', 'action_id'];
 
 function invalid(message: string): never {
@@ -138,6 +177,40 @@ export function parseVerifyArgs(raw: unknown, bounds: VerifyBounds = LOCAL_VERIF
     bytes = Buffer.from(b64, 'base64');
     if (bytes.length > bounds.maxBytes) invalid(tooLarge);
   }
+  return { bytes, ...(text !== undefined ? { text } : {}), expected: expectedOf(a) };
+}
+
+/** The most characters sess_verify_record's content takes on a server with these bounds. */
+export const recordMaxChars = (bounds: VerifyBounds) =>
+  Math.min(VERIFY_RECORD_MAX_BYTES, bounds.maxContentChars);
+
+/**
+ * Reads sess_verify_record's arguments: the record's text (at most VERIFY_RECORD_MAX_BYTES, and
+ * the characters this server takes) and `expected`; refuses anything else before anything is
+ * checked or sent. Whether the text is a receipt record is the SDK's to say, never this parser's.
+ */
+export function parseVerifyRecordArgs(
+  raw: unknown,
+  bounds: VerifyBounds = LOCAL_VERIFY_BOUNDS,
+): VerifyArgs & { text: string } {
+  const a = raw === undefined ? {} : raw;
+  if (!isPlain(a)) invalid('arguments: must be an object');
+  for (const key of Object.keys(a))
+    if (!RECORD_ARGUMENT_KEYS.includes(key)) invalid(`arguments: unknown property "${label(key)}"`);
+  if (typeof a.content !== 'string' || a.content.length === 0) invalid('content: must be a non-empty string');
+  const maxChars = recordMaxChars(bounds);
+  if (a.content.length > maxChars)
+    invalid(
+      maxChars < VERIFY_RECORD_MAX_BYTES && Buffer.byteLength(a.content, 'utf8') <= VERIFY_RECORD_MAX_BYTES
+        ? VERIFY_RECORD_MESSAGES.tooLong(maxChars)
+        : VERIFY_RECORD_MESSAGES.tooLarge,
+    );
+  if (Buffer.byteLength(a.content, 'utf8') > VERIFY_RECORD_MAX_BYTES)
+    invalid(VERIFY_RECORD_MESSAGES.tooLarge);
+  return { bytes: Buffer.from(a.content, 'utf8'), text: a.content, expected: expectedOf(a) };
+}
+
+function expectedOf(a: Record<string, unknown>): VerifyArgs['expected'] {
   const expected: VerifyArgs['expected'] = {};
   if (a.expected !== undefined) {
     const e = a.expected;
@@ -161,7 +234,7 @@ export function parseVerifyArgs(raw: unknown, bounds: VerifyBounds = LOCAL_VERIF
       expected.revision = e.revision;
     }
   }
-  return { bytes, ...(text !== undefined ? { text } : {}), expected };
+  return expected;
 }
 
 // ---- The result -----------------------------------------------------------------------------
@@ -224,6 +297,8 @@ type CheckReceiptFile = (
     fetch?: FetchLike;
     now?: Date;
     userAgent?: string;
+    /** @sess.si/sdk 0.12.1's option; passed only where its exports are there (recordOption). */
+    archivalRecord?: 'refuse' | 'only';
   },
 ) => Promise<FileCheck>;
 
@@ -260,10 +335,66 @@ export class ReceiptVerifier {
     return verifyingAvailable(this.#sdk);
   }
 
+  /**
+   * Whether sess_verify_record can be listed: the SDK has checkReceiptFile with its
+   * `archivalRecord` option. Without it the tool is not listed, and sess_verify still never sends
+   * a supplied record (its sending guard refuses the request before it leaves).
+   */
+  recordReady(): boolean {
+    return recordCheckingAvailable(this.#sdk);
+  }
+
+  /**
+   * sess_verify: every supplied kind but a receipt record, and never a request that sends anything
+   * (only the GETs of the issuer's published keys and their history). With the SDK's option, a
+   * record is refused by the SDK before anything is sent ('refuse'); on an SDK without it, the
+   * sending guard below refuses the record's request before it leaves, and the result says so.
+   * Either way the call is refused naming sess_verify_record (where it is offered), nothing sent.
+   */
   async verify(args: VerifyArgs): Promise<VerifyResult> {
     if (!this.ready()) throw new AdapterError('NOT_CONFIGURED', VERIFY_MESSAGES.notAvailable);
-    const check = (this.#sdk as Record<typeof VERIFY_EXPORT, CheckReceiptFile>)[VERIFY_EXPORT];
+    const option = recordOption(this.#sdk);
+    const guard = sendingGuard(this.#options.fetch, (init) => (init.method ?? 'GET').toUpperCase() === 'GET');
+    const result = await this.#check(args, guard.fetch, option ? { archivalRecord: 'refuse' } : {});
+    const refused = option !== undefined && result.reason === option.refused;
+    if (refused || guard.blocked > 0 || result.kind === 'archival_envelope') {
+      // Nothing left: no request was made, or the one a record would have made was stopped here.
+      throw new AdapterError(
+        'INVALID_ARGUMENTS',
+        option ? VERIFY_RECORD_MESSAGES.recordElsewhere : VERIFY_RECORD_MESSAGES.recordNotHere,
+      );
+    }
+    return finish(result);
+  }
+
+  /**
+   * sess_verify_record: a supplied receipt record only, sent whole to the trusted issuer's public
+   * check by the SDK ('only'), with no credential; anything else is refused by the SDK before
+   * anything is sent, and here naming sess_verify. Only a POST to the issuer leaves.
+   */
+  async verifyRecord(args: VerifyArgs & { text: string }): Promise<VerifyResult> {
+    const option = recordOption(this.#sdk);
+    if (!option) throw new AdapterError('NOT_CONFIGURED', VERIFY_RECORD_MESSAGES.notAvailable);
     const issuer = this.#options.issuer();
+    const guard = sendingGuard(
+      this.#options.fetch,
+      (init, url) => (init.method ?? 'GET').toUpperCase() === 'POST' && url.startsWith(`${issuer}/`),
+    );
+    const result = await this.#check(args, guard.fetch, { archivalRecord: 'only' }, issuer);
+    if (result.reason === option.required)
+      throw new AdapterError('INVALID_ARGUMENTS', VERIFY_RECORD_MESSAGES.notARecord);
+    // The guard stops anything but the record's own request; a stopped request is not a check.
+    if (guard.blocked > 0) throw new AdapterError('SESS_UNAVAILABLE', VERIFY_OUTCOME_LINES.unavailable, true);
+    return finish(result);
+  }
+
+  async #check(
+    args: VerifyArgs,
+    fetch: FetchLike,
+    mode: { archivalRecord?: 'refuse' | 'only' },
+    issuer: string = this.#options.issuer(),
+  ): Promise<FileCheck> {
+    const check = (this.#sdk as Record<typeof VERIFY_EXPORT, CheckReceiptFile>)[VERIFY_EXPORT];
     let result: FileCheck;
     try {
       result = await check(args.text ?? args.bytes, {
@@ -271,7 +402,8 @@ export class ReceiptVerifier {
         expected: args.expected,
         now: new Date((this.#options.now ?? Date.now)()),
         userAgent: USER_AGENT,
-        ...(this.#options.fetch ? { fetch: this.#options.fetch } : {}),
+        fetch,
+        ...mode,
       });
     } catch (error) {
       // The one refusal before anything is read: an issuer that is not an https origin.
@@ -280,14 +412,45 @@ export class ReceiptVerifier {
     }
     if (result.reason === 'expected_one_answer')
       throw new AdapterError('INVALID_ARGUMENTS', VERIFY_MESSAGES.oneAnswerOnly);
-    return finish(result);
+    return result;
   }
+}
+
+/**
+ * The fetch a check is given: a request `allowed` refuses is never made (it throws here, before
+ * anything leaves) and is counted in `blocked`. sess_verify allows only GETs; sess_verify_record
+ * only a POST to the issuer.
+ */
+function sendingGuard(
+  base: FetchLike | undefined,
+  allowed: (init: RequestInit, url: string) => boolean,
+): { fetch: FetchLike; readonly blocked: number } {
+  const state = { blocked: 0 };
+  const send: FetchLike = base ?? ((url, init) => globalThis.fetch(url, init));
+  return {
+    fetch: async (url, init = {}) => {
+      if (!allowed(init, String(url))) {
+        state.blocked += 1;
+        throw new Error('refused before sending');
+      }
+      return send(url, init);
+    },
+    get blocked() {
+      return state.blocked;
+    },
+  };
 }
 
 /** The summary and the boundary, from the result's own fields (fixed words only). */
 function finish(v: FileCheck): VerifyResult {
   const lines: string[] = [VERIFY_OUTCOME_LINES[v.outcome]];
   if (v.reason === 'newer') lines.push(VERIFY_NOTES.newer);
+  // A receipt record refused before anything left (an SDK that checks a record first): why. Where
+  // the record was sent and the public check refused it, `sent` says so and no note is added.
+  if (v.kind === 'archival_envelope' && v.sent === 'nothing') {
+    if (v.reason === 'malformed') lines.push(VERIFY_NOTES.recordMalformed);
+    if (v.reason === 'too_large') lines.push(VERIFY_NOTES.recordTooLarge);
+  }
   if (v.eligible_now === 'expired') lines.push(VERIFY_NOTES.expired);
   if (v.eligible_now === 'no' && v.genuine_at_signing === 'yes') lines.push(VERIFY_NOTES.notUsable);
   if (v.content === 'not_included' || v.content === 'partial') lines.push(VERIFY_NOTES.noContent);

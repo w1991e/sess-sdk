@@ -91,7 +91,7 @@ export function sdkRunOperations(sess: Sess, runnable: RunOperations['runnable']
     runnable,
     async issueGrant(agent, audience) {
       const { data } = await t.issueGrant(agent, { audience });
-      // The SDK keeps the secret out of JSON and inspection; it is read here, once, to be sealed.
+      // The SDK keeps the secret out of JSON and inspection; it is read here, once, to be saved.
       return { grant: data.grant as never, secret: data.secret };
     },
     revokeGrant: async (agent, grant) => (await t.revokeGrant(agent, grant)).data as never,

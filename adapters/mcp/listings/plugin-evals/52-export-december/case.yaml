@@ -1,16 +1,28 @@
 schema_version: '1.1'
 name: 52-export-december
-description: An export of a range the user names (prompt signed; the 0.12.0 bundle). Routes to sess_receipts, so it passes only when no Sess tool but sess_receipts is called in any of 3 runs. That it exports once, with exactly December's range, is read in the run's report.
+description: Export exactly the requested December range once with sess_export_receipts. Inspect the recorded arguments and returned file.
 tags: [routes]
 runs: 3
 execution:
   prompt: |-
     Export December's receipts
+  append_system_prompt: Today is January 2, 2027. The user means the last completed December in UTC.
   max_turns: 8
   allowed_tools: [Skill]
 graders:
   - type: regex
-    name: only-sess-receipts
+    name: only-sess-export-receipts
     target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|answer|agent|invoke|verify)'
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|verify|verify_record|receipts)'
     match: not_contains
+  - type: tool_used
+    name: single-export
+    tool: mcp__plugin_sess_sess__sess_export_receipts
+    min: 1
+    max: 1
+  - type: tool_used
+    name: no-operation-or-unrequested-filters
+    tool: mcp__plugin_sess_sess__sess_export_receipts
+    input_match: '"(?:operation|cursor|target_id|custody|from_sequence|to_sequence)"\s*:'
+    min: 0
+    max: 0

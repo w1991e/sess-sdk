@@ -351,7 +351,10 @@ describe('transient receipt-key failures', () => {
   });
 
   it('a key endpoint 503 is retryable, records nothing, and a later call verifies the answer', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    // Both clocks are faked and move together: @sess.si/sdk 0.12.0 measures its key-refresh
+    // cooldown on the wall clock (Date), and from 0.12.1 on elapsed time (performance.now), which
+    // a step of the wall clock does not move.
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     vi.setSystemTime(new Date('2026-10-14T12:00:00.000Z'));
     const fake = new FakeSess();
     const lines: string[] = [];
@@ -383,7 +386,7 @@ describe('transient receipt-key failures', () => {
     expect(lines.join('\n')).toContain('verification_deferred');
     expect(lines.join('\n')).not.toContain('blocked');
     // After the cooldown the same handle re-reads and fully verifies the answer.
-    vi.setSystemTime(new Date('2026-10-14T12:00:11.000Z'));
+    vi.advanceTimersByTime(11_000);
     const third = await adapter.response({ handle, revision: 1, waitMs: 0 });
     expect(third.interaction.state).toBe('answered');
     expect(third.interaction.response).toMatchObject({ eventId, verified: true });

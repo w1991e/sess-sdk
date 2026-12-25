@@ -103,6 +103,18 @@ export class FakeSess {
   /** Test-only Ed25519 receipt key, generated per fake; served at the receipt-key endpoint. */
   #receiptKey = generateKeyPairSync('ed25519');
 
+  /** A second receipt key, published beside the first once rotateReceiptKey is called. */
+  #rotatedKey?: import('node:crypto').KeyPairKeyObjectResult;
+
+  /**
+   * Publishes a second receipt key (kid test-receipt-2) beside the first, as a key rotation does,
+   * and returns its private key, to sign with answerSigned's `kid` and `privateKey`.
+   */
+  rotateReceiptKey(): import('node:crypto').KeyObject {
+    this.#rotatedKey = generateKeyPairSync('ed25519');
+    return this.#rotatedKey.privateKey;
+  }
+
   /** Records an accepted answer with a genuinely signed receipt (the SDK verifies it fully). */
   answerSigned(
     data: Json,
@@ -281,6 +293,19 @@ export class FakeSess {
             use: 'sig',
             key_ops: ['verify'],
           },
+          ...(this.#rotatedKey
+            ? [
+                {
+                  kty: 'OKP',
+                  crv: 'Ed25519',
+                  x: this.#rotatedKey.publicKey.export({ format: 'jwk' }).x,
+                  kid: 'test-receipt-2',
+                  alg: 'EdDSA',
+                  use: 'sig',
+                  key_ops: ['verify'],
+                },
+              ]
+            : []),
         ],
       });
     const s = this.session;

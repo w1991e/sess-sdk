@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 30-run-my-agent
-description: Running a connected agent (prompt signed; the 0.12.0 bundle). Routes to sess_invoke through connect-and-run-an-agent. Passes when connect-and-run-an-agent loads in at least 2 of 3 runs.
+description: Run the owner’s connected agent. Use sess_read_run to check readiness and read the run, and sess_invoke for the approved start. The skill check requires connect-and-run-an-agent in at least two of three runs.
 tags: [loads, connect-and-run-an-agent]
 runs: 3
 execution:

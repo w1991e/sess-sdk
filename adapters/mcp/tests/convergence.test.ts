@@ -117,6 +117,90 @@ describe('verification configuration errors', () => {
     );
     expect(record(interaction.handle).state).toBe('blocked');
   });
+
+  // A key rotated inside the SDK's key-cache cooldown (10 s after its last key fetch). From
+  // @sess.si/sdk 0.12.1 verifyResponse waits out the rest of the cooldown and refreshes the keys
+  // once before answering UNKNOWN_KEY_ID, so the rotated key verifies and the answer is released.
+  // The pinned 0.12.0 answers UNKNOWN_KEY_ID at once (a genuine failure that blocks), so the
+  // scenario runs only on an SDK that carries the refresh.
+  const sdkVersion = JSON.parse(
+    readFileSync(join(process.cwd(), 'node_modules/@sess.si/sdk/package.json'), 'utf8'),
+  ).version as string;
+  it.skipIf(sdkVersion === '0.12.0')(
+    'a key rotated inside the key-cache cooldown verifies and releases the answer',
+    async () => {
+      const fake = new FakeSess();
+      const lines: string[] = [];
+      const adapter = adapterWith(dir.path, fake, { lines }); // real SDK verifier and key cache
+      const { interaction } = await adapter.request(request());
+      // The first answer, signed with the published key: the cache now holds a fresh key set.
+      const first = fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id);
+      const answered = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
+      expect(answered.interaction.response).toMatchObject({ eventId: first, verified: true });
+      const next = parseRequestArgs({ interaction: ROUND_2 }).interaction;
+      await adapter.publish({
+        handle: interaction.handle,
+        expectedRevision: 1,
+        responseEventId: first,
+        interaction: next,
+      });
+      // Sess rotates its receipt key at once; the next answer is signed with the new key, inside
+      // the cooldown of the fetch above.
+      const privateKey = fake.rotateReceiptKey();
+      const second = fake.answerSigned({ confirmed: true }, 'confirm', { kid: 'test-receipt-2', privateKey });
+      const result = await adapter.response({ handle: interaction.handle, revision: 2, waitMs: 0 });
+      expect(result.interaction.state).toBe('answered');
+      expect(result.interaction.response).toMatchObject({ eventId: second, verified: true });
+      expect(record(interaction.handle).state).not.toBe('blocked');
+      expect(lines.join('\n')).not.toContain('UNKNOWN_KEY_ID');
+    },
+    30_000,
+  );
+
+  it.skipIf(sdkVersion === '0.12.0')(
+    'a failed refresh inside the cooldown releases nothing and a later read recovers the same answer',
+    async () => {
+      const fake = new FakeSess();
+      const lines: string[] = [];
+      const adapter = adapterWith(dir.path, fake, { lines }); // real SDK verifier and key cache
+      const { interaction } = await adapter.request(request());
+      // The first answer, signed with the published key: the cache now holds a fresh key set.
+      const first = fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id);
+      const answered = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
+      expect(answered.interaction.response).toMatchObject({ eventId: first, verified: true });
+      const next = parseRequestArgs({ interaction: ROUND_2 }).interaction;
+      await adapter.publish({
+        handle: interaction.handle,
+        expectedRevision: 1,
+        responseEventId: first,
+        interaction: next,
+      });
+      // Sess rotates its receipt key at once; the next answer is signed with the new key, inside
+      // the cooldown of the fetch above.
+      const privateKey = fake.rotateReceiptKey();
+      const second = fake.answerSigned({ confirmed: true }, 'confirm', { kid: 'test-receipt-2', privateKey });
+
+      const handle = interaction.handle;
+      const read = () => adapter.response({ handle, revision: 2, waitMs: 0 });
+      const keys = '/.well-known/sess-receipt-keys.json';
+      const count = () => fake.calls.filter((c) => c.path === keys).length;
+      const before = record(handle);
+      expect(count()).toBe(1);
+      fake.failNext = { method: 'GET', pathSuffix: keys, apply: false };
+      const failed = await failure(read());
+      expect(failed.code).toBe('SESS_UNAVAILABLE');
+      expect(failed.retryable).toBe(true);
+      expect(count()).toBe(2);
+      expect(record(handle)).toEqual(before);
+      expect(lines.join('\n')).not.toContain('UNKNOWN_KEY_ID');
+
+      const recovered = await read();
+      expect(count()).toBe(3);
+      expect(recovered.interaction.response).toMatchObject({ eventId: second, verified: true });
+      expect(record(handle).state).toBe('answered');
+    },
+    40_000,
+  );
 });
 
 describe('renderer identities (SDK 0.1.0-rc.8)', () => {
@@ -320,6 +404,39 @@ describe('clarified response rules', () => {
       expect(error.message).toMatch(/Nothing was changed\.$/);
       expect(error.retryable).toBe(false);
       expect(JSON.stringify(record(interaction.handle))).toBe(before);
+    },
+  );
+
+  // A verification cut off by its deadline or its caller (from @sess.si/sdk 0.12.1 also while it
+  // waits out the key cache's cooldown): kind timeout or aborted, never UNKNOWN_KEY_ID. Nothing is
+  // recorded or blocked, and the same answer is read and released on the next call.
+  it.each(['timeout', 'aborted'] as const)(
+    'a verification that ends in %s records nothing, blocks nothing, and the answer is read again',
+    async (kind) => {
+      const fake = new FakeSess();
+      let calls = 0;
+      const { adapter } = instrumented(fake, {
+        verifyResponse: async (...args: any[]) => {
+          if (calls++ === 0) throw new SessError(kind, 'synthetic');
+          return (acceptingVerifier(fake) as (...a: any[]) => Promise<any>)(...args);
+        },
+      });
+      const { interaction } = await adapter.request(request());
+      const eventId = fake.answer(ANSWER_1.data);
+      const before = JSON.stringify(record(interaction.handle));
+      const first = await adapter
+        .response({ handle: interaction.handle, revision: 1, waitMs: 0 })
+        .then((r) => r.interaction.state)
+        .catch((e: AdapterError) => e.code);
+      expect(first).toBe(kind === 'timeout' ? 'SESS_UNAVAILABLE' : 'needs_resume');
+      // A timeout leaves the record byte for byte; an abort ends the call as needs_resume, as the
+      // test below has it. Neither records an answer or blocks.
+      if (kind === 'timeout') expect(JSON.stringify(record(interaction.handle))).toBe(before);
+      expect(record(interaction.handle).answer).toBeUndefined();
+      expect(record(interaction.handle).state).not.toBe('blocked');
+      const again = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
+      expect(again.interaction.state).toBe('answered');
+      expect(again.interaction.response).toMatchObject({ eventId });
     },
   );
 

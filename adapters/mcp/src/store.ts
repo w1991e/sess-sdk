@@ -117,9 +117,14 @@ export function sameBinding(a: Binding, b: Binding): boolean {
 
 /**
  * Access check for a loaded record against the authority of the current call. A profile binding
- * must match exactly (BINDING_MISMATCH, as before). A hosted record of another origin, workspace,
- * principal, client or grant is reported as an unknown handle, so its existence is not disclosed;
- * the same grant at another generation (revoked or re-issued) is BINDING_MISMATCH.
+ * must match exactly (BINDING_MISMATCH, as before). For a hosted binding there are three cases:
+ * - a record of another origin, workspace, principal, client or grant is reported as an unknown
+ *   handle (HANDLE_NOT_FOUND), so its existence is not disclosed; on Sess's hosted connector every
+ *   authorization is a new grant, so this is what an earlier connection's handle answers;
+ * - a token refresh keeps the grant and its generation, so the handles load as before;
+ * - the same grant at another generation is BINDING_MISMATCH. The hosted connector changes a
+ *   generation only by revoking the grant, and a revoked grant's token is refused before any
+ *   handle is loaded, so this answer guards the store rather than one a hosted user meets.
  */
 export function assertBindingAccess(record: Binding, expected: Binding): void {
   if (!('kind' in expected)) {
@@ -202,7 +207,7 @@ export interface PendingStart {
   status: 'intent' | 'admitted' | 'refused';
   /** The request ID this start is sent with, every time (22 base64url characters, 128 bits). */
   requestId: string;
-  /** The grant's secret, while the start is an intent: sealed by the store, never shown. */
+  /** The grant's secret, while the start is an intent: sealed in a hosted store, never shown. */
   grantSecret?: string;
   /** The exact canonical input, while the start is an intent. */
   input?: JsonObject;
@@ -211,7 +216,7 @@ export interface PendingStart {
   /** With `refused`: why (a Sess code, or GRANT_ENDED when the grant ended before any send). */
   refusal?: string;
   invocationId?: string;
-  /** The run's participant credential, while the run has not ended: sealed, never shown. */
+  /** The run's participant credential, while the run has not ended: sealed in a hosted store, never shown. */
   participantCredential?: string;
   /** The run as last read: its status, reason, times and, once completed, its result. */
   run?: StartedRun;
@@ -243,9 +248,9 @@ export const FINAL_RUN_STATUSES: readonly string[] = ['completed', 'failed', 'ca
 
 /**
  * sess_invoke: this connection's permission to start one agent (a start grant it issued, one per
- * agent, as Sess keeps one live grant per connection and agent). Its secret is sealed by the store
- * and never shown. `open` lists the starts sent with it whose admission is not settled, so a new
- * grant (which revokes this one) is refused while one of them could still be resolved with it.
+ * agent, as Sess keeps one live grant per connection and agent). Its secret is never shown, and a
+ * hosted store seals it. `open` lists the starts sent with it whose admission is not settled, so a
+ * new grant (which revokes this one) is refused while one of them could still be resolved with it.
  */
 export interface HeldStartGrant {
   targetId: string;
@@ -329,7 +334,19 @@ export interface HandleRecord {
    * Optional in record schema 2: records without an Ask never carry it.
    */
   askSurfaceDigest?: string;
-  /** Bearer capability, kept privately until the interaction is terminal. */
+  /**
+   * The person's link (a bearer capability) from the create reply. It is written at create and
+   * deleted only when the record is completed (a confirmed sess_complete, a group closed, or a
+   * group question's final read); the connector never reads it back: a result's link comes from
+   * the create call's own reply. A local profile store keeps it in its owner-private file until
+   * then, so a blocked record (an expired link's included) and an exchange never seen ending keep
+   * it there. The hosted store removes it before sealing on every save, so the hosted record of a
+   * created exchange never holds it. Getting a continuation link back is a separate path, not this
+   * field: a public start's private link is saved in its answer intent (sealed in a hosted store)
+   * (`privateLink`, src/answer-store.ts); for an agent started through its address, the run's
+   * participant credential reads the run until the agent's first question is ready, and then
+   * `privateLink` holds that question's private link, in the same intent and kept the same way.
+   */
   humanUrl?: string;
   /** The revision the agent is currently waiting on or has an answer for. */
   revision: number;

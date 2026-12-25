@@ -1,7 +1,8 @@
-// sess_receipts (sess-mcp-tools/10): one read-only tool over the five evidence reads Sess answers
-// for a connection holding the receipts scope, in its own workspace only: the list (metadata),
-// one record's status (no decision), one decision bundle, the receipt PDF of a record's whole
-// session, and the export of an explicit, bounded range.
+// sess_receipts (sess-mcp-tools/10) and sess_export_receipts (sess-mcp-tools/14): two read-only
+// tools over the five evidence reads Sess answers for a connection holding the receipts scope, in
+// its own workspace only. sess_receipts: the list (metadata), one record's status (no decision),
+// one decision bundle and the receipt PDF of a record's whole session. sess_export_receipts: the
+// export of an explicit, bounded range. Each refuses the other's call, naming it, before sending.
 //
 // Every request uses the connection's own credential (hosted: the server-held one), read for each
 // request; an API key is never asked for, taken from an argument or used in its place. A refusal is
@@ -27,8 +28,11 @@ import { RECEIPT_MESSAGES as M, RECEIPTS_NOTES as N } from './receipt-words.js';
 import { EVENT_ID_PATTERN, plainJson, type JsonObject, type JsonValue } from './validate.js';
 import type { VerifyBounds } from './verify.js';
 
+/** Every operation a result names: sess_receipts' four and sess_export_receipts' export. */
 export const RECEIPT_OPERATIONS = ['list', 'status', 'bundle', 'pdf', 'export'] as const;
 export type ReceiptOperation = (typeof RECEIPT_OPERATIONS)[number];
+/** sess_receipts' operations (sess-mcp-tools/14); export is sess_export_receipts'. */
+export const RECEIPT_READ_OPERATIONS = ['list', 'status', 'bundle', 'pdf'] as const;
 
 /** Sess's own bounds (the evidence view's EVIDENCE_LIMITS), checked here before anything is sent. */
 export const RECEIPT_LIMITS = Object.freeze({
@@ -60,7 +64,7 @@ export type ReceiptsArgs =
 
 const LIST_KEYS = ['custody', 'target_id', 'accepted_from', 'accepted_to', 'limit', 'cursor'];
 const EXPORT_KEYS = [...LIST_KEYS, 'from_sequence', 'to_sequence'];
-const ALL_KEYS = ['operation', 'event_id', 'session_id', ...EXPORT_KEYS];
+const READ_KEYS = ['operation', 'event_id', 'session_id', ...LIST_KEYS];
 
 function invalid(path: string, problem: string): never {
   throw new AdapterError('INVALID_ARGUMENTS', `${path}: ${problem}`);
@@ -112,17 +116,44 @@ function filters(a: JsonObject): JsonObject {
   return out;
 }
 
-/** sess_receipts' arguments, checked before anything is read or sent. */
-export function parseReceiptsArgs(raw: unknown): ReceiptsArgs {
+/** An object of arguments within the bound, before anything is read or sent. */
+function argumentsOf(raw: unknown): JsonObject {
   const a = plainJson(raw ?? {}, '');
   if (a === null || typeof a !== 'object' || Array.isArray(a)) invalid('arguments', 'must be an object');
   if (Buffer.byteLength(JSON.stringify(a)) > RECEIPT_LIMITS.argumentBytes)
     invalid('arguments', `serialized size exceeds ${RECEIPT_LIMITS.argumentBytes} bytes`);
+  return a;
+}
+
+/**
+ * sess_receipts' arguments, checked before anything is read or sent (sess-mcp-tools/14: list,
+ * status, bundle and pdf). An export is sess_export_receipts': refused here, naming it, before
+ * anything else is read.
+ */
+export function parseReceiptsArgs(raw: unknown): ReceiptsArgs {
+  const a = argumentsOf(raw);
+  if (a.operation === 'export') throw new AdapterError('INVALID_ARGUMENTS', M.exportElsewhere);
   for (const key of Object.keys(a))
-    if (!ALL_KEYS.includes(key)) invalid(key, 'is not an argument of this tool');
+    if (!READ_KEYS.includes(key)) invalid(key, 'is not an argument of this tool');
   const operation = a.operation;
-  if (typeof operation !== 'string' || !(RECEIPT_OPERATIONS as readonly string[]).includes(operation))
-    invalid('operation', `must be one of ${RECEIPT_OPERATIONS.join(', ')}`);
+  if (typeof operation !== 'string' || !(RECEIPT_READ_OPERATIONS as readonly string[]).includes(operation))
+    invalid('operation', `must be one of ${RECEIPT_READ_OPERATIONS.join(', ')}`);
+  return parsed(a, operation as ReceiptOperation);
+}
+
+/**
+ * sess_export_receipts' arguments: a range, and the list's filters; there is no operation. A call
+ * naming an operation is sess_receipts': refused here, naming it, before anything else is read.
+ */
+export function parseExportArgs(raw: unknown): Extract<ReceiptsArgs, { operation: 'export' }> {
+  const a = argumentsOf(raw);
+  if (Object.hasOwn(a, 'operation')) throw new AdapterError('INVALID_ARGUMENTS', M.readsElsewhere);
+  for (const key of Object.keys(a))
+    if (!EXPORT_KEYS.includes(key)) invalid(key, 'is not an argument of this tool');
+  return parsed(a, 'export') as Extract<ReceiptsArgs, { operation: 'export' }>;
+}
+
+function parsed(a: JsonObject, operation: ReceiptOperation): ReceiptsArgs {
   const eventId = (key = 'event_id') =>
     matching(need(a, key, operation), key, EVENT_ID_PATTERN, "a receipt's event ID (evt_…)");
   switch (operation as ReceiptOperation) {
@@ -450,7 +481,10 @@ export class ReceiptTools {
     });
     const one = args.operation === 'status' || args.operation === 'bundle' || args.operation === 'pdf';
     // Custody states are answers about the record, returned as Sess gives them.
-    if (one && reply.status === 404) return custody('not_found', N.notFound);
+    // A bundle is read on its exchange's own route: a 404 there can mean the exchange was removed
+    // while its receipt is still kept.
+    if (one && reply.status === 404)
+      return custody('not_found', args.operation === 'bundle' ? N.bundleNotFound : N.notFound);
     if (one && reply.status === 409 && code === 'EVIDENCE_RESTRICTED')
       return custody('restricted', N.restricted);
     if (one && reply.status === 410 && code === 'EVIDENCE_DELETED') return custody('deleted', N.deleted);

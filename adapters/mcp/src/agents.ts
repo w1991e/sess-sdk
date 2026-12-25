@@ -4,8 +4,8 @@
 // configured key); an API key is never asked for or taken from a tool argument.
 //
 // What the model sees never holds a start grant's secret, a run's participant credential, a
-// callback credential, a request ID or a raw request body: those stay in the store's sealed
-// records (store.ts HeldStartGrant, PendingStart) and in the requests themselves.
+// callback credential, a request ID or a raw request body: those stay in the store's records
+// (store.ts HeldStartGrant, PendingStart; sealed in a hosted store) and in the requests themselves.
 //
 // A start is one record under the caller's start_id, saved before anything is sent with the grant,
 // request ID and exact input it is sent with; every later send of it is exactly that. Sess replays
@@ -14,8 +14,8 @@
 // whose outcome cannot be told stays uncertain (START_UNCERTAIN), never a success or a new start.
 import { createHash, randomBytes } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
-import { AGENT_MESSAGES as M, RUN_UNKNOWN_NOTE, verificationNote } from './agent-words.js';
-import { AdapterError, type Diagnostics } from './errors.js';
+import { AGENT_MESSAGES as M, READER_MESSAGES, RUN_UNKNOWN_NOTE, verificationNote } from './agent-words.js';
+import { AdapterError, ReaderHasNoWrite, type Diagnostics } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import {
   FINAL_RUN_STATUSES,
@@ -59,9 +59,13 @@ export interface TargetApi {
     name: string | null;
     shared: boolean;
     title: string | null;
+    description: string | null;
+    attribution: string | null;
+    ask_again: boolean;
     can_start: boolean;
     missing: string[];
   };
+  default_expires_in: number | null;
 }
 /** What a connection that may run agents reads of one (Sess's run-only view, or the owner's). */
 export interface RunnableApi {
@@ -132,6 +136,23 @@ export const AGENT_ACTIONS = ['list', 'status', 'register', 'verify', 'update', 
 export const INVOKE_ACTIONS = ['list', 'allow_start', 'revoke_start', 'start', 'run', 'cancel'] as const;
 export type AgentAction = (typeof AGENT_ACTIONS)[number];
 export type InvokeAction = (typeof INVOKE_ACTIONS)[number];
+/** sess_read_agent's actions; sess_agent takes the others. */
+export const AGENT_READ_ACTIONS = ['list', 'status'] as const satisfies readonly AgentAction[];
+export const AGENT_WRITE_ACTIONS = [
+  'register',
+  'verify',
+  'update',
+  'share',
+  'unshare',
+] as const satisfies readonly AgentAction[];
+/** sess_read_run's actions; sess_invoke takes the others. */
+export const RUN_READ_ACTIONS = ['list', 'run'] as const satisfies readonly InvokeAction[];
+export const INVOKE_WRITE_ACTIONS = [
+  'allow_start',
+  'revoke_start',
+  'start',
+  'cancel',
+] as const satisfies readonly InvokeAction[];
 
 /**
  * Each action's hints, as MCP annotations put them. A tool's own annotations are the cautious
@@ -168,12 +189,39 @@ export const INVOKE_ACTION_HINTS: Readonly<
 const AGENT_ID = /^tgt_[0-9A-HJKMNP-TV-Z]{26}$/;
 /** A start_id: the caller's own name for one run (never sent to Sess; its record is derived from it). */
 export const START_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
-const HTTPS_ORIGIN = /^https:\/\/[a-z0-9.-]{1,253}(?::[0-9]{1,5})?$/;
+/**
+ * Sess's bounds for register, update and share, exactly as its contract states them
+ * (contract/openapi.json: TargetRegisterRequest, TargetUpdateRequest, TargetSharingRequest, and
+ * TargetResponse's `sharing` for the description's and attribution's lengths in characters). The
+ * tool's input schema and parseAgentArgs read them from here; tests/agents-contract.test.ts fails
+ * when they and the contract disagree.
+ */
+export const AGENT_CONTRACT = Object.freeze({
+  capabilityName: '^[a-z][a-z0-9_.-]{0,63}$',
+  capabilityVersion: '^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$',
+  audience:
+    '^https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[0-9]{1,5})?$',
+  audienceLength: 300,
+  audiences: { min: 1, max: 8 },
+  lifetimeSeconds: { min: 60, max: 86_400 },
+  maxConcurrent: { min: 1, max: 100 },
+  maxStartsPerDay: { min: 1, max: 100_000 },
+  shareName: '^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$',
+  shareNameLength: 40,
+  /** In characters (code points), as Sess counts them. */
+  title: 60,
+  description: 500,
+  attribution: 200,
+});
+const CAPABILITY_NAME = new RegExp(AGENT_CONTRACT.capabilityName);
+const CAPABILITY_VERSION = new RegExp(AGENT_CONTRACT.capabilityVersion);
+const HTTPS_ORIGIN = new RegExp(AGENT_CONTRACT.audience);
+const SHARE_NAME = new RegExp(AGENT_CONTRACT.shareName);
 export const AGENT_LIMITS = Object.freeze({
   argumentBytes: 16 * 1024,
   /** Sess's start input limit (4 KiB of canonical JSON). */
   inputBytes: 4096,
-  audiences: 10,
+  audiences: AGENT_CONTRACT.audiences.max,
   endpoint: 2048,
 });
 
@@ -212,10 +260,16 @@ function capabilityArg(value: JsonValue | undefined): JsonObject {
   const c = objectArg(value, 'capability');
   for (const key of Object.keys(c))
     if (!['name', 'version', 'input_schema'].includes(key)) invalid(`capability.${key}`, 'is not allowed');
-  if (typeof c.name !== 'string' || c.name.length < 1 || c.name.length > 64)
-    invalid('capability.name', 'must be 1 to 64 characters');
-  if (typeof c.version !== 'string' || c.version.length < 1 || c.version.length > 32)
-    invalid('capability.version', 'must be 1 to 32 characters');
+  if (typeof c.name !== 'string' || !CAPABILITY_NAME.test(c.name))
+    invalid(
+      'capability.name',
+      'must be 1 to 64 lower-case letters, digits, _, . or -, starting with a letter',
+    );
+  if (typeof c.version !== 'string' || !CAPABILITY_VERSION.test(c.version))
+    invalid(
+      'capability.version',
+      'must be 1 to 32 letters, digits, ., + or -, starting with a letter or digit',
+    );
   objectArg(c.input_schema, 'capability.input_schema');
   return c;
 }
@@ -224,57 +278,72 @@ function grantArg(value: JsonValue | undefined): JsonObject {
   for (const key of Object.keys(g))
     if (!['audiences', 'lifetime_seconds'].includes(key)) invalid(`grant.${key}`, 'is not allowed');
   const audiences = g.audiences;
-  if (!Array.isArray(audiences) || audiences.length > AGENT_LIMITS.audiences)
-    invalid('grant.audiences', `must list at most ${AGENT_LIMITS.audiences} origins`);
+  const { min, max } = AGENT_CONTRACT.audiences;
+  if (!Array.isArray(audiences) || audiences.length < min || audiences.length > max)
+    invalid('grant.audiences', `must list ${min} to ${max} origins`);
   audiences.forEach((o, i) => {
-    if (typeof o !== 'string' || o.length > 300 || !HTTPS_ORIGIN.test(o))
+    if (typeof o !== 'string' || o.length > AGENT_CONTRACT.audienceLength || !HTTPS_ORIGIN.test(o))
       invalid(`grant.audiences[${i}]`, 'must be an exact https origin, with no path');
+    if (audiences.indexOf(o) !== i) invalid(`grant.audiences[${i}]`, 'is listed twice');
   });
-  if (!Number.isSafeInteger(g.lifetime_seconds) || (g.lifetime_seconds as number) < 1)
-    invalid('grant.lifetime_seconds', 'must be a positive integer');
+  inRange(g.lifetime_seconds, 'grant.lifetime_seconds', AGENT_CONTRACT.lifetimeSeconds);
   return g;
+}
+function inRange(
+  value: JsonValue | undefined,
+  path: string,
+  { min, max }: { min: number; max: number },
+): void {
+  if (!Number.isSafeInteger(value) || (value as number) < min || (value as number) > max)
+    invalid(path, `must be a whole number from ${min} to ${max}`);
 }
 function budgetArg(value: JsonValue | undefined): JsonObject {
   const b = objectArg(value, 'budget');
   for (const key of Object.keys(b))
     if (!['max_concurrent', 'max_starts_per_day'].includes(key)) invalid(`budget.${key}`, 'is not allowed');
-  for (const key of ['max_concurrent', 'max_starts_per_day'])
-    if (!Number.isSafeInteger(b[key]) || (b[key] as number) < 1)
-      invalid(`budget.${key}`, 'must be a positive integer');
+  inRange(b.max_concurrent, 'budget.max_concurrent', AGENT_CONTRACT.maxConcurrent);
+  inRange(b.max_starts_per_day, 'budget.max_starts_per_day', AGENT_CONTRACT.maxStartsPerDay);
   return b;
 }
-function optionalText(a: JsonObject, key: string, max: number): void {
+/** Text of at most `max` characters, or null. `codePoints`: counted in characters, as Sess counts. */
+function optionalText(a: JsonObject, key: string, max: number, codePoints = false): void {
   const v = a[key];
-  if (v !== undefined && v !== null && (typeof v !== 'string' || v.length > max))
+  if (
+    v !== undefined &&
+    v !== null &&
+    (typeof v !== 'string' || (codePoints ? [...v].length : v.length) > max)
+  )
     invalid(key, `must be text of at most ${max} characters, or null`);
 }
 
-export type AgentArgs =
-  | { action: 'list' }
-  | { action: 'status' | 'verify' | 'unshare'; agent: string }
+/** sess_read_agent's reads. */
+export type AgentReadArgs = { action: 'list' } | { action: 'status'; agent: string };
+/** sess_agent's writes. */
+export type AgentWriteArgs =
+  | { action: 'verify' | 'unshare'; agent: string }
   | { action: 'register'; body: JsonObject }
   | { action: 'update'; agent: string; patch: JsonObject }
   | { action: 'share'; agent: string; settings: JsonObject };
+export type AgentArgs = AgentReadArgs | AgentWriteArgs;
 
 const REGISTER_KEYS = ['endpoint', 'capability', 'grant', 'budget', 'enabled', 'default_expires_in'];
 const UPDATE_KEYS = ['enabled', 'capability', 'grant', 'budget', 'default_expires_in'];
 const SHARE_KEYS = ['name', 'title', 'description', 'attribution', 'ask_again'];
 
 /** sess_agent's arguments, checked before anything is read or sent. */
-export function parseAgentArgs(raw: unknown): AgentArgs {
+export function parseAgentArgs(raw: unknown): AgentWriteArgs {
   const a = top(raw, ['action', 'agent', ...REGISTER_KEYS, ...SHARE_KEYS], ['action']);
   const action = a.action;
-  if (typeof action !== 'string' || !(AGENT_ACTIONS as readonly string[]).includes(action))
-    invalid('action', `must be one of ${AGENT_ACTIONS.join(', ')}`);
-  switch (action as AgentAction) {
-    case 'list':
-      only(a, action, []);
-      return { action: 'list' };
-    case 'status':
+  // The reads are sess_read_agent's: refused here, naming it, before anything else is read.
+  if (typeof action === 'string' && (AGENT_READ_ACTIONS as readonly string[]).includes(action))
+    throw new AdapterError('INVALID_ARGUMENTS', READER_MESSAGES.agentReadsElsewhere);
+  if (typeof action !== 'string' || !(AGENT_WRITE_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${AGENT_WRITE_ACTIONS.join(', ')}`);
+  switch (action as AgentWriteArgs['action']) {
     case 'verify':
     case 'unshare':
       only(a, action, ['agent']);
-      return { action: action as 'status' | 'verify' | 'unshare', agent: agentId(need(a, 'agent', action)) };
+      return { action: action as 'verify' | 'unshare', agent: agentId(need(a, 'agent', action)) };
     case 'register': {
       only(a, action, REGISTER_KEYS);
       const endpoint = need(a, 'endpoint', action);
@@ -323,10 +392,20 @@ export function parseAgentArgs(raw: unknown): AgentArgs {
     case 'share': {
       only(a, action, ['agent', ...SHARE_KEYS]);
       const agent = agentId(need(a, 'agent', action));
-      optionalText(a, 'name', 64);
-      optionalText(a, 'title', 60);
-      optionalText(a, 'description', 500);
-      optionalText(a, 'attribution', 200);
+      if (
+        a.name !== undefined &&
+        a.name !== null &&
+        (typeof a.name !== 'string' ||
+          a.name.length > AGENT_CONTRACT.shareNameLength ||
+          !SHARE_NAME.test(a.name))
+      )
+        invalid(
+          'name',
+          `must be at most ${AGENT_CONTRACT.shareNameLength} characters: letters and digits, with single hyphens between them, starting with a letter; or null`,
+        );
+      optionalText(a, 'title', AGENT_CONTRACT.title, true);
+      optionalText(a, 'description', AGENT_CONTRACT.description, true);
+      optionalText(a, 'attribution', AGENT_CONTRACT.attribution, true);
       if (a.ask_again !== undefined && typeof a.ask_again !== 'boolean')
         invalid('ask_again', 'must be a boolean');
       const settings: JsonObject = {};
@@ -336,11 +415,14 @@ export function parseAgentArgs(raw: unknown): AgentArgs {
   }
 }
 
-export type InvokeArgs =
-  | { action: 'list' }
+/** sess_read_run's reads. */
+export type RunReadArgs = { action: 'list' } | { action: 'run'; startId: string };
+/** sess_invoke's writes. */
+export type InvokeWriteArgs =
   | { action: 'allow_start' | 'revoke_start'; agent: string }
   | { action: 'start'; agent: string; startId: string; input: JsonObject }
-  | { action: 'run' | 'cancel'; startId: string };
+  | { action: 'cancel'; startId: string };
+export type InvokeArgs = RunReadArgs | InvokeWriteArgs;
 
 function startIdArg(value: JsonValue | undefined): string {
   if (typeof value !== 'string' || !START_ID_PATTERN.test(value))
@@ -349,15 +431,15 @@ function startIdArg(value: JsonValue | undefined): string {
 }
 
 /** sess_invoke's arguments, checked before anything is read or sent. */
-export function parseInvokeArgs(raw: unknown): InvokeArgs {
+export function parseInvokeArgs(raw: unknown): InvokeWriteArgs {
   const a = top(raw, ['action', 'agent', 'start_id', 'input'], ['action']);
   const action = a.action;
-  if (typeof action !== 'string' || !(INVOKE_ACTIONS as readonly string[]).includes(action))
-    invalid('action', `must be one of ${INVOKE_ACTIONS.join(', ')}`);
-  switch (action as InvokeAction) {
-    case 'list':
-      only(a, action, []);
-      return { action: 'list' };
+  // The reads are sess_read_run's: refused here, naming it, before anything else is read.
+  if (typeof action === 'string' && (RUN_READ_ACTIONS as readonly string[]).includes(action))
+    throw new AdapterError('INVALID_ARGUMENTS', READER_MESSAGES.runReadsElsewhere);
+  if (typeof action !== 'string' || !(INVOKE_WRITE_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${INVOKE_WRITE_ACTIONS.join(', ')}`);
+  switch (action as InvokeWriteArgs['action']) {
     case 'allow_start':
     case 'revoke_start':
       only(a, action, ['agent']);
@@ -371,11 +453,73 @@ export function parseInvokeArgs(raw: unknown): InvokeArgs {
         invalid('input', `is over ${AGENT_LIMITS.inputBytes} bytes`);
       return { action: 'start', agent, startId, input };
     }
-    case 'run':
     case 'cancel':
       only(a, action, ['start_id']);
-      return { action: action as 'run' | 'cancel', startId: startIdArg(need(a, 'start_id', action)) };
+      return { action: 'cancel', startId: startIdArg(need(a, 'start_id', action)) };
   }
+}
+
+/**
+ * The arguments of a reader: a write argument, or a write action, is refused first, naming the
+ * writer, before anything else of the call is read.
+ */
+function readerTop(
+  raw: unknown,
+  allowed: readonly string[],
+  writeKeys: readonly string[],
+  writeActions: readonly string[],
+  elsewhere: string,
+): JsonObject {
+  const value = plainJson(raw ?? {}, '');
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const action = value.action;
+    if (
+      Object.keys(value).some((key) => writeKeys.includes(key)) ||
+      (typeof action === 'string' && writeActions.includes(action))
+    )
+      throw new AdapterError('INVALID_ARGUMENTS', elsewhere);
+  }
+  return top(raw, allowed, ['action']);
+}
+
+/** sess_read_agent's arguments: list, or status of one agent. Nothing is sent for a refusal. */
+export function parseReadAgentArgs(raw: unknown): AgentReadArgs {
+  const a = readerTop(
+    raw,
+    ['action', 'agent'],
+    [...REGISTER_KEYS, ...SHARE_KEYS],
+    AGENT_WRITE_ACTIONS,
+    READER_MESSAGES.agentWritesElsewhere,
+  );
+  const action = a.action;
+  if (typeof action !== 'string' || !(AGENT_READ_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${AGENT_READ_ACTIONS.join(', ')}`);
+  if (action === 'list') {
+    only(a, action, []);
+    return { action: 'list' };
+  }
+  only(a, action, ['agent']);
+  return { action: 'status', agent: agentId(need(a, 'agent', action)) };
+}
+
+/** sess_read_run's arguments: list, or run by its start_id. Nothing is sent for a refusal. */
+export function parseReadRunArgs(raw: unknown): RunReadArgs {
+  const a = readerTop(
+    raw,
+    ['action', 'start_id'],
+    ['agent', 'input'],
+    INVOKE_WRITE_ACTIONS,
+    READER_MESSAGES.runWritesElsewhere,
+  );
+  const action = a.action;
+  if (typeof action !== 'string' || !(RUN_READ_ACTIONS as readonly string[]).includes(action))
+    invalid('action', `must be one of ${RUN_READ_ACTIONS.join(', ')}`);
+  if (action === 'list') {
+    only(a, action, []);
+    return { action: 'list' };
+  }
+  only(a, action, ['start_id']);
+  return { action: 'run', startId: startIdArg(need(a, 'start_id', action)) };
 }
 
 // ---- Results (never a secret) -----------------------------------------------------------------
@@ -402,6 +546,11 @@ export interface AgentDetailView extends AgentSummaryView {
   budget: { maxConcurrent: number; maxStartsPerDay: number };
   started: number;
   completed: number;
+  /** The address's own words and setting, and the link lifetime suggested to each run, as Sess names them. */
+  description: string | null;
+  attribution: string | null;
+  ask_again: boolean;
+  default_expires_in: number | null;
   verification: {
     status: 'pending' | 'verified';
     verifiedAt: string | null;
@@ -470,6 +619,16 @@ function detailOf(t: TargetApi, now: number): AgentDetailView {
   } catch {
     throw protocolFault();
   }
+  // Read back as Sess returned them, never made up: a reply without them is not Sess's.
+  const { description, attribution, ask_again } = t.sharing;
+  const expiresIn = t.default_expires_in;
+  if (
+    (description !== null && typeof description !== 'string') ||
+    (attribution !== null && typeof attribution !== 'string') ||
+    typeof ask_again !== 'boolean' ||
+    (expiresIn !== null && !Number.isSafeInteger(expiresIn))
+  )
+    throw protocolFault();
   return {
     ...summaryOf(t),
     site,
@@ -480,6 +639,10 @@ function detailOf(t: TargetApi, now: number): AgentDetailView {
     budget: { maxConcurrent: t.budget.max_concurrent, maxStartsPerDay: t.budget.max_starts_per_day },
     started: t.counts.started,
     completed: t.counts.completed,
+    description,
+    attribution,
+    ask_again,
+    default_expires_in: expiresIn,
     verification: {
       status: t.verification.status,
       verifiedAt: t.verification.verified_at,
@@ -677,11 +840,7 @@ export class AgentTools {
         if (args.action === 'register')
           throw new AdapterError('CREATE_OUTCOME_UNKNOWN', M.registerUnknown, true);
         if (args.action === 'update' || args.action === 'verify')
-          throw new AdapterError(
-            'OUTCOME_UNKNOWN',
-            'Sess did not confirm this. Call status to see what holds before you try again.',
-            true,
-          );
+          throw new AdapterError('OUTCOME_UNKNOWN', READER_MESSAGES.agentUnconfirmed, true);
         if (args.action === 'share' || args.action === 'unshare')
           throw new AdapterError('OUTCOME_UNKNOWN', M.unconfirmed, true);
       }
@@ -1123,6 +1282,74 @@ export class AgentTools {
     }
     return this.#observe(handle, startId, seen);
   }
+}
+
+/** What sess_read_agent is given of the agents client: list and retrieve, nothing that changes one. */
+export type AgentReadOperations = Pick<AgentOperations, 'list' | 'retrieve'>;
+/** What sess_read_run is given of the runs client: runnable and retrieve; no grant, start or cancel. */
+export type RunReadOperations = Pick<RunOperations, 'runnable' | 'retrieve'>;
+
+/** sess_read_agent's and sess_read_run's engine: their reads, and nothing else. */
+export interface AgentReading {
+  agent(args: AgentReadArgs, signal?: AbortSignal): Promise<AgentResult>;
+  invoke(args: RunReadArgs, signal?: AbortSignal): Promise<InvokeResult>;
+}
+
+/**
+ * The readers over clients that hold only the reads. The engine underneath is the one the writers
+ * used for these reads, so a read records exactly what it recorded there (sess_read_run's run: what
+ * Sess last said of a run this connection started, and an ended run's credential dropped) and
+ * nothing a write records; the operations it was not given throw ReaderHasNoWrite before any byte
+ * is sent.
+ */
+export function agentReader(
+  context: Omit<AgentContext, 'agents' | 'runs'> & { agents?: AgentReadOperations; runs?: RunReadOperations },
+): AgentReading {
+  const none = (operation: string) => async (): Promise<never> => {
+    throw new ReaderHasNoWrite(operation);
+  };
+  const { agents, runs, ...rest } = context;
+  const engine = new AgentTools({
+    ...rest,
+    ...(agents
+      ? {
+          agents: {
+            list: (options) => agents.list(options),
+            retrieve: (agent, options) => agents.retrieve(agent, options),
+            register: none('register'),
+            update: none('update'),
+            share: none('share'),
+            unshare: none('unshare'),
+            verify: none('verify'),
+          },
+        }
+      : {}),
+    ...(runs
+      ? {
+          runs: {
+            runnable: (origin, options) => runs.runnable(origin, options),
+            retrieve: (run, participant, options) => runs.retrieve(run, participant, options),
+            issueGrant: none('grant'),
+            revokeGrant: none('revoke'),
+            start: none('start'),
+            cancel: none('cancel'),
+          },
+        }
+      : {}),
+  });
+  return {
+    agent: (args, signal) => engine.agent(args, signal),
+    invoke: async (args, signal) => {
+      try {
+        return await engine.invoke(args, signal);
+      } catch (error) {
+        // A read never prompts a start on its own: the owner decides.
+        if (error instanceof AdapterError && error.message === M.runNotConfirmed)
+          throw new AdapterError(error.code, READER_MESSAGES.runNotConfirmed, false);
+        throw error;
+      }
+    },
+  };
 }
 
 /** Either view of an agent (Sess's run-only one, or the owner's) as the run-only view for `origin`. */

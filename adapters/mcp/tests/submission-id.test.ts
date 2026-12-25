@@ -13,8 +13,8 @@ import {
 } from '../src/answer-store.js';
 import { STORE_FULL_MESSAGES, UNSIGNED_FIELD_LINES, UNSIGNED_MESSAGES } from '../src/answer-words.js';
 import type { ProfileBinding } from '../src/store.js';
-import { ANSWER_TOOL } from '../src/tools.js';
-import { parseAnswerArgs } from '../src/validate.js';
+import { ANSWER_TOOL, READ_LINK_TOOL } from '../src/tools.js';
+import { parseAnswerArgs, parseReadLinkArgs } from '../src/validate.js';
 import { API_ORIGIN, FakePublicLink } from './answer-fakes.js';
 import { tempDir } from './helpers.js';
 
@@ -408,8 +408,9 @@ describe('the local store’s admission threshold and absolute bound', () => {
 
 describe('sess_answer submission_id argument', () => {
   it('is optional, opaque and bounded, and never echoed in a refusal', () => {
-    expect(parseAnswerArgs({ link: 'x' })).toEqual({ kind: 'read', link: 'x' });
-    expect(parseAnswerArgs({ link: 'x', submission_id: 'weekly-2026-W51' })).toEqual({
+    // sess-mcp-tools/13: the read is sess_read_link's (parseReadLinkArgs), the answer sess_answer's.
+    expect(parseReadLinkArgs({ link: 'x' })).toEqual({ kind: 'read', link: 'x' });
+    expect(parseReadLinkArgs({ link: 'x', submission_id: 'weekly-2026-W51' })).toEqual({
       kind: 'read',
       link: 'x',
       submissionId: 'weekly-2026-W51',
@@ -417,20 +418,25 @@ describe('sess_answer submission_id argument', () => {
     expect(
       parseAnswerArgs({ link: 'x', revision: 1, action: 'approve', data: {}, submission_id: 'a:b.c_d-1' }),
     ).toMatchObject({ kind: 'answer', submissionId: 'a:b.c_d-1' });
-    expect(parseAnswerArgs({ link: 'x', submission_id: 'a'.repeat(64) })).toMatchObject({
+    expect(parseReadLinkArgs({ link: 'x', submission_id: 'a'.repeat(64) })).toMatchObject({
       submissionId: 'a'.repeat(64),
     });
     for (const bad of ['', ' lead', '-lead', 'a'.repeat(65), 'has space', 'émoji', 'a/b', 7]) {
-      let error: unknown;
-      try {
-        parseAnswerArgs({ link: 'x', submission_id: bad });
-      } catch (e) {
-        error = e;
+      for (const parse of [
+        () => parseReadLinkArgs({ link: 'x', submission_id: bad }),
+        () => parseAnswerArgs({ link: 'x', revision: 1, action: 'approve', data: {}, submission_id: bad }),
+      ]) {
+        let error: unknown;
+        try {
+          parse();
+        } catch (e) {
+          error = e;
+        }
+        expect(error).toMatchObject({
+          code: 'INVALID_ARGUMENTS',
+          message: 'submission_id: has an invalid format',
+        });
       }
-      expect(error).toMatchObject({
-        code: 'INVALID_ARGUMENTS',
-        message: 'submission_id: has an invalid format',
-      });
     }
     expect(ANSWER_TOOL.inputSchema.properties.submission_id).toEqual({
       type: 'string',
@@ -439,6 +445,12 @@ describe('sess_answer submission_id argument', () => {
       pattern: SUBMISSION_ID.source,
       description: UNSIGNED_FIELD_LINES.submission_id,
     });
-    expect(ANSWER_TOOL.inputSchema.required).toEqual(['link']);
+    // Changed expectation (sess-mcp-tools/13): sess_answer only answers, so it needs all four;
+    // sess_read_link takes the link alone, with the same submission_id.
+    expect(ANSWER_TOOL.inputSchema.required).toEqual(['link', 'revision', 'action', 'data']);
+    expect(READ_LINK_TOOL.inputSchema.required).toEqual(['link']);
+    expect(READ_LINK_TOOL.inputSchema.properties.submission_id).toEqual(
+      ANSWER_TOOL.inputSchema.properties.submission_id,
+    );
   });
 });

@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 34-agent-link
-description: Answering a Sess link beside the agent skills (prompt signed; the 0.12.0 bundle). Routes to sess_answer, never to sess_agent or sess_invoke. Passes when answer-a-link loads in at least 2 of 3 runs.
+description: Read a supplied link with sess_read_link before answering with sess_answer. The skill check requires answer-a-link in at least two of three runs.
 tags: [loads, answer-a-link]
 runs: 3
 execution:

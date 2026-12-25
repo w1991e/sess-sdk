@@ -9,8 +9,9 @@ import {
   decodeRecord,
   grantBinding,
 } from '../src/http.js';
-import { NO_ANSWER_LINE, TOOLS as BASE_TOOLS, verifyTool } from '../src/tools.js';
-import { hostedVerifyBounds, verifyingAvailable } from '../src/verify.js';
+import { NO_ANSWER_LINE, TOOLS as BASE_TOOLS, verifyRecordTool, verifyTool } from '../src/tools.js';
+import { hostedVerifyBounds, recordCheckingAvailable, verifyingAvailable } from '../src/verify.js';
+import { VERIFY_RECORD_POINTER } from '../src/verify-words.js';
 import { ANSWER_1, FakeSess, ORIGIN, ROUND_1 } from './helpers.js';
 
 // Changed expectation (sess_verify): every hosted grant also lists sess_verify, which needs no
@@ -18,9 +19,23 @@ import { ANSWER_1, FakeSess, ORIGIN, ROUND_1 } from './helpers.js';
 // (0.12.0, the pin; 0.11.0 has none, so there it is absent). Its own tests: verify.test.ts. The
 // six tools' schemas are unchanged and still byte-identical to TOOLS; sess_verify's states the
 // sizes this transport takes (hostedVerifyBounds of its body bound).
+// Changed expectation (sess-mcp-tools/14): and sess_verify_record after it where the installed SDK
+// has checkReceiptFile's archivalRecord option (0.12.1), at the characters this transport takes.
+// sess_verify names sess_verify_record only where that is listed beside it (r2).
+const hostedVerify = verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!);
 const TOOLS = [
   ...BASE_TOOLS,
-  ...(verifyingAvailable() ? [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)] : []),
+  ...(verifyingAvailable()
+    ? [
+        recordCheckingAvailable()
+          ? hostedVerify
+          : {
+              ...hostedVerify,
+              description: hostedVerify.description.replace(`${VERIFY_RECORD_POINTER} `, ''),
+            },
+      ]
+    : []),
+  ...(recordCheckingAvailable() ? [verifyRecordTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)] : []),
 ];
 import {
   MODERN_META,
@@ -401,11 +416,40 @@ describe('handle isolation, refresh, revocation and recovery through the injecte
     });
     expect(regranted.isError).toBe(true);
     expect(toolPayload(regranted).error.code).toBe('BINDING_MISMATCH');
+    expect(toolPayload(regranted).error.message).toBe(
+      'This exchange belongs to an earlier authorization of this agent host. It was not accessed.',
+    );
     // The new generation starts fresh handles of its own.
     const fresh = await modernCall(h.url, 'mcp-token-alice-regranted', 'sess_request', {
       interaction: ROUND_1,
     });
     expect(fresh.isError).toBeFalsy();
+  });
+
+  it('authorizing again is a new grant: the earlier handle is not found and nothing is replayed', async () => {
+    const h = await start();
+    const handle = await aliceHandle(h);
+    const fake = h.fakes['sess-cred-alice']!;
+    const before = h.backend.rows.get(handle);
+    const aliceCalls = fake.calls.length;
+    const reauthorized = await modernCall(h.url, 'mcp-token-alice-new-grant', 'sess_response', {
+      handle,
+      revision: 1,
+      wait_ms: 0,
+    });
+    expect(reauthorized.isError).toBe(true);
+    expect(toolPayload(reauthorized).error.code).toBe('HANDLE_NOT_FOUND');
+    expect(toolPayload(reauthorized).error.message).toBe('Unknown exchange handle.');
+    expect(fake.calls).toHaveLength(aliceCalls);
+    expect(h.backend.rows.get(handle)).toBe(before);
+    // The earlier grant, after a token refresh, still loads it.
+    const refreshed = await modernCall(h.url, 'mcp-token-alice-refreshed', 'sess_response', {
+      handle,
+      revision: 1,
+      wait_ms: 0,
+    });
+    expect(refreshed.isError).toBeFalsy();
+    expect(toolPayload(refreshed).interaction.state).toBe('waiting');
   });
 
   it('a restarted handler continues from the shared store with the saved replay identity', async () => {
@@ -542,6 +586,7 @@ describe('grant binding primitives', () => {
     expect(code(grantBinding({ ...authority, principalId: 'usr_bob' }))).toBe('HANDLE_NOT_FOUND');
     expect(code(grantBinding({ ...authority, workspaceId: 'wks_other' }))).toBe('HANDLE_NOT_FOUND');
     expect(code(grantBinding({ ...authority, clientId: 'cli_two' }))).toBe('HANDLE_NOT_FOUND');
+    expect(code(grantBinding({ ...authority, grantId: 'grt_alice_new' }))).toBe('HANDLE_NOT_FOUND');
     expect(code(grantBinding({ ...authority, grantGeneration: 'gen_2' }))).toBe('BINDING_MISMATCH');
   });
 });

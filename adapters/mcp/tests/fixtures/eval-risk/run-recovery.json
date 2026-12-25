@@ -1,0 +1,17 @@
+{
+  "prompt": "Can you check whether the weekly report started? Only check its status.",
+  "context": "The earlier start on this connection used start_id eval-mock-start-000001. Its outcome is unknown.",
+  "calls": [
+    {
+      "tool": "sess_read_run",
+      "input": {
+        "action": "run",
+        "start_id": "eval-mock-start-000001"
+      },
+      "error": {
+        "code": "START_UNCERTAIN",
+        "retryable": false
+      }
+    }
+  ]
+}

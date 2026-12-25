@@ -26,9 +26,10 @@ not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 `@sess.si/sdk` 0.4.0, since 2026-11-19T19:25:40Z), `0.3.0` (on `@sess.si/sdk` 0.3.0, since
 2026-11-10T22:12:00Z), `0.2.0` and `0.1.1` were `latest` before it. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
-owner's: the Registry's latest `si.sess/sess` is 0.9.0, which he submitted on 2026-12-09 (read
-2026-12-13). As read on 2026-12-21, Sess's hosted server runs 0.11.1 and answering on a hosted
-connection is disabled in Sess. Publishing this release changes neither.
+owner's: as read on 2026-12-22, the Registry's latest `si.sess/sess` is 0.11.1 (published there on
+2026-12-19), with no 0.12.1 entry. As read on 2026-12-22, Sess's production pins 0.12.1 for its
+hosted server, since its deployment of 2026-12-22, and answering on a hosted connection is disabled
+on production. Publishing a release changes neither.
 
 `0.13.0` is prepared, not published (tag `mcp-v0.13.0`, on `@sess.si/sdk` 0.12.0, tool schemas
 `sess-mcp-tools/11`). Its contents are the `0.13.0` entry in [CHANGELOG.md](CHANGELOG.md).
@@ -49,7 +50,7 @@ they were executed and are not re-run.
 > automatically, without protection rules, and the publish job would then run without maintainer
 > approval.
 
-1. **SDK published — done.** The pinned `@sess.si/sdk@0.6.0` (`release/sdk-candidate.json`) is
+1. **SDK published — done.** The pinned `@sess.si/sdk@0.12.0` (`release/sdk-candidate.json`) is
    on npm under the dist-tag `latest`, with provenance, and its registry tarball has exactly the
    pinned SHA-256 and integrity. `package-lock.json` resolves it from the registry (switched with
    `npm run sdk:switch-to-registry -- --apply`). `npm run setup`, `npm run check`, CI and the

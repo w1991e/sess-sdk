@@ -164,7 +164,7 @@ describe('One word: exchange', () => {
       'docs/integration.md',
       'docs/security.md',
       'adapters/mcp/listings/claude-connector.json',
-      'adapters/mcp/listings/plugin/plugin.json',
+      'adapters/mcp/listings/openai-plugin/.codex-plugin/plugin.json',
       'adapters/mcp/server.json',
     ])
       expect(scanned, file).toContain(file);
@@ -283,7 +283,7 @@ describe('One word: exchange', () => {
     }
     for (const file of [
       'adapters/mcp/listings/claude-connector.json',
-      'adapters/mcp/listings/plugin/plugin.json',
+      'adapters/mcp/listings/openai-plugin/.codex-plugin/plugin.json',
       'adapters/mcp/listings/plugin/README.md',
     ])
       expect(read(file), file).toContain('Finish an exchange or close a group');

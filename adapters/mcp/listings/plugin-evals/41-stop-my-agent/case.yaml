@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 41-stop-my-agent
-description: Cancelling a run of the user's agent (prompt signed; the 0.12.0 bundle). Routes to sess_invoke's cancel through connect-and-run-an-agent. Passes when connect-and-run-an-agent loads in at least 2 of 3 runs.
+description: Check the run with sess_read_run and cancel it with sess_invoke only if identified and still running. The skill check requires connect-and-run-an-agent in at least two of three runs.
 tags: [loads, connect-and-run-an-agent]
 runs: 3
 execution:

@@ -40,7 +40,7 @@
       "name": "sess_publish",
       "title": "Show the next Sess step",
       "readOnlyHint": false,
-      "destructiveHint": false,
+      "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": true
     },
@@ -69,12 +69,28 @@
       "openWorldHint": true
     },
     {
+      "name": "sess_read_link",
+      "title": "Read a Sess link you were given",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    {
       "name": "sess_answer",
-      "title": "Read or answer a Sess link you were given",
+      "title": "Answer a Sess link you were given",
       "readOnlyHint": false,
       "destructiveHint": true,
       "idempotentHint": true,
       "openWorldHint": true
+    },
+    {
+      "name": "sess_read_agent",
+      "title": "Read your connected agents",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
     },
     {
       "name": "sess_agent",
@@ -83,6 +99,14 @@
       "destructiveHint": true,
       "idempotentHint": false,
       "openWorldHint": true
+    },
+    {
+      "name": "sess_read_run",
+      "title": "See runnable agents and read your runs",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
     },
     {
       "name": "sess_invoke",
@@ -98,15 +122,31 @@
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
-      "openWorldHint": true
+      "openWorldHint": false
     },
     {
-      "name": "sess_receipts",
-      "title": "Read and export your receipts",
+      "name": "sess_verify_record",
+      "title": "Check a Sess receipt record",
       "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": true
+    },
+    {
+      "name": "sess_receipts",
+      "title": "Read your receipts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    {
+      "name": "sess_export_receipts",
+      "title": "Export your receipts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
     }
   ]
 }

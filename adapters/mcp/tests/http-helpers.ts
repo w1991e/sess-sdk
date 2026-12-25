@@ -25,7 +25,8 @@ const who = (fields: Partial<Who> & Pick<Who, 'principalId' | 'grantId' | 'sessC
   workspaceId: 'wks_synthetic',
   clientId: 'https://host-one.test/client.json',
   grantGeneration: 'gen_1',
-  scopes: [SCOPE],
+  // With the inbox scope: sess_inbox and sess_response's inbox fields are listed only with it.
+  scopes: [SCOPE, 'sess:inboxes'],
   ...fields,
 });
 
@@ -47,6 +48,12 @@ export const PRINCIPALS: Record<string, Who> = {
     principalId: 'usr_alice',
     grantId: 'grt_alice_one',
     grantGeneration: 'gen_2',
+    sessCredential: 'sess-cred-alice',
+  }),
+  // The same user, host and workspace after authorizing again: a new grant.
+  'mcp-token-alice-new-grant': who({
+    principalId: 'usr_alice',
+    grantId: 'grt_alice_new',
     sessCredential: 'sess-cred-alice',
   }),
   // The same user through a second agent host (its own client and grant).

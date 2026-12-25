@@ -6,12 +6,31 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import Ajv2020 from 'ajv/dist/2020.js';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 
 export const LISTING_SCHEMA = 'sess-mcp-listing/1';
-const PLUGIN_DIR = 'listings/plugin';
+/**
+ * Claude's directory: `.claude-plugin/` with its own inline server, the README, the signed skills
+ * and the icons. Nothing in it names another provider's server: Claude's directory validation
+ * restricts another provider's server configuration there.
+ */
+export const PLUGIN_DIR = 'listings/plugin';
+/**
+ * Cursor's plugin, the root of its public repository: `.cursor-plugin/plugin.json` with its own
+ * inline server, the README, and byte copies of the signed skills and the icons (bundleCopies).
+ */
+export const CURSOR_DIR = 'listings/cursor-plugin';
+/**
+ * OpenAI's bundle (ChatGPT and Codex), in OpenAI's documented Codex format: its
+ * .codex-plugin/plugin.json and its .mcp.json, the one that carries OpenAI's OAuth extension, beside
+ * byte copies of the signed skills and the icons it names (openaiCopies). It has no root plugin.json
+ * or mcp.json: a root plugin.json takes precedence over the Codex one, and a root mcp.json belongs to
+ * the other format. One name, here; providers.agentPlugin.output must equal it.
+ */
+export const OPENAI_DIR = 'listings/openai-plugin';
+const OPENAI_MANIFEST = `${OPENAI_DIR}/.codex-plugin/plugin.json`;
+const OPENAI_SERVERS = `${OPENAI_DIR}/.mcp.json`;
 /**
  * Claude's plugin icon: a byte-for-byte copy of the primary icon at the path Anthropic's plugin
  * directory looks for. The OpenAI and Cursor manifests keep naming the icons in assets/.
@@ -108,9 +127,10 @@ export function formatJson(value) {
 function emit(value, indent, prefix, trailing = 0) {
   if (Array.isArray(value)) {
     if (value.length === 0) return '[]';
-    const primitive = value.every((v) => v === null || typeof v !== 'object');
-    if (primitive) {
-      const inline = `[${value.map((v) => JSON.stringify(v)).join(', ')}]`;
+    // A schema's examples can include arrays of choices. Keep short nested arrays inline too.
+    const primitive = (v) => v === null || typeof v !== 'object';
+    if (value.every((v) => primitive(v) || (Array.isArray(v) && v.every(primitive)))) {
+      const inline = `[${value.map((v) => emit(v, 0, 0)).join(', ')}]`;
       if (prefix + inline.length + trailing <= PRINT_WIDTH) return inline;
     }
     const pad = ' '.repeat(indent + 2);
@@ -134,8 +154,10 @@ function emit(value, indent, prefix, trailing = 0) {
 // Generation
 
 /**
- * The scopes a hosted connection is asked for: every scope the catalog's tools need (inputs.tools,
- * from src/tools.ts TOOL_CATALOG), in catalog order.
+ * Every scope the catalog's tools name (inputs.tools, from src/tools.ts TOOL_CATALOG), in catalog
+ * order. Used twice: the scopes in Claude's connector submission form (claude-connector.json), and
+ * the grant whose full tool list is saved for the plugin evals (evalToolList). No plugin manifest
+ * declares it.
  */
 export const toolScopes = (tools) => [...new Set(tools.flatMap((t) => t.scopes ?? []))];
 
@@ -161,7 +183,10 @@ const iconFiles = (listing) => (listing.icons.value === null ? [] : (listing.ico
 /** The primary listing icon (the largest) and the small one (the smallest). */
 const primaryIcon = (listing) => [...iconFiles(listing)].sort((a, b) => b.size - a.size)[0];
 const smallIcon = (listing) => [...iconFiles(listing)].sort((a, b) => a.size - b.size)[0];
-/** A plugin-bundle file as the ./-prefixed path relative to the bundle root that OpenAI reads. */
+/**
+ * A plugin-bundle file as the ./-prefixed path relative to its bundle's root: the same in Claude's
+ * directory and in OpenAI's bundle, which carries byte copies at the same places (openaiCopies).
+ */
 const bundlePath = (file) =>
   file && file.path.startsWith(`${PLUGIN_DIR}/`) ? `./${file.path.slice(PLUGIN_DIR.length + 1)}` : undefined;
 /** The HTTPS URL of a committed icon: the published site's versioned icon directory. */
@@ -238,9 +263,12 @@ function serverJson({ listing, manifest }) {
   };
 }
 
-function pluginJson({ listing, manifest, tools }) {
-  const ap = listing.providers.agentPlugin;
-  const openai = ap.openai;
+/**
+ * OpenAI's plugin manifest in its Codex format (.codex-plugin/plugin.json): `interface` at the root,
+ * `review` and `publication` under extensions.com.openai, and no $schema.
+ */
+function codexPluginJson({ listing, manifest, tools }) {
+  const openai = listing.providers.agentPlugin.openai;
   // A negative case's description says why the plugin should not act; its expected_behavior is the
   // expected refusal or safe fallback.
   const cases = (list, positive) =>
@@ -253,7 +281,6 @@ function pluginJson({ listing, manifest, tools }) {
       }),
     );
   return {
-    $schema: ap.schemas.plugin.id,
     name: listing.name,
     version: manifest.version,
     description: listing.copy.registry,
@@ -261,26 +288,28 @@ function pluginJson({ listing, manifest, tools }) {
     homepage: listing.homepage,
     license: listing.license,
     keywords: listing.copy.keywords,
+    skills: './skills/',
+    mcpServers: './.mcp.json',
+    interface: defined({
+      displayName: listing.displayName,
+      shortDescription: listing.copy.short,
+      longDescription: openaiLong(listing.copy),
+      developerName: listing.publisher.name,
+      category: openai.category,
+      capabilities: tools.map((t) => t.title),
+      websiteURL: url(listing.urls.website),
+      supportURL: url(listing.urls.support),
+      privacyPolicyURL: url(listing.urls.privacy),
+      termsOfServiceURL: url(listing.urls.terms),
+      defaultPrompt: listing.copy.defaultPrompts,
+      brandColor: openai.brandColor ?? undefined,
+      // OpenAI: logo is the primary listing icon, composerIcon the composer's; both ./ paths in
+      // the bundle, square and at least 48x48.
+      composerIcon: bundlePath(smallIcon(listing)),
+      logo: bundlePath(primaryIcon(listing)),
+    }),
     extensions: {
       'com.openai': {
-        interface: defined({
-          displayName: listing.displayName,
-          shortDescription: listing.copy.short,
-          longDescription: openaiLong(listing.copy),
-          developerName: listing.publisher.name,
-          category: openai.category,
-          capabilities: tools.map((t) => t.title),
-          websiteURL: url(listing.urls.website),
-          supportURL: url(listing.urls.support),
-          privacyPolicyURL: url(listing.urls.privacy),
-          termsOfServiceURL: url(listing.urls.terms),
-          defaultPrompt: listing.copy.defaultPrompts,
-          brandColor: openai.brandColor ?? undefined,
-          // OpenAI: logo is the primary listing icon, composerIcon the composer's; both ./ paths in
-          // the bundle, square and at least 48x48.
-          composerIcon: bundlePath(smallIcon(listing)),
-          logo: bundlePath(primaryIcon(listing)),
-        }),
         review: defined({
           test_cases: { positive: cases(openai.positive, true), negative: cases(openai.negative, false) },
           demo_recording_url: openai.demoRecordingUrl ?? undefined,
@@ -347,8 +376,8 @@ function cursorPluginJson({ listing, manifest }) {
     keywords: cursor.keywords,
     // Bundle-relative paths, without the ./ on the logo, as submitted.
     logo: bundlePath(primaryIcon(listing))?.slice(2),
-    // Its own server, inline, so that its marker is Cursor's alone: mcp.json, which this
-    // manifest named until 0.10.0, is the portable bundle's (OpenAI's too) and carries no marker.
+    // Its own server, inline, so that its marker is Cursor's alone: until 0.10.0 this manifest named
+    // the mcp.json OpenAI's manifest read too. OpenAI's .mcp.json carries no marker.
     mcpServers: {
       [listing.name]: {
         type: listing.remote.type,
@@ -365,8 +394,8 @@ function cursorPluginJson({ listing, manifest }) {
 // every other file keeps the one-liner and the seven keywords, and checkOneSource holds both). It
 // declares its own server inline: the remote URL with the type providers.claudePlugin.serverType
 // (http; Anthropic's pre-submission checklist asks a remote server for http, sse or ws), with the
-// connection marker's header. mcp.json keeps streamable-http, with no header, for the OpenAI
-// manifest. skills/ is found by convention and needs no key.
+// connection marker's header. OpenAI's .mcp.json names no type and carries no header. skills/ is
+// found by convention and needs no key.
 function claudePluginJson({ listing, manifest }) {
   return {
     name: listing.name,
@@ -408,12 +437,11 @@ export function openaiAuth(listing) {
   });
 }
 
-function mcpJson({ listing }) {
+/** The Codex format's server file (.mcp.json): no $schema and no transport type. */
+function codexMcpJson({ listing }) {
   return {
-    $schema: listing.providers.agentPlugin.schemas.mcp.id,
     mcpServers: {
       [listing.name]: {
-        type: listing.remote.type,
         url: listing.remote.url,
         extensions: { 'com.openai': { auth: openaiAuth(listing) } },
       },
@@ -429,9 +457,10 @@ const hintLine = (t) => {
   // A tool listed only on a connection holding its own permission says so (signed 2026-12-15).
   // sess_verify has no scope of its own but is listed only where the connection can check a
   // receipt (src/tools.ts listedTools, `verifying`); its line says so in the signed wording.
+  // sess_verify_record likewise (`verifying` and `checkingRecords`), in the same words (signed 2026-12-24).
   const listed = t.listedWith
     ? `; listed only where the connection allows \`${t.listedWith}\``
-    : t.name === 'sess_verify'
+    : t.name === 'sess_verify' || t.name === 'sess_verify_record'
       ? '; listed only where your Sess connection offers it'
       : '';
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
@@ -491,6 +520,22 @@ function pluginReadme({ listing, tools }) {
 
 /** The bundle's skills (`providers.agentPlugin.skills.files`): committed signed bytes, not generated. */
 export const skillFiles = (listing) => listing.providers.agentPlugin.skills?.files ?? [];
+/**
+ * OpenAI's byte copies, [from, to]: each signed skill and each committed icon of
+ * Claude's directory at the same place under OPENAI_DIR, so that both bundles carry one source's
+ * bytes. Written by `write`, compared byte for byte by `check`; never edited by hand.
+ */
+export const openaiCopies = (listing) => copiesInto(listing, OPENAI_DIR);
+/** Cursor's byte copies, [from, to], made the same way into CURSOR_DIR. */
+export const cursorCopies = (listing) => copiesInto(listing, CURSOR_DIR);
+/** Every byte copy of both other bundles. */
+export const bundleCopies = (listing) => [...openaiCopies(listing), ...cursorCopies(listing)];
+function copiesInto(listing, dir) {
+  return [...skillFiles(listing), ...iconFiles(listing)]
+    .map((f) => f.path)
+    .filter((path) => path.startsWith(`${PLUGIN_DIR}/`))
+    .map((from) => [from, `${dir}${from.slice(PLUGIN_DIR.length)}`]);
+}
 
 /** A skill's prose: its text without fenced code blocks (examples are data, not listing copy). */
 const skillProse = (text) => text.replace(/^```[^\n]*\n[\s\S]*?^```$/gm, '');
@@ -926,11 +971,12 @@ export function generate(inputs) {
   if (listing.listingSchema !== LISTING_SCHEMA) throw new Error(`listing.json is not ${LISTING_SCHEMA}`);
   return new Map([
     ['server.json', formatJson(serverJson(inputs))],
-    [`${PLUGIN_DIR}/plugin.json`, formatJson(pluginJson(inputs))],
+    [OPENAI_MANIFEST, formatJson(codexPluginJson(inputs))],
     [listing.providers.cursorPlugin.output, formatFlatJson(cursorPluginJson(inputs))],
     [listing.providers.claudePlugin.output, formatFlatJson(claudePluginJson(inputs))],
-    [`${PLUGIN_DIR}/mcp.json`, formatJson(mcpJson(inputs))],
+    [OPENAI_SERVERS, formatJson(codexMcpJson(inputs))],
     [`${PLUGIN_DIR}/README.md`, pluginReadme(inputs)],
+    [`${CURSOR_DIR}/README.md`, pluginReadme(inputs)],
     [listing.providers.cursorInstall.output, formatJson(cursorInstall(inputs))],
     [listing.providers.claudeConnector.output, formatJson(claudeConnector(inputs))],
     [listing.providers.cline.output, clineIssue(inputs)],
@@ -1112,7 +1158,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
     errors.push("package.json's description differs from listing.json's one-liner");
   same('listing.json copy.registry', listing.copy.registry);
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
-  same(`${PLUGIN_DIR}/plugin.json description`, json(`${PLUGIN_DIR}/plugin.json`).description);
+  same(`${OPENAI_MANIFEST} description`, json(OPENAI_MANIFEST).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
   // Claude's manifest has its own signed description and keywords, for that manifest only: no other
   // file carries the description or the keywords Claude's list adds to the seven.
@@ -1147,7 +1193,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   const mcpsoTags = /^- Tags: (.*)$/m.exec(files.get(p.mcpso.output) ?? '')?.[1]?.split(', ') ?? [];
   const lists = [
     ['package.json keywords', manifest.keywords],
-    [`${PLUGIN_DIR}/plugin.json keywords`, json(`${PLUGIN_DIR}/plugin.json`).keywords],
+    [`${OPENAI_MANIFEST} keywords`, json(OPENAI_MANIFEST).keywords],
     [`${p.cursorPlugin.output} keywords`, json(p.cursorPlugin.output).keywords],
     [`${p.claudePlugin.output} keywords`, claudeManifest.keywords],
     [`${p.docker.output}/server.yaml tags`, dockerTags],
@@ -1176,7 +1222,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
 }
 
 /**
- * Structural validation of the generated files against the vendored schemas and documented rules.
+ * Structural validation of the generated files against the vendored schema and documented rules.
  * @returns {{ errors: string[], blockers: string[] }} errors fail the check; blockers are owner
  *   actions that must be resolved before a submission and never make the check fail.
  */
@@ -1197,11 +1243,11 @@ export function checkOpenaiAuth(extensions, serverUrl) {
     JSON.stringify(keys(extensions)) !== '["com.openai"]' ||
     JSON.stringify(keys(extensions['com.openai'])) !== '["auth"]'
   )
-    return ['mcp.json server must carry extensions["com.openai"].auth and nothing else there'];
+    return ['.mcp.json server must carry extensions["com.openai"].auth and nothing else there'];
   const auth = extensions['com.openai'].auth;
   const walk = (value, path) => {
     for (const [k, v] of Object.entries(value ?? {})) {
-      if (SECRET_KEY.test(k)) errors.push(`mcp.json OpenAI auth must not carry ${path}${k}`);
+      if (SECRET_KEY.test(k)) errors.push(`.mcp.json OpenAI auth must not carry ${path}${k}`);
       if (v && typeof v === 'object') walk(v, `${path}${k}.`);
     }
   };
@@ -1212,29 +1258,152 @@ export function checkOpenaiAuth(extensions, serverUrl) {
     return parsed.username === '' && parsed.password === '' && parsed.hash === '';
   };
   if (auth.type !== 'oauth')
-    errors.push('mcp.json OpenAI auth.type must be oauth: every tool needs a connection');
+    errors.push('.mcp.json OpenAI auth.type must be oauth: every tool needs a connection');
   for (const field of ['authorizationUrl', 'tokenUrl'])
     if (!cleanHttps(auth[field]))
-      errors.push(`mcp.json OpenAI auth.${field} must be HTTPS, with no credentials or fragment`);
-  if (auth.resource !== serverUrl) errors.push('mcp.json OpenAI auth.resource must be the server URL');
+      errors.push(`.mcp.json OpenAI auth.${field} must be HTTPS, with no credentials or fragment`);
+  if (auth.resource !== serverUrl) errors.push('.mcp.json OpenAI auth.resource must be the server URL');
   const allowed = ['type', 'authorizationUrl', 'tokenUrl', 'registrationUrl', 'resource', 'client'];
   for (const k of keys(auth))
-    if (!allowed.includes(k)) errors.push(`mcp.json OpenAI auth must not carry ${k}`);
+    if (!allowed.includes(k)) errors.push(`.mcp.json OpenAI auth must not carry ${k}`);
   const client = auth.client;
   if (client !== undefined) {
     if (client.mode === 'dcr') {
       if (!cleanHttps(auth.registrationUrl))
-        errors.push('mcp.json OpenAI auth: dcr needs an HTTPS registrationUrl');
+        errors.push('.mcp.json OpenAI auth: dcr needs an HTTPS registrationUrl');
       if (JSON.stringify(keys(client)) !== '["mode"]')
-        errors.push('mcp.json OpenAI auth: dcr takes only client.mode');
+        errors.push('.mcp.json OpenAI auth: dcr takes only client.mode');
     } else if (client.mode === 'cimd') {
       if (JSON.stringify(keys(client)) !== '["mode"]')
-        errors.push('mcp.json OpenAI auth: cimd takes only client.mode');
-      if ('registrationUrl' in auth) errors.push('mcp.json OpenAI auth: cimd takes no registrationUrl');
+        errors.push('.mcp.json OpenAI auth: cimd takes only client.mode');
+      if ('registrationUrl' in auth) errors.push('.mcp.json OpenAI auth: cimd takes no registrationUrl');
     } else
-      errors.push('mcp.json OpenAI auth.client.mode must be dcr or cimd (Sess issues no provided client)');
+      errors.push('.mcp.json OpenAI auth.client.mode must be dcr or cimd (Sess issues no provided client)');
   } else if ('registrationUrl' in auth)
-    errors.push('mcp.json OpenAI auth: registrationUrl only with client mode dcr');
+    errors.push('.mcp.json OpenAI auth: registrationUrl only with client mode dcr');
+  return errors;
+}
+
+/**
+ * The keys this package declares in OpenAI's Codex format, and no other. No JSON schema for the format
+ * is vendored, so its documented shape is written here. The Codex format takes no $schema in either file
+ * and no transport type on a server.
+ */
+const CODEX_MANIFEST_KEYS = [
+  'name',
+  'version',
+  'description',
+  'author',
+  'homepage',
+  'license',
+  'keywords',
+  'skills',
+  'mcpServers',
+  'interface',
+  'extensions',
+];
+/** The same for `interface`: every key codexPluginJson can write. */
+const CODEX_INTERFACE_KEYS = [
+  'displayName',
+  'shortDescription',
+  'longDescription',
+  'developerName',
+  'category',
+  'capabilities',
+  'websiteURL',
+  'supportURL',
+  'privacyPolicyURL',
+  'termsOfServiceURL',
+  'defaultPrompt',
+  'brandColor',
+  'composerIcon',
+  'logo',
+];
+
+/** Whether a manifest path is `./`-prefixed and stays inside the package. */
+const insidePackage = (path) =>
+  typeof path === 'string' && /^\.\/[^\\]*$/.test(path) && !path.slice(2).split('/').includes('..');
+
+/**
+ * OpenAI's documented Codex format: the required fields, `interface` at the root, `review` and
+ * `publication` alone under extensions.com.openai, one remote server with its URL and its auth, and
+ * every path naming something the package holds. In the manifest's root, `author`, `interface` and
+ * the server file, no key this package does not write. `packaged` is the package's own paths,
+ * ./-prefixed.
+ * @returns {string[]} errors
+ */
+function checkCodexFormat(plugin, mcp, { listing, manifest, packaged }) {
+  const errors = [];
+  const extra = (value, allowed) => Object.keys(value ?? {}).filter((k) => !allowed.includes(k));
+  for (const [root, why] of [
+    ['plugin.json', 'it takes precedence over the Codex one'],
+    ['mcp.json', 'it belongs to the other format'],
+  ])
+    if (packaged.includes(`./${root}`))
+      errors.push(`${OPENAI_DIR}/${root}: OpenAI's bundle carries no root ${root}: ${why}`);
+  for (const k of extra(plugin, CODEX_MANIFEST_KEYS)) errors.push(`plugin.json must not declare ${k}`);
+  for (const k of extra(plugin.author, ['name', 'url']))
+    errors.push(`plugin.json author must not declare ${k}`);
+  for (const k of extra(plugin.interface, CODEX_INTERFACE_KEYS))
+    errors.push(`plugin.json interface must not declare ${k}`);
+  for (const [field, value] of [
+    ['author.url', plugin.author?.url],
+    ['homepage', plugin.homepage],
+    ['license', plugin.license],
+  ])
+    if (value !== undefined && typeof value !== 'string')
+      errors.push(`plugin.json ${field} must be a string`);
+  // OpenAI's page gives keywords the number 25, read through a summary that does not say whether it
+  // counts the keywords or their characters. Both are held; the signed keywords meet both.
+  if (
+    !Array.isArray(plugin.keywords) ||
+    plugin.keywords.length > 25 ||
+    plugin.keywords.some((k) => typeof k !== 'string' || k.length > 25)
+  )
+    errors.push('plugin.json keywords must be at most 25 strings of at most 25 characters');
+  if (plugin.name !== listing.name || !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(plugin.name ?? ''))
+    errors.push("plugin.json name must be listing.json's name, in lower-case letters, digits and hyphens");
+  if (plugin.version !== manifest.version || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(plugin.version ?? ''))
+    errors.push("plugin.json version must be package.json's semantic version");
+  for (const [field, value] of [
+    ['description', plugin.description],
+    ['author.name', plugin.author?.name],
+  ])
+    if (typeof value !== 'string' || value.length === 0) errors.push(`plugin.json ${field} is required`);
+  if (JSON.stringify(Object.keys(plugin.extensions ?? {})) !== '["com.openai"]')
+    errors.push('plugin.json extensions must hold com.openai alone');
+  for (const k of extra(plugin.extensions?.['com.openai'], ['review', 'publication']))
+    errors.push(`plugin.json extensions.com.openai must not declare ${k}`);
+  // The icons are an owner blocker, not an error, while listing.json has none.
+  const icons = listing.icons.value === null ? [] : ['composerIcon', 'logo'];
+  for (const [field, path] of [
+    ['skills', plugin.skills],
+    ['mcpServers', plugin.mcpServers],
+    ...icons.map((k) => [`interface.${k}`, plugin.interface?.[k]]),
+  ])
+    if (!insidePackage(path) || !packaged.some((p) => (path.endsWith('/') ? p.startsWith(path) : p === path)))
+      errors.push(`plugin.json ${field} must be a ./ path to something inside the package`);
+  if (plugin.skills !== './skills/') errors.push('plugin.json skills must be ./skills/');
+  if (plugin.mcpServers !== './.mcp.json') errors.push('plugin.json mcpServers must be ./.mcp.json');
+
+  for (const k of extra(mcp, ['mcpServers'])) errors.push(`.mcp.json must not declare ${k}`);
+  const servers = Object.entries(mcp.mcpServers ?? {});
+  if (servers.length !== 1 || servers[0][0] !== listing.name)
+    errors.push(`.mcp.json must declare exactly one MCP server, ${listing.name}`);
+  for (const [, s] of servers) {
+    if (s.url !== listing.remote.url || !httpsUrl(s.url))
+      errors.push(".mcp.json server url must be the listing's HTTPS remote URL");
+    if ('headers' in s) errors.push('.mcp.json server must not carry headers');
+    for (const k of extra(s, ['url', 'extensions', 'headers']))
+      errors.push(`.mcp.json server must not carry ${k}`);
+    const auth = checkOpenaiAuth(s.extensions, s.url);
+    errors.push(...auth);
+    if (
+      auth.length === 0 &&
+      JSON.stringify(s.extensions['com.openai'].auth) !== JSON.stringify(openaiAuth(listing))
+    )
+      errors.push(".mcp.json OpenAI auth must be listing.json's, whole");
+  }
   return errors;
 }
 
@@ -1331,41 +1500,33 @@ export function validate(inputs, files, schemaTexts) {
   if (server.version !== manifest.version || server.packages?.some((p) => p.version !== manifest.version))
     errors.push(`server.json and its npm package must name package.json's version ${manifest.version}`);
 
-  // Agent Plugins bundle against the pinned 1.0.0 schemas, plus OpenAI's documented limits.
-  const plugin = json(`${PLUGIN_DIR}/plugin.json`);
-  const mcp = json(`${PLUGIN_DIR}/mcp.json`);
-  schemaCheck(
-    compile(Ajv2020, schemaTexts.plugin, ap.schemas.plugin, errors, 'plugin.json'),
-    plugin,
-    errors,
-    'plugin.json',
-  );
-  // The vendored 1.0.0 schema allows no `extensions` on a server entry, where OpenAI's submission
-  // format puts its auth: the schema checks everything else, and OpenAI's rules are encoded below.
-  const mcpWithoutExtensions = structuredClone(mcp);
-  for (const s of Object.values(mcpWithoutExtensions.mcpServers ?? {})) delete s.extensions;
-  schemaCheck(
-    compile(Ajv2020, schemaTexts.mcp, ap.schemas.mcp, errors, 'mcp.json'),
-    mcpWithoutExtensions,
-    errors,
-    'mcp.json',
-  );
-  const servers = Object.values(mcp.mcpServers);
-  if (servers.length !== 1) errors.push('mcp.json must declare exactly one MCP server');
-  for (const s of servers) {
-    if (s.type !== 'streamable-http' || !httpsUrl(s.url))
-      errors.push('mcp.json server must be remote HTTPS streamable-http');
-    if (s.headers && Object.keys(s.headers).length) errors.push('mcp.json server must not carry headers');
-    errors.push(...checkOpenaiAuth(s.extensions, s.url));
+  // Three bundles from one source: OpenAI's at OPENAI_DIR, Cursor's at CURSOR_DIR and
+  // Claude's directory, whose root carries no server configuration (Claude's directory validation
+  // restricts another provider's there) and no other provider's manifest: its server is declared
+  // inline in .claude-plugin/plugin.json.
+  if (ap.output !== OPENAI_DIR) errors.push(`providers.agentPlugin.output must be ${OPENAI_DIR}`);
+  for (const path of files.keys()) {
+    const inClaude = path.startsWith(`${PLUGIN_DIR}/`) ? path.slice(PLUGIN_DIR.length + 1) : undefined;
+    if (inClaude !== undefined && /^(\.?mcp\.json|plugin\.json)$/.test(inClaude))
+      errors.push(`${path}: Claude's directory carries no root server configuration or portable manifest`);
+    if (inClaude !== undefined && inClaude.startsWith('.cursor-plugin/'))
+      errors.push(`${path}: Claude's directory carries no other provider's manifest`);
   }
+
+  // OpenAI's bundle in its Codex format, then OpenAI's documented limits below.
+  const plugin = json(OPENAI_MANIFEST);
+  const packaged = [...files.keys(), ...openaiCopies(listing).map(([, to]) => to)]
+    .filter((path) => path.startsWith(`${OPENAI_DIR}/`))
+    .map((path) => `.${path.slice(OPENAI_DIR.length)}`);
+  errors.push(...checkCodexFormat(plugin, json(OPENAI_SERVERS), { listing, manifest, packaged }));
   if ((ap.openaiAuth?.clientMode ?? null) === null)
     blockers.push(
-      'OpenAI: the auth client mode (dcr or cimd; Sess supports both) is not chosen; mcp.json declares no client until it is',
+      'OpenAI: the auth client mode (dcr or cimd; Sess supports both) is not chosen; .mcp.json declares no client until it is',
     );
   // Cursor's manifest in the same bundle: this server at this version, naming the bundle's own files.
   const cursorPlugin = listing.providers.cursorPlugin;
-  if (cursorPlugin.output !== `${PLUGIN_DIR}/.cursor-plugin/plugin.json`)
-    errors.push(`providers.cursorPlugin.output must be ${PLUGIN_DIR}/.cursor-plugin/plugin.json`);
+  if (cursorPlugin.output !== `${CURSOR_DIR}/.cursor-plugin/plugin.json`)
+    errors.push(`providers.cursorPlugin.output must be ${CURSOR_DIR}/.cursor-plugin/plugin.json`);
   const cursorManifest = json(cursorPlugin.output);
   if (cursorManifest.name !== listing.name || cursorManifest.version !== manifest.version)
     errors.push("Cursor plugin.json must name this server at package.json's version");
@@ -1402,7 +1563,7 @@ export function validate(inputs, files, schemaTexts) {
         `${who} plugin.json server must carry exactly one header, ${marker}: ${listing.providers[provider]?.bundleValue} (the connection marker)`,
       );
   };
-  // Cursor's own server, inline, so that its marker is its own: mcp.json is the portable bundle's.
+  // Cursor's own server, inline, so that its marker is its own: .mcp.json is OpenAI's.
   const cursorServers =
     cursorManifest.mcpServers && typeof cursorManifest.mcpServers === 'object'
       ? Object.entries(cursorManifest.mcpServers)
@@ -1444,7 +1605,7 @@ export function validate(inputs, files, schemaTexts) {
   if (claudeManifest.displayName !== listing.displayName)
     errors.push("Claude plugin.json displayName must be listing.json's displayName");
   // Its own server, inline: Anthropic's pre-submission checklist asks a remote server for the type
-  // http, sse or ws; Sess's is http. mcp.json is not Claude's.
+  // http, sse or ws; Sess's is http. .mcp.json is not Claude's.
   if (claudePlugin.serverType !== 'http') errors.push('providers.claudePlugin.serverType must be http');
   const claudeServers =
     claudeManifest.mcpServers && typeof claudeManifest.mcpServers === 'object'
@@ -1489,8 +1650,7 @@ export function validate(inputs, files, schemaTexts) {
   if (
     typeof listing.copy.answerParagraph !== 'string' ||
     pluginReadmeText.split('\n## ')[0].split('\n\n')[4] !== listing.copy.answerParagraph ||
-    plugin.extensions['com.openai'].interface.longDescription.split('\n\n')[2] !==
-      listing.copy.answerParagraph
+    plugin.interface?.longDescription?.split('\n\n')[2] !== listing.copy.answerParagraph
   )
     errors.push(
       `${PLUGIN_DIR}/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph`,
@@ -1515,7 +1675,7 @@ export function validate(inputs, files, schemaTexts) {
   if (!primaryIcon(listing) || claudeManifest.icon !== bundlePath({ path: CLAUDE_ICON }))
     errors.push('Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon');
   const openai = plugin.extensions['com.openai'];
-  const ui = openai.interface;
+  const ui = plugin.interface ?? {};
   const limit = (field, max) => {
     if (typeof ui[field] !== 'string' || ui[field].length === 0 || ui[field].length > max)
       errors.push(`plugin.json interface.${field} must be 1-${max} characters`);
@@ -1547,8 +1707,6 @@ export function validate(inputs, files, schemaTexts) {
       errors.push(`plugin.json interface.${field} must be an HTTPS URL of at most 1024 characters`);
   if (ui.brandColor !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(ui.brandColor))
     errors.push('brandColor must be #RRGGBB');
-  for (const forbidden of ['apps', 'hooks'])
-    if (forbidden in openai) errors.push(`plugin.json must not declare ${forbidden}`);
   const review = openai.review;
   for (const key of ['test_credentials', 'reviewer_instructions'])
     if (key in review) errors.push(`plugin.json review must not contain ${key}`);
@@ -1776,12 +1934,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 
 export function readSchemas(listing, base = root) {
-  const ap = listing.providers.agentPlugin;
-  const read = (pin) => readFileSync(join(base, pin.vendored), 'utf8');
   return {
-    registry: read(listing.providers.mcpRegistry.schema),
-    plugin: read(ap.schemas.plugin),
-    mcp: read(ap.schemas.mcp),
+    registry: readFileSync(join(base, listing.providers.mcpRegistry.schema.vendored), 'utf8'),
   };
 }
 
@@ -1808,20 +1962,44 @@ async function loadInputs() {
   };
 }
 
+// Claude's eval runner uses _tools.json as the tools/list result. Use the full hosted grant,
+// including the HTTP transport's receipt limits, without opening a connection or loading a key.
+async function evalToolList(catalog) {
+  const { hostedTools } = await import('../dist/http.js');
+  // The saved catalog is the full sixteen, as served on an SDK with checkReceiptFile's
+  // archivalRecord option (0.12.1), whatever SDK is installed where it is generated; an SDK without
+  // the option (sess_verify_record absent) is a separate control in the tests.
+  const tools = hostedTools(toolScopes(catalog), { receipts: true, checkingRecords: true });
+  return formatJson({ tools });
+}
+
 async function main(mode) {
   if (mode !== 'write' && mode !== 'check') throw new Error('usage: node scripts/listing.mjs write|check');
   const inputs = await loadInputs();
   const files = generate(inputs);
+  // The fixture includes raw schemas and examples. Only the actual listings are submission copy.
+  const outputs = new Map(files);
+  outputs.set('listings/plugin-evals/mocks/sess/_tools.json', await evalToolList(inputs.tools));
   const problems = [];
   if (mode === 'write') {
-    for (const [path, content] of files) {
+    for (const [path, content] of outputs) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
     const primary = primaryIcon(inputs.listing);
     if (primary) writeFileSync(join(root, CLAUDE_ICON), readFileSync(join(root, primary.path)));
+    for (const [from, to] of bundleCopies(inputs.listing)) {
+      mkdirSync(dirname(join(root, to)), { recursive: true });
+      writeFileSync(join(root, to), readFileSync(join(root, from)));
+    }
   } else {
-    for (const [path, content] of files) {
+    for (const [from, to] of bundleCopies(inputs.listing)) {
+      const full = join(root, to);
+      if (!existsSync(full)) problems.push(`${to} is missing; run npm run listing`);
+      else if (!existsSync(join(root, from)) || !readFileSync(full).equals(readFileSync(join(root, from))))
+        problems.push(`${to} is not a byte copy of ${from}; run npm run listing`);
+    }
+    for (const [path, content] of outputs) {
       const full = join(root, path);
       if (!existsSync(full)) problems.push(`${path} is missing; run npm run listing`);
       else if (readFileSync(full, 'utf8') !== content)
@@ -1835,7 +2013,8 @@ async function main(mode) {
   // The signed skills are committed, not generated; checkSkillFiles pins their bytes. Nothing else
   // ships in the bundle: the plugin's eval suite lives beside it (listings/plugin-evals), not in it.
   const skills = new Set(skillFiles(inputs.listing).map((s) => s.path));
-  for (const dir of [PLUGIN_DIR, inputs.listing.providers.docker.output])
+  for (const [, to] of bundleCopies(inputs.listing)) skills.add(to);
+  for (const dir of [PLUGIN_DIR, OPENAI_DIR, CURSOR_DIR, inputs.listing.providers.docker.output])
     for (const full of walk(join(root, dir))) {
       const path = relative(root, full).split(sep).join('/');
       if (!files.has(path) && !icons.has(path) && !skills.has(path))
@@ -1859,7 +2038,7 @@ async function main(mode) {
   );
   problems.push(...checkPackets(inputs.listing, readFileSync(join(root, 'LISTINGS.md'), 'utf8')));
   problems.push(...checkOneSource(inputs, files, readFileSync(join(root, 'README.md'), 'utf8')));
-  for (const path of files.keys()) console.log(`${mode === 'write' ? 'wrote' : 'checked'} ${path}`);
+  for (const path of outputs.keys()) console.log(`${mode === 'write' ? 'wrote' : 'checked'} ${path}`);
   // A skill whose words copy.proposed.items names is pinned but not signed, and says so.
   const unsigned = (path) =>
     (inputs.listing.copy.proposed?.items ?? []).some((item) => item.startsWith(path));
@@ -1873,7 +2052,9 @@ async function main(mode) {
     console.error(`\nlisting check failed:\n${problems.map((p) => `- ${p}`).join('\n')}`);
     process.exitCode = 1;
   } else {
-    console.log('\nlisting artifacts are generated from listing.json and valid against the pinned schemas.');
+    console.log(
+      '\nlisting artifacts are generated from listing.json and valid against the pinned schema and the documented rules.',
+    );
     console.log('This is not a submission, and a generated file is not evidence of an accepted listing.');
   }
 }

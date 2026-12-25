@@ -15,22 +15,28 @@ import {
 import { loadConfig, type AdapterConfig } from './config.js';
 import {
   LinkAnswering,
+  linkReader,
   rememberOwnLink,
   type LinkAnswerResult,
   type LinkExchangeResult,
   type LinkOperations,
+  type LinkReadOperations,
   type LinkReadResult,
   type LinkStartResult,
 } from './answer.js';
 import { answeringAvailable, sdkLinkOperations } from './answer-sdk.js';
 import {
   AgentTools,
-  type AgentArgs,
+  agentReader,
   type AgentOperations,
+  type AgentReadArgs,
+  type AgentReading,
   type AgentResult as AgentToolResult,
-  type InvokeArgs,
+  type AgentWriteArgs,
   type InvokeResult,
+  type InvokeWriteArgs,
   type RunOperations,
+  type RunReadArgs,
 } from './agents.js';
 import { runnableReader, sdkAgentOperations, sdkRunOperations } from './agent-sdk.js';
 import { ReceiptTools, type EvidenceReads, type ReceiptsArgs, type ReceiptsResult } from './receipts.js';
@@ -1035,38 +1041,90 @@ export class SessMcpAdapter {
   }
 
   /**
-   * sess_answer: `link` alone reads it and sends nothing; with revision, action and data it answers
-   * through the one saved intent for that revision (src/answer.ts).
+   * sess_answer (sess-mcp-tools/13): with link, revision, action and data it answers (or starts a
+   * connected agent) through the one saved intent for that revision (src/answer.ts). Never a read.
    */
   async answerLink(
-    args: AnswerArgs,
+    args: Extract<AnswerArgs, { kind: 'answer' }>,
     signal?: AbortSignal,
-  ): Promise<LinkReadResult | LinkAnswerResult | LinkExchangeResult | LinkStartResult> {
+  ): Promise<LinkAnswerResult | LinkExchangeResult | LinkStartResult> {
+    const { ctx, answers, links } = await this.#answering();
+    return new LinkAnswering({ ...this.#answerOptions(ctx, answers), links }).answer(args, signal);
+  }
+
+  /**
+   * sess_read_link (sess-mcp-tools/13): a link read, on a link client with only the reads (no send,
+   * Keep or check), so it can neither answer nor resend a start.
+   */
+  async readLink(
+    args: Extract<AnswerArgs, { kind: 'read' }>,
+    signal?: AbortSignal,
+  ): Promise<LinkReadResult | LinkExchangeResult> {
+    const { ctx, answers, links } = await this.#answering();
+    const reads: LinkReadOperations = {
+      read: links.read.bind(links),
+      ...(links.exchange ? { exchange: links.exchange.bind(links) } : {}),
+    };
+    return linkReader({ ...this.#answerOptions(ctx, answers), links: reads }).read(
+      args.link,
+      signal,
+      args.submissionId,
+    );
+  }
+
+  async #answering(): Promise<{ ctx: OperationContext; answers: AnswerStore; links: LinkOperations }> {
     const ctx = await this.#ctx();
     if (!ctx.answers || !ctx.links) throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
     // The answer store must be the same authority's as the handle store, whatever the composition.
     if (!sameBinding(ctx.answers.binding, ctx.store.binding))
       throw new AdapterError('NOT_CONFIGURED', ANSWER_MESSAGES.notConfigured);
-    const answering = new LinkAnswering({
-      store: ctx.answers,
-      links: ctx.links,
-      apiOrigin: ctx.answers.binding.origin,
+    return { ctx, answers: ctx.answers, links: ctx.links };
+  }
+
+  #answerOptions(ctx: OperationContext, answers: AnswerStore) {
+    return {
+      store: answers,
+      apiOrigin: answers.binding.origin,
       allowInsecureLocalhost: ctx.allowInsecureLocalhost === true,
       diagnostics: this.#options.diagnostics,
       ...(this.#options.now ? { now: this.#options.now } : {}),
-    });
-    if (args.kind === 'read') return answering.read(args.link, signal, args.submissionId);
-    return answering.answer(args, signal);
+    };
   }
 
-  /** sess_agent (sess-mcp-tools/10): the workspace's agents, with this connection's credential. */
-  async agent(args: AgentArgs, signal?: AbortSignal): Promise<AgentToolResult> {
+  /** sess_agent (sess-mcp-tools/13): register, verify, update, share and unshare. */
+  async agent(args: AgentWriteArgs, signal?: AbortSignal): Promise<AgentToolResult> {
     return (await this.#agentTools()).agent(args, signal);
   }
 
-  /** sess_invoke (sess-mcp-tools/10): private starts from this connection's origin, and their runs. */
-  async invoke(args: InvokeArgs, signal?: AbortSignal): Promise<InvokeResult> {
+  /** sess_invoke (sess-mcp-tools/13): allow_start, revoke_start, start and cancel. */
+  async invoke(args: InvokeWriteArgs, signal?: AbortSignal): Promise<InvokeResult> {
     return (await this.#agentTools()).invoke(args, signal);
+  }
+
+  /** sess_read_agent (sess-mcp-tools/13): list and status, on a client with only those reads. */
+  async readAgent(args: AgentReadArgs, signal?: AbortSignal): Promise<AgentToolResult> {
+    return (await this.#agentReader()).agent(args, signal);
+  }
+
+  /** sess_read_run (sess-mcp-tools/13): list and run, on a client with only those reads. */
+  async readRun(args: RunReadArgs, signal?: AbortSignal): Promise<InvokeResult> {
+    return (await this.#agentReader()).invoke(args, signal);
+  }
+
+  async #agentReader(): Promise<AgentReading> {
+    const ctx = await this.#ctx();
+    const agents = ctx.client.agents;
+    const runs = ctx.client.runs;
+    return agentReader({
+      store: ctx.store,
+      ...(agents
+        ? { agents: { list: agents.list.bind(agents), retrieve: agents.retrieve.bind(agents) } }
+        : {}),
+      ...(runs ? { runs: { runnable: runs.runnable.bind(runs), retrieve: runs.retrieve.bind(runs) } } : {}),
+      ...(ctx.startOrigin ? { startOrigin: ctx.startOrigin } : {}),
+      now: () => this.#options.now?.() ?? new Date(),
+      diagnostics: this.#options.diagnostics,
+    });
   }
 
   /**
