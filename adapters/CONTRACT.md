@@ -148,8 +148,10 @@ observation reports a conflict.
   generation, revision and state are re-checked with compare-and-apply after every await; a stale
   observation never overwrites a concurrently changed local record and reports a conflict.
 - Every other `receipt_verification` code (that is, not `receipt_newer`, above) → `blocked` with a verification-failed error. This
-  includes `UNKNOWN_KEY_ID`, which fails closed: during a signing-key rotation inside the SDK's key
-  refresh cooldown a valid answer can block and needs operator review (documented limitation).
+  includes `UNKNOWN_KEY_ID`, which fails closed and needs operator review. Since `@sess.si/sdk`
+  0.12.1 a key published inside the SDK's key refresh cooldown no longer causes it: the SDK waits
+  for the rest of the cooldown, refreshes the key set once and verifies again, and only a key still
+  absent then is `UNKNOWN_KEY_ID`.
 - Other SDK errors during the read, wait or verification (`api`, `transport`, `timeout`,
   `unknown_outcome`) → no state change: retryable unavailable, except that an adapter may report
   Sess's definite not found as a non-retryable not-found, as it documents (for the MCP connector,

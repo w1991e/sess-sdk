@@ -235,9 +235,11 @@ and a redelivered terminal call still reports its terminal result.
 - The retained archive grows with every completed or blocked exchange (claims are replay
   tombstones and are never deleted). `prune --apply` compacts their payload only.
 - Uninstall/reinstall effects on stored exchanges are not qualified.
-- A receipt signed with a key the SDK cannot find (`UNKNOWN_KEY_ID`) fails closed: during a
-  signing-key rotation inside the SDK's key-refresh cooldown, a valid answer can block and needs
-  operator review.
+- A receipt signed with a key the SDK cannot find (`UNKNOWN_KEY_ID`) fails closed and needs
+  operator review. Since `@sess.si/sdk` 0.12.1, which this plugin depends on from the release after
+  0.4.1, a key published inside the SDK's key-refresh cooldown is found: the check waits for the
+  rest of the cooldown, refreshes the key set once and verifies again. In 0.4.1 and earlier a valid
+  answer can block there.
 
 ## Not included
 

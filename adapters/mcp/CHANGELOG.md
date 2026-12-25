@@ -73,6 +73,13 @@ release depends on `@sess.si/sdk` 0.12.1.
   `missing` to the owner.
 - Reading a connected agent's address whose accepted start has lost its saved run no longer sends
   the start again: the read sends nothing and says that only the identical start finds the run.
+- A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
+  key is not in the key set and the set was fetched in the last 10 seconds, the check waits for the
+  rest of that time, never past its own deadline, refreshes the key set once and verifies the same
+  answer again, so such a call can wait up to 10 seconds before the refresh. If the refresh fails or
+  the deadline ends first, nothing is blocked and the call can be repeated. A key still absent after
+  the refresh blocks the exchange with `VERIFICATION_FAILED`, as before. The fix is `@sess.si/sdk`
+  0.12.1's, and the README's limit "Receipt-key rotation window" is rewritten to say this.
 - The rule for a value over its limit now says not to shorten something the person must approve:
   put it unchanged in a text component, or stop and ask. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.

@@ -626,16 +626,19 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   runtime, not a runnable server). One server process per profile is supported; concurrent processes on the
   same profile are not coordinated. Rotating the key makes earlier handles unusable
   (`BINDING_MISMATCH`).
-- **Receipt-key rotation window.** The SDK refreshes its cached receipt key set at most once per
-  10 seconds. If Sess starts signing with a new key and an answer signed with it is verified
-  within 10 seconds of this server's previous key-set fetch, the SDK reports `UNKNOWN_KEY_ID`, and
-  the exchange is blocked (`VERIFICATION_FAILED`) even though the answer may be valid. Use the
-  owner procedure below; fixing this needs an SDK change.
+- **Receipt-key rotation.** A receipt signed with a key this server cannot find fails closed: the
+  exchange is blocked (`VERIFICATION_FAILED`) and the owner procedure below applies. Since 0.13.0 a
+  newly published key is found. When an answer's key is not in the key set and the set was fetched
+  in the last 10 seconds, the check waits for the rest of that time, never past its own deadline,
+  refreshes the key set once and verifies the same answer again, so such a call can wait up to 10
+  seconds before the refresh. If the refresh fails or the deadline ends first, nothing is blocked
+  and the call can be repeated.
 
 ## HTTP composition (library for a hosting runtime; not a deployed endpoint)
 
 `@sess.si/mcp/http` exports `createSessMcpHttpHandler(options)`, a stateless Streamable HTTP
-handler for the same five tools. It is built on `createMcpHandler` from
+handler for this package's tools; a connection lists those its permissions and the handler's
+composition allow (`hostedTools`, below). It is built on `createMcpHandler` from
 `@modelcontextprotocol/server` with its default stateless legacy fallback, so one endpoint serves
 2026-07-28 clients and 2025-era clients (`initialize` answers `2025-11-25`; no session ID). Each
 request gets a fresh server and adapter. Nothing in this package starts a listener; the hosting
