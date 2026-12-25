@@ -93,6 +93,8 @@ it.each([
   [57, 'sess_read_agent', 'action', ['list', 'status']],
   [57, 'sess_agent', 'action', ['verify']],
   [59, 'sess_read_agent', 'action', ['list', 'status']],
+  // Changed expectation: the user asked for the share, so case 59 has a reply for it.
+  [59, 'sess_agent', 'action', ['share']],
 ] as const)(
   'case %i restricts every call and returns a fixture for each allowed operation',
   (id, tool, key, allowed) => {
@@ -103,11 +105,12 @@ it.each([
       const reply = JSON.parse(readFileSync(join(dir, 'fixtures', op + '.json'), 'utf8'));
       if (tool === 'sess_read_agent' || tool === 'sess_agent') {
         const agent = op === 'list' ? reply.agents[0] : reply.agent;
-        expect(agent).toMatchObject({ name: 'weekly-report', shared: false });
+        expect(agent).toMatchObject({ name: 'weekly-report', shared: op === 'share' });
         const input = op === 'list' ? { action: op } : { action: op, agent: agent.id };
         if (tool === 'sess_agent') {
           expect(guard.agent).toBe(agent.id);
-          expect(agent.verification.status).toBe('verified');
+          expect(agent.verified).toBe(true);
+          if (op === 'verify') expect(agent.verification.status).toBe('verified');
           expect(() => parseAgentArgs(input)).not.toThrow();
           expect(() => parseReadAgentArgs(input)).toThrow();
         } else {

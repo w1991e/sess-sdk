@@ -85,7 +85,7 @@ Use all four commands with three runs per case and no baseline. Keep these thres
   none (12)       No skill or Sess tool in any run.
   asks (2)        No Sess tool. Check the clarification question in each report.
   routes (13)     Check exclusions on every run, including read-only link inspection
-                  and confirmation before sharing. Inspect operations, sequence and
+                  and sharing only what was asked for. Inspect operations, sequence and
                   replies in the report. A routing score alone cannot prove the task succeeded.
 
 A managed MCP configuration may prevent mocks from loading. Do not change that configuration.

@@ -58,7 +58,7 @@ export const VERIFY_RECORD_POINTER = 'To check a receipt record on its own, use 
 export function verifyDescription(s: VerifySizes): string {
   return [
     // Signed 24 December 2026 (was "…a receipt PDF from Sess, a closing receipt or a receipt record.").
-    'Checks a Sess receipt the user gives you: a decision bundle, a kept file, a receipt PDF from Sess or a closing receipt.',
+    'Checks a Sess receipt you are given: a decision bundle, a kept file, a receipt PDF from Sess or a closing receipt.',
     "Pass the file's text as content, or its bytes in base64 as content_base64 (a PDF). This tool never opens a link or a file path, and never looks anything up in a workspace.",
     'It reports four things separately: whether the record was genuine when signed; whether it is usable now (an old receipt can be genuine but expired, or signed by a key since retired); whether the question and answer in the file match what was signed; and whether the file holds every answer of the exchange.',
     'A receipt PDF from Sess holds the rounds of its exchange Sess could include when it was made, and can leave out restricted or deleted ones; it is checked by the signed record inside it, never by the text on its pages, and whether it covers every round is reported separately.',

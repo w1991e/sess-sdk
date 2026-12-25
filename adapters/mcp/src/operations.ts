@@ -586,7 +586,7 @@ function receiptNewer(): AdapterError {
 function createdNotSaved(): AdapterError {
   return new AdapterError(
     'CREATED_NOT_SAVED',
-    'Sess created the exchange, but this server could not save its record. Do not call sess_request again for this question. Tell your owner: on a server they run, its state folder is the place to check.',
+    'Sess created the exchange, but this server could not save its record. Another sess_request would create a second form. On a server your owner runs, its state folder is the place to check.',
   );
 }
 
@@ -632,10 +632,9 @@ function unavailable(error: unknown): AdapterError {
  * sess_response on a group's handle, when Sess answers the read of its Ask 404 NOT_FOUND. Sess
  * does not say why, and the line names no cause. It is final for this call, so it is not
  * retryable; nothing local changes, so the line stays true when a later sess_response on the same
- * handle, asked for by the owner, reads the group.
+ * handle reads the group.
  */
-export const ASK_NOT_READABLE_LINE =
-  'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
+export const ASK_NOT_READABLE_LINE = 'This connection cannot read that group. Nothing was changed.';
 
 /** Exactly Sess's 404 NOT_FOUND to a read: no other status, code or SDK error kind. */
 function notFound(error: unknown): boolean {
@@ -657,9 +656,8 @@ type Actor = 'connection' | 'key';
  * saved record is left as it was, so a later sess_response that Sess answers returns normally.
  */
 export const EXCHANGE_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
-  connection:
-    'This connection cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
-  key: 'This key cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
+  connection: 'This connection cannot read that exchange. Nothing was changed.',
+  key: 'This key cannot read that exchange. Nothing was changed.',
 };
 /**
  * A publish or a sess_complete that Sess answers 404 not found, on its first send or a repeat.
@@ -670,17 +668,16 @@ export const EXCHANGE_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
  */
 export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> = {
   connection:
-    'This connection cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
-  key: 'This key cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+    'This connection cannot change that exchange now. An attempt to change it may already have gone through.',
+  key: 'This key cannot change that exchange now. An attempt to change it may already have gone through.',
 };
 /**
  * The read-back after Sess answered a completion SESSION_COMPLETED, when that read is answered 404
  * not found. Sess gives no reason; the line names none. The pending completion is kept as it is.
  */
 export const COMPLETION_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
-  connection:
-    'Sess accepted the completion, but this connection cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
-  key: 'Sess accepted the completion, but this key cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
+  connection: 'Sess accepted the completion, but this connection cannot read that exchange now.',
+  key: 'Sess accepted the completion, but this key cannot read that exchange now.',
 };
 /**
  * The check of one respondent's answer in a group, or of one inbox answer, when the group or inbox
@@ -689,7 +686,7 @@ export const COMPLETION_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
  * retryable, as the other checks that could not be made now are (RECEIPT_CHECK_DEFERRED_LINE).
  */
 export const ANSWER_NOT_CHECKED_LINE =
-  'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+  'One answer could not be read for checking. No answers were released. The same sess_response call can be repeated.';
 
 /** The SDK operations that read one exchange: its Session, and one of its revisions. */
 const EXCHANGE_READS: readonly string[] = ['sessions.retrieve', 'sessions.retrieveSurface'];
@@ -726,7 +723,7 @@ function changeNotFound(error: unknown, operation: 'publish' | 'complete'): bool
  * it was removed (403 ACTION_NOT_ALLOWED, reason `inbox_permission_required`).
  */
 export const INBOX_PERMISSION_LINE =
-  "This connection is not allowed to use inboxes. Tell your person to connect Sess again in their agent's settings and allow inboxes on the page that opens. Then call again.";
+  "This connection is not allowed to use inboxes. Your owner can allow it: connect Sess again in the agent's settings and allow inboxes on the page that opens. Then call again.";
 /** (e), the signed line of 7 Dec, standing on 12 Dec: share on a retired inbox (reason `inbox_retired`). */
 export const INBOX_RETIRED_LINE =
   'This inbox is retired, and a retired inbox cannot be shared again. Create a new one under another name.';
@@ -737,21 +734,21 @@ export const INBOX_RETIRED_LINE =
  * released.
  */
 export const INBOX_QUESTION_UNAVAILABLE_LINE =
-  'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released. Tell the user.';
+  'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released.';
 export const INBOX_RETIRE_UNCONFIRMED_LINE =
-  'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.';
+  'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status.';
 /**
  * Signed 18 December 2026, true on a local and a hosted server: Sess made the change, but its
  * address could not be remembered as this agent's own.
  */
 export const INBOX_NOT_REMEMBERED_LINE =
-  'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. Tell your owner: on a server they run, its state folder is the place to check.';
+  'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. On a server your owner runs, its state folder is the place to check.';
 /**
  * Signed 18 December 2026, true on a local and a hosted server: an inbox read whose address could
  * not be remembered as this connection's own.
  */
 export const INBOX_READ_NOT_REMEMBERED_LINE =
-  'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. Tell your owner: on a server they run, its state folder is the place to check.';
+  'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. On a server your owner runs, its state folder is the place to check.';
 /**
  * Signed 17 December 2026: an answer arrived but its
  * receipt could not be checked because Sess receipt keys were unavailable (a transient verification
@@ -1521,7 +1518,7 @@ export class SessMcpAdapter {
     // An accepted answer never changes: a different record for one already released is refused.
     if (known !== undefined && known !== exact)
       refuse(
-        'An answer in this inbox changed after it was verified. No answers were released. Tell the user.',
+        'An answer in this inbox changed after it was verified. No answers were released.',
         'RECORD_BINDING_MISMATCH',
       );
     if (known === undefined) {
@@ -1545,7 +1542,7 @@ export class SessMcpAdapter {
           } as unknown as JsonObject) !== exact
         )
           refuse(
-            'An answer in this inbox did not match its Session. No answers were released. Tell the user.',
+            'An answer in this inbox did not match its Session. No answers were released.',
             'RECORD_BINDING_MISMATCH',
           );
         verified = await client.receipts.verifyResponse(
@@ -1568,7 +1565,7 @@ export class SessMcpAdapter {
         }
         if (verification === 'genuine')
           refuse(
-            'An answer in this inbox has a Sess receipt that did not verify. No answers were released. Tell the user.',
+            'An answer in this inbox has a Sess receipt that did not verify. No answers were released.',
             sessCode(error),
           );
         // The inbox was just read; one answer's Session or revision was not found. Nothing released.
@@ -1591,7 +1588,7 @@ export class SessMcpAdapter {
         response.actor.assurance !== 'link_holder'
       )
         refuse(
-          'An answer in this inbox did not match its question. No answers were released. Tell the user.',
+          'An answer in this inbox did not match its question. No answers were released.',
           'RECORD_BINDING_MISMATCH',
         );
       this.#verifiedInboxAnswers.set(key, exact);
@@ -1800,13 +1797,13 @@ export class SessMcpAdapter {
       await store.save(record).catch(() => {
         throw new AdapterError(
           'CREATE_OUTCOME_UNKNOWN',
-          'The create outcome is unknown and this server could not save its record; a Session may exist. Do not call sess_request again for this question. Tell your owner: on a server they run, its state folder is the place to check.',
+          'The create outcome is unknown and this server could not save its record; a Session may exist, and another sess_request can create a second one. On a server your owner runs, its state folder is the place to check.',
         );
       });
       this.#options.diagnostics('create_unknown', { code: sessCode(error) });
       throw new AdapterError(
         'CREATE_OUTCOME_UNKNOWN',
-        'The create outcome is unknown; a Session may exist. It was not retried automatically. Ask the owner to check Sess before creating another exchange.',
+        'The create outcome is unknown; a Session may exist. It was not retried automatically, and another sess_request can create a second one.',
       );
     }
     this.#secrets.push(created.data.human_url);
@@ -1907,7 +1904,7 @@ export class SessMcpAdapter {
       // unused Ask reserves nothing. Signed 15 December 2026 (developer lines, section 3).
       throw new AdapterError(
         'CREATED_NOT_SAVED',
-        'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again. Tell your owner: on a server they run, its state folder is the place to check.',
+        'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again. On a server your owner runs, its state folder is the place to check.',
         true,
       );
     });
@@ -2020,7 +2017,7 @@ export class SessMcpAdapter {
       this.#options.diagnostics('verification_failed', { code: 'RECORD_BINDING_MISMATCH' });
       throw new AdapterError(
         'VERIFICATION_FAILED',
-        'An answer to this Ask changed after it was verified. No answers were released; ask the owner to review the Ask.',
+        'An answer to this Ask changed after it was verified. No answers were released.',
       );
     }
     if (known === undefined) {
@@ -2049,7 +2046,7 @@ export class SessMcpAdapter {
           this.#options.diagnostics('verification_failed', { code: sessCode(error) });
           throw new AdapterError(
             'VERIFICATION_FAILED',
-            'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released; ask the owner to review the Ask.',
+            'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released.',
           );
         }
         // The group was just read; one respondent's Session or revision was not found. Nothing
@@ -2073,7 +2070,7 @@ export class SessMcpAdapter {
         this.#options.diagnostics('verification_failed', { code: 'RECORD_BINDING_MISMATCH' });
         throw new AdapterError(
           'VERIFICATION_FAILED',
-          'An answer to this Ask did not match its question. No answers were released; ask the owner to review the Ask.',
+          'An answer to this Ask did not match its question. No answers were released.',
         );
       }
       this.#verifiedRespondents.set(key, { record: exact });
@@ -2495,7 +2492,7 @@ export class SessMcpAdapter {
           'INVALID_STATE',
           `This handle is an Ask: each person’s page completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.` +
             (operation === 'complete'
-              ? ' To close the whole group early, only when your owner clearly asks, call sess_complete with this handle and close_group: true, and nothing else.'
+              ? ' To close the whole group early, for good, call sess_complete with this handle and close_group: true, and nothing else.'
               : ''),
         );
       const pendingState = operation === 'publish' ? 'publish_pending' : 'complete_pending';

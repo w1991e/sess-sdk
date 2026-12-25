@@ -318,8 +318,11 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
       ask: { id: ASK_ID, max: 3 },
     });
     const text = created.content[0]!.text;
-    expect(text.startsWith(`Share this link with everyone who should answer: ${asks.link}\n`)).toBe(true);
-    expect(text).toContain('Each person gets their own page. Call sess_response to read their answers.');
+    // Changed expectation (proposed): the lines say what the link is, not whom to share it with.
+    expect(text.startsWith(`The group's link: ${asks.link}\n`)).toBe(true);
+    expect(text).toContain(
+      'Each person who opens it gets their own page. sess_response reads their answers.',
+    );
     expect(lines.join('')).not.toContain(asks.link);
   });
 
@@ -488,7 +491,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     expect(read.isError).toBe(true);
     expect(errorOf(read)).toMatchObject({ code: 'VERIFICATION_FAILED' });
     expect(errorOf(read).message).toBe(
-      'An answer to this Ask did not match its question. No answers were released; ask the owner to review the Ask.',
+      'An answer to this Ask did not match its question. No answers were released.',
     );
     expect(read.content[0]!.text).not.toContain('understood');
     expect(lines.join('')).toContain('RECORD_BINDING_MISMATCH');
@@ -639,7 +642,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     expect(second.isError).toBe(true);
     expect(errorOf(second)).toMatchObject({ code: 'VERIFICATION_FAILED' });
     expect(errorOf(second).message).toBe(
-      'An answer to this Ask changed after it was verified. No answers were released; ask the owner to review the Ask.',
+      'An answer to this Ask changed after it was verified. No answers were released.',
     );
     expect(second.content[0]!.text).not.toContain('"No"');
     expect(lines.join('')).toContain('RECORD_BINDING_MISMATCH');
@@ -666,7 +669,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
         expect(result.isError).toBe(true);
         expect(errorOf(result)).toMatchObject({ code: 'CREATED_NOT_SAVED', retryable: true });
         expect(errorOf(result).message).toBe(
-          'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again. Tell your owner: on a server they run, its state folder is the place to check.',
+          'Sess created the Ask, but this server could not save its record, so its link is lost. An unused Ask reserves nothing: make the same sess_ask call again. On a server your owner runs, its state folder is the place to check.',
         );
         expect(result.content[0]!.text).not.toContain(asks.link);
         expect(errorOf(result).message).not.toContain('sess_request');
@@ -767,7 +770,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     const one = await call(mcp, 'sess_ask', QUESTION);
     expect(one.structuredContent.interaction).toMatchObject({ state: 'waiting', revision: 1 });
     expect(one.structuredContent.interaction.ask).toBeUndefined();
-    expect(one.content[0]!.text.startsWith('Show this link now, to the person it is for')).toBe(true);
+    expect(one.content[0]!.text.startsWith('The link the person answers on: ')).toBe(true);
   });
 });
 
@@ -876,8 +879,7 @@ describe('sess_ask with respondents: through the SDK against a synthetic runtime
  * handle can still succeed. Every other failure of the same read keeps its earlier answer.
  */
 describe('sess_response on a group Sess will not show this connection', () => {
-  const NOT_READABLE =
-    'This connection cannot read that group. Nothing was changed. Tell your owner; do not repeat the call unless they ask.';
+  const NOT_READABLE = 'This connection cannot read that group. Nothing was changed.';
   const unavailableLine = (code?: string) =>
     `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`;
   const handlesDir = () => join(dir.path, 'profiles', 'default', 'handles');
@@ -1134,7 +1136,7 @@ describe('sess_response on a group Sess will not show this connection', () => {
  */
 describe('sess_response on a group: one answer Sess will not show for checking', () => {
   const NOT_CHECKED =
-    'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+    'One answer could not be read for checking. No answers were released. The same sess_response call can be repeated.';
   const handlesDir = () => join(dir.path, 'profiles', 'default', 'handles');
   const savedFiles = () =>
     Object.fromEntries(

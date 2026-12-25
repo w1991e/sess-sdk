@@ -197,7 +197,7 @@ describe('a hosted answer whose verified file is larger than a result returns', 
       // Never the pending line, and never a repeat to make.
       expect(a.summary).not.toBe(acceptedSummary('approve', 1, 'pending'));
       expect(a.summary).not.toMatch(/repeat the identical call|call again|try again/i);
-      expect(a.summary).toContain('do not repeat it');
+      expect(a.summary).toContain('Repeating the call will not change that.');
       expect(a.summary).toContain('npx @sess.si/sdk answer');
       expect(validate(first), JSON.stringify(validate.errors)).toBe(true);
       // A repeat anyway: no second answer, the same verified file, the same permanent report.
@@ -256,7 +256,7 @@ function pendingInstruction(): { sentence: string; instruction: string } {
 
 // The default bound exactly: a verified file of MAX_RETURNED_FILE_BYTES is returned, and one byte
 // more is too_large, reported once and never pending; a repeat fetches nothing. The too-large line
-// says "do not repeat it", so what it must never carry is the pending line's instruction.
+// says that repeating changes nothing, so what it must never carry is the pending line's instruction.
 describe('sess_answer at MAX_RETURNED_FILE_BYTES exactly', () => {
   /** One answer on a fresh link and engine, with a note of `length` ASCII characters. */
   const answerWith = async (length: number, maxReturnedFileBytes?: number) => {
@@ -553,7 +553,7 @@ describe('a too-large outcome, recorded', () => {
 });
 
 describe('the local answer store’s refusal of an inconsistent record', () => {
-  it('says the signed storeInconsistent message, from its one source', async () => {
+  it('says the storeInconsistent message, from its one source', async () => {
     const h = await localHarness();
     try {
       const store = await h.open(h.bindings.a);
@@ -561,9 +561,9 @@ describe('the local answer store’s refusal of an inconsistent record', () => {
       await expect(store.claimIntent(claimable(bad))).rejects.toMatchObject({
         code: 'STATE_STORE_ERROR',
         message:
-          'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent. Tell your owner.',
+          'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
       });
-      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/Tell your owner\.$/);
+      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/nothing was sent\.$/);
     } finally {
       h.cleanup();
     }

@@ -45,9 +45,8 @@ Claude opens Sess. Sign in and choose Allow.
 
 ## ChatGPT
 
-In ChatGPT on the web, open Plugins, choose Add custom MCP server and paste the address below. In the
-desktop app, open Settings, Plugins, then Add and Add MCP server; name it Sess, choose Streamable HTTP,
-paste the address below and Save; then on the MCPs tab choose Authenticate beside it.
+In the ChatGPT desktop app, open Settings, Plugins, then Add and Add MCP server; name it Sess, choose
+Streamable HTTP, paste the address below and Save; then on the MCPs tab choose Authenticate beside it.
 
 ```text
 https://mcp.sess.si/mcp
@@ -223,8 +222,7 @@ The agent calls `sess_request` and shows you a Sess link at once. Open it on you
 see what changed, and the proposed message in a field you can edit. Change a line if you like, then
 approve, or stop. The agent waits with `sess_response` and continues only on the receipt-checked
 answer: it commits with the message you approved, or does nothing if you stopped. If you are slower than
-its 45-second wait, it checks again for about two minutes, then tells you the form is still open;
-answer it and say continue.
+its 45-second wait, it can read again later; if it has stopped, answer and say continue.
 
 The same works for a reply: "Before you send this reply, use Sess to show me the draft so I can
 edit and approve it."
@@ -294,7 +292,7 @@ their own, `sess_read_agent` and `sess_read_run`, read-only and listed with the 
 read sent to the writer, or a write to the reader, is refused before anything is sent. Repeat an uncertain `start` on the same connection
 with the same `start_id` and `input`: you get the same run, never a second one. Reauthorizing makes
 a new connection, which has no record of the start, so the same `start_id` can start a second run
-there: do not repeat an uncertain start automatically after reconnecting. After the run's retention
+there. After the run's retention
 period ends and its content is removed, the hosted connector answers `NOT_FOUND` for that
 `start_id` and starts nothing.
 
@@ -355,7 +353,7 @@ instead of a handle. It returns `recent`, the ones made through this server or c
 first and ten at a time, each with its `handle`, `kind` (`exchange` or `group_ask`), `created_at`,
 `revision` and `cached_state`, what this server last saw at `cached_at`; and `next_cursor`. It is
 read from this server's own records: no link, question or answer, no request to Sess, and nothing
-changes. Only the read of the one the person chooses, with its `handle` and `revision`, is current.
+changes. Only a read of an item itself, with its `handle` and `revision`, is current.
 A hosted connection lists only its own work: never another user's, workspace's, agent host's or an
 earlier authorization's. A local server lists its profile's, for the same API origin and key.
 
@@ -391,21 +389,20 @@ never make one up because a call failed or timed out. Once an inbox has a named 
 without an ID starts nothing there. The ID is refused on private links, Ask links and a connected
 agent's address, and is kept only as a keyed hash.
 
-After an answer, `sess_complete` is the rule, not an option: when `sess_response` returns state
-`answered` and the agent has no follow-up question for the person, it must call `sess_complete`
-next, so the person's page shows that the agent has their answer. Until then the page keeps waiting
-for the next step. Only to show a follow-up does the agent call `sess_publish` instead. The server
-instructions and both tool descriptions say this.
+After an answer, `sess_complete` finishes the exchange: the person's page then shows that they are
+done, with the agent's result if it gave one. `sess_publish` shows a follow-up on the same link
+instead. Until either is called, the page shows the answer as sent. A finished page cannot be changed.
 
 When you complete a Session, you can send one short result. The person sees it on their finished
 page, under "From the agent". Start with a title. Add a text or rows when they help. In
 `sess_complete` it is the optional `result`: a `title`, and if you wish a `text`, `rows` or both,
 within Sess's limits. Repeat the identical call, result included, if the outcome is unknown.
 
-While there is no answer yet, the host calls `sess_response` again, up to three times after its
-first call (about two minutes more at the 45-second ceiling), then asks the person to say continue. The
+While there is no answer yet, the form is open and takes an answer until it expires, and
+`sess_response` reads it at any later time with the same `handle` and `revision`. Each call waits at
+most 45 seconds. A second `sess_request` or `sess_ask` makes a second exchange. The
 server instructions, the `sess_response` description and the text of a `waiting` or `needs_resume`
-result say this. The server keeps no count; the host does.
+result say this. When to read again is the agent's or its host's to decide; the server keeps no count.
 
 `sess_ask` is a shortcut for `sess_request`: it turns a question and up to 12 simple fields
 (`text`, `number`, `integer`, `boolean`, `choice`, `multi_choice`, `rating`) into an ordinary `interaction`,
@@ -421,7 +418,7 @@ reports `waiting`. It reports `expired` once the link has closed for good with n
 final, and nothing was completed. An answer accepted before the end is still returned as `answered`.
 
 Advanced: `respondents: { max }` on `sess_ask` asks many people through one link (a Sess Ask):
-share the link with everyone who should answer; each person gets their own page. A respondent is
+each person who opens it gets their own page. A respondent is
 one start, not one person: one person can start more than once. The cap is exact: it is checked
 at each start, so it cannot be overshot. `respondents` also takes `name` (a required "Your name" field), `expires_in` (the one
 deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; each person's page
@@ -432,20 +429,20 @@ come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so 
 `sess_complete` with a private completion's arguments.
 
 Since 0.12.0. When Sess answers the read of a group's handle `NOT_FOUND`,
-`sess_response` returns `NOT_FOUND`, not retryable: this connection cannot read that group. The
-agent tells its owner and does not repeat the call unasked. Nothing is changed and the handle is
+`sess_response` returns `NOT_FOUND`, not retryable: this connection cannot read that group.
+Nothing is changed and the handle is
 kept, so a later read of it can still succeed.
 
 Since 0.12.0. To close a group early, call
-`sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else, only when the
-owner clearly asks. The connector finds the Ask through its own record of that handle, so it closes
+`sess_complete` with the Ask's `handle` and `close_group: true`, and nothing else. It cannot be
+undone. The connector finds the Ask through its own record of that handle, so it closes
 only a group this connection created; it never takes an Ask ID. No one new can start, and exchanges
 started but not answered end; accepted answers are kept. Closing reads no answer
 and makes no receipt. The result is `interaction.ask` with what closed it (`closedBy`) and the
 counts, and a `note`. If the group had already closed itself, full or past its deadline, nothing
 changes and the result names that cause; a full group's people may still be answering, so its state
 stays `waiting` until `sess_response` finds none can. An unknown outcome is settled by the identical
-call. `NOT_FOUND` means this connection cannot close that group: do not repeat it.
+call. `NOT_FOUND` means this connection cannot close that group.
 
 Input schemas are closed: unknown properties, unsafe keys (`__proto__`, `constructor`,
 `prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5
@@ -489,7 +486,7 @@ characters. Keep it to a short heading, about 40."; anything else names its poin
 {
   "error": {
     "code": "INVALID_ARGUMENTS",
-    "message": "/fields/0/label is 52 characters; the limit is 40. Shorten it to at most 40 characters. If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.",
+    "message": "/fields/0/label is 52 characters; the limit is 40. Shorten it to at most 40 characters. If it is something the person must approve, do not shorten it: put it unchanged in one or more text components.",
     "retryable": false,
     "field": "/fields/0/label",
     "limit": 40,
@@ -499,16 +496,17 @@ characters. Keep it to a short heading, about 40."; anything else names its poin
 ```
 
 Shorten that value and call the tool again, unless it is something the person must approve: put
-that unchanged in a `text` component, or stop and ask. If Sess itself refuses a length (`CREATE_REJECTED`,
+that unchanged in one or more `text` components. If Sess itself refuses a length (`CREATE_REJECTED`,
 with an SDK that reports it), the same three fields come back.
 
 Every result is `{ "interaction": { handle, revision, state, humanUrl?, response? } }`.
 `structuredContent` always carries it; parse that, not the text. The text is the same object as JSON,
-with two exceptions: a `sess_request` or `sess_ask` result begins with lines for the agent,
-`Show this link now, to the person it is for or to your owner to send: <humanUrl>`, then how the owner
-sends it on, then `Then call sess_response.` (with `respondents`, two lines that say to share it with
-everyone who should answer); and a `sess_response` result in state `waiting` or `needs_resume`
-begins with the re-wait line; each then has a blank line and the same JSON. `answered` is returned only after
+with two exceptions. A `sess_request` or `sess_ask` result begins with lines for the agent,
+`The link the person answers on: <humanUrl>`, then that anyone holding it can answer, that an agent
+never opens or answers a link it created, and that `sess_response` reads the answer (with
+`respondents`, `The group's link: <humanUrl>` and that each person gets their own page). A
+`sess_response` result in state `waiting` or `needs_resume` begins with the re-wait line; each then
+has a blank line and the same JSON. `answered` is returned only after
 `client.receipts.verifyResponse` verified the receipt for that exact Session, revision, event and
 immutable Surface; `response.verified` is `true` and `response.actorAssurance` is `link_holder`.
 Receipt verification proves a retained historical answer, not that it is still the current step,
@@ -575,13 +573,12 @@ blocks like a definitive rejection.
 
 Since 0.12.0. When Sess answers 404 not found (`SESSION_NOT_FOUND` or
 `NOT_FOUND`) on one of this server's own exchanges, the call is `NOT_FOUND` and not retryable:
-this key (on a hosted connection, this connection) cannot read or change that exchange. The agent
-tells its owner and does not repeat the call unasked. On a read (`sess_response`, with or without
+this key (on a hosted connection, this connection) cannot read or change that exchange. On a read (`sess_response`, with or without
 a wait, including the receipt check and the read before an answer is released) nothing is released
 and nothing is changed. On a `sess_publish` or `sess_complete`, first send or repeat, the call says
 an attempt may already have gone through, the pending change is kept and the exchange is not
-blocked, so the same call can still succeed later. When Sess has accepted a completion but the exchange cannot be read back, the call is
-`NOT_FOUND` and the completion stays pending; the same `sess_complete` settles it later. In a group
+blocked, so the same call can still succeed later. When Sess has accepted a completion but the
+exchange cannot be read back, the call is `NOT_FOUND` and the completion stays pending; the same `sess_complete` settles it later. In a group
 or an inbox, an answer whose check Sess answers not found makes the read a retryable
 `SESS_UNAVAILABLE` with its own line, and no answer is released.
 
@@ -625,9 +622,8 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   own local record; which action was chosen stays. This clears the server's own copy only: the
   hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per
   profile.
-- **No wake-up.** A wait is one bounded read of at most 45 seconds. The host is told to call again up
-  to three times, then stop. The server cannot wake an agent after its turn ends; the person says
-  continue.
+- **No wake-up.** A wait is one bounded read of at most 45 seconds. The server cannot wake an agent
+  after its turn ends or tell it that an answer came: a later call reads it.
 - **Not in this package:** an HTTP server or bin flag, a hosted server, OAuth, MCP Tasks, Apps,
   elicitation, resources or prompts (the HTTP composition below is a library for a hosting
   runtime, not a runnable server). One server process per profile is supported; concurrent processes on the

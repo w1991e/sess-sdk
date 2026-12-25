@@ -19,17 +19,16 @@ export const COMPLETE_TITLE = 'Finish an exchange or close a group';
 
 /** sess_complete's description: the signed private sentences, then the signed group paragraph. */
 export const COMPLETE_PRIVATE_DESCRIPTION =
-  'Required once you are done with the person’s answer: until you call it, their page keeps waiting for your next step. ' +
+  'Finishes an answered exchange: the person’s page then shows that they are done, with a result if you give one; until then it shows the answer as sent. ' +
   'It closes the page to new answers and does not delete what was given. ' +
+  'A finished page cannot be changed afterwards. ' +
   // Signed 25 December 2026.
   "Once the completion is confirmed, this server drops the answer's contents and keeps which action was chosen. " +
-  'Call it after you have checked the answer and confirm the completed state. ' +
   'If the outcome is unknown, repeat the identical call.';
 
 /** Signed. The group paragraph of sess_complete's description. */
 export const CLOSE_GROUP_DESCRIPTION =
   'To close a group early (a handle from sess_ask with respondents), pass that handle and close_group: true, and nothing else. ' +
-  'Do it only when your owner clearly asks you to close the group now; never to tidy up, and never because the answers look complete. ' +
   'It cannot be undone: no one new can start, and anyone who started but has not answered can no longer send an answer. ' +
   'Answers already accepted are kept; read them with sess_response. ' +
   'If the group had already closed itself, because it was full or its deadline passed, nothing changes and the result says so. ' +
@@ -41,7 +40,7 @@ export const COMPLETE_DESCRIPTION = `${COMPLETE_PRIVATE_DESCRIPTION}\n\n${CLOSE_
 export const CLOSE_GROUP_FIELD_LINES = {
   handle: 'Opaque handle from sess_request, or with close_group from sess_ask with respondents.',
   close_group:
-    'true to close the group of a handle from sess_ask with respondents now, only when your owner clearly asks. Give it with handle only.',
+    'true to close the group of a handle from sess_ask with respondents now; it cannot be undone. Give it with handle only.',
   note: 'Only after close_group: what closing did, in a sentence or two.',
 } as const;
 
@@ -71,15 +70,15 @@ export const CLOSE_GROUP_MESSAGES = {
   notGroup:
     'This handle is one person’s exchange, not a group: close_group takes a handle from sess_ask with respondents. To finish this exchange, call sess_complete with its expected_revision and response_event_id instead. Nothing was sent.',
   notFound:
-    'This connection cannot close that group: Sess does not know it as an Ask this connection may close. Nothing was closed. Do not repeat the call; tell your owner.',
+    'This connection cannot close that group: Sess does not know it as an Ask this connection may close. Nothing was closed.',
   accessEnded:
-    'Sess refused this connection’s access, so the group was not closed. Tell your owner: they may need to connect Sess again in their agent’s settings, or, on a server they run, check its API key.',
-  suspended: 'This workspace is switched off, so the group was not closed. Tell your owner.',
-  notAllowed: 'Sess refused to let this connection close the group, so it was not closed. Tell your owner.',
+    'Sess refused this connection’s access, so the group was not closed. Your owner can connect Sess again in their agent’s settings or, on a server they run, check its API key.',
+  suspended: 'This workspace is switched off, so the group was not closed.',
+  notAllowed: 'Sess refused to let this connection close the group, so it was not closed.',
   rateLimited:
     'Sess asked for fewer calls for now, so the group was not closed. Make the same call again shortly.',
   refused: (code: string | undefined) =>
-    `Sess refused to close the group${code ? ` (${code})` : ''}, so it was not closed. Tell your owner.`,
+    `Sess refused to close the group${code ? ` (${code})` : ''}, so it was not closed.`,
   unknown:
     'Sess did not confirm the close, so the group may or may not be closed. Make the identical sess_complete call once more: it closes nothing twice and returns the same outcome.',
 } as const;

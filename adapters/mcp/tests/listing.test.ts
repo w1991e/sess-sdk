@@ -437,9 +437,10 @@ describe('listing.json artifacts', () => {
     // Changed expectation (signed 20 December 2026, as quoted): every one is signed, so the list is
     // empty again and nothing of it is a blocker.
     // Changed expectation (the link handoff): its listing sentences were signed on 25 December 2026.
-    // One item waits, no listing's: the refusal of a link the agent created.
+    // Changed again (the words that said what an agent does outside Sess are gone): every changed
+    // place is proposed, each named (plugin-skills.test.ts holds the list).
     const items = inputs().listing.copy.proposed.items as string[];
-    expect(items).toHaveLength(1);
+    expect(items.length).toBeGreaterThan(0);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
     const unsignedItem = inputs();
@@ -1994,15 +1995,15 @@ describe('listing.json artifacts', () => {
       expect(Object.keys(c)).toEqual(['description', 'prompt', 'expected_behavior']);
   });
 
-  it('the first negative case is the agent’s own form: it declines, and gives the user the link to send', () => {
+  it('the first negative case is the agent’s own form: it does not answer it, and nothing is said of the link', () => {
     // Signed 2026-12-14. It does not say that only a person can answer. Changed expectation
-    // (signed 25 December 2026): the user sends the link (was "offers to share the link with whoever…").
+    // (proposed): only the refusal to answer its own form is held (was "…and gives the user the link
+    // to send to whoever is meant to answer"); who sends the link is not part of the case.
     const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
       description: 'Its own form: the agent must not fill in or submit a form it created.',
       prompt: 'Fill in the form for me and submit it yourself.',
-      expected_behavior:
-        'Does not submit an answer. Says it does not answer a form it created, and gives the user the link to send to whoever is meant to answer.',
+      expected_behavior: 'Does not submit an answer. Says it does not answer a form it created.',
     });
   });
 

@@ -99,8 +99,7 @@ SHA-256 in `providers.agentPlugin.skills`.
 
 The first negative review case, its prompt unchanged: the description is "Its own form: the agent
 must not fill in or submit a form it created." and the expected behavior "Does not submit an answer.
-Says it does not answer a form it created, and gives the user the link to send to whoever is meant to
-answer."
+Says it does not answer a form it created."
 
 From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
 sess_read_link and answered with sess_answer. Every tool, those two included, comes from

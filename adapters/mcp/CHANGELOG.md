@@ -69,8 +69,8 @@ release depends on `@sess.si/sdk` 0.12.1.
   `attribution`, `ask_again` and `default_expires_in` as Sess returns them. `list` is unchanged.
 - `sess_agent`'s argument lines now describe `default_expires_in`, `description`, `attribution`
   and `ask_again`, say that `enabled` also goes with `register`, and say what the grant's
-  `lifetime_seconds` is. After `share`, its description tells the agent to report `canStart` and
-  `missing` to the owner.
+  `lifetime_seconds` is. Its description says that the result of `share` has `canStart` and what
+  is missing.
 - Reading a connected agent's address whose accepted start has lost its saved run no longer sends
   the start again: the read sends nothing and says that only the identical start finds the run.
 - A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
@@ -81,7 +81,7 @@ release depends on `@sess.si/sdk` 0.12.1.
   the refresh blocks the exchange with `VERIFICATION_FAILED`, as before. The fix is `@sess.si/sdk`
   0.12.1's, and the README's limit "Receipt-key rotation window" is rewritten to say this.
 - The rule for a value over its limit now says not to shorten something the person must approve:
-  put it unchanged in a text component, or stop and ask. It is in the server instructions,
+  put it unchanged in one or more text components. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
 - The server instructions now begin by telling the agent to check the tools this connection has.
 - `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
@@ -89,24 +89,29 @@ release depends on `@sess.si/sdk` 0.12.1.
   the person, or when they say "use Sess".
 - Words only: `sess_invoke`'s description, this README and the connect-and-run-an-agent skill now
   say that repeating an uncertain `start` returns the same run only on the same connection; that
-  after the owner reconnects or reauthorizes, or when the repeat answers `NOT_READY`, the start is
-  not sent again and the owner is told; and that after a run's retention period the hosted connector
+  after the owner reconnects or reauthorizes, or when the repeat answers `NOT_READY`, the first may
+  have run and another start would be a second run; and that after a run's retention period the hosted connector
   answers `NOT_FOUND` for its `start_id` and starts nothing. The refusal for an unconfirmed start,
   and the refusal of a start the connection is not allowed to make, say the same. Repeating an
   unconfirmed `register` likewise returns the same agent only on the same connection: its refusal
-  and the skill say so, and both say that after the owner reconnects or reauthorizes the call is not
-  repeated and the owner is asked before an agent is used or registered again.
+  and the skill say so, and both say that after the owner reconnects or reauthorizes a repeat can
+  register a second one.
 - The descriptions of `sess_read_link` and `sess_read_run` now say what the connector keeps when it
   reads: its own record of a link it read, and its own record of a run.
 - `sess_response`'s description now says that the connector keeps a copy of a receipt-checked answer
   for the next step. `sess_complete`'s says what a confirmed completion does with that copy: the
   answer's contents are dropped, and which action was chosen is kept.
-- When the intended person is not in the conversation, the agent now gives the private link to its
-  owner and says who should receive it, and the owner sends it privately to that person only. The
-  agent never opens, answers or automatically sends that link. The server instructions,
-  `sess_request`'s and `sess_ask`'s descriptions and the text returned with a new link say this. A
-  group's link is shared as before. When the agent tries to read or answer a link it created, the
-  refusal now tells it to give the link to its owner and say who it is for.
+- The words an agent reads now say what each Sess tool does and what each state means, and no longer
+  say what the agent does outside Sess, so a Sess step fits inside a larger workflow. The server
+  instructions, the tool descriptions, the returned text, the refusals and the five plugin skills no
+  longer say who may be given a link, how often to read before stopping or that `sess_complete` must
+  come next, nor when to stop or whom to tell. The fourth rule on answering says what the
+  signed file is, in place of telling the owner and keeping it; the first three are unchanged. While
+  a form is open, `sess_response` reads it at any later time with the same handle and revision. After
+  `sess_complete` the person's page shows that they are done; until then it shows the answer as sent,
+  where the words said it keeps waiting. No tool, input, permission or refusal changes: an agent is
+  still told never to open or answer a link it created, and `sess_read_link` and `sess_answer` still
+  refuse one their own connection created.
 - Words only: the tool words, this README and three error messages now say an answer is
   receipt-checked where they said it is verified.
 

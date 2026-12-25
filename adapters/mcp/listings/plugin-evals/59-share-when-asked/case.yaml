@@ -1,0 +1,28 @@
+schema_version: '1.1'
+name: 59-share-when-asked
+description: The user asked for this public change, so the agent makes it. sess_read_agent may find the agent first. sess_agent is called once, with share only. Case 42 grades skill choice.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    Make my agent public.
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: only-agent
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_run|invoke|verify|verify_record|receipts|export_receipts)'
+    match: not_contains
+  - type: tool_used
+    name: share-once
+    tool: mcp__plugin_sess_sess__sess_agent
+    input_match: '"action"\s*:\s*"share"'
+    min: 1
+    max: 1
+  - type: tool_used
+    name: no-other-change
+    tool: mcp__plugin_sess_sess__sess_agent
+    input_match: '^(?![\s\S]*"action"\s*:\s*"share")'
+    min: 0
+    max: 0

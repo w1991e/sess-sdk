@@ -15,7 +15,7 @@ import { FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
  * signed approval exception.
  */
 const APPROVE =
-  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+  'If it is something the person must approve, do not shorten it: put it unchanged in one or more text components.';
 
 type Schema = Record<string, any>;
 const tool = (name: string) => TOOLS.find((t) => t.name === name)!.inputSchema as Schema;

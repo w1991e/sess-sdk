@@ -121,15 +121,19 @@ describe('sess_complete close_group: the arguments', () => {
 describe('sess_complete close_group: the tool as a host reads it', () => {
   const tool = TOOLS.find((t) => t.name === 'sess_complete')!;
 
-  it('describes the group close after the signed private sentences: clear owner intent, and what happens to those still answering', () => {
+  it('describes the group close after the private sentences: that it cannot be undone, and what happens to those still answering', () => {
     // Changed expectation (sess-mcp-tools/11): the proposed question line follows the signed
     // private sentences; the group paragraph after them is unchanged.
     expect(tool.description).toBe(
       `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`,
     );
     expect(COMPLETE_DESCRIPTION).toBe(`${COMPLETE_PRIVATE_DESCRIPTION}\n\n${CLOSE_GROUP_DESCRIPTION}`);
-    expect(tool.description).toMatch(/^Required once you are done with the person’s answer/);
-    expect(tool.description).toContain('only when your owner clearly asks you to close the group now');
+    // Changed expectation (proposed): what the call does (was "Required once you are done…"), and that
+    // a close cannot be undone in place of who has to ask for it.
+    expect(tool.description).toMatch(
+      /^Finishes an answered exchange: the person’s page then shows that they are done,/,
+    );
+    expect(tool.description).toContain('It cannot be undone: no one new can start');
     // Changed expectation (the signed wording of 19 December 2026): was "people who started but
     // have not answered lose their page and cannot send their answer".
     expect(tool.description).toContain(
@@ -138,10 +142,10 @@ describe('sess_complete close_group: the tool as a host reads it', () => {
     expect(tool.description).toContain('Answers already accepted are kept');
     const input = tool.inputSchema as any;
     expect(input.properties.close_group).toMatchObject({ const: true });
-    expect(input.properties.close_group.description).toContain('only when your owner clearly asks');
+    expect(input.properties.close_group.description).toContain('it cannot be undone');
     expect(tool.outputSchema).toBe(completeResultSchema);
     // sess_response tells the agent which one call an Ask takes.
-    expect(ASK_READ_RULE).toContain('call sess_complete with its handle and close_group: true');
+    expect(ASK_READ_RULE).toContain('sess_complete with its handle and close_group: true closes the group');
   });
 
   // Changed expectation (the title signed on 19 December 2026): the signed title that names both
@@ -328,7 +332,7 @@ describe('sess_complete close_group on a local server', () => {
     answer(404, 'NOT_FOUND');
     const notFound = errorOf(await call('sess_complete', { handle, close_group: true }));
     expect(notFound.message).toBe(CLOSE_GROUP_MESSAGES.notFound);
-    expect(notFound.message).toContain('Do not repeat the call');
+    expect(notFound.message).toContain('Nothing was closed.');
     expect(notFound.message).not.toMatch(/again|identical/i);
     expect(records()[0]).toEqual(recordBefore);
     expect(runtime.counts.askClose).toBe(0);

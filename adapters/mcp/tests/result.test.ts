@@ -29,7 +29,7 @@ import {
  * signed approval exception.
  */
 const APPROVE =
-  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+  'If it is something the person must approve, do not shorten it: put it unchanged in one or more text components.';
 
 let dir: ReturnType<typeof tempDir>;
 beforeEach(() => {

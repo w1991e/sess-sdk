@@ -469,7 +469,7 @@ describe('sess_inbox', () => {
     const unconfirmed = {
       code: 'OUTCOME_UNKNOWN',
       message:
-        'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status before you tell the user.',
+        'Sess did not confirm that the inbox is retired. Call sess_response with list_inboxes to see its status.',
       retryable: true,
     };
     expect(INBOX_RETIRE_UNCONFIRMED_LINE).toBe(unconfirmed.message);
@@ -805,7 +805,7 @@ describe('sess_response with the inbox selector', () => {
     let result = await call(mcp, 'sess_response', { inbox: NAME });
     expect(errorOf(result)).toMatchObject({
       code: 'VERIFICATION_FAILED',
-      message: 'An answer in this inbox did not match its Session. No answers were released. Tell the user.',
+      message: 'An answer in this inbox did not match its Session. No answers were released.',
     });
     expect(result.structuredContent?.answers).toBeUndefined();
 
@@ -816,7 +816,7 @@ describe('sess_response with the inbox selector', () => {
     result = await call(mcp, 'sess_response', { inbox: NAME });
     expect(errorOf(result)).toMatchObject({
       code: 'VERIFICATION_FAILED',
-      message: 'An answer in this inbox did not match its question. No answers were released. Tell the user.',
+      message: 'An answer in this inbox did not match its question. No answers were released.',
     });
     expect(result.content[0]!.text).not.toContain('Moles');
   });
@@ -825,7 +825,7 @@ describe('sess_response with the inbox selector', () => {
     const refused = {
       code: 'VERIFICATION_FAILED',
       message:
-        'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released. Tell the user.',
+        'Sess no longer holds the question of this retired inbox, so its answers cannot be checked against it. No answers were released.',
       retryable: false,
     };
     expect(INBOX_QUESTION_UNAVAILABLE_LINE).toBe(refused.message);
@@ -877,8 +877,7 @@ describe('sess_response with the inbox selector', () => {
     const result = await call(mcp, 'sess_response', { inbox: NAME });
     expect(errorOf(result)).toMatchObject({
       code: 'VERIFICATION_FAILED',
-      message:
-        'An answer in this inbox changed after it was verified. No answers were released. Tell the user.',
+      message: 'An answer in this inbox changed after it was verified. No answers were released.',
     });
     expect(result.content[0]!.text).not.toContain('Changed');
   });
@@ -890,7 +889,7 @@ describe('sess_response with the inbox selector', () => {
         {
           code: 'VERIFICATION_FAILED',
           message:
-            'An answer in this inbox has a Sess receipt that did not verify. No answers were released. Tell the user.',
+            'An answer in this inbox has a Sess receipt that did not verify. No answers were released.',
           retryable: false,
         },
       ],
@@ -1162,9 +1161,9 @@ describe('sess_inbox reserves a place before a change to an address it has not m
           },
         });
         const changed =
-          'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. Tell your owner: on a server they run, its state folder is the place to check.';
+          'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. On a server your owner runs, its state folder is the place to check.';
         const read =
-          'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. Tell your owner: on a server they run, its state folder is the place to check.';
+          'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. On a server your owner runs, its state folder is the place to check.';
         expect(INBOX_NOT_REMEMBERED_LINE).toBe(changed);
         expect(INBOX_READ_NOT_REMEMBERED_LINE).toBe(read);
         const { adapter } = harness(failing);
@@ -1232,7 +1231,7 @@ describe('sdkClient', () => {
  */
 describe('sess_response with the inbox selector: one answer Sess will not show for checking', () => {
   const NOT_CHECKED =
-    'One answer could not be read for checking. No answers were released. Call sess_response again; if this repeats, tell your owner.';
+    'One answer could not be read for checking. No answers were released. The same sess_response call can be repeated.';
   /** Every file under the state directory, by path, byte for byte. */
   const savedFiles = () => {
     const files = new Map<string, Buffer>();
