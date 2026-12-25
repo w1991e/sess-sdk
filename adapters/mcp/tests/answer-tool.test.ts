@@ -710,11 +710,13 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
       const read = await client.callTool({ name: 'sess_read_link', arguments: { link: own } });
       expect(read.isError).toBe(true);
       expect(parsed(read).error.code).toBe('NOT_ANSWERABLE');
+      expect(parsed(read).error.message).toBe(words.ANSWER_MESSAGES.ownLink);
       const answer = await client.callTool({
         name: 'sess_answer',
         arguments: { link: own, revision: 1, action: 'approve', data: { note: 'mine' } },
       });
       expect(parsed(answer).error.code).toBe('NOT_ANSWERABLE');
+      expect(parsed(answer).error.message).toBe(words.ANSWER_MESSAGES.ownLink);
       expect(JSON.stringify(parsed(answer))).not.toContain(own.split('/').pop()!);
     }
     expect([link.reads, link.sends, link.keeps]).toEqual([0, 0, 0]);
@@ -775,7 +777,8 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
         .isError,
     ).toBeFalsy();
     for (const spelling of ['/a/chemistry4b', '/a/CHEMISTRY-4B', '/a/chem-istry4b']) {
-      expect((await asking(client, `https://sess.test${spelling}`)).error.code).toBe('NOT_ANSWERABLE');
+      const { error } = await asking(client, `https://sess.test${spelling}`);
+      expect([error.code, error.message]).toEqual(['NOT_ANSWERABLE', words.ANSWER_MESSAGES.ownLink]);
       expect((await asking(client, `https://api.sess.test${spelling}`)).error.code).toBe('NOT_ANSWERABLE');
     }
     expect([link.reads, link.sends]).toEqual([0, 0]);

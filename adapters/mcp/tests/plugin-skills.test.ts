@@ -46,7 +46,7 @@ const SIGNED = {
   // Changed expectation (two sentences signed for the draft in #179 on 2026-12-24):
   // distinguish asking another party’s agent from starting the user’s own agent. Previous pin:
   // 2220add53613d86a9f209cca761f830ee0d2119c865b2f09aa758f57a48c1a24. No publication implied.
-  // Changed expectation (the link handoff, proposed): step 2 says the user sends the link
+  // Changed expectation (the link handoff, signed 25 December 2026): step 2 says the user sends the link
   // privately to that person only, and the rule adds never answering or automatically sending it
   // (was d387e939d567b518…).
   'ask-a-person': '895d451c2de55bf6be47b36a481a80f2b310213191644468207fb83fce1a36c1',
@@ -97,8 +97,8 @@ const SIGNED = {
   // Changed expectation (sess-mcp-tools/13, the read/write split): tool names only. Reading is
   // sess_read_link's (steps' intro, step 1, the follow-up); answering stays sess_answer's. Was
   // 676286975f3d95c6….
-  // Changed expectation (the link handoff, proposed): a link the agent created goes to its owner, who
-  // sends it, in place of an offer to share it (was e932d290ca89dfa8…).
+  // Changed expectation (the link handoff, signed 25 December 2026): a link the agent created goes to
+  // its owner, who sends it, in place of an offer to share it (was e932d290ca89dfa8…).
   'answer-a-link': '0fd6bd0eb14e6887d9902bfb3d8ac4b1bf61ea70435732b75aa5318b603780bb',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
@@ -112,9 +112,9 @@ const SIGNED = {
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
  * Changed expectation (signed 20 December 2026): none (was all five).
- * Changed expectation (the link handoff): the two whose sentences on a created link changed.
+ * The link handoff's two skills waited here until they were signed on 25 December 2026.
  */
-const PROPOSED: readonly string[] = ['ask-a-person', 'answer-a-link'];
+const PROPOSED: readonly string[] = [];
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
@@ -207,13 +207,11 @@ describe('the plugin skills', () => {
         items.some((item) => item.startsWith(`${SKILLS_DIR}/${name}/SKILL.md`)),
         name,
       ).toBe(true);
-    // And it names no other skill; besides skills, only the two listing sentences changed with the
-    // link handoff and the receipt words. A word added unsigned must be named there (and in
-    // PROPOSED, for a skill) before this passes again.
+    // And it names no other skill; besides skills, only the refusal of a link the agent created. A
+    // word added unsigned must be named there (and in PROPOSED, for a skill) before this passes again.
     expect(items.map((item) => item.split(':')[0])).toEqual([
       ...PROPOSED.map((name) => `${SKILLS_DIR}/${name}/SKILL.md`),
-      'copy.runsLine',
-      "providers.agentPlugin.openai's first negative review case",
+      'src/answer-words.ts, ANSWER_MESSAGES.ownLink',
     ]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(

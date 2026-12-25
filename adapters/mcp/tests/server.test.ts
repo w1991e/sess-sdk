@@ -15,6 +15,7 @@ import {
   verifyTool,
   type CatalogEntry,
 } from '../src/tools.js';
+import { ANSWER_MESSAGES } from '../src/answer-words.js';
 import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
 import { hostedVerifyBounds } from '../src/verify.js';
 import { ASK_LIMITS, TEXT_LIMITS } from '../src/validate.js';
@@ -25,7 +26,7 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * A pin covers the hints as well as the schemas, though only the schemas are versioned. Renewed for
  * openWorldHint false, that mark alone: sess_read_agent (was befe89b1…), sess_read_run (9be769fd…),
  * sess_verify (22e3cfc2…, hosted 01645e41…), sess_receipts (e4e04fcf…), sess_export_receipts
- * (e82e74a9…). Renewed again for one line of words (proposed): response_event_id's description in
+ * (e82e74a9…). Renewed again for one line of words (signed 25 Dec): response_event_id's description in
  * sess_publish (was 99e24246…) and sess_complete (was 35e3577a…), "the receipt-checked answer".
  */
 const PINS_14: Readonly<Record<string, string>> = {
@@ -110,8 +111,8 @@ describe('MCP server', () => {
     // Added (signed 24 December 2026): the check-only sentence follows the rule in the server
     // instructions only. sess_response's description does not carry it. Changed expectation (signed
     // 25 December 2026): its words change below, and it is within the upfront budget (4,085
-    // characters). Changed expectation (proposed): "receipt-checked" (was "verified") brings it
-    // to 4,092.
+    // characters). Changed expectation (signed later that day): "receipt-checked" (was "verified")
+    // brings it to 4,092.
     const checkOnly = 'If your user asked only to check on it, report what you see and call neither.';
     expect(client.getInstructions()).toContain(`${rule} ${checkOnly} `);
     expect(descriptionOf('sess_response')).not.toContain(checkOnly);
@@ -192,7 +193,7 @@ describe('MCP server', () => {
           'Create a hosted Sess form for a person and return immediately',
       ),
     );
-    // Changed expectation (proposed): the link rule stands between these two sentences.
+    // Changed expectation (signed 25 December 2026): the link rule stands between these two sentences.
     expect(description).toContain('; anyone holding it can answer. If your owner sends the link, ');
     expect(description).toContain(' A receipt records what was shown and chosen, not who answered.');
   });
@@ -226,6 +227,13 @@ describe('MCP server', () => {
     expect(shareAskLinkLines('https://sess.example/h/x')).toBe(
       'Share this link with everyone who should answer: https://sess.example/h/x\n' +
         'Each person gets their own page. Call sess_response to read their answers.',
+    );
+    // sess_read_link's and sess_answer's refusal of a link this server created gives the same way
+    // out (proposed). One sentence for a private link, a group's and an inbox's address: a mark does
+    // not say which of the first two it is, so it names no single person. answer-tool.test.ts holds
+    // that both tools return it for each of the three.
+    expect(ANSWER_MESSAGES.ownLink).toBe(
+      'This is a link you created. It goes to whoever is meant to answer it: give it to your owner and say who that is. Nothing was read or sent.',
     );
     // The words this replaced kept the link from an owner whose person is somewhere else.
     for (const text of [client.getInstructions()!, ...tools.map((t) => t.description!)])
@@ -667,7 +675,7 @@ describe('MCP server', () => {
       ) as T;
       const current = tool as Record<string, any>;
       const p = current.inputSchema.properties;
-      // Also at /14, one line of words (proposed): the event ID's description said "the verified
+      // Also at /14, one line of words (signed 25 December 2026): the event ID's description said "the verified
       // answer". It is put back first, so sess_publish's and sess_complete's earlier pins hold and
       // nothing else of them changed.
       if (name === 'sess_publish' || name === 'sess_complete') {
@@ -1167,7 +1175,7 @@ describe('MCP server', () => {
     // check a receipt record on its own, the connector sends that whole record to Sess's public
     // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
-      // Renewed (proposed words, waiting on their signature): sess_request and sess_ask for the one
+      // Renewed (signed 25 December 2026): sess_request and sess_ask for the one
       // rule on who gets a private link (were 620e890d44283aa7… and 2f2343057d89e6e7…);
       // sess_response and sess_publish for "receipt-checked" in place of "verified" (were
       // ddee53bdbfb015fb… and e0a6e7e0e9e81899…).
@@ -1250,7 +1258,7 @@ describe('MCP server', () => {
       });
       expect(result.isError).toBeFalsy();
       const text = (result.content as any)[0].text as string;
-      // Changed expectation (proposed): the first line also names the owner, who sends the link to
+      // Changed expectation (signed 25 December 2026): the first line also names the owner, who sends the link to
       // someone outside this conversation (was "Show the person this link now: "), and a line
       // between the two says how, and what the agent never does.
       const head =

@@ -2550,7 +2550,7 @@ export class SessMcpAdapter {
           this.#settledWithoutAnswer(record, args.expectedRevision);
         throw new AdapterError(
           'INVALID_STATE',
-          `This exchange has no verified, unused answer to ${operation} from. Call sess_response first.`,
+          `This exchange has no receipt-checked, unused answer to ${operation} from. Call sess_response first.`,
         );
       }
       const answer = record.answer!;

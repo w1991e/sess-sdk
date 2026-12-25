@@ -266,7 +266,7 @@ describe('One word: exchange', () => {
     expect(read('adapters/mcp/src/close-words.ts')).toContain(
       "COMPLETE_TITLE = 'Finish an exchange or close a group'",
     );
-    // Changed expectation (proposed): "a receipt-checked answer" (was "a verified answer").
+    // Changed expectation (signed 25 December 2026): "a receipt-checked answer" (was "a verified answer").
     expect(read('adapters/mcp/src/tools.ts')).toContain(
       'Replace the form with the next step after a receipt-checked answer, keeping the same private link.',
     );

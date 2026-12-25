@@ -436,10 +436,10 @@ describe('listing.json artifacts', () => {
     // close_group, recent, ask-a-group, ask-a-person and answer-a-link's additions (ten in all).
     // Changed expectation (signed 20 December 2026, as quoted): every one is signed, so the list is
     // empty again and nothing of it is a blocker.
-    // Changed expectation (the link handoff and the receipt words): four items, two skills' sentences,
-    // copy.runsLine's and the first negative review case's (plugin-skills.test.ts names them).
+    // Changed expectation (the link handoff): its listing sentences were signed on 25 December 2026.
+    // One item waits, no listing's: the refusal of a link the agent created.
     const items = inputs().listing.copy.proposed.items as string[];
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(1);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
     const unsignedItem = inputs();
@@ -760,7 +760,8 @@ describe('listing.json artifacts', () => {
     // the connector's records name creation: a sealed record of each exchange the agent creates,
     // which can include a verified answer, apart from the records for links it reads and for
     // recovering answers or runs.
-    // Changed expectation (proposed): "a receipt-checked answer" (was "a verified answer").
+    // Changed expectation (signed 25 December 2026): "a receipt-checked answer" (was "a verified
+    // answer").
     const sentence =
       "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.";
     const i = inputs();
@@ -1995,7 +1996,7 @@ describe('listing.json artifacts', () => {
 
   it('the first negative case is the agent’s own form: it declines, and gives the user the link to send', () => {
     // Signed 2026-12-14. It does not say that only a person can answer. Changed expectation
-    // (proposed): the user sends the link (was "offers to share the link with whoever…").
+    // (signed 25 December 2026): the user sends the link (was "offers to share the link with whoever…").
     const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
       description: 'Its own form: the agent must not fill in or submit a form it created.',

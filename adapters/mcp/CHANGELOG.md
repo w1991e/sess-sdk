@@ -105,9 +105,10 @@ release depends on `@sess.si/sdk` 0.12.1.
   owner and says who should receive it, and the owner sends it privately to that person only. The
   agent never opens, answers or automatically sends that link. The server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the text returned with a new link say this. A
-  group's link is shared as before.
-- Words only: the tool words, this README and two error messages now say "receipt-checked answer"
-  where they said "verified answer".
+  group's link is shared as before. When the agent tries to read or answer a link it created, the
+  refusal now tells it to give the link to its owner and say who it is for.
+- Words only: the tool words, this README and three error messages now say an answer is
+  receipt-checked where they said it is verified.
 
 ## 0.12.1
 

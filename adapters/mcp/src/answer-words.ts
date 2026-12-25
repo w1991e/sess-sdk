@@ -13,7 +13,8 @@
 // SIGNED, 20 December 2026, as quoted for signature: every line that was still unsigned here,
 // UNSIGNED_MESSAGES and UNSIGNED_FIELD_LINES (both still named for how they came),
 // CONNECTED_START_NOTE, RUN_LINES, FINAL_RESULT_LINE, startedSummary, exchangeSummary,
-// CONNECTED_MESSAGES and fileTooLargeSummary. Nothing here is unsigned now.
+// CONNECTED_MESSAGES and fileTooLargeSummary. Any later change that still waits for its signature is
+// named in listing.json's copy.proposed.items.
 //
 // One rule for every message: "Nothing was sent" only where no request left the connector.
 
@@ -125,7 +126,7 @@ export function acceptedSummary(
 /** Each refusal's message, as signed (codes behind them, in the error's `code`). */
 export const ANSWER_MESSAGES = {
   ownLink:
-    'This is a link you created. It goes to whoever is meant to answer it; offer to share it with them. Nothing was read or sent.',
+    'This is a link you created. It goes to whoever is meant to answer it: give it to your owner and say who that is. Nothing was read or sent.',
   ownLinksFull: (max: number) =>
     `This server can remember at most ${max} links it created, so that it never answers its own, and it is full. Nothing was created or changed. Ask your owner to check the server's local state folder.`,
   notSessLink: 'This is not a Sess link this server can answer. Nothing was sent.',
