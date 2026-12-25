@@ -19,7 +19,8 @@
   key set once from the configured Sess origin, shared with every other waiting verification, and
   verifies the same receipt again. A key still absent then is rejected as `UNKNOWN_KEY_ID`, as
   before. A verification whose deadline ends during the wait fails with a timeout, not as an
-  unknown key.
+  unknown key. If that refresh fails, every waiting verification fails with
+  `KEY_RESOLUTION_FAILED`.
 - Contract snapshot from Sess runtime commit `77878bc` (see `contract/contract-lock.json`). The
   connector's authorization metadata types (`ProtectedResourceMetadata` and
   `AuthorizationServerMetadata`) now take every permission Sess offers in `scopes_supported`,

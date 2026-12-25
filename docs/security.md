@@ -247,7 +247,9 @@ for five minutes. An unknown key may cause one shared refresh after a ten-second
 cooldown. A verification that meets an unknown key inside the cooldown waits for the rest
 of it, never longer and never past its own deadline, then uses that refresh, so a key
 published since the last fetch is found. A key still absent after the refresh is rejected
-as unknown. A cold miss performs one initial fetch; it does not immediately fetch again.
+as unknown. If the refresh fails, every waiting verification fails with
+`KEY_RESOLUTION_FAILED`: never as an unknown key, and never as verified. A cold miss
+performs one initial fetch; it does not immediately fetch again.
 Failures also respect the cooldown. Each shared key fetch has a five-second deadline.
 Sess must retain the public key for an unexpired receipt; the client cannot invent or
 recover retired key material.
