@@ -280,6 +280,32 @@ describe('a failed refresh through verifyResponse: each caller keeps its own can
     return { f, r, publicGet };
   }
 
+  it('a stopped clock still gives both waiting verifications the one failed refresh', async () => {
+    const { f, r, publicGet } = failingResource();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
+    try {
+      await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+        code: 'UNKNOWN_KEY_ID',
+      });
+      const pending = Promise.all(
+        Array.from({ length: 2 }, () =>
+          r.verifyResponse({ sessionId, response: f.response }).then(
+            () => 'verified',
+            (error) => error.code,
+          ),
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(COOLDOWN);
+      expect({ outcomes: await pending, calls: publicGet.mock.calls.length }).toEqual({
+        outcomes: ['KEY_RESOLUTION_FAILED', 'KEY_RESOLUTION_FAILED'],
+        calls: 2,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('a caller that cancels before the failure gets its own cancellation; the others get the failure', async () => {
     const { f, r, publicGet } = failingResource();
     await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
