@@ -6,31 +6,6 @@
       "reason": "Records the contract copy's source and digest; it changes when the contract is copied again.",
       "findings": [
         {
-          "rule": "internal-row-id",
-          "text": "L-1030",
-          "count": 1
-        },
-        {
-          "rule": "private-pr",
-          "text": "sess #1889",
-          "count": 1
-        },
-        {
-          "rule": "private-pr",
-          "text": "sess #1969",
-          "count": 1
-        },
-        {
-          "rule": "private-pr",
-          "text": "sess #1981",
-          "count": 1
-        },
-        {
-          "rule": "private-pr",
-          "text": "sess #1984",
-          "count": 1
-        },
-        {
           "rule": "private-repo",
           "text": "w1991e/sess",
           "count": 1
@@ -39,17 +14,6 @@
           "rule": "private-repo-path",
           "text": "packages/spec/",
           "count": 1
-        }
-      ]
-    },
-    {
-      "path": "contract/openapi.json",
-      "reason": "A verbatim copy of the Sess API contract; it changes only at its source, then is copied again.",
-      "findings": [
-        {
-          "rule": "private-package",
-          "text": "@sess/core",
-          "count": 3
         }
       ]
     },

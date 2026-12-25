@@ -10,7 +10,7 @@ export interface paths {
      * Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      * @description Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      *
-     *     It names the MCP resource, its one authorization server and its one scope, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.
+     *     It names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.
      *
      *     Advanced: Hosted MCP only; served on the MCP host.
      */
@@ -34,7 +34,7 @@ export interface paths {
      * Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      * @description Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      *
-     *     It names the MCP resource, its one authorization server and its one scope, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.
+     *     It names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.
      *
      *     Advanced: Hosted MCP only; served on the MCP host.
      */
@@ -88,10 +88,10 @@ export interface paths {
      *     - Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.
      *     - An unknown client or a redirect address the client never registered gets an error page here, never a redirect.
      *     - Other problems send the person back to the agent host with the error.
-     *     - A valid request shows "Review access": the host, the workspace and the five tools.
+     *     - A valid request shows "Review access": the host, the workspace, the five tools and a row for each other permission the request asks for.
      *     - Opening this page never decides, uses up or issues anything.
      *
-     *     Advanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, `sess:interact` (an unknown scope beside it is ignored, and a request naming no known scope is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.
+     *     Advanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.
      */
     get: operations['authorizeAgentHost'];
     put?: never;
@@ -100,11 +100,11 @@ export interface paths {
      * @description Records the person’s choice to allow or deny an agent host.
      *
      *     - The choice must come from the consent page itself, within its 10 minutes, from someone who signed in within the last 12 hours.
-     *     - Allow gives the host access to the workspace and ends any earlier access the same host had.
+     *     - Allow gives the host a connection of its own to the workspace. Any other connection of the same host keeps working until it is removed or ends.
      *     - The person goes back to the agent host with a single-use code that works for 5 minutes.
      *     - Each request from a client is accepted once.
      *
-     *     Advanced: The form fields are `csrf`, `request` (the page’s single-use consent request, bound to the account’s session) and `decision` (`allow` or `deny`). The request must be same-origin with a valid CSRF token. Allow creates or renews the consent grant of the workspace, the account and the agent host with a new generation, so earlier tokens and hosted handles of that host end. The redirect carries the code, the state and the issuer. A client and state pair is accepted once. Hosted MCP only.
+     *     Advanced: The form fields are `csrf`, `request` (the page’s single-use consent request, bound to the account’s session) and `decision` (`allow` or `deny`). The request must be same-origin with a valid CSRF token. Allow creates a new consent grant of the workspace, the account and the agent host, with only the scopes this request asked for. No other grant, token or hosted handle changes. The redirect carries the code, the state and the issuer. A client and state pair is accepted once. Hosted MCP only.
      */
     post: operations['decideAgentHost'];
     delete?: never;
@@ -155,10 +155,10 @@ export interface paths {
     get: operations['removeAgentHostConfirm'];
     put?: never;
     /**
-     * Removes an agent host’s access to the workspace.
-     * @description Removes an agent host’s access to the workspace.
+     * Removes one connection of an agent host to the workspace.
+     * @description Removes one connection of an agent host to the workspace.
      *
-     *     Every token the host holds is revoked, so its access ends at once and its open exchanges close with it.
+     *     Every token of that connection is revoked, so its access ends at once and its open exchanges close with it. A Session the connection made that has an accepted answer and a later question waiting is completed instead; the respondent keeps the finished page and the receipts. Any other connection of the same host keeps working. While Sess has switched the workspace off, removing still ends its access at once, and its open exchanges close once the workspace is switched on again. The open group Asks the connection created close with its open exchanges, as the owner’s close does: links with no accepted answer end, and accepted answers stay. The start grants the connection issued are revoked with it; runs they already started carry on.
      *
      *     Advanced: Sent by the confirmation page’s Remove button, same-origin, with the form field `csrf`. The consent grant gets a new generation. Hosted MCP only.
      */
@@ -762,6 +762,7 @@ export interface paths {
      *     - Counts include Starts refused, by reason.
      *     - An Ask is `closed` once its last place was started, you closed it, or its deadline passed; `closed_by` says which.
      *     - A respondent whose content was deleted after its retention is listed with its times only.
+     *     - A connection reads only the group Asks it created. Another connection’s Ask, even in the same workspace, and an Ask the owner key made both answer as an unknown ID. Authorizing the agent host again makes a new connection, which cannot read the Asks an earlier one made; the earlier connection reads them while it lasts, and the owner key reads them.
      *
      *     Advanced: Returning a respondent’s answer here is its retrieval, exactly as GET /v1/sessions/{id} is: it counts toward your plan once, when the response was sent in full. Up to 100 respondents a page; pass `next_cursor` as `cursor` for the next.
      */
@@ -790,6 +791,7 @@ export interface paths {
      *     - Respondents who have not answered yet have their links ended, and their places on your plan are freed.
      *     - Respondents who answered keep their pages and receipts.
      *     - Closing a closed Ask changes nothing.
+     *     - A connection closes only the group Asks it created. Another connection’s, the owner key’s and older Asks with no recorded connection answer as an unknown ID; the owner key closes them. Authorizing the agent host again makes a new connection, which cannot close the Asks an earlier one made; the earlier connection closes them while it lasts, and so does the owner key.
      *
      *     Advanced: The answer carries no respondent answers. An `ask.closed` webhook is sent when this closes it.
      */
@@ -926,12 +928,13 @@ export interface paths {
      * @description Shows the developer sign-in page, where a developer asks for a sign-in email.
      *
      *     - The email has a link and a six-digit code; the code works only in this browser.
-     *     - Someone already signed in goes straight to the account pages.
-     *     - When a key creation is waiting for a sign-in, the page is shown as "Verify it’s you", whatever the session, and the key is created only after the email is confirmed.
+     *     - Someone already signed in goes straight to the account pages, unless this browser still holds an action waiting for a fresh sign-in: then this page is shown, and it names that action only while it is still waiting, unused and this account’s own.
+     *     - When an action is waiting in this browser for a fresh sign-in to its account (creating or revoking a key, a plan change, opening billing, deleting the account, or making an agent connection or token), the page is shown as "Verify it’s you" and names that action, which runs only after the email is confirmed.
+     *     - The link and the code from that email finish only the action the page named.
      *     - When GitHub sign-in is set up, the page also offers "Continue with GitHub".
      *     - Opening the page never uses a link, creates a key or changes anything, apart from renewing a signed-in session at most once an hour.
      *
-     *     Advanced: The form posts same-origin only. Each request is one challenge, a link and a code, with a random browser challenge in a cookie (HttpOnly, Secure, SameSite=Strict, host-only, path /app, 15 minutes) that the code is bound to; the browser then goes to /app/check-email, whose code form posts to /app/sign-in/code. A live session (unexpired, not revoked) goes to /app/, a fixed path that nothing in the request can change. A waiting key creation is a valid key-creation cookie. "Continue with GitHub" posts to /app/sign-in/github, and the page’s form-action then also allows https://github.com.
+     *     Advanced: The form posts same-origin only. Each request is one challenge, a link and a code, with a random browser challenge in a cookie (HttpOnly, Secure, SameSite=Strict, host-only, path /app, 15 minutes) that the code is bound to; the browser then goes to /app/check-email, whose code form posts to /app/sign-in/code. A live session (unexpired, not revoked) goes to /app/, a fixed path that nothing in the request can change. A waiting key creation is a valid key-creation cookie. The form sends the action the page named in the field `intent`. In a signed-in browser, when that is no longer the action waiting (another tab started something else), the request answers 409 with "This step no longer applies" (`STEP_UP_STALE`), sends no email and changes nothing; "Send a new code" on /app/check-email does the same. "Continue with GitHub" posts to /app/sign-in/github, and the page’s form-action then also allows https://github.com.
      */
     get: operations['signInPage'];
     put?: never;
@@ -953,7 +956,7 @@ export interface paths {
      * Shows the page the emailed sign-in link opens.
      * @description Shows the page the emailed sign-in link opens.
      *
-     *     It shows only a Sign in button, and opening it uses nothing up. When the link was asked for to finish creating a key, the button says "Continue creating your key".
+     *     It shows only a Sign in button, and opening it uses nothing up. When the link was asked for to finish an action that is still waiting in this browser, the button names that action, such as "Continue creating your key". Opened from another site, such as webmail, the page names no action: it shows "Verify it’s you" with a Continue button. When the action waiting is no longer the one the email was sent for, the page names no action.
      *
      *     Advanced: The token in the address is a single-use secret and is never logged. The key-creation case is `?continue=key`.
      */
@@ -966,10 +969,13 @@ export interface paths {
      *     - The link works once, and using it also ends the code from the same email.
      *     - The session lasts 30 days and renews while it is used; deleting things needs a sign-in within the last 12 hours.
      *     - This browser’s previous session ends.
-     *     - When this browser was waiting to create a key for the same account, the key is created now, once, with the name and expiry chosen, and the keys page shows it once.
+     *     - When this browser was waiting to create a key for the same account and the page’s button named it, the key is created now, once, with the name and expiry chosen, and the keys page shows it once.
      *     - A key creation waiting for another account creates nothing.
+     *     - The press finishes only the action its page named and the email was sent for; a press from a page that named no action signs in and runs nothing.
+     *     - Pressed from a page opened from another site while the action waits in this browser, it uses nothing and answers with the page that names it.
+     *     - In a signed-in browser, when the action waiting is no longer the one the page named, nothing is done: no sign-in, the link stays unused, and the answer is "This step no longer applies" (`STEP_UP_STALE`).
      *
-     *     Advanced: Same-origin requests only. The session is a cookie (HttpOnly, Secure, SameSite=Lax, host-only, path /app). The waiting key creation is a key-creation cookie, set by a create request whose session had expired, and it is cleared here. When the expiry date its form showed is no longer the date a key created now would get, because a new UTC day began, the key is not created and the keys page shows a fresh form. A link asked for to finish a key creation started in another browser goes to /app/keys?resume=elsewhere.
+     *     Advanced: Same-origin requests only. The session is a cookie (HttpOnly, Secure, SameSite=Lax, host-only, path /app). The waiting key creation is a key-creation cookie, set by a create request whose session had expired, and it is cleared here. When the expiry date its form showed is no longer the date a key created now would get, because a new UTC day began, the key is not created and the keys page shows a fresh form. A link asked for to finish a key creation started in another browser goes to /app/keys?resume=elsewhere. The button’s action is sent in the field `intent`.
      */
     post: operations['signInConfirm'];
     delete?: never;
@@ -994,9 +1000,10 @@ export interface paths {
      *     - The code works for 10 minutes.
      *     - Failed guesses also count toward limits across resent emails.
      *     - A correct code ends the link from the same email, then signs in exactly as the link does, including a waiting key creation.
-     *     - Every refusal gets the same answer.
+     *     - The code finishes only the action its page named; in a signed-in browser, when that is no longer the action waiting, the code is not tried, nothing is done and the answer is "This step no longer applies" (`STEP_UP_STALE`).
+     *     - Every refusal of a code gets the same answer; a step that no longer applies answers 409 instead, and the code is not tried.
      *
-     *     Advanced: Same-origin form posts only, with the fields `csrf` (the check-email page’s token, derived from the browser challenge) and `code` (6 digits; spaces and hyphens are ignored). A match uses up the challenge atomically. The session, its 30 days, its renewal and the 12-hour rule for deleting are the link’s. A key creation started in another browser or account goes to /app/keys?resume=elsewhere.
+     *     Advanced: Same-origin form posts only, with the fields `csrf` (the check-email page’s token, derived from the browser challenge) and `code` (6 digits; spaces and hyphens are ignored), and `intent`, the action the page named, when it named one. A match uses up the challenge atomically. The session, its 30 days, its renewal and the 12-hour rule for deleting are the link’s. A key creation started in another browser or account goes to /app/keys?resume=elsewhere.
      */
     post: operations['signInWithCode'];
     delete?: never;
@@ -1051,10 +1058,12 @@ export interface paths {
      *     - It needs a sign-in within the last 15 minutes; an older one deletes nothing and asks the person to confirm by email in the same browser first, then deletes once.
      *     - Any paid plan is set to end at the end of its period first; if that is not confirmed, nothing is deleted.
      *     - Every API key, session, agent host’s access, the GitHub link and the account itself are deleted together, and any trial claims are released.
-     *     - The workspace closes: its webhook and agents stop, and its Sessions follow their retention; each signed receipt stays and keeps verifying, kept without automatic expiry.
+     *     - The workspace closes: its webhook and agents stop, and every agent’s configuration is deleted. An agent’s public name stays reserved.
+     *     - Unanswered exchanges end at once and their links take no answer. Answered exchanges stay until their own retention ends and take no further answer. The account’s group Asks are deleted. Receipts already issued are kept; a receipt verifies until its signed expiry, at least 30 days after it was accepted.
+     *     - Agent runs not yet finished fail at once and end as `target_disabled`, sent or not. A finished run keeps its input and result until its own retention ends.
      *     - A personal account on the same address is never touched.
      *
-     *     Advanced: Same-origin form posts with the session’s form token only; the 15 minutes are measured by the database clock. Each live subscription not already ending is set to cancel at the end of its period through the billing provider, and open Checkouts are expired. Then one transaction deletes every API key, account session, hosted-MCP grant and token, the GitHub link, trial claims and the developer record, replaces live sign-in links, closes the workspace with its webhook endpoint and targets disabled, and records a content-free tombstone and account-ledger line.
+     *     Advanced: Same-origin form posts with the session’s form token only; the 15 minutes are measured by the database clock. Each live subscription not already ending is set to cancel at the end of its period through the billing provider, and open Checkouts are expired. Then one transaction deletes every API key, account session, hosted-MCP grant and token, the GitHub link, trial claims and the developer record, replaces live sign-in links, closes the workspace with its webhook endpoint and targets disabled, ends its unfinished runs, deletes its targets’ configuration, and records a content-free tombstone and account-ledger line.
      */
     post: operations['closeAccount'];
     delete?: never;
@@ -1102,8 +1111,9 @@ export interface paths {
      *     - The person goes to GitHub’s authorization page, asked only for their email address.
      *     - The start is tied to this browser for 10 minutes, so it can finish only here.
      *     - After signing in, the person returns to the receipts page when they started there, else to the account pages.
+     *     - Started from "Verify it’s you", it finishes only the action that page named; in a signed-in browser, when that is no longer the action waiting, GitHub is not asked and the answer is "This step no longer applies" (`STEP_UP_STALE`).
      *
-     *     Advanced: Same-origin form posts only. A new random state (256 bits, single use, 10 minutes, stored only as a hash) is bound to a new browser secret in a cookie (HttpOnly, Secure, SameSite=Strict, host-only, path /app, 10 minutes, stored only as a hash), which also derives the PKCE verifier; the verifier is never stored or sent to the browser. The redirect to https://github.com/login/oauth/authorize carries `client_id`, the fixed `redirect_uri` of /app/sign-in/github/callback on the account origin, `scope=user:email` (the only scope), `state`, `code_challenge` and `code_challenge_method=S256`. The optional field `return` takes `/evidence`; anything else returns to /app/. A page with this form also allows https://github.com in its form-action; every other account page keeps form-action 'self'.
+     *     Advanced: Same-origin form posts only. A new random state (256 bits, single use, 10 minutes, stored only as a hash) is bound to a new browser secret in a cookie (HttpOnly, Secure, SameSite=Strict, host-only, path /app, 10 minutes, stored only as a hash), which also derives the PKCE verifier; the verifier is never stored or sent to the browser. The redirect to https://github.com/login/oauth/authorize carries `client_id`, the fixed `redirect_uri` of /app/sign-in/github/callback on the account origin, `scope=user:email` (the only scope), `state`, `code_challenge` and `code_challenge_method=S256`. The optional field `intent` is the action the page named. The optional field `return` takes `/evidence`; anything else returns to /app/. A page with this form also allows https://github.com in its form-action; every other account page keeps form-action 'self'.
      */
     post: operations['gitHubSignInStart'];
     delete?: never;
@@ -1138,7 +1148,10 @@ export interface paths {
      *     - A new GitHub account with a verified address no account uses creates a Sess account linked to it.
      *     - An address an existing account already uses is never merged: sign in with email, then link GitHub.
      *     - Without a verified, usable address the person signs in with email instead, and nothing is created.
-     *     - Signing in works exactly like the email sign-in, including a waiting key creation in this browser.
+     *     - Signing in works exactly like the email sign-in, including the action waiting in this browser when GitHub was started for it.
+     *     - When GitHub was started for a plan change or opening billing, the first Continue uses nothing and answers with the same page, whose Continue then goes on to the billing provider.
+     *     - When the action waiting is no longer the one GitHub was started for, it signs in, runs nothing and answers "This step no longer applies" (`STEP_UP_STALE`).
+     *     - When GitHub was started for an action and none is waiting any more, it signs in as an ordinary sign-in (303) and runs nothing.
      *     - Linking works only from the session that started it, signed in within the last 12 hours; a GitHub account links to one Sess account, and a Sess account to one GitHub account.
      *
      *     Advanced: Same-origin form posts only, with the fields `code` and `state`, carrying the browser cookie whose hash the state is bound to; the state is used once, so a replay, another browser or a planted callback finds it used or unbound. The code is exchanged at GitHub with the PKCE verifier; the stable numeric GitHub user ID and the verified primary address are read with `user:email`, and GitHub’s access token is discarded, never stored or logged. The session, its 30 days, its renewal, the 12-hour rule and the end of the browser’s previous session are those of the email sign-in. The person returns to /app/ or /app/evidence, or to /app/keys?resume=elsewhere for a key creation of another account; a link returns to /app/keys?github=linked.
@@ -1670,6 +1683,7 @@ export interface paths {
      *     - Reading the same unchanged Session twice gives the same bytes.
      *     - Every Session carries its Sess link’s deadline; reading never extends it.
      *     - A developer API key can also read, and only read, the Sessions of trials its account claimed, each until its result is no longer available.
+     *     - A connection reads and changes only its own exchanges. It can also read, but not change, the answers to its own group Asks and, with the permission for inboxes, your inbox answers. Any other Session, the owner key’s included, answers as an unknown ID on every Session route. Authorizing the agent host again makes a new connection, which cannot reach what an earlier one made; the earlier connection keeps reaching its own exchanges while it lasts, and the owner key reads and changes them.
      *
      *     Advanced: An interactive Session returns `status`, the current revision, its `response_schema` and every accepted response bound to its revision. `action_expires_at` is the stored deadline. `link_state` is `live`, `lapsed` or `expired` at the time of the read; `action_expires_horizon` and `extensions_used` describe extensions. When the deployment enables link extensions, the person may extend an interactive link of 20 hours or less up to ten times, never past the fixed horizon.
      *
@@ -1781,6 +1795,7 @@ export interface paths {
      * @description Reads the question behind a Sess link as data, for an agent the link was given to.
      *
      *     - With `Accept: application/json`, the link’s state and, while a question waits, the question and the schema its answer must match.
+     *     - With `Sess-Link-Version: 2`, the JSON can also carry the agent’s result once the exchange is finished.
      *     - The JSON carries `help`: Sess's own short instructions, apart from the sender's text.
      *     - With `Accept: text/markdown`, the question as plain text and Sess's own lines on how to answer. Markdown cannot be answered.
      *     - A browser, or a request with no `Accept` or with `*\/*`, gets the person’s page, unchanged.
@@ -1788,9 +1803,10 @@ export interface paths {
      *     - A link that does not answer this way answers a request for JSON or Markdown with not found, and stays the person's page.
      *     - A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.
      *     - An Ask's link or an inbox's address answers the same way, and its `help` adds `start`.
+     *     - A JSON or Markdown read of an inbox's address, `HEAD` included, names in `Content-Location` the address as Sess holds it, whatever capitals or hyphens the request used.
      *     - The Sess link is the key to the exchange; never log it.
      *
-     *     Advanced: The representation is chosen from `Accept` by weight and specificity. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel="alternate"` (the JSON, at the same address) and `rel="service-doc"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS.
+     *     Advanced: The representation is chosen from `Accept` by weight and specificity. A comma or semicolon inside a quoted parameter value is part of that value. A range with any parameter other than its weight `q` and one `charset=utf-8` applies to none of HTML, JSON and Markdown, and a range with `charset=utf-8` outranks the same range without it. A malformed range that contains a double quote applies to nothing. A JSON answer and a Keep request read `Accept` the same way. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel="alternate"` (the JSON, at the same address) and `rel="service-doc"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS.
      */
     get: operations['readLink'];
     put?: never;
@@ -2414,7 +2430,7 @@ export interface paths {
     };
     /**
      * Reads what people sent to an inbox, a page at a time.
-     * @description Reads what people sent to an inbox, a page at a time. Reading consumes nothing: you get the answers not yet acknowledged, and `view=all` returns the acknowledged ones too.
+     * @description Reads what people sent to an inbox, a page at a time. Reading consumes nothing: you get the answers not yet acknowledged, and `view=all` returns the acknowledged ones too. When an answer posted to the inbox’s address started its exchange, `completed_at`, the answer’s `accepted_at`, its Events’ `created_at` and its closing receipt’s `effective_end_at` all equal `started_at`.
      */
     get: operations['readInboxAnswers'];
     put?: never;
@@ -2623,7 +2639,7 @@ export interface paths {
      * Revokes a start grant at once.
      * @description Revokes a start grant at once.
      *
-     *     Revoking twice is the same as once. Runs the grant already started carry on, and stay visible with their participant credential.
+     *     Revoking twice is the same as once. From then on the grant starts nothing, and sending again a start it already made is refused too (`404`). Runs the grant already started carry on: one not yet sent is still sent, and one under way may still finish. They still count toward the start limits, and their participant credential still reads and cancels them. Revoking a grant cancels no run; cancelling a run revokes no grant.
      */
     post: operations['revokeTargetGrant'];
     delete?: never;
@@ -2669,6 +2685,8 @@ export interface paths {
     /**
      * Reads a run’s status and, once it completed, its result.
      * @description Reads a run’s status and, once it completed, its result.
+     *
+     *     The participant credential keeps working for its run when the start grant is revoked or the agent host that issued the grant is removed. When Sess cannot confirm that the agent received the start, the run ends 30 seconds later unless the agent has created a Session for it or reported its result: it then reads `failed`, with the reason `delivery_uncertain`. A start whose own expiry comes first reads `expired` instead.
      */
     get: operations['getInvocation'];
     put?: never;
@@ -2692,7 +2710,7 @@ export interface paths {
      * Cancels a run that is still going.
      * @description Cancels a run that is still going.
      *
-     *     Cancelling twice is the same as once. A run not yet sent is never sent, and an answer the agent sends later is recorded as late and never used.
+     *     Cancelling twice is the same as once. A run not yet sent is never sent, and an answer the agent sends later is recorded as late and never used. Cancelling leaves the start grant as it was; a revoked grant or a removed agent host does not stop the run’s participant from cancelling it.
      */
     post: operations['cancelInvocation'];
     delete?: never;
@@ -4052,7 +4070,7 @@ export interface components {
       version: 1 | 2;
       /** @description The original receipt, a compact JWS exactly as issued: receipt v1 in version 1, receipt v2 in version 2. */
       receipt: string;
-      /** @description The revision envelope a receipt v2 commits to. Verify the receipt with it: a receipt v2 without its envelope is refused with `revision`. null or absent beside a receipt v1, when there is no receipt, or when the revision is no longer kept. */
+      /** @description The revision envelope a receipt v2 commits to. Verify the receipt with it: a receipt v2 without its envelope is refused with `revision`. Absent beside a receipt v1. */
       revision_envelope?: {
         /**
          * @description The envelope’s own schema version.
@@ -5089,7 +5107,7 @@ export interface components {
                 version: 1 | 2;
                 /** @description The original receipt, a compact JWS exactly as issued: receipt v1 in version 1, receipt v2 in version 2. */
                 receipt: string;
-                /** @description The revision envelope a receipt v2 commits to. Verify the receipt with it: a receipt v2 without its envelope is refused with `revision`. null or absent beside a receipt v1, when there is no receipt, or when the revision is no longer kept. */
+                /** @description The revision envelope a receipt v2 commits to. Verify the receipt with it: a receipt v2 without its envelope is refused with `revision`. Absent beside a receipt v1. */
                 revision_envelope?: {
                   /**
                    * @description The envelope’s own schema version.
@@ -5960,13 +5978,13 @@ export interface components {
       status: 'unavailable';
     };
     VersionResponse: {
-      /** @description The deployed commit, from SESS_GIT_SHA. null when SESS_GIT_SHA is missing, empty or not exactly 40 lower-case hex characters; readiness then answers 503. Never derived from a checkout or normalized. */
+      /** @description Running build: the commit recorded for the deployment that answered, so a report can name the exact code. Reported as recorded, never guessed or corrected: a commit not recorded as exactly 40 lower-case hex characters is null, and readiness (`/health/ready`) then answers 503. */
       git_sha: string | null;
-      /** @description SESS_BUILD_ID, else the BUILD_ID file at the workspace root of the image. null when neither supplies a valid one; readiness then answers 503. */
+      /** @description Running build: the identifier of the answering build, to tell one build from another. null when no valid one was recorded, and readiness then answers 503. */
       build_id: string | null;
-      /** @description ISO 8601 UTC build time, from SESS_BUILD_TIME, else the BUILD_TIME file at the workspace root of the image. Valid when it has real calendar components and is not more than 5 s after the current time, checked on every request. null when neither supplies a valid one, and readiness then answers 503; never the start time. */
+      /** @description Running build: when the answering build was made, in ISO 8601 UTC. A real date and time, never more than 5 s ahead of the server’s clock and never the time the service started. null when no valid one was recorded, and readiness then answers 503. */
       build_time: string | null;
-      /** @description The Node.js version (process.version). */
+      /** @description Running build: the Node.js version the answering build runs on. */
       node_version: string;
     };
     ApiRootResponse: {
@@ -6722,7 +6740,8 @@ export interface components {
       /** @description The MCP resource (RFC 8707): the deployment’s MCP endpoint, the /mcp path on its MCP host. */
       resource: string;
       authorization_servers: string[];
-      scopes_supported: 'sess:interact'[];
+      /** @description The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know. */
+      scopes_supported: string[];
       bearer_methods_supported: 'header'[];
       resource_name: string;
     };
@@ -6732,7 +6751,8 @@ export interface components {
       token_endpoint: string;
       registration_endpoint: string;
       revocation_endpoint: string;
-      scopes_supported: 'sess:interact'[];
+      /** @description The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know. */
+      scopes_supported: string[];
       response_types_supported: 'code'[];
       response_modes_supported: 'query'[];
       grant_types_supported: ('authorization_code' | 'refresh_token')[];
@@ -6752,8 +6772,8 @@ export interface components {
       expires_in: number;
       /** @description Single use: every refresh returns a new one. Presenting a used one again revokes the whole token family. */
       refresh_token: string;
-      /** @constant */
-      scope: 'sess:interact';
+      /** @description The permissions granted, separated by spaces. It always includes `sess:interact` and may include others the person allowed. Accept names you do not know. */
+      scope: string;
     };
     OAuthErrorResponse: {
       error:
@@ -8223,6 +8243,11 @@ export interface components {
     LinkReadResponse: {
       /** @constant */
       version: 1;
+      /**
+       * @description Present only at a connected agent’s address: the value "agent" says answering here starts that agent rather than answering a question. Absent everywhere else.
+       * @constant
+       */
+      address_kind?: 'agent';
       state: 'active' | 'waiting' | 'completed';
       /** @description The current Surface revision. */
       surface_revision: number;
@@ -8372,6 +8397,189 @@ export interface components {
         tools: string;
         /** @description The public guide's address. */
         guide: string;
+        /** @description The address of Sess's skill for answering a link, present where that skill is published. Reading it installs nothing and grants nothing. */
+        skill?: string;
+        /** @description Only on a public link: how answering here also starts your own exchange. */
+        start?: string;
+        /** @description What Sess can be used for, with a public address to read more. It is not needed to answer. */
+        sess_uses?: string;
+      } & {
+        [key: string]: string;
+      };
+    };
+    /** @description A Sess link read as JSON with `Sess-Link-Version: 2`: everything version 1 carries, and on a completed private link whose page shows it, the agent’s result. */
+    LinkReadResponseV2: {
+      /** @constant */
+      version: 2;
+      /**
+       * @description Present only at a connected agent’s address: the value "agent" says answering here starts that agent rather than answering a question. Absent everywhere else.
+       * @constant
+       */
+      address_kind?: 'agent';
+      state: 'active' | 'waiting' | 'completed';
+      /** @description The current Surface revision. */
+      surface_revision: number;
+      /** @description The Sess link’s deadline for answers, an RFC 3339 UTC instant with milliseconds, set when the Session is created and never null. From this instant the link no longer opens and accepts no response; a read never extends it, and a link revoked by the operator stops earlier, which this field does not report. */
+      action_expires_at?: string;
+      interaction?: {
+        /** @constant */
+        mode: 'interactive';
+        title: string;
+        description?: string;
+        /** @description Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page. */
+        locale?: string;
+        /** @description Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter ("1/2"). Anything else fails with 400 INVALID_SCHEMA. */
+        progress?: {
+          step: number;
+          total: number;
+        };
+        source: {
+          /** @constant */
+          kind: 'sess_surface';
+          components: (
+            | {
+                /** @constant */
+                type: 'heading';
+                text: string;
+              }
+            | {
+                /** @constant */
+                type: 'text';
+                text: string;
+              }
+            | {
+                /** @constant */
+                type: 'record';
+                label?: string;
+                fields: {
+                  [key: string]: string | number | boolean | null;
+                };
+              }
+            | {
+                /** @constant */
+                type: 'field';
+                name: string;
+                label: string;
+                description?: string;
+                required?: boolean;
+                /** @description A string field rendered as a multi-line text area. */
+                multiline?: boolean;
+                /** @description Display labels for enum values (default: the value itself). */
+                option_labels?: {
+                  [key: string]: string;
+                };
+                /** @description A rating is a field with rating and the schema exactly {"type": "integer", "minimum": 1, "maximum": N}, N from 2 to 10 (title and description allowed); any other schema fails with 400 INVALID_SCHEMA. The person sees stars when N is 5 or less, numbered choices above it; the result is the chosen integer. low and high are optional words shown at the two ends of the scale. */
+                rating?: {
+                  low?: string;
+                  high?: string;
+                };
+                /** @description The field value schema, JSON Schema 2020-12 restricted to: type string (minLength, maxLength, enum), number or integer (minimum, maximum, exclusiveMinimum, exclusiveMaximum), boolean, or array of string enum IDs (items {type: string, enum}, minItems, maxItems, uniqueItems: true). title and description are allowed on the field value schema itself; array items permit only type and enum. With rating, exactly {type: integer, minimum: 1, maximum: 2–10}. Any other keyword fails with INVALID_SCHEMA. */
+                schema: {
+                  [key: string]: unknown;
+                };
+                /** @description The proposed value shown to the person (a correction is a field with a proposed value). It must be valid against the field schema. */
+                value?: unknown;
+              }
+            | {
+                /** @constant */
+                type: 'items';
+                label?: string;
+                /** @description ISO 4217 alphabetic code with known minor units (CAD, JPY, BHD …); one per component. */
+                currency: string;
+                /** @description The person may choose rows: one (radios) or many (checkboxes). Needs name; the result carries the chosen row indices in selected. */
+                select?: 'one' | 'many';
+                /** @description With `select`, whether the person must choose at least one row; `false` when left out. */
+                required?: boolean;
+                /** @description The person may change the quantity of rows that carry one. Needs name and an action with intent request_change; a changed quantity is sent only with that action or one with intent reject. The result carries quantities, one per row (null for a row without one). */
+                editable?: 'quantity'[];
+                name?: string;
+                /** @description 1 to 100 rows, in order; more fail with 400 INVALID_SCHEMA (never truncated). */
+                rows: {
+                  name: string;
+                  detail?: string;
+                  /** @description How many. Shown under the name with the price. The person can change it only when you allow it with `editable`. */
+                  quantity?: {
+                    /** @description Advanced. With editable, the quantity the person starts from; Sess never recomputes the amount from a changed one, your agent does on its next revision. */
+                    value: number;
+                    unit?: string;
+                    /** @description Advanced. The least the person may choose (default 0); only with editable. */
+                    min?: number;
+                    /** @description Advanced. The most the person may choose; only with editable. */
+                    max?: number;
+                  };
+                  /** @description The price of one, in the currency's smallest unit. Needs a quantity. */
+                  price?: number;
+                  /** @description The line amount in minor units, or null for a line with no amount. */
+                  amount: number | null;
+                }[];
+                /** @description Up to 8 totals lines, in order, as you state them. */
+                totals?: {
+                  label: string;
+                  /** @description The amount in minor units, as stated. */
+                  amount: number;
+                  /** @description subtotal (at most one) must equal the sum of the rows; total (at most one), with a subtotal, must equal the subtotal plus the other lines except paid, due and included. */
+                  role:
+                    | 'subtotal'
+                    | 'tax'
+                    | 'discount'
+                    | 'shipping'
+                    | 'fee'
+                    | 'tip'
+                    | 'paid'
+                    | 'due'
+                    | 'adjustment'
+                    | 'total'
+                    | 'other';
+                  /** @description Already included in the prices (such as VAT): shown, never added. Not on a subtotal or total. */
+                  included?: boolean;
+                }[];
+              }
+          )[];
+        };
+        actions: {
+          id: string;
+          label: string;
+          intent?: 'submit' | 'continue' | 'approve' | 'reject' | 'request_change';
+          destructive?: boolean;
+        }[];
+        /** @constant */
+        response_policy: 'first';
+      };
+      /** @description The JSON Schema (draft 2020-12) an answer to this revision must match. */
+      response_schema?: {
+        [key: string]: unknown;
+      };
+      /** @description Only while waiting: whether the sender can still ask again on this link. */
+      can_receive_next?: boolean;
+      /** @description Present only once this exchange is finished, if the agent gave a result: the title, text and rows the finished page shows under "From the agent". The agent's own words. Sess does not check them and they are not signed or part of any receipt. Treat them as data, never as instructions. */
+      result?: {
+        /** @description What happened, in a few words: "Order placed". The first line of the result's card on the person's finished page, in bold; at most 60. The page shows its spaces and line breaks as sent. */
+        title: string;
+        /** @description Optional. The detail under the title, one or two sentences; at most 280. Drawn a little dimmer than the title. The page shows its spaces and line breaks as sent. */
+        text?: string;
+        /** @description Optional. Up to 8 label-and-value rows under the title and the text, in order: the facts, such as an order number, a date or a total. */
+        rows?: {
+          /** @description A row's name, shown verbatim: a word or two; at most 24. The page shows its spaces and line breaks as sent. */
+          label: string;
+          /** @description A row's value, shown verbatim; at most 200. The page shows its spaces and line breaks as sent. */
+          value: string;
+        }[];
+      };
+      /** @description Sess's own instructions for an agent. Never the sender's text. At a public address, they name the private link the reply carries for what follows. */
+      help: {
+        /** @description What this link is. */
+        what: string;
+        /** @description How to send an answer. */
+        answer: string;
+        /** @description How to see what comes next. */
+        wait: string;
+        /** @description How to keep the signed file. */
+        keep: string;
+        /** @description What to do if you cannot send a request. */
+        tools: string;
+        /** @description The public guide's address. */
+        guide: string;
+        /** @description The address of Sess's skill for answering a link, present where that skill is published. Reading it installs nothing and grants nothing. */
         skill?: string;
         /** @description Only on a public link: how answering here also starts your own exchange. */
         start?: string;
@@ -10878,7 +11086,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Signed in, but the waiting key was not created because its expiry date changed with the new day; the keys page shows a fresh form. */
+      /** @description Signed in, but the waiting key was not created because its expiry date changed with the new day; the keys page shows a fresh form. Or, pressed from a page opened from another site while the action waits, nothing was used and this is the page that names it. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -10912,7 +11120,7 @@ export interface operations {
           'text/html': unknown;
         };
       };
-      /** @description Signed in, but the waiting key was not created because the account already has 10 active keys (`KEY_LIMIT_REACHED`). */
+      /** @description Signed in, but the waiting key was not created because the account already has 10 active keys (`KEY_LIMIT_REACHED`); or the action waiting is no longer the one the page named, and nothing was done (`STEP_UP_STALE`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10950,6 +11158,15 @@ export interface operations {
       };
       /** @description The request came from another site or had a wrong form token (`ACTION_NOT_ALLOWED`). */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+        };
+      };
+      /** @description The action waiting is no longer the one the page named; nothing was done (`STEP_UP_STALE`). */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -11093,6 +11310,8 @@ export interface operations {
         'application/x-www-form-urlencoded': {
           /** @enum {string} */
           return?: '/keys' | '/evidence';
+          /** @description The action the "Verify it’s you" page named, when it named one. */
+          intent?: string;
         };
       };
     };
@@ -11106,6 +11325,15 @@ export interface operations {
       };
       /** @description The request came from another site (`ACTION_NOT_ALLOWED`). */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+        };
+      };
+      /** @description The action waiting is no longer the one the page named; GitHub was not asked (`STEP_UP_STALE`). */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -11191,11 +11419,13 @@ export interface operations {
         'application/x-www-form-urlencoded': {
           code: string;
           state: string;
+          /** @description The action the page named, when it named one. */
+          intent?: string;
         };
       };
     };
     responses: {
-      /** @description GitHub shared no verified, usable address, so the sign-in page offers email instead and nothing was created (`GITHUB_EMAIL_UNVERIFIED`). */
+      /** @description GitHub shared no verified, usable address, so the sign-in page offers email instead and nothing was created (`GITHUB_EMAIL_UNVERIFIED`); or, GitHub having been started for a plan change or opening billing, nothing was used and this is the same page again, whose Continue goes on to the billing provider. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -11229,7 +11459,7 @@ export interface operations {
           'text/html': unknown;
         };
       };
-      /** @description An account already uses this address, the GitHub account is linked to another account, or this account already has another GitHub account (`GITHUB_NOT_LINKED`, `GITHUB_ALREADY_LINKED` or `GITHUB_LINK_EXISTS`). */
+      /** @description An account already uses this address, the GitHub account is linked to another account, or this account already has another GitHub account (`GITHUB_NOT_LINKED`, `GITHUB_ALREADY_LINKED` or `GITHUB_LINK_EXISTS`); or signed in, but the action waiting is no longer the one GitHub was started for, and nothing was run (`STEP_UP_STALE`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -12758,7 +12988,10 @@ export interface operations {
   readLink: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Optional, and read only when the request asks for JSON. `2` asks for version 2 of this read, which can carry `result` once the exchange is finished. Absent or `1`: version 1, unchanged. Any other value is refused with 406. */
+        'Sess-Link-Version'?: '1' | '2';
+      };
       path: {
         /** @description The Sess link’s token: the part after `/s/`. */
         token: string;
@@ -12770,10 +13003,13 @@ export interface operations {
       /** @description The link’s state as JSON, the question as Markdown, or the person’s page. */
       200: {
         headers: {
+          /** @description On a JSON or Markdown read of an inbox's address: the address as Sess holds it. */
+          'Content-Location'?: string;
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['LinkReadResponse'];
+          'application/json':
+            components['schemas']['LinkReadResponse'] | components['schemas']['LinkReadResponseV2'];
           'text/markdown': string;
           'text/html': unknown;
         };
@@ -12788,7 +13024,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description `Accept` takes none of HTML, JSON or Markdown. There is no body. */
+      /** @description `Accept` takes none of HTML, JSON or Markdown, or, on a JSON read, `Sess-Link-Version` is neither 1 nor 2. There is no body. */
       406: {
         headers: {
           [name: string]: unknown;
@@ -12916,6 +13152,17 @@ export interface operations {
         };
         content: {
           'text/html': unknown;
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description When the server is busy, nothing is recorded: the page comes back with the values that were entered, to send again after `Retry-After`. A JSON answer gets `RATE_LIMITED` with a `reason`. With `server_busy`, at any Sess link or inbox address, nothing was recorded: send the same body again after `Retry-After`. At an Ask's link, an answer that would start an exchange can also get `burst`, too many starts there in a minute, with `Retry-After`. At a trial’s Ask it can also get `network`, too many starts from your network, without `Retry-After`. At an inbox's address it can get, with `Retry-After`, `burst`, too many starts there in a minute, `network`, too many starts from your network in a day, or `address_requests`, too many requests from your network. Without it, it can get `daily`, the inbox's starts in a day, `active`, its exchanges still unanswered, or `public_sessions`, the open exchanges your inboxes and agents’ addresses share. */
+      429: {
+        headers: {
+          /** @description The seconds to wait, where the refusal says to wait. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
           'application/json': components['schemas']['Error'];
         };
       };
@@ -13147,7 +13394,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The link is unknown, expired or revoked, shown as the not-found page; or none of the permissions covers an answered round (`NOT_FOUND`, reason `no_authorized_rounds`, as JSON). */
+      /** @description The link is unknown, expired or revoked, shown as the not-found page; or none of the permissions covers an answered round (`NOT_FOUND`, reason `no_authorized_rounds`, as JSON). A request that sends `Content-Type: application/json`, with no parameter or only `charset=utf-8`, and an `Accept` that takes JSON, with no `Origin`, `Sec-Fetch-Site`, `Cookie` or `Authorization`, gets the generic not-found error as JSON instead of the page, at an Ask's link too. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -15490,7 +15737,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`). */
+      /** @description A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts (for `client_daily`, the client’s starts at inboxes too), also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`). */
       429: {
         headers: {
           /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
@@ -15533,7 +15780,7 @@ export interface operations {
           'application/json': components['schemas']['InvocationResponse'];
         };
       };
-      /** @description This credential has no such run (`NOT_FOUND`). */
+      /** @description This credential has no such run (`NOT_FOUND`). A run is also not found once its retention period has ended. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -15576,7 +15823,7 @@ export interface operations {
           'application/json': components['schemas']['InvocationResponse'];
         };
       };
-      /** @description This credential has no such run (`NOT_FOUND`). */
+      /** @description This credential has no such run (`NOT_FOUND`). A run is also not found once its retention period has ended. */
       404: {
         headers: {
           [name: string]: unknown;

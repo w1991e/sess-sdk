@@ -225,6 +225,11 @@ const ADDED = {
     'LinkAgentResult',
     // Unreleased: the independent check of a supplied receipt file (the connector's sess_verify).
     'CheckReceiptFileOptions',
+    // Unreleased: whether a supplied receipt record may be checked, or is the only kind that
+    // may, and the two reasons of what that refuses (nothing sent).
+    'ARCHIVAL_RECORD_REFUSED',
+    'ARCHIVAL_RECORD_REQUIRED',
+    'ArchivalRecordMode',
     'ReceiptFileAnswer',
     'ReceiptFileCheck',
     'ReceiptFileEligible',
@@ -355,6 +360,9 @@ describe('public exports', () => {
     // Commerce B adds only its pure builders and their constants (no client or network). The
     // private link reader adds the link functions: they hold no key and send none.
     expect(Object.keys(root).sort()).toEqual([
+      // Unreleased: the reasons of checkReceiptFile's archivalRecord refusals (two strings).
+      'ARCHIVAL_RECORD_REFUSED',
+      'ARCHIVAL_RECORD_REQUIRED',
       'COMMERCE_DEFAULTS',
       'ITEMS_DEFAULT_LABELS',
       'ITEMS_LIMITS',

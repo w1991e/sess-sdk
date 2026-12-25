@@ -7,6 +7,28 @@
   missing field or a value of the wrong type is refused as `invalid` (`malformed`). Neither sends
   anything. A record that passes is sent to the issuer's public check as checked: re-serialized,
   with the parts the contract leaves open as supplied.
+- `checkReceiptFile` takes `archivalRecord`: `'refuse'` refuses a receipt record before anything is
+  sent, as `unsupported` (`archival_record_refused`), and checks every other file as before;
+  `'only'` checks a receipt record and nothing else, and refuses any other file before anything is
+  sent, as `unsupported` (`archival_record_required`). A record is still checked against its
+  contract first. Without the option, or with `'check'`, nothing changes. The two reasons are
+  exported as `ARCHIVAL_RECORD_REFUSED` and `ARCHIVAL_RECORD_REQUIRED`.
+- `sess.receipts.verifyResponse` and `verifyClosing` no longer reject a receipt signed under a key
+  published in the ten seconds since the last key fetch. Inside that cooldown, a verification that
+  meets an unknown key waits for the rest of it, never past its own deadline, then refreshes the
+  key set once from the configured Sess origin, shared with every other waiting verification, and
+  verifies the same receipt again. A key still absent then is rejected as `UNKNOWN_KEY_ID`, as
+  before. A verification whose deadline ends during the wait fails with a timeout, not as an
+  unknown key. If that refresh fails, every waiting verification fails with
+  `KEY_RESOLUTION_FAILED`.
+- Contract snapshot from Sess runtime commit `77878bc` (see `contract/contract-lock.json`). The
+  connector's authorization metadata types (`ProtectedResourceMetadata` and
+  `AuthorizationServerMetadata`) now take every permission Sess offers in `scopes_supported`,
+  including `sess:inboxes` and names added later; they took only `sess:interact`. A granted
+  `scope` (`OAuthTokenResponse`) is the space-separated list of permissions. Generated types also
+  gain `LinkReadResponseV2` and the `Sess-Link-Version` header on `GET /s/{token}`, with
+  `Content-Location` on an inbox address's read, `address_kind` on a link read, a 429 answer to a
+  link's answer, and the sign-in pages' `intent` field and 409 `STEP_UP_STALE` answers.
 
 ## 0.12.0 — 2026-12-20
 

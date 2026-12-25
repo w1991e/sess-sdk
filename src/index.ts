@@ -59,8 +59,9 @@ export type {
   WaitLinkOptions,
 } from './links.js';
 export { answer, checkKeptAnswer, startLink } from './link-answer.js';
-export { checkReceiptFile } from './receipts/supplied.js';
+export { ARCHIVAL_RECORD_REFUSED, ARCHIVAL_RECORD_REQUIRED, checkReceiptFile } from './receipts/supplied.js';
 export type {
+  ArchivalRecordMode,
   CheckReceiptFileOptions,
   ReceiptFileAnswer,
   ReceiptFileCheck,

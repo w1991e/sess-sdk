@@ -244,7 +244,12 @@ Key sets are limited to 256 KiB and 64 public keys. Receipts are limited to 64 K
 JSON snapshots reject cycles, accessors, special objects, malformed Unicode, coercing
 non-JSON values, nesting beyond 128 levels, and excessive node counts. Keys are cached
 for five minutes. An unknown key may cause one shared refresh after a ten-second
-cooldown. A cold miss performs one initial fetch; it does not immediately fetch again.
+cooldown. A verification that meets an unknown key inside the cooldown waits for the rest
+of it, never longer and never past its own deadline, then uses that refresh, so a key
+published since the last fetch is found. A key still absent after the refresh is rejected
+as unknown. If the refresh fails, every waiting verification fails with
+`KEY_RESOLUTION_FAILED`: never as an unknown key, and never as verified. A cold miss
+performs one initial fetch; it does not immediately fetch again.
 Failures also respect the cooldown. Each shared key fetch has a five-second deadline.
 Sess must retain the public key for an unexpired receipt; the client cannot invent or
 recover retired key material.
@@ -253,8 +258,9 @@ A high-level verification has one overall operation deadline (30 seconds by defa
 Session and Surface reads receive its remaining budget. Key waiters keep individual
 cancellation/deadlines while sharing bounded public-key work; cancelling one waiter
 does not cancel a fetch still needed by another. Once the last waiter leaves, the
-underlying key request is aborted. Custom fetch implementations must honor normal TLS,
-redirect, and authentication boundaries; the SDK still bounds how long it waits.
+underlying key request is aborted. A request aborted this way starts no cooldown: the next
+verification that needs a key may fetch at once. Custom fetch implementations must honor
+normal TLS, redirect, and authentication boundaries; the SDK still bounds how long it waits.
 
 ## Writes, errors, and observability
 

@@ -116,6 +116,21 @@ export interface ReceiptFileExpectation {
   action_id?: string;
 }
 
+/**
+ * What to do with a supplied receipt record (archival envelope), the one kind checked by sending
+ * it to the issuer's public check. `check` (the default): every kind is checked. `refuse`: a
+ * record is refused here and nothing is sent; every other kind is checked. `only`: only a record
+ * is checked; anything else is refused here and nothing is sent.
+ */
+export type ArchivalRecordMode = 'check' | 'refuse' | 'only';
+
+/** The reason of a record refused under `archivalRecord: 'refuse'` (nothing sent). */
+export const ARCHIVAL_RECORD_REFUSED = 'archival_record_refused';
+/** The reason of anything but a record refused under `archivalRecord: 'only'` (nothing sent). */
+export const ARCHIVAL_RECORD_REQUIRED = 'archival_record_required';
+
+const ARCHIVAL_RECORD_MODES: ReadonlySet<unknown> = new Set(['check', 'refuse', 'only']);
+
 export interface CheckReceiptFileOptions {
   /** The trusted issuer, an https origin from your own configuration, never from the file. */
   issuer: string;
@@ -126,6 +141,12 @@ export interface CheckReceiptFileOptions {
   now?: Date;
   /** Sent as User-Agent on the public record check. */
   userAgent?: string;
+  /**
+   * Whether a supplied receipt record may be checked, or is the only kind that may (default
+   * `check`). A file refused by it is `unsupported`, with the reason ARCHIVAL_RECORD_REFUSED or
+   * ARCHIVAL_RECORD_REQUIRED, and nothing is sent.
+   */
+  archivalRecord?: ArchivalRecordMode;
 }
 
 const PDF_MAGIC = '%PDF-';
@@ -258,7 +279,8 @@ function refused(
 /**
  * Checks a receipt file someone supplies (its bytes, or its text) against the trusted issuer's
  * published keys. Never throws for anything about the file: a file it cannot read, or one that
- * fails, is a result. Throws a TypeError only when the issuer is not an https origin.
+ * fails, is a result. Throws a TypeError only when the issuer is not an https origin, or when
+ * `archivalRecord` is given and is not one of its values.
  */
 export async function checkReceiptFile(
   file: Uint8Array | string,
@@ -268,6 +290,10 @@ export async function checkReceiptFile(
   const keysUrl = typeof issuer === 'string' ? keySetUrl(issuer) : undefined;
   if (keysUrl === undefined || typeof issuer !== 'string')
     throw new TypeError('checkReceiptFile needs a trusted issuer that is an https origin');
+  // Only an absent option takes the default: null, like any other value, is refused.
+  const mode = options.archivalRecord === undefined ? 'check' : options.archivalRecord;
+  if (!ARCHIVAL_RECORD_MODES.has(mode))
+    throw new TypeError("checkReceiptFile's archivalRecord is 'check', 'refuse' or 'only'");
   const fetchImpl: FetchKeys = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
   const now = options.now ?? new Date();
   const expected = options.expected ?? {};
@@ -277,6 +303,12 @@ export async function checkReceiptFile(
 
   // The file first: a file refused here never causes a request.
   const c = classify(bytes, text);
+  // Which kinds the caller lets through, before anything else about the file: a record where
+  // records are refused, or anything else where only a record is checked, sends nothing.
+  if (mode === 'refuse' && c.kind === 'archival_envelope')
+    return refused(c.kind, 'unsupported', ARCHIVAL_RECORD_REFUSED, base, 'nothing');
+  if (mode === 'only' && c.kind !== 'archival_envelope')
+    return refused(c.kind, 'unsupported', ARCHIVAL_RECORD_REQUIRED, base, 'nothing');
   if ('refused' in c) return refused(c.kind, c.refused, c.reason, base, 'nothing');
   if (
     (c.kind === 'kept_file' || c.kind === 'receipt_pdf' || c.kind === 'closing_receipt') &&
