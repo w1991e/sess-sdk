@@ -25,13 +25,14 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * A pin covers the hints as well as the schemas, though only the schemas are versioned. Renewed for
  * openWorldHint false, that mark alone: sess_read_agent (was befe89b1…), sess_read_run (9be769fd…),
  * sess_verify (22e3cfc2…, hosted 01645e41…), sess_receipts (e4e04fcf…), sess_export_receipts
- * (e82e74a9…).
+ * (e82e74a9…). Renewed again for one line of words (proposed): response_event_id's description in
+ * sess_publish (was 99e24246…) and sess_complete (was 35e3577a…), "the receipt-checked answer".
  */
 const PINS_14: Readonly<Record<string, string>> = {
   sess_request: 'c9c8723785b546113284da92b1028cbba014bb3a18c1a29f2e28f21abf68e713',
   sess_response: '9053845dfae37b4840c48270fc5dad75eb837179a16103171c7de5cbc4970893',
-  sess_publish: '99e2424690c7a4a68f76733a400d54d5fea5e7a12bae70c827bf1376246717f1',
-  sess_complete: '35e3577a3775eddf4ac28caebbfa5541c8f150e6fb7e73b2fbf380a71cb7ba42',
+  sess_publish: 'd080d3b8214e52b4ca8977ab88fbe47a19b25b175d814d13b0f9cba42c1125e3',
+  sess_complete: 'd756e2978d287bc63d00a7ad9e24b34a51fa1365133703b4fb1c66cd81d30933',
   sess_ask: '8e2fd6fe2ea4ba789827498ee76e54746a9026492ad123edc81017f4e2a9303b',
   sess_inbox: '2aa32e1b3926e29829cf7fee347160dd28e0e24388ca15371dfc7e8956c5446b',
   sess_read_link: 'e8a0558bb5a204f5c1f1f6e605dde9250522bb3112576f2bcdd4ae7b6031b82e',
@@ -109,12 +110,12 @@ describe('MCP server', () => {
     // Added (signed 24 December 2026): the check-only sentence follows the rule in the server
     // instructions only. sess_response's description does not carry it. Changed expectation (signed
     // 25 December 2026): its words change below, and it is within the upfront budget (4,085
-    // characters). Changed expectation (proposed): the receipt words bring it to 4,096, the budget
-    // exactly.
+    // characters). Changed expectation (proposed): "receipt-checked" (was "verified") brings it
+    // to 4,092.
     const checkOnly = 'If your user asked only to check on it, report what you see and call neither.';
     expect(client.getInstructions()).toContain(`${rule} ${checkOnly} `);
     expect(descriptionOf('sess_response')).not.toContain(checkOnly);
-    expect(descriptionOf('sess_response')).toHaveLength(4096);
+    expect(descriptionOf('sess_response')).toHaveLength(4092);
     expect(descriptionOf('sess_complete')).toMatch(/^Required once you are done with the person’s answer/);
     // What it does, said once (ruled on w1991e/sess-sdk#43).
     // Changed expectation (signed 25 December 2026): and what a confirmed completion does with this
@@ -191,25 +192,34 @@ describe('MCP server', () => {
           'Create a hosted Sess form for a person and return immediately',
       ),
     );
-    expect(description).toContain(
-      'Anyone holding it can answer. A receipt records what was shown and chosen, not who answered.',
-    );
+    // Changed expectation (proposed): the link rule stands between these two sentences.
+    expect(description).toContain('; anyone holding it can answer. If your owner sends the link, ');
+    expect(description).toContain(' A receipt records what was shown and chosen, not who answered.');
   });
 
-  it('gives one rule for a private link everywhere: the user forwards it to someone who is not here', async () => {
+  it('gives one rule for a private link everywhere: the owner sends it to someone who is not here', async () => {
     const { client } = await connect(new FakeSess());
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description!;
     const rule =
-      'The link is for the intended person only. Show it to them if they are in this private conversation. ' +
-      'If not, give it to your user and say who should receive it; your user forwards it privately to that person only. ' +
-      'Never open, answer or automatically send it.';
+      'If your owner sends the link, say who should receive it; it goes privately to that person only. ' +
+      'Never open, answer or automatically send that link.';
     expect(client.getInstructions()).toContain(
-      `it returns a private link at once. ${rule} Then call sess_response; `,
+      'it returns a private link at once. ' +
+        'Share that link only in this private conversation: with the intended person or, if they are not here, with your owner to send to them. ' +
+        `${rule} Then call sess_response; `,
     );
-    for (const name of ['sess_request', 'sess_ask']) expect(descriptionOf(name), name).toContain(rule);
+    expect(descriptionOf('sess_request')).toContain(
+      'Give the link only in this private conversation, to the intended person or, if they are not here, to your owner to send to them; ' +
+        `anyone holding it can answer. ${rule} `,
+    );
+    expect(descriptionOf('sess_ask')).toContain(
+      'give the link only to the intended person, or to your owner to send to them, then call sess_response. ' +
+        `Do not call it again for the same question. ${rule} `,
+    );
     expect(shareLinkLines('https://sess.example/h/x')).toBe(
-      `Show this link now: https://sess.example/h/x\n${rule} Then call sess_response.`,
+      'Show this link now, to the person it is for or to your owner to send: https://sess.example/h/x\n' +
+        `${rule}\nThen call sess_response.`,
     );
     // A group's link keeps its own words: everyone who should answer, never one person only.
     expect(descriptionOf('sess_ask')).toContain('Share that link with everyone who should answer;');
@@ -217,9 +227,9 @@ describe('MCP server', () => {
       'Share this link with everyone who should answer: https://sess.example/h/x\n' +
         'Each person gets their own page. Call sess_response to read their answers.',
     );
-    // The words this replaced kept the link from a user whose person is somewhere else.
+    // The words this replaced kept the link from an owner whose person is somewhere else.
     for (const text of [client.getInstructions()!, ...tools.map((t) => t.description!)])
-      expect(text).not.toMatch(/only (?:with|to) the intended person/);
+      expect(text).not.toMatch(/only (?:with|to) the intended person in this private conversation/);
   });
 
   const REWAIT =
@@ -657,6 +667,27 @@ describe('MCP server', () => {
       ) as T;
       const current = tool as Record<string, any>;
       const p = current.inputSchema.properties;
+      // Also at /14, one line of words (proposed): the event ID's description said "the verified
+      // answer". It is put back first, so sess_publish's and sess_complete's earlier pins hold and
+      // nothing else of them changed.
+      if (name === 'sess_publish' || name === 'sess_complete') {
+        expect(p.response_event_id.description).toBe(
+          'interaction.response.eventId from the receipt-checked answer.',
+        );
+        return {
+          ...current,
+          inputSchema: {
+            ...current.inputSchema,
+            properties: {
+              ...p,
+              response_event_id: {
+                ...p.response_event_id,
+                description: 'interaction.response.eventId from the verified answer.',
+              },
+            },
+          },
+        } as T;
+      }
       if (name === 'sess_verify')
         return {
           ...current,
@@ -1138,17 +1169,17 @@ describe('MCP server', () => {
     const PINNED: Readonly<Record<string, string>> = {
       // Renewed (proposed words, waiting on their signature): sess_request and sess_ask for the one
       // rule on who gets a private link (were 620e890d44283aa7… and 2f2343057d89e6e7…);
-      // sess_response for "receipt-checked" and for who can check a receipt (was ddee53bdbfb015fb…);
-      // sess_publish for "receipt-checked" (was e0a6e7e0e9e81899…).
-      sess_request: '0f0170e1269818f7b37af4783c260357dd35df333cdc8143e78ca1a1667a8165',
+      // sess_response and sess_publish for "receipt-checked" in place of "verified" (were
+      // ddee53bdbfb015fb… and e0a6e7e0e9e81899…).
+      sess_request: '73d5640bb678eeff464f54214b0ed9bf31e18bb91314f86ae9947888257f3e46',
       // Renewed: the copy kept for the next step, "marks none read", and the listing sentence removed
       // (signed 25 December 2026); was cb4d5b6db7786fb0….
-      sess_response: '5b8914dcde2ea5330d41fbdefc602140b227e68ee39ab66239a39d44ed3aa56c',
+      sess_response: 'd92018507b6a48fc147b9786acdbe14a7539bc5d178e1b61e4fa68d80d99588a',
       sess_publish: '3b67747a236f125b7f35f40f212d404c7fba50e7e4be08fad088d08425fa9245',
       // Renewed: what a confirmed completion drops and keeps (signed 25 December 2026); was
       // 215f665ce3691b91….
       sess_complete: '7fe87dc90c3778fd3a6686159848d4ddb9407634aef7a58eb92f5243b3933dee',
-      sess_ask: '88802b1bf3917a1cfc95a085789c067c8b2b1ef8992b02a745653f11bbc9fdfb',
+      sess_ask: '423af36357d8da34490a58a01097c0fccfaf763991c0e41dab31737c08f5e3b2',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
       // 2026); was 7bbb099a0d064258….
@@ -1219,13 +1250,13 @@ describe('MCP server', () => {
       });
       expect(result.isError).toBeFalsy();
       const text = (result.content as any)[0].text as string;
-      // Changed expectation (proposed): the second line says who the link is for and that the user
-      // forwards it to someone outside this conversation (was "Then call sess_response." alone).
+      // Changed expectation (proposed): the first line also names the owner, who sends the link to
+      // someone outside this conversation (was "Show the person this link now: "), and a line
+      // between the two says how, and what the agent never does.
       const head =
-        `Show this link now: ${fake.humanUrl}\n` +
-        'The link is for the intended person only. Show it to them if they are in this private conversation. ' +
-        'If not, give it to your user and say who should receive it; your user forwards it privately to that person only. ' +
-        'Never open, answer or automatically send it. Then call sess_response.';
+        `Show this link now, to the person it is for or to your owner to send: ${fake.humanUrl}\n` +
+        'If your owner sends the link, say who should receive it; it goes privately to that person only. ' +
+        'Never open, answer or automatically send that link.\nThen call sess_response.';
       expect(text.startsWith(`${head}\n\n`)).toBe(true);
       expect(JSON.parse(text.slice(head.length + 2))).toEqual(result.structuredContent);
       // The link is for the agent's result only; diagnostics still never carry it.

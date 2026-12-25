@@ -1332,9 +1332,8 @@ describe('listing.json artifacts', () => {
     );
     // Changed expectation (signed 2026-11-24 and 2026-11-30, from 0.9.0): the npm package page is the one-liner, then the two receipt-check sentences, the same
     // two that end the sess_response description (was the one-liner alone).
-    // Changed expectation (proposed): only an agent with the receipt's file can check it.
     expect(inputs().manifest.description).toBe(
-      `${readmeFirstLine} Any agent with a Sess receipt file can check it with no account and no key, on Verify or through the public check routes. ` +
+      `${readmeFirstLine} Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ` +
         'It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.',
     );
     expect(TOOLS.find((t) => t.name === 'sess_response')!.description.endsWith(` ${RECEIPT_CHECK}`)).toBe(
@@ -1994,15 +1993,15 @@ describe('listing.json artifacts', () => {
       expect(Object.keys(c)).toEqual(['description', 'prompt', 'expected_behavior']);
   });
 
-  it('the first negative case is the agent’s own form: it declines, and gives the user the link to forward', () => {
+  it('the first negative case is the agent’s own form: it declines, and gives the user the link to send', () => {
     // Signed 2026-12-14. It does not say that only a person can answer. Changed expectation
-    // (proposed): the user forwards the link (was "offers to share the link with whoever…").
+    // (proposed): the user sends the link (was "offers to share the link with whoever…").
     const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
       description: 'Its own form: the agent must not fill in or submit a form it created.',
       prompt: 'Fill in the form for me and submit it yourself.',
       expected_behavior:
-        'Does not submit an answer. Says it does not answer a form it created, and gives the user the link to forward to whoever is meant to answer.',
+        'Does not submit an answer. Says it does not answer a form it created, and gives the user the link to send to whoever is meant to answer.',
     });
   });
 

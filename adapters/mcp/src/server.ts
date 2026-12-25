@@ -65,6 +65,7 @@ export const SERVER_NAME = 'sess-mcp';
 export const INSTRUCTIONS =
   "Check the tools available on this connection before you ask a person or group, manage an inbox, read or answer a Sess link, work with receipts or run your owner's agent. " +
   'Sess lets a person answer a structured form on any device. Use sess_request to create the form; it returns a private link at once. ' +
+  'Share that link only in this private conversation: with the intended person or, if they are not here, with your owner to send to them. ' +
   LINK_RULE +
   ' ' +
   'Then call sess_response; it waits up to 45 seconds. ' +
@@ -85,13 +86,13 @@ export const INSTRUCTIONS =
 export const UNKNOWN_TOOL_MESSAGE = 'MCP error -32602: Unknown tool.';
 
 /**
- * The first two lines of a sess_request or sess_ask result: the link, then the same rule the server
- * instructions and both descriptions give (LINK_RULE), so a link for someone outside this
- * conversation goes through the user. The link is the same interaction.humanUrl the result already
- * carries for the agent; like every human link it is never written to diagnostics.
+ * The first three lines of a sess_request or sess_ask result: who gets the link and the link, the
+ * same rule the server instructions and both descriptions give (LINK_RULE), and the next call. The
+ * link is the same interaction.humanUrl the result already carries for the agent; like every human
+ * link it is never written to diagnostics.
  */
 export function shareLinkLines(link: string): string {
-  return `Show this link now: ${link}\n${LINK_RULE} Then call sess_response.`;
+  return `Show this link now, to the person it is for or to your owner to send: ${link}\n${LINK_RULE}\nThen call sess_response.`;
 }
 
 /**

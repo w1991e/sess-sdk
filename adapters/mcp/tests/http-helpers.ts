@@ -252,7 +252,7 @@ export function toolPayload(result: {
   const content = result.content as { type: string; text: string }[];
   const text = content[0]!.text;
   if (text.startsWith(`${NO_ANSWER_LINE}\n\n`)) return JSON.parse(text.slice(NO_ANSWER_LINE.length + 2));
-  if (!text.startsWith('Show this link now: ')) return JSON.parse(text);
+  if (!text.startsWith('Show this link now, ')) return JSON.parse(text);
   const link = (result.structuredContent as any)?.interaction?.humanUrl as string;
   const lines = `${shareLinkLines(link)}\n\n`;
   if (!text.startsWith(lines)) throw new Error('share lines do not name the result link');

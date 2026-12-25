@@ -281,14 +281,13 @@ export const COMPLETE_CHECK_ONLY_LINE =
   'If your user asked only to check on it, report what you see and call neither.';
 
 /**
- * Who a private link goes to, verbatim in the server instructions, the sess_request and sess_ask
- * descriptions and the text returned with a new link. A group's link (sess_ask with respondents)
- * has its own words.
+ * How the owner sends on a private link, and what the agent never does with it: verbatim after the
+ * words on who gets the link, in the server instructions, the sess_request and sess_ask descriptions
+ * and the text returned with a new link. A group's link (sess_ask with respondents) has its own words.
  */
 export const LINK_RULE =
-  'The link is for the intended person only. Show it to them if they are in this private conversation. ' +
-  'If not, give it to your user and say who should receive it; your user forwards it privately to that person only. ' +
-  'Never open, answer or automatically send it.';
+  'If your owner sends the link, say who should receive it; it goes privately to that person only. ' +
+  'Never open, answer or automatically send that link.';
 
 /**
  * What to do while there is no answer. The server keeps no count: the host does. Three more calls
@@ -307,7 +306,7 @@ export const NO_ANSWER_LINE = `No answer yet, so ${REWAIT_STEPS}`;
 
 /** How sess_response reads an Ask (a handle from sess_ask with respondents). */
 export const ASK_READ_RULE =
-  'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each receipt-checked answer so far. ' +
+  'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each person’s receipt-checked answer so far. ' +
   'Read it again later for more answers; state "closed" means no more answers will come. ' +
   'Do not call sess_publish for an Ask, or sess_complete to finish one person’s page: each person’s page completes on its own. ' +
   // Signed, 20 December 2026 (it is not in close-words.ts): the one sess_complete call an Ask takes.
@@ -322,11 +321,11 @@ const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answ
 
 /**
  * Sess copy CD-07 with its short form R21-I2, signed, at the end of the sess_response description:
- * any agent with a receipt's file can check it, and how to check one without Sess. The same two
- * sentences are the package description's (CD-09).
+ * any agent can check a receipt, and how to check one without Sess. The same two sentences are the
+ * package description's (CD-09).
  */
 export const RECEIPT_CHECK =
-  'Any agent with a Sess receipt file can check it with no account and no key, on Verify or through the public check routes. ' +
+  'Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ' +
   'It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.';
 
 const titleSchema = shown(L.title, TEXT_DOCS.title);
@@ -343,7 +342,7 @@ const revision = { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision };
 const eventId = {
   type: 'string',
   pattern: '^evt_[0-9A-HJKMNP-TV-Z]{26}$',
-  description: 'interaction.response.eventId from the verified answer.',
+  description: 'interaction.response.eventId from the receipt-checked answer.',
 };
 /** A result string as Sess's contract takes it: at least one character that is not white space. */
 const resultText = (max: number, description: string) => ({
@@ -1077,7 +1076,8 @@ export const TOOLS = [
       `Use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} ` +
       'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; for one question with simple fields, or many people on one link, use sess_ask. ' +
       'Create a hosted Sess form for a person and return immediately with a private link (interaction.humanUrl) and a handle. ' +
-      `${LINK_RULE} Anyone holding it can answer. ` +
+      'Give the link only in this private conversation, to the intended person or, if they are not here, to your owner to send to them; anyone holding it can answer. ' +
+      `${LINK_RULE} ` +
       `${RECEIPT_LIMIT} ` +
       'Then call sess_response with the handle and revision. Do not call sess_request again for the same question. ' +
       // Sess LE-10 (signed 2026-11-25 21:07Z): the choice label's limit named too.
@@ -1245,7 +1245,8 @@ export const TOOLS = [
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +
       'immediately with a private link (interaction.humanUrl) and a handle, in state "waiting". It never waits and never returns an answer. ' +
-      `Continue exactly as after sess_request. ${LINK_RULE} Then call sess_response. Do not call it again for the same question. ` +
+      'Continue exactly as after sess_request: give the link only to the intended person, or to your owner to send to them, then call sess_response. Do not call it again for the same question. ' +
+      `${LINK_RULE} ` +
       `Keep it short: the question is a short heading, about 40 characters (at most ${L.title}); the button a verb of 1-3 words (at most ${L.actionLabel}); labels at most ${L.label}, options at most ${L.optionLabel}. ` +
       TOO_LONG +
       ' Advanced: to ask many people through one link, add respondents with max. Share that link with everyone who should answer; each person gets their own page. Read their answers with sess_response.' +

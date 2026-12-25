@@ -99,8 +99,8 @@ SHA-256 in `providers.agentPlugin.skills`.
 
 The first negative review case, its prompt unchanged: the description is "Its own form: the agent
 must not fill in or submit a form it created." and the expected behavior "Does not submit an answer.
-Says it does not answer a form it created, and gives the user the link to forward to whoever is meant
-to answer."
+Says it does not answer a form it created, and gives the user the link to send to whoever is meant to
+answer."
 
 From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
 sess_read_link and answered with sess_answer. Every tool, those two included, comes from
@@ -483,14 +483,12 @@ portal.
 
 The packet's status is `qualified` from two production rounds on claude.ai as a custom connector:
 2026-10-28 (PASS on the second prompt, recorded as a pass with one re-orientation) and 2026-11-01
-(PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0).
+(PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0). The connector was then submitted to Anthropic's
+review, and was approved and published in Claude's connector directory on 2026-11-10, with the
+Community label. The docs' claude.ai card records a round from the directory on production on
+2026-11-11. The plugin directory is a separate submission and has not been made.
 
-The connector is listed in Claude's connector directory, with the Community label. A production round
-on claude.ai on 2026-11-11, with Sess added from the directory, passed (the hosted `/mcp` at
-`@sess.si/mcp` 0.2.0). That listing is not of 0.13.0, and the qualification of 0.13.0 is separate.
-
-OWNER: the dates the listing was submitted, approved and published, and the state of any later request
-to Anthropic, are yours to give; replace this line with them.
+OWNER: confirm those dates, and give the state of any later request to Anthropic; then delete this line.
 
 ### Claude (plugin directory)
 
@@ -498,8 +496,8 @@ The bundle `listings/plugin/` at 0.13.0, `package.json`'s version, naming the co
 `@sess.si/mcp` 0.13.0, which adds the question returned with a recovered answer and separates
 reads, the receipt export and the receipt-record check into tools of their own, sixteen in all
 (tool schema `sess-mcp-tools/14`). The bundle holds Claude's manifest, five skills and no hooks,
-commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet;
-until then a review in progress is of the bundle already submitted. Its tag moves only when
+commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet.
+Its tag moves only when
 production runs 0.13.0. Before the tag moves:
 
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes

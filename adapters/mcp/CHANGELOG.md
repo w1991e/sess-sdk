@@ -102,12 +102,12 @@ release depends on `@sess.si/sdk` 0.12.1.
   for the next step. `sess_complete`'s says what a confirmed completion does with that copy: the
   answer's contents are dropped, and which action was chosen is kept.
 - When the intended person is not in the conversation, the agent now gives the private link to its
-  user and says who should receive it, and the user forwards it privately to that person only. The
+  owner and says who should receive it, and the owner sends it privately to that person only. The
   agent never opens, answers or automatically sends that link. The server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the text returned with a new link say this. A
   group's link is shared as before.
-- Words only: the descriptions, this README and two error messages now say "receipt-checked answer"
-  where they said "verified answer", and that an agent needs a receipt's file to check it.
+- Words only: the tool words, this README and two error messages now say "receipt-checked answer"
+  where they said "verified answer".
 
 ## 0.12.1
 

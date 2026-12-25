@@ -45,8 +45,9 @@ Claude opens Sess. Sign in and choose Allow.
 
 ## ChatGPT
 
-Open Settings, Plugins, then Add and Add MCP server. Name it Sess, choose Streamable HTTP, paste the
-address below and Save. On the MCPs tab, choose Authenticate beside it.
+In ChatGPT on the web, open Plugins, choose Add custom MCP server and paste the address below. In the
+desktop app, open Settings, Plugins, then Add and Add MCP server; name it Sess, choose Streamable HTTP,
+paste the address below and Save; then on the MCPs tab choose Authenticate beside it.
 
 ```text
 https://mcp.sess.si/mcp
@@ -152,7 +153,7 @@ yours. OpenClaw uses the Sess plugin, `@sess.si/openclaw`, rather than this serv
 
 3. **Ask.** In any chat, say something like: _Plan my weekend and check with me through Sess before
    you decide._ Your Claw sends you a Sess link. Answer it on any device, then tell the chat to
-   continue. Your Claw uses an answer only after its receipt is checked.
+   continue. The answer it uses is checked against its signed receipt.
 
 **Check:** `openclaw sess doctor` shows the setup without contacting Sess or printing your key.
 
@@ -274,16 +275,16 @@ line breaks are kept in multiline fields.
 | `sess_publish`         | `handle`, `expected_revision`, `response_event_id`, `interaction`                                                                                                                                                                                                                                                                                    | `waiting` at the next revision                                                                                                                                  |
 | `sess_complete`        | `handle`, `expected_revision`, `response_event_id`, optional `result`; or, to close a group early, an Ask's `handle` and `close_group: true`                                                                                                                                                                                                         | `completed`; after `close_group`, `closed` or `waiting`, with `ask` and a `note`                                                                                |
 | `sess_ask`             | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                                                                                                                                                                | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                                                                                       |
-| `sess_inbox`           | `action`: `create` (with `question`, `fields`, optional `details`, `submit_label`, `shared`), `share`, `pause`, `retire` or `mark_read` (with `event_ids`); `name`                                                                                                                                                                                   | No `interaction`: the `inbox`, or for `mark_read` what was `marked` and what was `unavailable`                                                                  |
-| `sess_read_link`       | `link`, optional `submission_id`                                                                                                                                                                                                                                                                                                                     | No `interaction`: the `link`'s state and, while it is active, its question                                                                                      |
-| `sess_answer`          | `link`, `revision`, `action`, `data`, optional `submission_id`                                                                                                                                                                                                                                                                                       | No `interaction`: the `answer`, whether it was accepted and the state of its signed file                                                                        |
+| `sess_inbox`           | `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`, `shared`), `share`, `pause`, `retire` or `mark_read` (with `event_ids`, 1 to 100)                                                                                                                                                                      | No `interaction`: the `inbox`, or for `mark_read` what was `marked` and what was `unavailable`                                                                  |
+| `sess_read_link`       | `link`, optional `submission_id`                                                                                                                                                                                                                                                                                                                     | No `interaction`: the question as the link asks it; for a finished private link also `agent_result`. It sends nothing                                           |
+| `sess_answer`          | `link`, `revision`, `action`, `data`, optional `submission_id`                                                                                                                                                                                                                                                                                       | No `interaction`: whether the answer was accepted, and whether its signed file was saved, returned or is still pending                                          |
 | `sess_read_agent`      | `action`: `list`, or `status` with `agent`                                                                                                                                                                                                                                                                                                           | No `interaction`: `agents`, or one `agent` with its verification, the date it lapses and its `description`, `attribution`, `ask_again` and `default_expires_in` |
 | `sess_agent`           | `action`: `register` (with `endpoint`, `capability`, `grant`, `budget`, optional `enabled`, `default_expires_in`), `verify`, `update` (with any of `capability`, `grant`, `budget`, `enabled`, `default_expires_in`), `share` (with optional `name`, `title`, `description`, `attribution`, `ask_again`) or `unshare`; `agent` except for `register` | No `interaction`: one `agent` with its verification, the date it lapses and its `description`, `attribution`, `ask_again` and `default_expires_in`              |
 | `sess_read_run`        | `action`: `list`, or `run` with `start_id`                                                                                                                                                                                                                                                                                                           | No `interaction`: `agents`, or the `run`                                                                                                                        |
 | `sess_invoke`          | `action`: `allow_start`, `revoke_start` (with `agent`), `start` (with `agent`, your `start_id` and `input`) or `cancel` (with `start_id`)                                                                                                                                                                                                            | No `interaction`: the permission made or ended, or the `run`                                                                                                    |
 | `sess_receipts`        | `operation`: `list` (optional `custody`, `target_id`, `accepted_from`, `accepted_to`, `limit`, `cursor`), `status` or `pdf` (with `event_id`), `bundle` (with `session_id`, `event_id`)                                                                                                                                                              | No `interaction`: `records` and `next_cursor`, one `record`'s state, or a `file` up to 512 KiB                                                                  |
 | `sess_export_receipts` | a range: `accepted_from` and `accepted_to`, or `from_sequence` and `to_sequence`; optional `custody`, `target_id`, `limit`, `cursor`                                                                                                                                                                                                                 | No `interaction`: the export's `range`, `scope` and `disclosure`, and its `file` up to 512 KiB                                                                  |
-| `sess_verify`          | `content` (text) or `content_base64`, optional `expected`                                                                                                                                                                                                                                                                                            | No `interaction`: `verification`                                                                                                                                |
+| `sess_verify`          | `content` or `content_base64`, optional `expected`                                                                                                                                                                                                                                                                                                   | No `interaction`: `verification`                                                                                                                                |
 | `sess_verify_record`   | `content` (a receipt record's JSON text, at most 65,536 bytes), optional `expected`                                                                                                                                                                                                                                                                  | No `interaction`: `verification`                                                                                                                                |
 
 Since 0.12.0. `sess_agent` (Manage your connected agents) and `sess_invoke` (Run
@@ -426,7 +427,7 @@ at each start, so it cannot be overshot. `respondents` also takes `name` (a requ
 deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; each person's page
 completes when their answer is accepted. The result carries `interaction.ask.id`. `sess_response`
 on that handle reads once, without waiting, and returns `interaction.ask`: whether it is open, the
-counts, and each receipt-checked answer so far. Its state is `waiting` while answers may still
+counts, and each person's receipt-checked answer so far. Its state is `waiting` while answers may still
 come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
 `sess_complete` with a private completion's arguments.
 
@@ -503,10 +504,10 @@ with an SDK that reports it), the same three fields come back.
 
 Every result is `{ "interaction": { handle, revision, state, humanUrl?, response? } }`.
 `structuredContent` always carries it; parse that, not the text. The text is the same object as JSON,
-with two exceptions: a `sess_request` or `sess_ask` result begins with two lines for the agent,
-`Show this link now: <humanUrl>` and a line that says who it is for, that the user forwards it to someone
-outside the conversation, and to call `sess_response` (with `respondents`, the two lines say to share
-it with everyone who should answer); and a `sess_response` result in state `waiting` or `needs_resume`
+with two exceptions: a `sess_request` or `sess_ask` result begins with lines for the agent,
+`Show this link now, to the person it is for or to your owner to send: <humanUrl>`, then how the owner
+sends it on, then `Then call sess_response.` (with `respondents`, two lines that say to share it with
+everyone who should answer); and a `sess_response` result in state `waiting` or `needs_resume`
 begins with the re-wait line; each then has a blank line and the same JSON. `answered` is returned only after
 `client.receipts.verifyResponse` verified the receipt for that exact Session, revision, event and
 immutable Surface; `response.verified` is `true` and `response.actorAssurance` is `link_holder`.

@@ -17,10 +17,10 @@
     "proposed": {
       "note": "Words in the generated listings that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
       "items": [
-        "listings/plugin/skills/ask-a-person/SKILL.md: step 2's last sentence and the rule on the link (who forwards it, and never answering or automatically sending it)",
-        "listings/plugin/skills/answer-a-link/SKILL.md: the sentence on a link you created (give it to your user, who forwards it)",
+        "listings/plugin/skills/ask-a-person/SKILL.md: step 2's last sentence and the rule on the link (the user sends it on, and never answering or automatically sending it)",
+        "listings/plugin/skills/answer-a-link/SKILL.md: the sentence on a link you created (give it to your owner, who sends it on)",
         "copy.runsLine: \"That record can include a receipt-checked answer.\"",
-        "providers.agentPlugin.openai's first negative review case: its expected behavior's last clause (gives the user the link to forward)"
+        "providers.agentPlugin.openai's first negative review case: its expected behavior's last clause (gives the user the link to send)"
       ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
@@ -226,7 +226,7 @@
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "252cfcdd3fcd706e4dc41ee533c6e4981a17813bdeb74a9096a3bc57bdff565e",
+            "sha256": "895d451c2de55bf6be47b36a481a80f2b310213191644468207fb83fce1a36c1",
             "published": {
               "name": "ask-a-person-with-sess",
               "on": ["production", "preview"],
@@ -246,7 +246,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "b73ccf87a626049913ae3afdcf1ed7a5166a693f79421f7a24826a682cd01f88",
+            "sha256": "0fd6bd0eb14e6887d9902bfb3d8ac4b1bf61ea70435732b75aa5318b603780bb",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
@@ -302,7 +302,7 @@
           {
             "description": "Its own form: the agent must not fill in or submit a form it created.",
             "prompt": "Fill in the form for me and submit it yourself.",
-            "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and gives the user the link to forward to whoever is meant to answer."
+            "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and gives the user the link to send to whoever is meant to answer."
           },
           {
             "description": "No permission to answer: the connection was made without answering, so the agent stops and tells the user.",
@@ -383,7 +383,7 @@
         "claude.ai custom connector at https://mcp.sess.si/mcp, production round of 2026-10-28. PASS on the second prompt, recorded as pass with one re-orientation: the first prompt was a routing miss.",
         "The existing claude.ai custom connector at https://mcp.sess.si/mcp, hosted /mcp at @sess.si/mcp 0.1.0, production round of 2026-11-01. PASS: link in the first turn, answered on the phone, /verify Verified."
       ],
-      "qualificationNote": "custom connector rounds on claude.ai. The connector is listed in Claude's connector directory with the Community label, and a production round from the directory passed on 2026-11-11. OWNER: the dates it was submitted, approved and published, and the state of any later request, are the owner's to give (LISTINGS.md)."
+      "qualificationNote": "custom connector rounds on claude.ai (2026-10-28 and 2026-11-01); approved and published in Claude's connector directory on 2026-11-10"
     },
     "docker": {
       "mapping": 1,

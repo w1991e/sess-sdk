@@ -767,7 +767,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     const one = await call(mcp, 'sess_ask', QUESTION);
     expect(one.structuredContent.interaction).toMatchObject({ state: 'waiting', revision: 1 });
     expect(one.structuredContent.interaction.ask).toBeUndefined();
-    expect(one.content[0]!.text.startsWith('Show this link now: ')).toBe(true);
+    expect(one.content[0]!.text.startsWith('Show this link now, to the person it is for')).toBe(true);
   });
 });
 
