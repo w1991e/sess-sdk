@@ -63,9 +63,12 @@ export const ANSWER_DESCRIPTION = [
   A4_RULES.join('\n'),
 ].join('\n\n');
 
-/** Signed 24 December 2026 (the split; the reading sentences moved from sess_answer's). sess_read_link's description. */
+/**
+ * Signed 24 December 2026 (the split; the reading sentences moved from sess_answer's), its first
+ * paragraph 25 December 2026. sess_read_link's description.
+ */
 export const READ_LINK_DESCRIPTION = [
-  'Reads a Sess link when your owner asks, and changes nothing: it sends no answer and starts nothing.',
+  'Reads a Sess link when your owner asks. It sends no answer and starts nothing. This server keeps its own record of the read, for this connection.',
   "Never open a link you created. It returns the link's state and revision and, while the question is active, the question with its actions and fields. If your owner asked only what it says, tell them and stop.",
   'To answer, use sess_answer on this same connection with the revision you read, and only when the rules below allow.',
   QUOTED_AS_DATA,

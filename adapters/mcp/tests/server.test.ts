@@ -107,16 +107,19 @@ describe('MCP server', () => {
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
     // Added (signed 24 December 2026): the check-only sentence follows the rule in the server
-    // instructions only. sess_response's description stays as it was (its pin below, 4,085
-    // characters, within the upfront budget).
+    // instructions only. sess_response's description does not carry it. Changed expectation (signed
+    // 25 December 2026): its words change below, and it is 4,085 characters as before, within the
+    // upfront budget.
     const checkOnly = 'If your user asked only to check on it, report what you see and call neither.';
     expect(client.getInstructions()).toContain(`${rule} ${checkOnly} `);
     expect(descriptionOf('sess_response')).not.toContain(checkOnly);
     expect(descriptionOf('sess_response')).toHaveLength(4085);
     expect(descriptionOf('sess_complete')).toMatch(/^Required once you are done with the person’s answer/);
     // What it does, said once (ruled on w1991e/sess-sdk#43).
+    // Changed expectation (signed 25 December 2026): and what a confirmed completion does with this
+    // server's own copy.
     expect(descriptionOf('sess_complete')).toContain(
-      'It closes the page to new answers and does not delete what was given. Call it after you have checked the answer and confirm the completed state.',
+      "It closes the page to new answers and does not delete what was given. Once the completion is confirmed, this server drops the answer's contents and keeps which action was chosen. Call it after you have checked the answer and confirm the completed state.",
     );
     expect(descriptionOf('sess_complete')).not.toContain('Close the interaction');
     // The earlier optional wording is gone.
@@ -1107,16 +1110,24 @@ describe('MCP server', () => {
     // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
       sess_request: '620e890d44283aa7a6773582c1ce50f0fcefdb9fd2987fd3314255078af058a4',
-      sess_response: 'cb4d5b6db7786fb0da6892377b9af3f8a547750f5c9f6b0cff552e4af22b1a98',
+      // Renewed: the copy kept for the next step, "marks none read", and the listing sentence removed
+      // (signed 25 December 2026); was cb4d5b6db7786fb0….
+      sess_response: 'ddee53bdbfb015fbe7884dacae8eaada90b1632fde76381f1b0050451fa9c340',
       sess_publish: 'e0a6e7e0e9e818990aedb739325ac61fae9b83d8dfca6d8e3ac2bc3daff4cfc6',
-      sess_complete: '215f665ce3691b91b4c18d77e6521fd4077212be2de9943935a1ba0ad5406624',
+      // Renewed: what a confirmed completion drops and keeps (signed 25 December 2026); was
+      // 215f665ce3691b91….
+      sess_complete: '7fe87dc90c3778fd3a6686159848d4ddb9407634aef7a58eb92f5243b3933dee',
       sess_ask: '2f2343057d89e6e7c29077f752491e7d07531280f7d2a5541132c276e03acadf',
       sess_inbox: 'fd70a2ebbb817115d1383ce55419534f53b06d59059c47daf532b0b35e6d824d',
-      sess_read_link: '7bbb099a0d064258d7cc5c873bb61ff2ed841724e6c240175fb1dd571e66dbc6',
+      // Renewed for its first paragraph, which names this server's own record (signed 25 December
+      // 2026); was 7bbb099a0d064258….
+      sess_read_link: '0e8e2b3d40400e8ce39d47bb9b7d4616e8491ebbc5b007bc837f38a9e3cd0838',
       sess_answer: 'd540bd20731379b03c3e50674d3bf949c02d7e4ea73a44ab3eb9224b3008aade',
       sess_read_agent: '041f0de86a7088fc5c729650661df57fac89d06f3e9da6fe3b65a9d068999c5b',
       sess_agent: '55d6a1d64e99cc92605cc1779425238f12f9dcd878cc702ef5b475b3de0584a0',
-      sess_read_run: '04e0619db9d0ce7408a8fa9d3b202fa222e2fc58a13bbb53d50609f0958a81d9',
+      // Renewed for its first paragraph, which names this server's own record (signed 25 December
+      // 2026); was 04e0619db9d0ce74….
+      sess_read_run: '5aa7f33fbac3eedd0bfd9a873f97abaaa1ac1df934ac075dcdb17752e567a997',
       sess_invoke: '93bac54774bcfb5c72223196887a566398bcc64fea16f4de7127b59d81e27f13',
       // Changed expectation (sess-mcp-tools/14; PROPOSED words, waiting on their signature):
       // sess_verify's first sentence and its fetch statement (no record, pointing to

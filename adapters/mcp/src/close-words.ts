@@ -21,6 +21,8 @@ export const COMPLETE_TITLE = 'Finish an exchange or close a group';
 export const COMPLETE_PRIVATE_DESCRIPTION =
   'Required once you are done with the person’s answer: until you call it, their page keeps waiting for your next step. ' +
   'It closes the page to new answers and does not delete what was given. ' +
+  // Signed 25 December 2026.
+  "Once the completion is confirmed, this server drops the answer's contents and keeps which action was chosen. " +
   'Call it after you have checked the answer and confirm the completed state. ' +
   'If the outcome is unknown, repeat the identical call.';
 

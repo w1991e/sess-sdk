@@ -40,6 +40,8 @@ tools.
   own agents and receipts, on the runs this connection started, or on a file it is given, which
   `sess_verify` checks against the trusted issuer's published keys. What they do and return is
   unchanged. The other eleven tools stay open-world.
+- The descriptions of `sess_read_link` and `sess_read_run` now say what the connector keeps when it
+  reads: its own record of a link it read, and its own record of a run.
 - `sess_agent` now refuses, before anything is sent, these values in a `register`, `update` or
   `share`, which Sess would refuse: no origins, the same origin twice or more than 8; a grant
   lifetime under 60 or over 86,400 seconds; more than 100 runs at once or 100,000 a day; a
@@ -63,6 +65,9 @@ tools.
 - `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
   widget; it is for answering on a phone or another device, where an in-chat question cannot reach
   the person, or when they say "use Sess".
+- `sess_response`'s description now says that the connector keeps a copy of a verified answer for
+  the next step. `sess_complete`'s says what a confirmed completion does with that copy: the
+  answer's contents are dropped, and which action was chosen is kept.
 
 ## 0.13.0
 
@@ -84,8 +89,9 @@ This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
   returned, `response_unavailable` says why: `not_available` (Sess did not return the exchange or
   no longer lists the answer), `unreadable_now`, `not_representable`, or `not_verified` (the answer
   Sess returned differs from the one the exchange completed with, or its receipt did not pass the
-  check again or could not be checked here). Nothing changes in any of these cases. The connector
-  still keeps no answer data once an exchange is completed.
+  check again or could not be checked here). Nothing changes in any of these cases. Once an
+  exchange is completed, the connector still keeps none of the answer's contents; it keeps which
+  action was chosen, as before.
 - Every request this adds is a read. Nothing is published, completed or answered again.
 - Words only; no tool's behaviour changes. `sess_invoke`'s description, this README and the
   connect-and-run-an-agent skill now say that repeating an uncertain `start` returns the same run

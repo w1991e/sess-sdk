@@ -339,7 +339,7 @@ taken, so a new inbox needs another available name) or `mark_read` (with `event_
 `unavailable`. `sess_response` reads one instead of a handle: `inbox` with its name (optional `view`
 `unread` or `all`, and `cursor`) returns one page of `answers`, each verified before it is released;
 `list_inboxes` returns the workspace's `inboxes`; `check_names` (1 to 5 names) says whether each is
-free and claims nothing. Reading marks nothing. It needs `@sess.si/sdk` 0.10.0 or later. A hosted
+free and claims nothing. Reading marks no answer read. It needs `@sess.si/sdk` 0.10.0 or later. A hosted
 connection lists `sess_inbox` and these `sess_response` fields only with `sess:inboxes`; without it,
 a call to either is refused with `NOT_ALLOWED` before anything is read or sent.
 
@@ -614,9 +614,9 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). `blocked` and `create_unknown`
   records need owner review; the server never leaves those states on its own (see below). If a
   confirmed create cannot be saved, `CREATED_NOT_SAVED` says not to repeat the request.
-  After completion the link
-  and answer data are removed from this server's own local record; that clears its copy only, and
-  the hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per
+  After a confirmed completion the link and the answer's contents are removed from this server's
+  own local record; which action was chosen stays. This clears the server's own copy only: the
+  hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per
   profile.
 - **No wake-up.** A wait is one bounded read of at most 45 seconds. The host is told to call again up
   to three times, then stop. The server cannot wake an agent after its turn ends; the person says

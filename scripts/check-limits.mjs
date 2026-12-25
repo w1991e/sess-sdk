@@ -9,7 +9,13 @@
 import { readFile } from 'node:fs/promises';
 import { deriveLimits } from './surface-limits.mjs';
 
-const L = deriveLimits(JSON.parse(await readFile('contract/openapi.json', 'utf8')));
+const contract = JSON.parse(await readFile('contract/openapi.json', 'utf8'));
+/** The most a receipt record may be, in bytes: not a Surface text limit, but the contract's own. */
+const recordBytes = /\bA receipt record is at most ([\d,]+) bytes\b/.exec(
+  contract.components?.schemas?.ArchivalEnvelope?.description ?? '',
+);
+if (!recordBytes) throw new Error('contract: the receipt record (ArchivalEnvelope) names no size limit');
+const L = { ...deriveLimits(contract), receiptRecordBytes: Number(recordBytes[1].replace(/,/g, '')) };
 const n = (v) => v.toLocaleString('en-US');
 const S = String.raw;
 
@@ -110,6 +116,9 @@ const FILES = {
         ['fieldLabel', 'fieldLabel'],
       ],
       [S`"limit": (\d+),\s+"length": 52`, ['fieldLabel']],
+      // sess_verify_record's `content`: in the tool table, and in its own paragraph.
+      [S`\(a receipt record's JSON text, at most ([\d,]+) bytes\)`, ['receiptRecordBytes']],
+      [S`give its JSON text as \`content\` \(at most ([\d,]+) bytes;`, ['receiptRecordBytes']],
     ],
     other: [S`at most 45 seconds`, S`at most once per`],
   },
@@ -331,8 +340,26 @@ const CONSTANTS = {
   },
 };
 
+/** Limit constants that stand alone: each file's `export const NAME = <number>;`. */
+const NUMBERS = {
+  'adapters/mcp/src/verify-words.ts': { VERIFY_RECORD_MAX_BYTES: 'receiptRecordBytes' },
+};
+
 const problems = [];
 let checked = 0;
+for (const [file, names] of Object.entries(NUMBERS)) {
+  const text = await readFile(file, 'utf8');
+  for (const [name, key] of Object.entries(names)) {
+    const m = new RegExp(S`^export const ${name} = ([\d_]+);$`, 'm').exec(text);
+    if (!m) {
+      problems.push(`${file}: no "export const ${name} = <number>;"`);
+      continue;
+    }
+    checked++;
+    if (Number(m[1].replace(/_/g, '')) !== L[key])
+      problems.push(`${file}: ${name} is ${m[1]}, the contract says ${n(L[key])}`);
+  }
+}
 for (const [file, { name, map, not }] of Object.entries(CONSTANTS)) {
   const text = await readFile(file, 'utf8');
   const start = new RegExp(S`\bconst ${name} = Object\.freeze\(\{`).exec(text);
@@ -422,5 +449,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `Limits verified: ${checked} constants and mentions in ${new Set([...Object.keys(CONSTANTS), ...Object.keys(FILES), ...Object.keys(SOURCES)]).size} files equal the contract (title ${L.title}, description ${L.description}, field label ${L.fieldLabel}, option ${L.optionLabel}, button ${L.actionLabel}).`,
+  `Limits verified: ${checked} constants and mentions in ${new Set([...Object.keys(NUMBERS), ...Object.keys(CONSTANTS), ...Object.keys(FILES), ...Object.keys(SOURCES)]).size} files equal the contract (title ${L.title}, description ${L.description}, field label ${L.fieldLabel}, option ${L.optionLabel}, button ${L.actionLabel}).`,
 );

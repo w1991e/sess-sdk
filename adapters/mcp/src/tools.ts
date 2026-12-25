@@ -879,7 +879,7 @@ const askFieldsSchema = {
  * They come before CD-07, which stays last.
  */
 export const INBOX_READ_RULE =
-  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks nothing; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
+  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks none read; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
   "Pass list_inboxes to see this workspace's inboxes. " +
   'Before create, pass check_names with up to five names and offer the person one that is free. ' +
   'Never guess an address: use one the person gave you or one Sess returned, character for character.';
@@ -1096,6 +1096,8 @@ export const TOOLS = [
     description:
       'Wait a bounded time (default and maximum 45 s; wait_ms 0 reads once) for the answer to exactly this revision. ' +
       'state "answered" means the answer passed full Sess receipt verification. ' +
+      // Signed 25 December 2026.
+      'This server keeps a copy of it for your next step. ' +
       'state "expired" means the link closed with no answer: it is final; create a new form if you still need one. ' +
       `${REWAIT_RULE} ` +
       `${COMPLETE_RULE} ` +

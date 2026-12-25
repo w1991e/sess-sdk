@@ -101,3 +101,32 @@ test('a listed mention the text no longer holds fails', async () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /src\/types\.ts: no mention matches \/What one line is: at most/);
 });
+
+test("the receipt record's size: a wrong number in either README line fails", async () => {
+  for (const [from, to] of [
+    [
+      "(a receipt record's JSON text, at most 65,536 bytes)",
+      "(a receipt record's JSON text, at most 65,537 bytes)",
+    ],
+    ['as `content` (at most 65,536 bytes;', 'as `content` (at most 65,537 bytes;'],
+  ]) {
+    const r = run(await copy('adapters/mcp/README.md', (t) => t.replace(from, to)));
+    assert.equal(r.status, 1);
+    assert.match(
+      r.stderr,
+      /adapters\/mcp\/README\.md: says 65,537 for receiptRecordBytes, the contract says 65,536/,
+    );
+  }
+});
+
+test("the receipt record's size: a wrong constant in the connector fails", async () => {
+  const dir = await copy('adapters/mcp/src/verify-words.ts', (t) =>
+    t.replace('VERIFY_RECORD_MAX_BYTES = 65_536;', 'VERIFY_RECORD_MAX_BYTES = 65_537;'),
+  );
+  const r = run(dir);
+  assert.equal(r.status, 1);
+  assert.match(
+    r.stderr,
+    /adapters\/mcp\/src\/verify-words\.ts: VERIFY_RECORD_MAX_BYTES is 65_537, the contract says 65,536/,
+  );
+});

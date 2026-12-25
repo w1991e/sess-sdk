@@ -8,14 +8,16 @@
 // the read of the item the person chose is current; the list never chooses for the person, and
 // nothing is read, sent or changed by listing.
 
-/** Signed. sess_response's description sentences for the selector (before the receipt check). */
+/**
+ * Signed; its last sentence, "Listing reads nothing from Sess and changes nothing.", removed as signed
+ * 25 December 2026. sess_response's description sentences for the selector (before the receipt check).
+ */
 export const RECENT_RULE =
   'To find an exchange or a group question from an earlier conversation, pass recent: true and leave out handle and revision. ' +
   "You get the ones made through this connection, newest first, ten at a time: each one's handle, kind, when it was created, its revision, and cached_state, what this server last saw at cached_at. " +
   'cached_state is not current: never tell the person something was answered or is still open from the list alone. ' +
   'Show the person the list and ask which one they mean; then call sess_response with that handle and revision, which reads its current state. ' +
-  'Never read every item to find one: each read can count toward the plan. ' +
-  'Listing reads nothing from Sess and changes nothing.';
+  'Never read every item to find one: each read can count toward the plan.';
 
 /** Signed. The `recent` argument's line. */
 export const RECENT_ARGUMENT =
