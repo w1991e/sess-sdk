@@ -63,6 +63,13 @@ export class ReceiptKeyCache {
   #keys?: ReceiptKeySet;
   #loadedAt = 0;
   #attemptedAt = -Infinity;
+  /**
+   * Each refresh attempt's identity, counted up where an attempt starts. It depends on no clock,
+   * so two attempts are never mistaken for one, whatever the clock reads.
+   */
+  #attempt = 0;
+  /** The attempt whose outcome (the keys, or `#lastFailure`) was recorded last; 0 for none. */
+  #settledAttempt = 0;
   #lastFailure?: unknown;
   #flight?: Flight;
 
@@ -139,13 +146,14 @@ export class ReceiptKeyCache {
     maxRetries?: number;
   }): Promise<ReceiptKeySet> {
     const waitedOn = this.#attemptedAt;
+    const waitedOnAttempt = this.#attempt;
     // Wait until the cooldown since `waitedOn` has elapsed. A timer that wakes before it has (an
     // early wake) waits again for the remainder: at most MAX_COOLDOWN_WAITS waits, and never more
     // than the cooldown in all, whatever the clock reads. A refresh by another caller ends the
     // waiting.
     let budget = this.#cooldown;
     for (let waits = 0; waits < MAX_COOLDOWN_WAITS && budget > 0; waits += 1) {
-      if (this.#attemptedAt !== waitedOn || this.#flight) break;
+      if (this.#attempt !== waitedOnAttempt || this.#flight) break;
       const remaining = Math.min(waitedOn + this.#cooldown - elapsed(), budget);
       if (remaining <= 0) break;
       budget -= remaining;
@@ -154,9 +162,10 @@ export class ReceiptKeyCache {
     const fresh = this.#keys !== undefined && elapsed() - this.#loadedAt < this.#ttl;
     if (fresh && this.#keys?.keys.some((key) => key.kid === context.kid)) return this.#keys;
     if (this.#flight) return this.#join(this.#flight, context.signal);
-    // Another caller's refresh ran while this one waited: its answer is the answer, and a refresh
-    // that failed fails every caller that waited for it, as it failed the one that ran it.
-    if (this.#attemptedAt > waitedOn) {
+    // Another caller's refresh ran and settled while this one waited: its answer is the answer,
+    // and a refresh that failed fails every caller that waited for it, as it failed the one that
+    // ran it. An attempt abandoned by all its callers settles nothing and is not an answer.
+    if (this.#settledAttempt > waitedOnAttempt) {
       if (this.#lastFailure !== undefined) throw this.#lastFailure;
       return this.#coolingDown(fresh);
     }
@@ -168,6 +177,8 @@ export class ReceiptKeyCache {
   #start(options: { timeoutMs?: number; maxRetries?: number }): Flight {
     const controller = new AbortController();
     this.#attemptedAt = elapsed();
+    this.#attempt += 1;
+    const attempt = this.#attempt;
     const timer = setTimeout(
       () => controller.abort(new SessError('timeout', 'Receipt-key retrieval exceeded its deadline.')),
       this.#requestTimeout,
@@ -187,10 +198,14 @@ export class ReceiptKeyCache {
         this.#keys = keys;
         this.#loadedAt = elapsed();
         this.#lastFailure = undefined;
+        this.#settledAttempt = Math.max(this.#settledAttempt, attempt);
         return keys;
       })
       .catch((error: unknown) => {
-        if (this.#flight === flight) this.#lastFailure = error;
+        if (this.#flight === flight) {
+          this.#lastFailure = error;
+          this.#settledAttempt = Math.max(this.#settledAttempt, attempt);
+        }
         throw error;
       })
       .finally(() => {

@@ -350,6 +350,31 @@ describe('a failed refresh through verifyResponse: each caller keeps its own can
   });
 });
 
+describe('a key request abandoned by every caller starts no cooldown', () => {
+  it('cancelled before it answers, the next verification that needs a key fetches at once', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(before())
+      .mockImplementationOnce(() => new Promise<ReceiptKeySet>(() => {}))
+      .mockResolvedValue(after());
+    const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
+    await cache.resolve({ kid: 'retired-0', issuer });
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    const controller = new AbortController();
+    const cancelled = watch(cache.resolve({ kid: KID, issuer, signal: controller.signal }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cancelled.error).toMatchObject({ kind: 'aborted' });
+    const next = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(kids(next.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('through sess.receipts.verifyResponse', () => {
   function resource(sets: ReceiptKeySet[]) {
     const f = fixture();
@@ -579,6 +604,49 @@ describe('wall-clock steps do not move the cooldown or the freshness window', ()
     await vi.advanceTimersByTimeAsync(1);
     expect(kids(pending.value!)).toContain(KID);
     expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a stopped clock and a refresh that succeeds: both waiters get the rotated key from one refresh', async () => {
+    const { cache, load } = rotating(after());
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const stuck = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => stuck);
+    const first = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(3_000);
+    const second = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    expect(kids(first.value!)).toContain(KID);
+    expect(kids(second.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a stopped clock and an abandoned refresh: it is no answer, and a caller still waiting makes the refresh', async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(before())
+      .mockImplementationOnce(() => new Promise<ReceiptKeySet>(() => {}))
+      .mockResolvedValue(after());
+    const cache = new ReceiptKeyCache({ issuer, keySource: 'configured-source', load });
+    await cache.resolve({ kid: 'retired-0', issuer });
+    const stuck = performance.now();
+    vi.spyOn(performance, 'now').mockImplementation(() => stuck);
+    const controller = new AbortController();
+    const abandoning = watch(cache.resolve({ kid: KID, issuer, signal: controller.signal }));
+    await vi.advanceTimersByTimeAsync(3_000);
+    const waiting = watch(cache.resolve({ kid: KID, issuer }));
+    await vi.advanceTimersByTimeAsync(COOLDOWN - 3_000);
+    // The first waiter has made the refresh and is its only caller; it cancels, so it is abandoned.
+    expect(load).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(abandoning.error).toMatchObject({ kind: 'aborted' });
+    expect(waiting.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(waiting.error).toBeUndefined();
+    expect(kids(waiting.value!)).toContain(KID);
+    expect(load).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);
   });
 
