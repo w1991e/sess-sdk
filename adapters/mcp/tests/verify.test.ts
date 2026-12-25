@@ -1,7 +1,6 @@
 // sess_verify: an independent check of a receipt the user supplies. The check is the SDK's own
-// `checkReceiptFile`, from the repository root's source (no stub; 0.11.0 has none, so there the
-// tool is not listed; the pinned 0.12.0 has it) and, where the installed package has the
-// archivalRecord option (0.12.1), from that package too (FILE_SDKS); every receipt, kept file,
+// `checkReceiptFile` (no stub), from the repository root's source with the archivalRecord option
+// hidden (rootSdk, below) and from the installed package as it is (FILE_SDKS); every receipt, kept file,
 // closing receipt and PDF is signed or built at run time with the SDK repository's test-only corpus
 // keys and its crafted-PDF builder (tests/fixtures at the repository root). The network is a
 // recording fake: the only requests allowed are the issuer's published keys (and, for a receipt
@@ -86,10 +85,19 @@ let kept: KeptFixtures;
 let corpus: Corpus;
 let pdf: PdfFixtures;
 let histories: HistoryFixtures;
-/** The repository root's SDK source, whose `checkReceiptFile` the tool runs (0.12.0). */
+/**
+ * The control: an SDK that does not announce checkReceiptFile's archivalRecord option. It is the
+ * repository root's source, which has the option from 0.12.1, with the two exports that announce it
+ * left out: 0.12.1's code with the option hidden, not 0.12.0's code. It stays the control when the
+ * installed package gains the option. While the pin is 0.12.0, the cases run "on the installed SDK"
+ * run a true SDK without the option: the ordinary files (FILE_SDKS), a record given to sess_verify,
+ * and what is listed.
+ */
 let rootSdk: Record<string, unknown>;
 beforeAll(async () => {
-  rootSdk = (await import(/* @vite-ignore */ at('src/index.ts'))) as Record<string, unknown>;
+  const source = (await import(/* @vite-ignore */ at('src/index.ts'))) as Record<string, unknown>;
+  const { ARCHIVAL_RECORD_REFUSED: _r, ARCHIVAL_RECORD_REQUIRED: _q, ...withoutOption } = source;
+  rootSdk = withoutOption;
   kept = (await import(/* @vite-ignore */ at('tests/fixtures/kept.ts'))) as KeptFixtures;
   corpus = (await import(/* @vite-ignore */ at('tests/fixtures/bundle/corpus-vectors.ts'))) as Corpus;
   pdf = (await import(/* @vite-ignore */ at('tests/fixtures/receipt-pdf/adversarial.ts'))) as PdfFixtures;
@@ -227,7 +235,7 @@ function withRecordOption(base: Record<string, unknown>) {
 /**
  * The option-bearing SDK the record tool's cases run on: the installed @sess.si/sdk where it has the
  * option (0.12.1, the candidate installed for a local run), else the stand-in over the root source
- * (the pinned 0.12.0 has no option). The 0.12.0 control cases below use the root source directly.
+ * (the pinned 0.12.0 has no option). The control cases below use rootSdk, the option hidden.
  */
 let optionSdk: Record<string, unknown>;
 const installedHasOption = recordCheckingAvailable(installedSdk);
@@ -235,15 +243,15 @@ beforeAll(() => {
   optionSdk = installedHasOption ? (installedSdk as Record<string, unknown>) : withRecordOption(rootSdk);
 });
 /**
- * The SDKs the ordinary-file cases (all but a receipt record) run on: the root source, where
- * sess_verify passes no option, and the installed @sess.si/sdk where it has the option (0.12.1),
- * where every sess_verify call passes archivalRecord 'refuse'. The same expectations hold on both.
- * On the pinned 0.12.0 the second runs are not generated. `option`: the archivalRecord each is due.
+ * The SDKs the ordinary-file cases (all but a receipt record) run on: the control (rootSdk), where
+ * sess_verify passes no option, and the installed @sess.si/sdk as it is: 0.12.0 has no option, so
+ * none is passed; from 0.12.1 every sess_verify call passes archivalRecord 'refuse'. The same
+ * expectations hold on both. `option`: the archivalRecord each is due.
  */
 type FileSdk = [label: string, sdk: () => Record<string, unknown>, option: string | undefined];
 const FILE_SDKS: FileSdk[] = [
   ['', () => rootSdk, undefined],
-  ...(installedHasOption ? [[', on the installed SDK', () => installedSdk, 'refuse'] satisfies FileSdk] : []),
+  [', on the installed SDK', () => installedSdk, installedHasOption ? 'refuse' : undefined],
 ];
 /** Inside a FILE_SDKS group: its cases check with `sdk`, and every call it gets carries `option`. */
 function checksWith(sdk: FileSdk[1], option: FileSdk[2]) {
@@ -311,7 +319,7 @@ const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 // ---- The SDK pieces -------------------------------------------------------------------------
 
 describe('the SDK it checks with', () => {
-  it('the 0.12.0 SDK has checkReceiptFile, so the tool is ready and listed', () => {
+  it('the root SDK has checkReceiptFile, so the tool is ready and listed', () => {
     expect(verifyingAvailable(rootSdk)).toBe(true);
     expect(new ReceiptVerifier({ issuer: () => corpus.CORPUS_ISSUER, sdk: rootSdk }).ready()).toBe(true);
   });
@@ -340,7 +348,7 @@ describe('the SDK it checks with', () => {
   // checkReceiptFile's archivalRecord option, known by its two exported reasons.
   it('the archivalRecord option is known by its two exports; 0.12.0 has none, the 0.12.1 candidate has it', () => {
     // The installed package decides: the pinned 0.12.0 has no option; 0.12.1 (the candidate, or the
-    // pin once the roll lands) has it. The root source here is 0.12.0's: the control.
+    // pin once the roll lands) has it. rootSdk is the control: the root source, the option hidden.
     const installedVersion = JSON.parse(
       readFileSync(
         join(fileURLToPath(new URL('.', import.meta.url)), '..', 'node_modules/@sess.si/sdk/package.json'),
@@ -1072,28 +1080,31 @@ describe('a receipt record (archival envelope)', () => {
     expect(net.sent).toEqual([]);
   });
 
-  it('on an SDK without the option, sess_verify still sends no record: its request is refused before it leaves', async () => {
-    // The root SDK (0.12.0) has no option: it would POST the record; the sending guard stops it.
-    const net = network((url) => (url === archivalUrl() ? answer() : undefined));
-    const verifier = new ReceiptVerifier({
-      issuer: () => corpus.CORPUS_ISSUER,
-      fetch: net.fetch,
-      sdk: rootSdk,
-    });
-    expect(verifier.recordReady()).toBe(false);
-    await expect(verifier.verify(parseVerifyArgs({ content: json(await envelope()) }))).rejects.toMatchObject(
-      {
+  it.each(FILE_SDKS.filter(([, , option]) => option === undefined))(
+    'on an SDK without the option, sess_verify still sends no record: its request is refused before it leaves%s',
+    async (_label, sdk) => {
+      // With no option it would POST the record; the sending guard stops it.
+      const net = network((url) => (url === archivalUrl() ? answer() : undefined));
+      const verifier = new ReceiptVerifier({
+        issuer: () => corpus.CORPUS_ISSUER,
+        fetch: net.fetch,
+        sdk: sdk(),
+      });
+      expect(verifier.recordReady()).toBe(false);
+      await expect(
+        verifier.verify(parseVerifyArgs({ content: json(await envelope()) })),
+      ).rejects.toMatchObject({
         code: 'INVALID_ARGUMENTS',
         message: VERIFY_RECORD_MESSAGES.recordNotHere,
-      },
-    );
-    expect(net.sent).toEqual([]);
-    // And sess_verify_record is refused there, before anything is read.
-    await expect(
-      verifier.verifyRecord(parseVerifyRecordArgs({ content: json(await envelope()) })),
-    ).rejects.toMatchObject({ code: 'NOT_CONFIGURED', message: VERIFY_RECORD_MESSAGES.notAvailable });
-    expect(net.sent).toEqual([]);
-  });
+      });
+      expect(net.sent).toEqual([]);
+      // And sess_verify_record is refused there, before anything is read.
+      await expect(
+        verifier.verifyRecord(parseVerifyRecordArgs({ content: json(await envelope()) })),
+      ).rejects.toMatchObject({ code: 'NOT_CONFIGURED', message: VERIFY_RECORD_MESSAGES.notAvailable });
+      expect(net.sent).toEqual([]);
+    },
+  );
 
   it('even an SDK that ignores the option and sends anyway is stopped: sess_verify allows GETs only', async () => {
     // An SDK claiming the option whose check sends the record regardless.
@@ -1234,7 +1245,7 @@ describe('sess_verify on a server', () => {
       expect(names.at(-1)).toBe('sess_verify');
       const tool = (await client.listTools()).tools.find((t) => t.name === 'sess_verify')!;
       expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
-      // Changed expectation (r2): on the root source (no archivalRecord option) sess_verify_record
+      // Changed expectation (r2): on the control (no archivalRecord option) sess_verify_record
       // is not listed, so sess_verify's description does not point to it.
       expect(tool.description).toBe(VERIFY_DESCRIPTION.replace(`${VERIFY_RECORD_POINTER} `, ''));
       const ok = await client.callTool({
@@ -1260,6 +1271,7 @@ describe('sess_verify on a server', () => {
     for (const [sdk, listed] of [
       [optionSdk, true],
       [rootSdk, false],
+      [installedSdk, installedHasOption],
     ] as const) {
       const calls: string[] = [];
       const net = network();
@@ -1382,7 +1394,7 @@ describe('sess_verify on a server', () => {
       const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
       const tool = (await client.listTools()).tools.find((t) => t.name === 'sess_verify')!;
       // Changed expectation (r2): sess_verify points to sess_verify_record only where it is listed
-      // beside it; this verifier's SDK is the root source, which has no archivalRecord option.
+      // beside it; this verifier's SDK is the control, which has no archivalRecord option.
       const hosted = verifyTool(bounds);
       expect(tool).toEqual(
         JSON.parse(

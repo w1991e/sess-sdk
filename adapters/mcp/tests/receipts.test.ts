@@ -154,11 +154,17 @@ const exportDoc = (api: FakeEvidence, records: number, extra: Record<string, unk
   ...extra,
 });
 
-/** The repository root's SDK source, whose `checkReceiptFile` sess_verify runs (0.12.0). */
+/**
+ * The repository root's SDK source, whose `checkReceiptFile` sess_verify runs, without the two exports
+ * that announce its archivalRecord option (from 0.12.1): that code with the option hidden, standing
+ * for an SDK that does not announce it.
+ */
 let rootSdk: Record<string, unknown>;
 beforeAll(async () => {
   const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', '..');
-  rootSdk = (await import(/* @vite-ignore */ join(root, 'src/index.ts'))) as Record<string, unknown>;
+  const source = (await import(/* @vite-ignore */ join(root, 'src/index.ts'))) as Record<string, unknown>;
+  const { ARCHIVAL_RECORD_REFUSED: _r, ARCHIVAL_RECORD_REQUIRED: _q, ...withoutOption } = source;
+  rootSdk = withoutOption;
 });
 /** A hosted connection's sess_verify sizes at the transport's default body bound. */
 const HOSTED = hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!;
@@ -978,13 +984,11 @@ describe('sess_receipts: a returned file says whether sess_verify can check it h
   // The sizes of the reproduced mismatch: a hosted sess_verify takes 184,320 bytes (180 KiB) as
   // base64, its transport 262,144 bytes of request, and a result returns files up to 524,288.
   const SIZES = [184_320, 184_321, 262_144, 524_288, 524_289] as const;
-  // sess_verify runs the root source and, where the installed @sess.si/sdk has the archivalRecord
-  // option (0.12.1), that package too; on the pinned 0.12.0 the second runs are not generated.
+  // sess_verify runs the root source with the archivalRecord option hidden, and the installed
+  // @sess.si/sdk as it is: 0.12.0 has no option; from 0.12.1 it has.
   const RUNS = [
     ...SIZES.map((size) => [size, '', false] as const),
-    ...(recordCheckingAvailable(installedSdk)
-      ? SIZES.map((size) => [size, ' on the installed SDK', true] as const)
-      : []),
+    ...SIZES.map((size) => [size, ' on the installed SDK', true] as const),
   ];
 
   it('the bounds: a hosted connection checks up to 180 KiB as base64 and 40,960 characters as text; a result returns up to 512 KiB', () => {
@@ -1051,8 +1055,9 @@ describe('sess_receipts: a returned file says whether sess_verify can check it h
         // Far over: the request does not fit the transport, so it never reaches the tool.
         await expect(verify).rejects.toThrow();
       }
-      // Only a file within the size reaches the SDK: the installed one is told to refuse a record.
-      expect(asked).toEqual(here ? [installed ? 'refuse' : undefined] : []);
+      // Only a file within the size reaches the SDK: one with the option is told to refuse a record.
+      const option = installed && recordCheckingAvailable(installedSdk) ? 'refuse' : undefined;
+      expect(asked).toEqual(here ? [option] : []);
       expect(api.seen.length).toBe(before);
     },
   );
