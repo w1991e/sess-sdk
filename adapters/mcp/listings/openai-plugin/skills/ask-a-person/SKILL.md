@@ -14,7 +14,7 @@ Sess lets a person answer a short form on any device, through a private link. Th
    - Something the person must see exactly as it is, or a choice between buttons such as Approve and Decline: call `sess_request` (see Approvals).
 
    Either returns a link (`interaction.humanUrl`), a `handle` and a `revision` at once. It never waits.
-2. Show the link whole, on a line of its own, and say who it is for. Anyone who has the link can answer, so it goes to that person only. If they are not in this chat, the user sends it to them.
+2. Show the link whole, on a line of its own, and say who it is for. Anyone who has the link can answer, so it goes to that person only. If they are not in this chat, give it to the user and say who should receive it; the user forwards it privately to that person only.
 3. Call `sess_response` with the `handle` and `revision`. If the state is `waiting` or `needs_resume`, call it again, up to three times after your first call (about two minutes more). If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do. If you have `interaction.expiresAt`, tell them how long the link stays open, as a length of time, not a clock time: it is in UTC. Do not poll beyond that, and do not ask the same question again.
 
    In a new conversation you have no handle: call `sess_response` with `recent: true`. It lists the exchanges made through this connection, newest first, with when each was created and `cached_state`, what this server last saw, which may be out of date. Show the user the list and ask which one they mean; never choose for them, and never say one was answered or is still open from the list alone. Then call `sess_response` with that `handle` and `revision`. Never read every item to find one: each read can count toward the plan.
@@ -68,7 +68,7 @@ Go ahead only when `actionId` is the button that approves. Any other answer is a
 ## Rules
 
 - Keep the form short: a person reads it on a phone. A title is a question or a task of about 40 characters; a button is a verb of one to three words. A value over its limit is refused with `INVALID_ARGUMENTS`, naming the field and the limit: shorten that value and call again, unless it is something the person must approve (see Approvals).
-- Give the link only to whoever is meant to answer. Never open, fetch or submit a link you created.
+- The link is only for whoever is meant to answer (step 2). Never open, fetch, answer or automatically send a link you created.
 - A receipt records what was shown and chosen, not who answered. Do not claim to know who answered.
 - An answer is one decision. It approves what the form showed and nothing more.
 - State `expired` means the link closed with no answer. It is final: create a new form only if the user still wants one.

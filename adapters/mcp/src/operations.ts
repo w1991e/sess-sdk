@@ -2232,7 +2232,7 @@ export class SessMcpAdapter {
       await this.#block(record, 'VERIFICATION_FAILED', false);
       throw new AdapterError(
         'VERIFICATION_FAILED',
-        'The verified answer did not match the requested revision.',
+        'The receipt-checked answer did not match the requested revision.',
       );
     }
     // Currentness: the verifier proves the retained historical event, not that it is still the current
@@ -2559,7 +2559,7 @@ export class SessMcpAdapter {
       if (answer.eventId !== args.responseEventId)
         throw new AdapterError(
           'RESPONSE_MISMATCH',
-          'response_event_id is not the verified answer for this revision.',
+          'response_event_id is not the receipt-checked answer for this revision.',
         );
       if (!record.etag)
         throw new AdapterError(

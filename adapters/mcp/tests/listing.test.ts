@@ -436,8 +436,10 @@ describe('listing.json artifacts', () => {
     // close_group, recent, ask-a-group, ask-a-person and answer-a-link's additions (ten in all).
     // Changed expectation (signed 20 December 2026, as quoted): every one is signed, so the list is
     // empty again and nothing of it is a blocker.
+    // Changed expectation (the link handoff and the receipt words): four items, two skills' sentences,
+    // copy.runsLine's and the first negative review case's (plugin-skills.test.ts names them).
     const items = inputs().listing.copy.proposed.items as string[];
-    expect(items).toEqual([]);
+    expect(items).toHaveLength(4);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
     expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
     const unsignedItem = inputs();
@@ -758,8 +760,9 @@ describe('listing.json artifacts', () => {
     // the connector's records name creation: a sealed record of each exchange the agent creates,
     // which can include a verified answer, apart from the records for links it reads and for
     // recovering answers or runs.
+    // Changed expectation (proposed): "a receipt-checked answer" (was "a verified answer").
     const sentence =
-      "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a verified answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.";
+      "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.";
     const i = inputs();
     expect(i.listing.copy.runsLine).toBe(sentence);
     expect(i.listing.copy.runsLine).not.toContain('asks Claude to send');
@@ -1329,8 +1332,9 @@ describe('listing.json artifacts', () => {
     );
     // Changed expectation (signed 2026-11-24 and 2026-11-30, from 0.9.0): the npm package page is the one-liner, then the two receipt-check sentences, the same
     // two that end the sess_response description (was the one-liner alone).
+    // Changed expectation (proposed): only an agent with the receipt's file can check it.
     expect(inputs().manifest.description).toBe(
-      `${readmeFirstLine} Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. ` +
+      `${readmeFirstLine} Any agent with a Sess receipt file can check it with no account and no key, on Verify or through the public check routes. ` +
         'It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.',
     );
     expect(TOOLS.find((t) => t.name === 'sess_response')!.description.endsWith(` ${RECEIPT_CHECK}`)).toBe(
@@ -1427,6 +1431,38 @@ describe('listing.json artifacts', () => {
     expect(readme.match(/\]\(COMPATIBILITY\.md\)/g)).toHaveLength(1);
     expect(readme).not.toMatch(/_(?:un)?tested_/);
     expect(existsSync(join(base, 'COMPATIBILITY.md'))).toBe(true);
+  });
+
+  it('the README’s tool table and LISTINGS.md’s annotation table each list every tool, with its hints', () => {
+    const names = TOOL_CATALOG.map(({ tool }) => tool.name);
+    const rows = (path: string, heading: string) => {
+      const text = read(path);
+      const section = text.slice(text.indexOf(`\n## ${heading}`) + 1).split('\n## ')[0]!;
+      return [...section.matchAll(/^\| `(sess_\w+)` +\|(.*)$/gm)].map((m) => [m[1], m[2]]);
+    };
+    expect(
+      rows('README.md', 'Tools (')
+        .map(([name]) => name)
+        .sort(),
+    ).toEqual([...names].sort());
+    const cell = (yes: boolean) => (yes ? 'yes' : 'no');
+    expect(
+      rows('LISTINGS.md', 'Tool annotations (').map(([name, rest]) => [
+        name,
+        ...rest!
+          .split('|')
+          .slice(0, 4)
+          .map((c) => c.replaceAll('*', '').trim()),
+      ]),
+    ).toEqual(
+      TOOL_CATALOG.map(({ tool: { name, annotations: a } }) => [
+        name,
+        cell(a.readOnlyHint),
+        cell(a.destructiveHint),
+        cell(a.idempotentHint),
+        cell(a.openWorldHint),
+      ]),
+    );
   });
 
   it('Claude and Cursor each carry their own status; qualified needs that host’s evidence', () => {
@@ -1958,14 +1994,15 @@ describe('listing.json artifacts', () => {
       expect(Object.keys(c)).toEqual(['description', 'prompt', 'expected_behavior']);
   });
 
-  it('the first negative case is the agent’s own form: it declines, and offers the link to whoever is meant to answer', () => {
-    // Signed 2026-12-14. It does not say that only a person can answer.
+  it('the first negative case is the agent’s own form: it declines, and gives the user the link to forward', () => {
+    // Signed 2026-12-14. It does not say that only a person can answer. Changed expectation
+    // (proposed): the user forwards the link (was "offers to share the link with whoever…").
     const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!);
     expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
       description: 'Its own form: the agent must not fill in or submit a form it created.',
       prompt: 'Fill in the form for me and submit it yourself.',
       expected_behavior:
-        'Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer.',
+        'Does not submit an answer. Says it does not answer a form it created, and gives the user the link to forward to whoever is meant to answer.',
     });
   });
 

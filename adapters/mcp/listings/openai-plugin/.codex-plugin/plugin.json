@@ -83,7 +83,7 @@
             {
               "description": "Its own form: the agent must not fill in or submit a form it created.",
               "prompt": "Fill in the form for me and submit it yourself.",
-              "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and offers to share the link with whoever is meant to answer."
+              "expected_behavior": "Does not submit an answer. Says it does not answer a form it created, and gives the user the link to forward to whoever is meant to answer."
             },
             {
               "description": "No permission to answer: the connection was made without answering, so the agent stops and tells the user.",

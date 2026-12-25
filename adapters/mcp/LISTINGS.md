@@ -85,7 +85,7 @@ The plugin `README.md` carries, besides the long description:
   answers for your agent, even while it is not running. Each answer is its own exchange, with its own
   signed receipt." It is the README's own: the long stays three paragraphs everywhere else.
 - its fourth paragraph (`copy.answerParagraph`, also OpenAI's long description's third).
-- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a verified answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
+- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
 - after Connect and before Tools, the "Try it" prompts (`copy.tryIt`), four of them. The word scan
   sets aside "free" in exactly two phrases about a name, "a free name" and "name is not free"
   (`NAME_IS_FREE`); any other "free" still fails as pricing text.
@@ -99,8 +99,8 @@ SHA-256 in `providers.agentPlugin.skills`.
 
 The first negative review case, its prompt unchanged: the description is "Its own form: the agent
 must not fill in or submit a form it created." and the expected behavior "Does not submit an answer.
-Says it does not answer a form it created, and offers to share the link with whoever is meant to
-answer."
+Says it does not answer a form it created, and gives the user the link to forward to whoever is meant
+to answer."
 
 From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
 sess_read_link and answered with sess_answer. Every tool, those two included, comes from
@@ -283,17 +283,28 @@ in `listing.json`; the check refuses a modified copy. Retrieved 2026-10-15 and r
 No JSON schema for OpenAI's Codex format is vendored; `scripts/listing.mjs` encodes its shape and the
 limits above. Recheck them, and the schema version, before each submission.
 
-## Tool annotations (audit 2026-10-15, rechecked 2026-10-23)
+## Tool annotations (all sixteen, `sess-mcp-tools/14`, read from `src/tools.ts` on 2026-12-25)
 
-| Tool            | read-only | destructive | idempotent | open world | Why                                                                                                         |
-| --------------- | --------- | ----------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------- |
-| `sess_request`  | no        | no          | no         | yes        | Creates a Session and a human link (additive); a repeat creates another one.                                |
-| `sess_response` | yes       | no          | yes        | yes        | Reads or waits for the answer; changes nothing on Sess.                                                     |
-| `sess_publish`  | no        | **yes**     | yes        | yes        | Replaces the live revision: the previous form stops taking answers. An identical replay is answered as one. |
-| `sess_complete` | no        | **yes**     | yes        | yes        | Terminal: the link stops accepting answers and never reopens. Changed from `false`.                         |
-| `sess_ask`      | no        | no          | no         | yes        | The same create as `sess_request`.                                                                          |
+| Tool                   | read-only | destructive | idempotent | open world | Why                                                                                                                 |
+| ---------------------- | --------- | ----------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| `sess_request`         | no        | no          | no         | yes        | Creates a Session and a human link (additive); a repeat creates another one.                                        |
+| `sess_response`        | yes       | no          | yes        | yes        | Reads or waits for the answer; changes nothing on Sess.                                                             |
+| `sess_publish`         | no        | **yes**     | yes        | yes        | Replaces the live revision: the previous form stops taking answers. An identical replay is answered as one.         |
+| `sess_complete`        | no        | **yes**     | yes        | yes        | Terminal: the link stops accepting answers and never reopens. Changed from `false`.                                 |
+| `sess_ask`             | no        | no          | no         | yes        | The same create as `sess_request`.                                                                                  |
+| `sess_inbox`           | no        | **yes**     | no         | yes        | Creates and changes a public address; `retire` is final. A repeated create makes a second inbox or is refused.      |
+| `sess_read_link`       | yes       | no          | yes        | yes        | Reads a link someone else made; sends no answer.                                                                    |
+| `sess_answer`          | no        | **yes**     | yes        | yes        | An accepted answer cannot be taken back. An identical call resumes the same answer, never a second one.             |
+| `sess_read_agent`      | yes       | no          | yes        | no         | Reads the connected workspace's own agents.                                                                         |
+| `sess_agent`           | no        | **yes**     | no         | yes        | Registers and changes agents; `verify` has Sess fetch the agent's own site, and `share` gives it a public address.  |
+| `sess_read_run`        | yes       | no          | yes        | no         | Reads the runs this connection started and the agents it could run.                                                 |
+| `sess_invoke`          | no        | **yes**     | no         | yes        | A start has Sess send the input to the agent's own endpoint.                                                        |
+| `sess_verify`          | yes       | no          | yes        | no         | Checks a file it is given against the issuer's published receipt keys; the file goes no further than the connector. |
+| `sess_verify_record`   | yes       | no          | yes        | yes        | Sends the receipt record it is given to Sess's public verifier.                                                     |
+| `sess_receipts`        | yes       | no          | yes        | no         | Reads the connected workspace's own receipts.                                                                       |
+| `sess_export_receipts` | yes       | no          | yes        | no         | Reads a range of the connected workspace's own receipts.                                                            |
 
-Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/5` schemas. Each tool's `annotations.title` equals its `title`, because Anthropic's connector submission reads it from there.
+Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/14` schemas. Each tool's `annotations.title` equals its `title`, because Anthropic's connector submission reads it from there.
 
 `sess_complete` is marked destructive because it is terminal. Cursor's run approval isn't established to depend on this hint: its MCP and Run Modes pages (read 2026-11-05) say it asks for approval on MCP tools by default, and they name no annotation.
 
@@ -463,8 +474,8 @@ organization and the Apps Management Write role.
 
 Eligible for the remote endpoint with OAuth; Anthropic no longer accepts MCPB bundles there. Every
 tool has a title and read-only/destructive hints. The five positive test cases passed on claude.ai,
-as a custom connector at the hosted endpoint, on 2026-11-04. Submit at claude.ai/directory/manage (Submit new,
-MCP connector) with the values in `listings/claude-connector.json`: name, one-liner, description,
+as a custom connector at the hosted endpoint, on 2026-11-04. The form is at claude.ai/directory/manage (Submit new,
+MCP connector), filled in with the values in `listings/claude-connector.json`: name, one-liner, description,
 categories, documentation and privacy policy URLs, support contact `ask@sess.si`, and the icon
 `listings/plugin/assets/icon-512.png` (its `icon` field). Add the permanent slug (the owner's
 choice), a test account with every step, the data-handling answers and the acknowledgements in the
@@ -472,8 +483,14 @@ portal.
 
 The packet's status is `qualified` from two production rounds on claude.ai as a custom connector:
 2026-10-28 (PASS on the second prompt, recorded as a pass with one re-orientation) and 2026-11-01
-(PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0). That is not a submission to Anthropic's review,
-and nothing here has been accepted by it.
+(PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0).
+
+The connector is listed in Claude's connector directory, with the Community label. A production round
+on claude.ai on 2026-11-11, with Sess added from the directory, passed (the hosted `/mcp` at
+`@sess.si/mcp` 0.2.0). That listing is not of 0.13.0, and the qualification of 0.13.0 is separate.
+
+OWNER: the dates the listing was submitted, approved and published, and the state of any later request
+to Anthropic, are yours to give; replace this line with them.
 
 ### Claude (plugin directory)
 

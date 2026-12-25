@@ -266,8 +266,9 @@ describe('One word: exchange', () => {
     expect(read('adapters/mcp/src/close-words.ts')).toContain(
       "COMPLETE_TITLE = 'Finish an exchange or close a group'",
     );
+    // Changed expectation (proposed): "a receipt-checked answer" (was "a verified answer").
     expect(read('adapters/mcp/src/tools.ts')).toContain(
-      'Replace the form with the next step after a verified answer, keeping the same private link.',
+      'Replace the form with the next step after a receipt-checked answer, keeping the same private link.',
     );
     expect(read('adapters/mcp/src/store.ts')).toContain(
       'unfinished exchanges are kept per profile. Complete or resolve one first.',
