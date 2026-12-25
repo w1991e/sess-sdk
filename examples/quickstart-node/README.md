@@ -1,7 +1,7 @@
 # Installed-package quickstart (Node)
 
 This program asks a person one question through a hosted Sess page and continues with their
-verified answer.
+receipt-checked answer.
 
 **Install** (in a copy of this directory; installs the published `@sess.si/sdk@0.12.1` from npm):
 

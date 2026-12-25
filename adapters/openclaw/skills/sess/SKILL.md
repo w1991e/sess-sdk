@@ -1,6 +1,6 @@
 ---
 name: sess
-description: Use when you need a person to make a structured decision or supply typed input (choices, numbers, confirmations) through a Sess link, then continue with their verified answer.
+description: Use when you need a person to make a structured decision or supply typed input (choices, numbers, confirmations) through a Sess link, then continue with their receipt-checked answer.
 user-invocable: false
 ---
 
