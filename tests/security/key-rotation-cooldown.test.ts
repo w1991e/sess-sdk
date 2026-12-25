@@ -256,6 +256,74 @@ describe('a failed shared refresh after the wait', () => {
   });
 });
 
+describe('a failed refresh through verifyResponse: each caller keeps its own cancellation and deadline', () => {
+  /** The first key fetch is the older set, the second (the refresh after the wait) fails. */
+  function failingResource() {
+    const f = fixture();
+    let call = 0;
+    const publicGet = vi.fn(async () => {
+      call += 1;
+      if (call === 2) throw new Error('synthetic key outage');
+      return { data: structuredClone(call === 1 ? before() : after()), meta: { status: 200, attempts: 1 } };
+    });
+    const r = createReceiptResource({
+      receiptIssuer: issuer,
+      operationTimeoutMs: 30_000,
+      baseUrl: 'https://api.sess.example',
+      retrieveSession: async () => ({
+        data: structuredClone(f.session),
+        meta: { status: 200, attempts: 1, etag: '"current-1"', workspaceId: workspace },
+      }),
+      retrieveSurface: async () => ({ data: structuredClone(f.surface), meta: { status: 200, attempts: 1 } }),
+      publicGet,
+    } as never);
+    return { f, r, publicGet };
+  }
+
+  it('a caller that cancels before the failure gets its own cancellation; the others get the failure', async () => {
+    const { f, r, publicGet } = failingResource();
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    const controller = new AbortController();
+    const cancelled = r.verifyResponse({ sessionId, response: f.response }, { signal: controller.signal });
+    const others = [1, 2].map(() => r.verifyResponse({ sessionId, response: f.response }));
+    const outcomes = Promise.allSettled([cancelled, ...others]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    const [mine, ...rest] = await outcomes;
+    expect((mine as PromiseRejectedResult).reason).toMatchObject({ kind: 'aborted' });
+    expect((mine as PromiseRejectedResult).reason).not.toMatchObject({ code: 'KEY_RESOLUTION_FAILED' });
+    for (const o of rest) {
+      expect(o.status).toBe('rejected');
+      expect((o as PromiseRejectedResult).reason).toMatchObject({ code: 'KEY_RESOLUTION_FAILED' });
+    }
+    expect(publicGet).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a caller whose own deadline ends first gets a timeout; the others get the failure', async () => {
+    const { f, r, publicGet } = failingResource();
+    await expect(r.verifyResponse({ sessionId, response: f.response })).rejects.toMatchObject({
+      code: 'UNKNOWN_KEY_ID',
+    });
+    const short = r.verifyResponse({ sessionId, response: f.response }, { operationTimeoutMs: 1_000 });
+    const others = [1, 2].map(() => r.verifyResponse({ sessionId, response: f.response }));
+    const outcomes = Promise.allSettled([short, ...others]);
+    await vi.advanceTimersByTimeAsync(COOLDOWN);
+    const [mine, ...rest] = await outcomes;
+    expect((mine as PromiseRejectedResult).reason).toMatchObject({ kind: 'timeout' });
+    expect((mine as PromiseRejectedResult).reason).not.toMatchObject({ code: 'KEY_RESOLUTION_FAILED' });
+    for (const o of rest) {
+      expect(o.status).toBe('rejected');
+      expect((o as PromiseRejectedResult).reason).toMatchObject({ code: 'KEY_RESOLUTION_FAILED' });
+    }
+    expect(publicGet).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('through sess.receipts.verifyResponse', () => {
   function resource(sets: ReceiptKeySet[]) {
     const f = fixture();
