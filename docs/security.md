@@ -258,8 +258,9 @@ A high-level verification has one overall operation deadline (30 seconds by defa
 Session and Surface reads receive its remaining budget. Key waiters keep individual
 cancellation/deadlines while sharing bounded public-key work; cancelling one waiter
 does not cancel a fetch still needed by another. Once the last waiter leaves, the
-underlying key request is aborted. Custom fetch implementations must honor normal TLS,
-redirect, and authentication boundaries; the SDK still bounds how long it waits.
+underlying key request is aborted. A request aborted this way starts no cooldown: the next
+verification that needs a key may fetch at once. Custom fetch implementations must honor
+normal TLS, redirect, and authentication boundaries; the SDK still bounds how long it waits.
 
 ## Writes, errors, and observability
 
