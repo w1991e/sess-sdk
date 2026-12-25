@@ -1320,10 +1320,10 @@ describe('the SDK wiring (sess.targets and sess.invocations, SDK 0.12.0)', () =>
   );
   const invocations = Object.fromEntries(['start', 'retrieve', 'cancel'].map((n) => [n, fn()]));
 
-  // Changed expectation (the SDK 0.12.0 registry transition): the pinned SDK is now the published
-  // 0.12.0, which has every method, so its client is found (was 0.11.0, which had none). A client
+  // Changed expectation (the registry transitions): the pinned SDK is the published
+  // 0.12.1, which has every method (since 0.12.0; 0.11.0 had none), so its client is found. A client
   // missing one method is still not found (below).
-  it('is found only on a client that has every method; the pinned SDK 0.12.0 has all', async () => {
+  it('is found only on a client that has every method; the pinned SDK 0.12.1 has all', async () => {
     const { Sess } = await import('@sess.si/sdk');
     expect(agentsAvailableOn(new Sess({ apiKey: () => '', baseUrl: 'https://api.sess.test' }))).toBe(true);
     expect(agentsAvailableOn({})).toBe(false);

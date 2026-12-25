@@ -302,13 +302,13 @@ describe('sess_answer on a hosted connection', () => {
         const { client } = await legacyV1Client(h.url, 'mcp-token-alice');
         const listed = (await client.listTools()).tools;
         // Changed expectation (sess_verify): it has no scope of its own and is listed whenever the
-        // installed SDK has checkReceiptFile (0.12.0, the pin; 0.11.0 has none).
+        // installed SDK has checkReceiptFile (the pinned 0.12.1 has it; 0.11.0 has none).
         const allowed = TOOL_CATALOG.filter(
           (e) =>
             (e.listedWith === undefined || [...scopes, 'sess:inboxes'].includes(e.listedWith)) &&
             (e.tool.name !== 'sess_verify' || verifyingAvailable()) &&
             // Changed expectation (sess-mcp-tools/14): sess_verify_record only where the installed
-            // SDK has checkReceiptFile's archivalRecord option (0.12.1; the pinned 0.12.0 has none).
+            // SDK has checkReceiptFile's archivalRecord option (the pinned 0.12.1 has it; 0.12.0 has none).
             (e.tool.name !== 'sess_verify_record' || recordCheckingAvailable()),
         );
         expect(listed.map((t) => t.name)).toEqual(allowed.map((e) => e.tool.name));

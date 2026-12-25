@@ -121,86 +121,74 @@ describe('verification configuration errors', () => {
   // A key rotated inside the SDK's key-cache cooldown (10 s after its last key fetch). From
   // @sess.si/sdk 0.12.1 verifyResponse waits out the rest of the cooldown and refreshes the keys
   // once before answering UNKNOWN_KEY_ID, so the rotated key verifies and the answer is released.
-  // The pinned 0.12.0 answers UNKNOWN_KEY_ID at once (a genuine failure that blocks), so the
-  // scenario runs only on an SDK that carries the refresh.
-  const sdkVersion = JSON.parse(
-    readFileSync(join(process.cwd(), 'node_modules/@sess.si/sdk/package.json'), 'utf8'),
-  ).version as string;
-  it.skipIf(sdkVersion === '0.12.0')(
-    'a key rotated inside the key-cache cooldown verifies and releases the answer',
-    async () => {
-      const fake = new FakeSess();
-      const lines: string[] = [];
-      const adapter = adapterWith(dir.path, fake, { lines }); // real SDK verifier and key cache
-      const { interaction } = await adapter.request(request());
-      // The first answer, signed with the published key: the cache now holds a fresh key set.
-      const first = fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id);
-      const answered = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
-      expect(answered.interaction.response).toMatchObject({ eventId: first, verified: true });
-      const next = parseRequestArgs({ interaction: ROUND_2 }).interaction;
-      await adapter.publish({
-        handle: interaction.handle,
-        expectedRevision: 1,
-        responseEventId: first,
-        interaction: next,
-      });
-      // Sess rotates its receipt key at once; the next answer is signed with the new key, inside
-      // the cooldown of the fetch above.
-      const privateKey = fake.rotateReceiptKey();
-      const second = fake.answerSigned({ confirmed: true }, 'confirm', { kid: 'test-receipt-2', privateKey });
-      const result = await adapter.response({ handle: interaction.handle, revision: 2, waitMs: 0 });
-      expect(result.interaction.state).toBe('answered');
-      expect(result.interaction.response).toMatchObject({ eventId: second, verified: true });
-      expect(record(interaction.handle).state).not.toBe('blocked');
-      expect(lines.join('\n')).not.toContain('UNKNOWN_KEY_ID');
-    },
-    30_000,
-  );
+  // 0.12.0 answered UNKNOWN_KEY_ID at once (a genuine failure that blocks); the pinned 0.12.1 waits.
+  it('a key rotated inside the key-cache cooldown verifies and releases the answer', async () => {
+    const fake = new FakeSess();
+    const lines: string[] = [];
+    const adapter = adapterWith(dir.path, fake, { lines }); // real SDK verifier and key cache
+    const { interaction } = await adapter.request(request());
+    // The first answer, signed with the published key: the cache now holds a fresh key set.
+    const first = fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id);
+    const answered = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
+    expect(answered.interaction.response).toMatchObject({ eventId: first, verified: true });
+    const next = parseRequestArgs({ interaction: ROUND_2 }).interaction;
+    await adapter.publish({
+      handle: interaction.handle,
+      expectedRevision: 1,
+      responseEventId: first,
+      interaction: next,
+    });
+    // Sess rotates its receipt key at once; the next answer is signed with the new key, inside
+    // the cooldown of the fetch above.
+    const privateKey = fake.rotateReceiptKey();
+    const second = fake.answerSigned({ confirmed: true }, 'confirm', { kid: 'test-receipt-2', privateKey });
+    const result = await adapter.response({ handle: interaction.handle, revision: 2, waitMs: 0 });
+    expect(result.interaction.state).toBe('answered');
+    expect(result.interaction.response).toMatchObject({ eventId: second, verified: true });
+    expect(record(interaction.handle).state).not.toBe('blocked');
+    expect(lines.join('\n')).not.toContain('UNKNOWN_KEY_ID');
+  }, 30_000);
 
-  it.skipIf(sdkVersion === '0.12.0')(
-    'a failed refresh inside the cooldown releases nothing and a later read recovers the same answer',
-    async () => {
-      const fake = new FakeSess();
-      const lines: string[] = [];
-      const adapter = adapterWith(dir.path, fake, { lines }); // real SDK verifier and key cache
-      const { interaction } = await adapter.request(request());
-      // The first answer, signed with the published key: the cache now holds a fresh key set.
-      const first = fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id);
-      const answered = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
-      expect(answered.interaction.response).toMatchObject({ eventId: first, verified: true });
-      const next = parseRequestArgs({ interaction: ROUND_2 }).interaction;
-      await adapter.publish({
-        handle: interaction.handle,
-        expectedRevision: 1,
-        responseEventId: first,
-        interaction: next,
-      });
-      // Sess rotates its receipt key at once; the next answer is signed with the new key, inside
-      // the cooldown of the fetch above.
-      const privateKey = fake.rotateReceiptKey();
-      const second = fake.answerSigned({ confirmed: true }, 'confirm', { kid: 'test-receipt-2', privateKey });
+  it('a failed refresh inside the cooldown releases nothing and a later read recovers the same answer', async () => {
+    const fake = new FakeSess();
+    const lines: string[] = [];
+    const adapter = adapterWith(dir.path, fake, { lines }); // real SDK verifier and key cache
+    const { interaction } = await adapter.request(request());
+    // The first answer, signed with the published key: the cache now holds a fresh key set.
+    const first = fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id);
+    const answered = await adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 });
+    expect(answered.interaction.response).toMatchObject({ eventId: first, verified: true });
+    const next = parseRequestArgs({ interaction: ROUND_2 }).interaction;
+    await adapter.publish({
+      handle: interaction.handle,
+      expectedRevision: 1,
+      responseEventId: first,
+      interaction: next,
+    });
+    // Sess rotates its receipt key at once; the next answer is signed with the new key, inside
+    // the cooldown of the fetch above.
+    const privateKey = fake.rotateReceiptKey();
+    const second = fake.answerSigned({ confirmed: true }, 'confirm', { kid: 'test-receipt-2', privateKey });
 
-      const handle = interaction.handle;
-      const read = () => adapter.response({ handle, revision: 2, waitMs: 0 });
-      const keys = '/.well-known/sess-receipt-keys.json';
-      const count = () => fake.calls.filter((c) => c.path === keys).length;
-      const before = record(handle);
-      expect(count()).toBe(1);
-      fake.failNext = { method: 'GET', pathSuffix: keys, apply: false };
-      const failed = await failure(read());
-      expect(failed.code).toBe('SESS_UNAVAILABLE');
-      expect(failed.retryable).toBe(true);
-      expect(count()).toBe(2);
-      expect(record(handle)).toEqual(before);
-      expect(lines.join('\n')).not.toContain('UNKNOWN_KEY_ID');
+    const handle = interaction.handle;
+    const read = () => adapter.response({ handle, revision: 2, waitMs: 0 });
+    const keys = '/.well-known/sess-receipt-keys.json';
+    const count = () => fake.calls.filter((c) => c.path === keys).length;
+    const before = record(handle);
+    expect(count()).toBe(1);
+    fake.failNext = { method: 'GET', pathSuffix: keys, apply: false };
+    const failed = await failure(read());
+    expect(failed.code).toBe('SESS_UNAVAILABLE');
+    expect(failed.retryable).toBe(true);
+    expect(count()).toBe(2);
+    expect(record(handle)).toEqual(before);
+    expect(lines.join('\n')).not.toContain('UNKNOWN_KEY_ID');
 
-      const recovered = await read();
-      expect(count()).toBe(3);
-      expect(recovered.interaction.response).toMatchObject({ eventId: second, verified: true });
-      expect(record(handle).state).toBe('answered');
-    },
-    40_000,
-  );
+    const recovered = await read();
+    expect(count()).toBe(3);
+    expect(recovered.interaction.response).toMatchObject({ eventId: second, verified: true });
+    expect(record(handle).state).toBe('answered');
+  }, 40_000);
 });
 
 describe('renderer identities (SDK 0.1.0-rc.8)', () => {

@@ -20,9 +20,8 @@ const available = {
   ARCHIVAL_RECORD_REFUSED: 'refused',
   ARCHIVAL_RECORD_REQUIRED: 'required',
 };
-const installed = JSON.parse(readFileSync('node_modules/@sess.si/sdk/package.json', 'utf8')).version;
 it.each([
-  ['installed SDK', undefined, installed !== '0.12.0'],
+  ['the installed SDK', undefined, true],
   ['without the record option', unavailable, false],
   ['with the record option', available, true],
 ] as const)('matches the saved hosted catalog and limits on %s', async (_name, sdk, records) => {

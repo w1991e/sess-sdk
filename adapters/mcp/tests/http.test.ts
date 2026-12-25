@@ -16,7 +16,7 @@ import { ANSWER_1, FakeSess, ORIGIN, ROUND_1 } from './helpers.js';
 
 // Changed expectation (sess_verify): every hosted grant also lists sess_verify, which needs no
 // scope of its own and no workspace credential, whenever the installed SDK has checkReceiptFile
-// (0.12.0, the pin; 0.11.0 has none, so there it is absent). Its own tests: verify.test.ts. The
+// (the pinned 0.12.1 has it; 0.11.0 has none, so there it is absent). Its own tests: verify.test.ts. The
 // six tools' schemas are unchanged and still byte-identical to TOOLS; sess_verify's states the
 // sizes this transport takes (hostedVerifyBounds of its body bound).
 // Changed expectation (sess-mcp-tools/14): and sess_verify_record after it where the installed SDK

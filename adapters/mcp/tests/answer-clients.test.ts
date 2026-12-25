@@ -14,9 +14,9 @@ import { TOOL_NAMES, answerResultSchema } from '../src/tools.js';
 import { recordCheckingAvailable, verifyingAvailable } from '../src/verify.js';
 
 // Changed expectation (sess_verify): a hosted grant also lists sess_verify (no scope of its own)
-// when the installed SDK has checkReceiptFile (0.12.0, the pin; 0.11.0 has none).
+// when the installed SDK has checkReceiptFile (the pinned 0.12.1 has it; 0.11.0 has none).
 // Changed expectation (sess-mcp-tools/14): and sess_verify_record after it where the installed SDK
-// has checkReceiptFile's archivalRecord option (0.12.1).
+// has checkReceiptFile's archivalRecord option (the pinned 0.12.1 has it).
 const VERIFY = [
   ...(verifyingAvailable() ? ['sess_verify'] : []),
   ...(recordCheckingAvailable() ? ['sess_verify_record'] : []),

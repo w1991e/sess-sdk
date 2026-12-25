@@ -213,16 +213,16 @@ process.env = env;
           'sess_ask',
           'sess_inbox',
           // The local server lists sess_answer whenever its SDK has the link operations
-          // (server.ts, answeringAvailable): the published @sess.si/sdk 0.12.0 it installs does.
+          // (server.ts, answeringAvailable): the published @sess.si/sdk 0.12.1 it installs does.
           // sess_read_link reads and sess_answer answers (sess-mcp-tools/13), listed together.
           'sess_read_link',
           'sess_answer',
           // and sess_verify whenever its SDK has checkReceiptFile (verify.ts, ReceiptVerifier.ready):
-          // 0.12.0 does. sess_agent, sess_invoke and sess_receipts are hosted only (server.ts, main).
+          // 0.12.1 does. sess_agent, sess_invoke and sess_receipts are hosted only (server.ts, main).
           'sess_verify',
           // sess_verify_record whenever its SDK has checkReceiptFile's archivalRecord option
-          // (verify.ts, recordCheckingAvailable): 0.12.1 does, the pinned 0.12.0 does not.
-          ...(compatibility.sessSdk.version === '0.12.0' ? [] : ['sess_verify_record']),
+          // (verify.ts, recordCheckingAvailable): the pinned 0.12.1 does.
+          'sess_verify_record',
         ]),
       'tool list drift',
     );

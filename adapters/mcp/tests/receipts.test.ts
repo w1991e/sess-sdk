@@ -36,7 +36,6 @@ import {
   ReceiptVerifier,
   hostedVerifyBounds,
   parseVerifyArgs,
-  recordCheckingAvailable,
   type VerifyBounds,
 } from '../src/verify.js';
 import { VERIFY_NOTES, verifyTooLarge } from '../src/verify-words.js';
@@ -985,7 +984,7 @@ describe('sess_receipts: a returned file says whether sess_verify can check it h
   // base64, its transport 262,144 bytes of request, and a result returns files up to 524,288.
   const SIZES = [184_320, 184_321, 262_144, 524_288, 524_289] as const;
   // sess_verify runs the root source with the archivalRecord option hidden, and the installed
-  // @sess.si/sdk as it is: 0.12.0 has no option; from 0.12.1 it has.
+  // @sess.si/sdk as it is, which has the option (the pinned 0.12.1).
   const RUNS = [
     ...SIZES.map((size) => [size, '', false] as const),
     ...SIZES.map((size) => [size, ' on the installed SDK', true] as const),
@@ -1056,8 +1055,7 @@ describe('sess_receipts: a returned file says whether sess_verify can check it h
         await expect(verify).rejects.toThrow();
       }
       // Only a file within the size reaches the SDK: one with the option is told to refuse a record.
-      const option = installed && recordCheckingAvailable(installedSdk) ? 'refuse' : undefined;
-      expect(asked).toEqual(here ? [option] : []);
+      expect(asked).toEqual(here ? [installed ? 'refuse' : undefined] : []);
       expect(api.seen.length).toBe(before);
     },
   );
