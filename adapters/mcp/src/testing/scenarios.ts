@@ -116,6 +116,42 @@ async function failure(promise: Promise<unknown>): Promise<AdapterError> {
   throw new Error('expected a refusal');
 }
 
+/**
+ * The client event ID saved in the answer intent at `key`, read from a store's dump by its JSON
+ * member: every line that is JSON is parsed, and the intent record (`type` "sess.answer-intent")
+ * whose `key` is `key` gives its `clientEventId`. Lines that are not JSON (sealed or raw text) and
+ * every other record or field are ignored, so an ID-shaped value elsewhere in the dump, listed
+ * before or after, is never taken. Exactly one value must be found.
+ */
+function savedClientEventId(dump: string, key: string): string {
+  const found = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value !== null && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      if (
+        record.type === 'sess.answer-intent' &&
+        record.key === key &&
+        typeof record.clientEventId === 'string'
+      )
+        found.add(record.clientEventId);
+      Object.values(record).forEach(visit);
+    }
+  };
+  for (const line of dump.split('\n')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    visit(parsed);
+  }
+  if (found.size !== 1)
+    throw new Error(`expected one saved client event ID at the intent, found ${found.size}`);
+  return [...found][0]!;
+}
+
 const answerArgs = (link: FakeLink, data: Record<string, unknown> = { note: 'ok' }, action = 'approve') => ({
   link: link.href,
   revision: link.revision,
@@ -493,22 +529,33 @@ export function answerScenarios(
     it(
       'a restart between saving and sending: the next identical call sends the saved request, once, with the saved secret',
       withHarness(async (h) => {
-        const link = new FakeLink();
-        const first = await h.open(h.bindings.a);
-        await engine(first, link).read(link.href);
-        // The process stops as it marks the send begun: the intent is saved, never sent.
-        const crashing = faultyStore(first, { failSave: (_r, n) => (n === 2 ? 'crash' : undefined) });
-        await expect(engine(crashing, link).answer(answerArgs(link))).rejects.toBeInstanceOf(Crash);
-        expect(link.sends).toBe(0);
-        const saved = (await h.dump()).match(/kg-[A-Za-z0-9_-]{43}/)![0];
-        const restarted = await h.open(h.bindings.a);
-        const started = Date.now();
-        const result = await engine(restarted, link, [], 60_000).answer(answerArgs(link));
-        expect(Date.now() - started).toBeLessThan(1_000); // it did not wait
-        expectAccepted(result, h.savesFiles);
-        expect(result.answer.client_event_id).toBe(saved);
-        expect(link.sends).toBe(1);
-        expect(link.events).toHaveLength(1);
+        // Twice: as the store's dump lists it, then with a decoy listed first (another record of
+        // the same kind, and an ID-shaped value in another field), as a dump that lists other
+        // records before this one would. The saved client event ID is read from this intent's own
+        // member, never as the first ID-shaped text in the dump.
+        const decoy = `kg-${'D'.repeat(43)}`;
+        const decoyFirst = async () =>
+          `${JSON.stringify({ type: 'sess.answer-intent', key: 'decoy', clientEventId: decoy, note: decoy })}\n${await h.dump()}`;
+        for (const dump of [() => h.dump(), decoyFirst]) {
+          const link = new FakeLink();
+          const first = await h.open(h.bindings.a);
+          await engine(first, link).read(link.href);
+          // The process stops as it marks the send begun: the intent is saved, never sent.
+          const crashing = faultyStore(first, { failSave: (_r, n) => (n === 2 ? 'crash' : undefined) });
+          await expect(engine(crashing, link).answer(answerArgs(link))).rejects.toBeInstanceOf(Crash);
+          expect(link.sends).toBe(0);
+          const key = answerKey(h.bindings.a, linkDigest(TEST_ORIGIN, new URL(link.href).pathname), 1);
+          const saved = savedClientEventId(await dump(), key);
+          const restarted = await h.open(h.bindings.a);
+          const started = Date.now();
+          const result = await engine(restarted, link, [], 60_000).answer(answerArgs(link));
+          expect(Date.now() - started).toBeLessThan(1_000); // it did not wait
+          expectAccepted(result, h.savesFiles);
+          expect(result.answer.client_event_id).toBe(saved);
+          expect(result.answer.client_event_id).not.toBe(decoy);
+          expect(link.sends).toBe(1);
+          expect(link.events).toHaveLength(1);
+        }
       }),
     );
 
@@ -1086,6 +1133,43 @@ export function answerScenarios(
           expect(follow.link.revision).toBe(2);
           expect(link.children.size).toBe(1);
           expect(link.starts).toBe(1);
+        }),
+      );
+
+    for (const kind of ['ask', 'address'] as const)
+      it(
+        `${kind}: an accepted start whose continuation is gone: a read and a follow-up send nothing; only the identical start asks again, once, and gets the same exchange`,
+        withHarness(async (h) => {
+          const link = new FakePublicLink(kind);
+          const store = await h.open(h.bindings.a);
+          await engine(store, link).read(link.href);
+          expectAccepted(await engine(store, link).answer(publicArgs(link)), h.savesFiles);
+          const url = new URL(link.href);
+          const key = answerKey(store.binding, linkDigest(url.origin, url.pathname), 1);
+          const saved = (await store.loadIntent(key))!;
+          expect(saved.state).toBe('accepted');
+          // The saved start keeps its acceptance and loses its continuation. Settled (its secret
+          // dropped, where the file is saved) it cannot: the store refuses that record.
+          const lost = { ...saved, updatedAt: new Date(Date.parse(saved.updatedAt) + 1).toISOString() };
+          delete lost.privateLink;
+          if (saved.secret === undefined) {
+            expect(await code(store.updateIntent(lost, saved.updatedAt))).toBe('STATE_STORE_ERROR');
+            return;
+          }
+          await store.updateIntent(lost, saved.updatedAt);
+          expect((await store.loadIntent(key))?.privateLink).toBeUndefined();
+          const starts = link.starts;
+          // A read and a follow-up answer never reach the keep path's resend.
+          expect(await code(engine(store, link).read(link.href))).toBe('OUTCOME_UNKNOWN');
+          expect(await code(engine(store, link).answer({ ...publicArgs(link), revision: 2 }))).toBe(
+            'OUTCOME_UNKNOWN',
+          );
+          expect(link.starts, 'a read and a follow-up send nothing').toBe(starts);
+          // The identical start: the keep path asks again with the identical start, once.
+          expectAccepted(await engine(store, link).answer(publicArgs(link)), h.savesFiles);
+          expect(link.starts).toBe(starts + 1);
+          expect((await store.loadIntent(key))?.privateLink).toBe([...link.children.values()][0]!.href);
+          expect(link.children.size, 'one exchange').toBe(1);
         }),
       );
 

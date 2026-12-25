@@ -1,5 +1,5 @@
 // A separate stdio process for tests/answer-stdio.test.ts: the connector's own stdio
-// entry (`main` in src/server.ts) over the repository root's SDK source (0.11.0, which has the link
+// entry (`main` in src/server.ts) over the repository root's SDK source (it has the link
 // operations, so sess_answer is listed). The test bundles that entry to plain JavaScript with the
 // rolldown its vitest already installs (tests/answer-stdio.test.ts), so this child needs no type
 // stripping and no module hooks and runs on the adapter's Node floor, 22.14.0; the bundle's path is

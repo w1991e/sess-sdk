@@ -1,0 +1,12 @@
+{
+  "operation": "status",
+  "state": "ok",
+  "note": "The state of this receipt only. It holds no decision.",
+  "record": {
+    "event_id": "evt_00000000000000000000000001",
+    "status": "available",
+    "custody": "archival",
+    "restriction": null,
+    "deletion": null
+  }
+}

@@ -711,7 +711,7 @@ describe('sess_inbox', () => {
 });
 
 describe('sess_response with the inbox selector', () => {
-  it('reads one page of unread answers, each verified first; reading consumes nothing', async () => {
+  it('reads one page of unread answers, each verified first; reading marks nothing', async () => {
     const inboxes = new FakeInboxes();
     inboxes.answer(1, { topic: 'Moles' });
     inboxes.answer(2, { topic: 'Titration' });

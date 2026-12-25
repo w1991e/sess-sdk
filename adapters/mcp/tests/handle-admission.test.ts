@@ -60,7 +60,9 @@ const stores: [string, () => Promise<{ store: HandleStore; other: HandleStore; c
 ];
 
 for (const [label, open] of stores)
-  describe(`handle admission (${label})`, () => {
+  // Filling the profile store to its bound three times takes about 17 seconds in a full run, more on a
+  // busy machine. Both cases are about counts; neither has a wait of its own to bound.
+  describe(`handle admission (${label})`, { timeout: 60_000 }, () => {
     it('two different new records at the last place: exactly one is saved, the other refused STATE_STORE_FULL', async () => {
       for (let round = 0; round < 3; round++) {
         const { store, other, cleanup } = await open();

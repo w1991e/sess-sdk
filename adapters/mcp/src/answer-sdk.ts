@@ -1,7 +1,7 @@
 // sess_answer's link operations over the SDK (@sess.si/sdk 0.11.0):
 // `readLink`, `answerLink`, `keepLink` and `linkGrant`, and `checkKeptAnswer`, the SDK's own check
 // that a kept file verifies and is this decision's (the check `answer` runs). They are looked up on
-// the SDK at run time: on an SDK without all of them (0.10.0 has none; the pinned 0.12.0 has all)
+// the SDK at run time: on an SDK without all of them (0.10.0 has none; the pinned 0.12.1 has all)
 // sess_answer is not listed and is refused before anything is sent, as the inbox was on 0.9.0.
 import { createHash } from 'node:crypto';
 import * as sdk from '@sess.si/sdk';

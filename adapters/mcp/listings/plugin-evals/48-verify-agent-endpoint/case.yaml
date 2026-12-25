@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 48-verify-agent-endpoint
-description: Verifying the user's own agent's endpoint (prompt signed; the 0.12.0 bundle). Routes to sess_agent's verify through connect-and-run-an-agent, never to sess_verify. Passes when connect-and-run-an-agent loads in at least 2 of 3 runs. Its twin, 57-verify-agent-no-sess-verify, runs the same prompt under routes and fails if sess_verify is called in any of its 3 runs. That sess_agent is called with verify is read in the run's report.
+description: Check the registered endpoint with sess_read_agent. A verification uses sess_agent with verify. The skill check requires connect-and-run-an-agent in at least two of three runs. Case 57 checks the calls.
 tags: [loads, connect-and-run-an-agent]
 runs: 3
 execution:

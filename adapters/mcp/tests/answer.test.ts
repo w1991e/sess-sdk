@@ -130,8 +130,15 @@ async function hostedHarness(): Promise<AnswerHarness & { cleanup(): void }> {
 
 // The suites take the test API, so @sess.si/mcp/testing carries no test runner.
 const vitest = { describe, it, expect };
-answerStoreContract('local profile store', localHarness, vitest);
-answerStoreContract('hosted-style store', hostedHarness, vitest);
+// Two contract cases fill the store to its bound, and on the profile store the first takes about 20
+// seconds in a full run. Only they get longer: the configured limit is what shows another case waiting
+// past its own bound. The contract calls `it(name, fn)` and no other form.
+const fills = /^(bounds unresolved intents|admits a new unresolved intent atomically)/;
+const contractIt = ((name: string, fn: () => Promise<void>) =>
+  it(name, fills.test(name) ? { timeout: 60_000 } : {}, fn)) as typeof it;
+const contractVitest = { describe, it: contractIt, expect };
+answerStoreContract('local profile store', localHarness, contractVitest);
+answerStoreContract('hosted-style store', hostedHarness, contractVitest);
 answerScenarios('local profile store', localHarness, vitest);
 answerScenarios('hosted-style store', hostedHarness, vitest);
 connectedScenarios('local profile store', localHarness, vitest);

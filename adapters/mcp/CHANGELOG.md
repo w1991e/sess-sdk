@@ -2,11 +2,41 @@
 
 ## 0.13.0
 
-Prepared, not yet published.
+Sixteen tools (were eleven). Tool schemas are `sess-mcp-tools/14` (was `sess-mcp-tools/10`). This
+release depends on `@sess.si/sdk` 0.12.1.
 
-Tool schemas are `sess-mcp-tools/11` (was `sess-mcp-tools/10`). Every input schema is unchanged.
-This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
-
+- Reads are their own tools, read-only: `sess_read_link` reads a link (with `link`, and an inbox
+  submission's `submission_id`), `sess_read_agent` lists agents and reads one's `status`, and
+  `sess_read_run` lists the agents this connection could run and reads a `run`. Each is listed and
+  allowed with the same permission as its writer. `sess_answer` now needs `link`, `revision`,
+  `action` and `data`; `sess_agent` takes `register`, `verify`, `update`, `share` and `unshare`;
+  `sess_invoke` takes `allow_start`, `revoke_start`, `start` and `cancel`. A read sent to a writer,
+  or a write sent to a reader, is refused with `INVALID_ARGUMENTS` naming the other tool, before
+  anything is sent. There is no alias for the old read shapes.
+- `sess_export_receipts` exports a range of receipts (`accepted_from` and `accepted_to`, or
+  `from_sequence` and `to_sequence`): it sends the range and its filters and receives the export,
+  which can hold the questions and answers Sess still keeps; each export counts against the
+  workspace's export quota. It is listed and allowed with `sess:receipts`. `sess_receipts` keeps
+  `list`, `status`, `bundle` and `pdf`, and refuses an export with `INVALID_ARGUMENTS` naming the
+  new tool, before anything is sent; `sess_export_receipts` refuses any `operation` the same way.
+- `sess_verify_record` checks a receipt record on its own (`content`, at most 65,536 bytes, and
+  `expected`), forwarding the complete validated record to Sess's public verifier without a
+  credential. It is listed only where the installed `@sess.si/sdk` has `checkReceiptFile`'s
+  `archivalRecord` option (0.12.1). `sess_verify` no longer takes a receipt record, and does not
+  forward a file it checks to the public verifier: a record is refused with `INVALID_ARGUMENTS`,
+  with nothing forwarded, naming `sess_verify_record` where it is offered.
+- A hosted connection without `sess:inboxes` no longer lists `sess_inbox`, and lists
+  `sess_response` without its inbox fields (`inbox`, `list_inboxes`, `view`, `check_names`), its
+  inbox results, and the title, lines and sentences that name them; `sess_agent`'s description
+  leaves out its pointer to `sess_inbox`. A call to either is refused with `NOT_ALLOWED` before
+  anything is read or sent. A local server lists both, as before.
+- `sess_publish` is now marked destructive (`destructiveHint: true`): it replaces the live
+  revision, and the previous form stops taking answers.
+- `sess_read_agent`, `sess_read_run`, `sess_receipts`, `sess_export_receipts` and `sess_verify` are
+  no longer marked open-world (`openWorldHint: false`): each works only on the connected workspace's
+  own agents and receipts, on the runs this connection started, or on a file it is given, which
+  `sess_verify` checks against the trusted issuer's published keys. What they do and return is
+  unchanged. The other eleven tools stay open-world.
 - `sess_response` on a private exchange in state `answered` or `completed`, and `sess_complete` on
   a private completion, now return `interaction.question`: the question the answer was given to,
   at the answer's own revision, as it was shown. It holds the title, the description, each field's
@@ -22,19 +52,55 @@ This release depends on `@sess.si/sdk` 0.12.0, as 0.12.1 does.
   returned, `response_unavailable` says why: `not_available` (Sess did not return the exchange or
   no longer lists the answer), `unreadable_now`, `not_representable`, or `not_verified` (the answer
   Sess returned differs from the one the exchange completed with, or its receipt did not pass the
-  check again or could not be checked here). Nothing changes in any of these cases. The connector
-  still keeps no answer data once an exchange is completed.
-- Every request this adds is a read. Nothing is published, completed or answered again.
-- Words only; no tool's behaviour changes. `sess_invoke`'s description, this README and the
-  connect-and-run-an-agent skill now say that repeating an uncertain `start` returns the same run
-  only on the same connection; that after the owner reconnects or reauthorizes, or when the repeat
-  answers `NOT_READY`, the start is not sent again and the owner is told; and that after a run's
-  retention period the hosted connector answers `NOT_FOUND` for its `start_id` and starts
-  nothing. The refusal for an unconfirmed start, and the refusal of a start the connection is not
-  allowed to make, say the same. Repeating an unconfirmed `register` likewise returns the same
-  agent only on the same connection: its refusal and the skill say so, and both say that after the
-  owner reconnects or reauthorizes the call is not repeated and the owner is asked before an agent
-  is used or registered again.
+  check again or could not be checked here). Nothing changes in any of these cases. Once an
+  exchange is completed, the connector still keeps none of the answer's contents; it keeps which
+  action was chosen, as before.
+- Returning the question, and the answer again, adds only reads. Nothing is published, completed or
+  answered again.
+- `sess_agent` now refuses, before anything is sent, these values in a `register`, `update` or
+  `share`, which Sess would refuse: no origins, the same origin twice or more than 8; a grant
+  lifetime under 60 or over 86,400 seconds; more than 100 runs at once or 100,000 a day; a
+  capability name or version outside Sess's pattern; a share name over 40 characters, not starting
+  with a letter, or with anything but letters, digits and single hyphens between them. A title, a
+  description and an attribution are counted in characters, as Sess counts them, so text with emoji
+  that Sess takes is no longer refused. These bounds are those of Sess's contract, and a test fails
+  when the two disagree.
+- `sess_agent` `status`, and every action that returns one agent, now return `description`,
+  `attribution`, `ask_again` and `default_expires_in` as Sess returns them. `list` is unchanged.
+- `sess_agent`'s argument lines now describe `default_expires_in`, `description`, `attribution`
+  and `ask_again`, say that `enabled` also goes with `register`, and say what the grant's
+  `lifetime_seconds` is. After `share`, its description tells the agent to report `canStart` and
+  `missing` to the owner.
+- Reading a connected agent's address whose accepted start has lost its saved run no longer sends
+  the start again: the read sends nothing and says that only the identical start finds the run.
+- A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
+  key is not in the key set and the set was fetched in the last 10 seconds, the check waits for the
+  rest of that time, never past its own deadline, refreshes the key set once and verifies the same
+  answer again, so such a call can wait up to 10 seconds before the refresh. If the refresh fails or
+  the deadline ends first, nothing is blocked and the call can be repeated. A key still absent after
+  the refresh blocks the exchange with `VERIFICATION_FAILED`, as before. The fix is `@sess.si/sdk`
+  0.12.1's, and the README's limit "Receipt-key rotation window" is rewritten to say this.
+- The rule for a value over its limit now says not to shorten something the person must approve:
+  put it unchanged in a text component, or stop and ask. It is in the server instructions,
+  `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
+- The server instructions now begin by telling the agent to check the tools this connection has.
+- `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
+  widget; it is for answering on a phone or another device, where an in-chat question cannot reach
+  the person, or when they say "use Sess".
+- Words only: `sess_invoke`'s description, this README and the connect-and-run-an-agent skill now
+  say that repeating an uncertain `start` returns the same run only on the same connection; that
+  after the owner reconnects or reauthorizes, or when the repeat answers `NOT_READY`, the start is
+  not sent again and the owner is told; and that after a run's retention period the hosted connector
+  answers `NOT_FOUND` for its `start_id` and starts nothing. The refusal for an unconfirmed start,
+  and the refusal of a start the connection is not allowed to make, say the same. Repeating an
+  unconfirmed `register` likewise returns the same agent only on the same connection: its refusal
+  and the skill say so, and both say that after the owner reconnects or reauthorizes the call is not
+  repeated and the owner is asked before an agent is used or registered again.
+- The descriptions of `sess_read_link` and `sess_read_run` now say what the connector keeps when it
+  reads: its own record of a link it read, and its own record of a run.
+- `sess_response`'s description now says that the connector keeps a copy of a verified answer for
+  the next step. `sess_complete`'s says what a confirmed completion does with that copy: the
+  answer's contents are dropped, and which action was chosen is kept.
 
 ## 0.12.1
 

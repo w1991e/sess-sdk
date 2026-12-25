@@ -29,7 +29,7 @@ const LINKS = {
 const href = (path: string) => `https://sess.test${path}`;
 
 const adapter = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
-// The connector's stdio entry over the repository root's SDK source (0.11.0), whose own dependencies
+// The connector's stdio entry over the repository root's SDK source, whose own dependencies
 // resolve to this package's copies, as vitest.config.ts aliases them; node: built-ins stay external.
 async function bundleEntry(outDir: string): Promise<string> {
   const file = join(outDir, 'stdio-entry.mjs');
@@ -75,9 +75,15 @@ beforeAll(async () => {
   await client.connect(transport);
   // Listed first: from here the client validates every sess_answer result.
   const { tools } = await client.listTools();
-  // Changed expectation (sess_verify): the child runs the repository's 0.12.0 SDK source, which has
-  // checkReceiptFile, so sess_verify is listed after sess_answer.
-  expect(tools.map((t) => t.name)).toEqual([...TOOL_NAMES, 'sess_answer', 'sess_verify']);
+  // Changed expectation (sess_verify_record): the child runs the repository's SDK source, which from
+  // 0.12.1 has checkReceiptFile's archivalRecord option, so both checks are listed after sess_answer.
+  expect(tools.map((t) => t.name)).toEqual([
+    ...TOOL_NAMES,
+    'sess_read_link',
+    'sess_answer',
+    'sess_verify',
+    'sess_verify_record',
+  ]);
 }, 60_000);
 afterAll(async () => {
   await client?.close();
@@ -85,7 +91,7 @@ afterAll(async () => {
 });
 
 const read = async (path: string) => {
-  const result = await client.callTool({ name: 'sess_answer', arguments: { link: href(path) } });
+  const result = await client.callTool({ name: 'sess_read_link', arguments: { link: href(path) } });
   expect(result.isError).toBeFalsy();
   return (result.structuredContent as { link: Record<string, unknown> }).link;
 };

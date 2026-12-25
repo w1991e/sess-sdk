@@ -20,28 +20,57 @@ import {
   ANSWER_TITLE,
   CONNECTED_START_NOTE,
   PUBLIC_LINK_NOTE,
+  READ_LINK_DESCRIPTION,
+  READ_LINK_FIELD_LINES,
+  READ_LINK_TITLE,
+  READ_LINK_TOOL_NAME,
   UNSIGNED_FIELD_LINES,
 } from './answer-words.js';
 import {
   AGENTS_SCOPE,
   AGENT_DESCRIPTION,
   AGENT_FIELD_LINES as AF,
+  AGENT_INBOX_POINTER,
   AGENT_TITLE,
   AGENT_TOOL_NAME,
   INVOKE_DESCRIPTION,
   INVOKE_SCOPE,
   INVOKE_TITLE,
   INVOKE_TOOL_NAME,
+  READER_FIELD_LINES as RF2,
+  READ_AGENT_DESCRIPTION,
+  READ_AGENT_TITLE,
+  READ_AGENT_TOOL_NAME,
+  READ_RUN_DESCRIPTION,
+  READ_RUN_TITLE,
+  READ_RUN_TOOL_NAME,
 } from './agent-words.js';
-import { AGENT_ACTIONS, AGENT_LIMITS, INVOKE_ACTIONS, START_ID_PATTERN } from './agents.js';
+import {
+  AGENT_CONTRACT,
+  AGENT_LIMITS,
+  AGENT_READ_ACTIONS,
+  AGENT_WRITE_ACTIONS,
+  INVOKE_WRITE_ACTIONS,
+  RUN_READ_ACTIONS,
+  START_ID_PATTERN,
+} from './agents.js';
 import {
   VERIFY_FIELD_LINES as VF,
+  VERIFY_RECORD_FIELD_LINES as VRF,
+  VERIFY_RECORD_TITLE,
+  VERIFY_RECORD_TOOL_NAME,
   VERIFY_TITLE,
   VERIFY_TOOL_NAME,
   verifyDescription,
+  VERIFY_RECORD_POINTER,
+  verifyRecordDescription,
 } from './verify-words.js';
-import { LOCAL_VERIFY_BOUNDS, type VerifyBounds } from './verify.js';
+import { LOCAL_VERIFY_BOUNDS, recordMaxChars, type VerifyBounds } from './verify.js';
 import {
+  EXPORT_RECEIPTS_DESCRIPTION,
+  EXPORT_RECEIPTS_FIELD_LINES as EF,
+  EXPORT_RECEIPTS_TITLE,
+  EXPORT_RECEIPTS_TOOL_NAME,
   RECEIPTS_DESCRIPTION,
   RECEIPTS_FIELD_LINES as RF,
   RECEIPTS_SCOPE,
@@ -49,7 +78,7 @@ import {
   RECEIPTS_TOOL_NAME,
   RECEIPTS_VERIFIABLE_HERE_LINE,
 } from './receipt-words.js';
-import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, UTC_INSTANT } from './receipts.js';
+import { RECEIPT_LIMITS, RECEIPT_OPERATIONS, RECEIPT_READ_OPERATIONS, UTC_INSTANT } from './receipts.js';
 import {
   CLOSE_GROUP_DESCRIPTION,
   CLOSE_GROUP_FIELD_LINES as CG,
@@ -127,8 +156,32 @@ const RATING_LINE = [
  * `interaction.response_unavailable` (the same values but `too_large`). sess_response's and sess_complete's descriptions gain their
  * sentences. Every input schema, sess_response's `recent` and the other tools are unchanged except
  * for the version their meta names.
+ * sess-mcp-tools/12 (unreleased): sess_agent only. Its input schema takes Sess's contract bounds
+ * for register, update and share (AGENT_CONTRACT: one to eight distinct origins, a grant lifetime
+ * of 60 to 86,400 seconds, 1 to 100 runs at once and 1 to 100,000 a day, the capability's name and
+ * version patterns, the share name's pattern and length, and a description and attribution counted
+ * in characters), and its argument lines for default_expires_in, description, attribution,
+ * ask_again, enabled and grant. Its one-agent result (status and every action that returns one
+ * agent) gains `description`, `attribution`, `ask_again` and `default_expires_in`, as Sess names
+ * them; list is unchanged. The other tools change only by the version their meta names.
+ * sess-mcp-tools/13 (unreleased): reads and writes are separate tools. sess_read_link (a link
+ * alone, and `submission_id`), sess_read_agent (list, status) and sess_read_run (list, run) are new,
+ * read-only and listed with their writer's scope; sess_answer now takes link, revision, action and
+ * data together, sess_agent register, verify, update, share and unshare, and sess_invoke
+ * allow_start, revoke_start, start and cancel. A read sent to a writer, or a write to a reader, is
+ * refused before anything is sent, naming the other tool. No alias: the old read shapes are gone.
+ * The descriptions and lines that named a read change with it; results are unchanged.
+ * sess-mcp-tools/14 (unreleased): sixteen tools. sess_export_receipts (EXPORT_RECEIPTS_TOOL) is
+ * sess_receipts' export on its own: a range is required, there is no operation, and it is listed
+ * and allowed with RECEIPTS_SCOPE; sess_receipts keeps list, status, bundle and pdf. Each refuses
+ * the other's call before anything is sent, naming the other tool. Results are unchanged. And
+ * sess_verify_record (VERIFY_RECORD_TOOL): a supplied receipt record only (`content`, at most
+ * 65,536 bytes, and `expected`), its validated record forwarded whole to the trusted issuer's
+ * public check, listed only where the SDK's checkReceiptFile has its archivalRecord option (0.12.1);
+ * sess_verify no longer takes a receipt record and never forwards a supplied file: a record is
+ * refused, naming sess_verify_record where it is offered, nothing forwarded.
  */
-export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/11';
+export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/14';
 
 /** sess_complete's description: the signed private sentences, the question's line, the group paragraph. */
 export const COMPLETE_TOOL_DESCRIPTION = `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`;
@@ -209,7 +262,7 @@ export const TEXT_DOCS = {
 
 /** What a model needs to fix a refused value in one try. */
 const TOO_LONG =
-  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.';
+  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
 
 /**
  * The rule after an answer, verbatim in the server instructions and the sess_response description.
@@ -218,6 +271,14 @@ const TOO_LONG =
 export const COMPLETE_RULE =
   'When sess_response returns state "answered" and you have no follow-up question for the person, you must call sess_complete next, so their page shows that you have their answer. ' +
   'Call sess_publish instead only to show them a follow-up.';
+
+/**
+ * Signed 24 December 2026. The server instructions only, as a sentence of its own after
+ * COMPLETE_RULE: sess_response's description, which also carries COMPLETE_RULE, stays within its
+ * upfront budget without it.
+ */
+export const COMPLETE_CHECK_ONLY_LINE =
+  'If your user asked only to check on it, report what you see and call neither.';
 
 /**
  * What to do while there is no answer. The server keeps no count: the host does. Three more calls
@@ -818,7 +879,7 @@ const askFieldsSchema = {
  * They come before CD-07, which stays last.
  */
 export const INBOX_READ_RULE =
-  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading consumes nothing. ' +
+  'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks none read; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
   "Pass list_inboxes to see this workspace's inboxes. " +
   'Before create, pass check_names with up to five names and offer the person one that is free. ' +
   'Never guess an address: use one the person gave you or one Sess returned, character for character.';
@@ -1024,6 +1085,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
+      // Open: it makes a link that a person outside this chat, whoever is given it, opens and answers.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1034,6 +1096,8 @@ export const TOOLS = [
     description:
       'Wait a bounded time (default and maximum 45 s; wait_ms 0 reads once) for the answer to exactly this revision. ' +
       'state "answered" means the answer passed full Sess receipt verification. ' +
+      // Signed 25 December 2026.
+      'This server keeps a copy of it for your next step. ' +
       'state "expired" means the link closed with no answer: it is final; create a new form if you still need one. ' +
       `${REWAIT_RULE} ` +
       `${COMPLETE_RULE} ` +
@@ -1090,6 +1154,8 @@ export const TOOLS = [
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
+      // Open: it waits for and collects what arrives at a link, or at an inbox's public address that
+      // anyone who has it can write to. Only `recent` stays within this connection's own records.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1115,8 +1181,11 @@ export const TOOLS = [
     annotations: {
       title: 'Show the next Sess step',
       readOnlyHint: false,
-      destructiveHint: false,
+      // Destructive: it replaces the live revision; the person's page shows the next step, and the
+      // previous form stops taking answers. The same call again is the same revision (idempotent).
+      destructiveHint: true,
       idempotentHint: true,
+      // Open: it changes the page seen by the person outside this chat who has the link.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1152,6 +1221,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: true,
+      // Open: it ends, and can put a result on, the page people outside this chat have open.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1160,7 +1230,7 @@ export const TOOLS = [
     name: 'sess_ask',
     title: 'Ask a short question through Sess',
     description:
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, or say 'use Sess'; prefer it over this host's own question widget for anything answered away from this chat.\n" +
+      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.\n" +
       `Also use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} Anyone who has the link can answer. ${RECEIPT_LIMIT}\n` +
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +
@@ -1190,6 +1260,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
+      // Open: it makes a link that people outside this chat, one or many, open and answer.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1259,6 +1330,7 @@ export const TOOLS = [
       readOnlyHint: false,
       destructiveHint: true,
       idempotentHint: false,
+      // Open: it creates and changes a public address that anyone who has it can answer.
       openWorldHint: true,
     },
     _meta: meta,
@@ -1435,12 +1507,12 @@ export const ANSWER_TOOL = {
   name: ANSWER_TOOL_NAME,
   title: ANSWER_TITLE,
   description: ANSWER_DESCRIPTION,
-  // No `required` beyond link: link alone reads; with revision, action and data it answers.
-  // parseAnswerArgs refuses any other mix before anything is sent.
+  // All four: it only answers (sess_read_link reads). parseAnswerArgs refuses a link alone, naming
+  // sess_read_link, before anything is sent.
   inputSchema: {
     type: 'object',
     additionalProperties: false,
-    required: ['link'],
+    required: ['link', 'revision', 'action', 'data'],
     properties: {
       link: { type: 'string', minLength: 1, maxLength: 2048, description: ANSWER_FIELD_LINES.link },
       revision: { ...revision, description: ANSWER_FIELD_LINES.revision },
@@ -1463,6 +1535,44 @@ export const ANSWER_TOOL = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: true,
+    // Open: it sends an answer to whoever made the link it is given, and can start their agent.
+    openWorldHint: true,
+  },
+  _meta: meta,
+} as const;
+
+/**
+ * sess_read_link (sess-mcp-tools/13): sess_answer's read, on its own. It is built on a link client
+ * with no send, Keep or check (linkReader), so it cannot answer, start or resend a start.
+ */
+export const READ_LINK_TOOL = {
+  name: READ_LINK_TOOL_NAME,
+  title: READ_LINK_TITLE,
+  description: READ_LINK_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['link'],
+    properties: {
+      link: { type: 'string', minLength: 1, maxLength: 2048, description: READ_LINK_FIELD_LINES.link },
+      submission_id: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 64,
+        pattern: SUBMISSION_ID_PATTERN,
+        description: UNSIGNED_FIELD_LINES.submission_id,
+      },
+    },
+  },
+  outputSchema: answerResultSchema,
+  // It sends nothing and changes nothing of the user's: it keeps only its own record of the read
+  // (and a ready run's question link), which later calls are checked against.
+  annotations: {
+    title: READ_LINK_TITLE,
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    // Open: it reads whichever link it is given, made by someone else in any workspace.
     openWorldHint: true,
   },
   _meta: meta,
@@ -1520,10 +1630,19 @@ const agentDetailSchema = {
     'budget',
     'started',
     'completed',
+    'description',
+    'attribution',
+    'ask_again',
+    'default_expires_in',
     'verification',
   ],
   properties: {
     ...agentSummarySchema.properties,
+    // The four settings as Sess names them, read back as it returned them.
+    description: { type: ['string', 'null'] },
+    attribution: { type: ['string', 'null'] },
+    ask_again: { type: 'boolean' },
+    default_expires_in: { type: ['integer', 'null'] },
     site: { type: 'string', description: "The origin of the agent's endpoint." },
     version: { type: 'integer', minimum: 1 },
     capability: capabilitySchema,
@@ -1684,22 +1803,40 @@ export const AGENT_TOOL = {
     additionalProperties: false,
     required: ['action'],
     properties: {
-      action: { enum: [...AGENT_ACTIONS], description: AF.agentAction },
+      action: { enum: [...AGENT_WRITE_ACTIONS], description: AF.agentAction },
       agent: agentIdSchema,
       endpoint: { type: 'string', maxLength: AGENT_LIMITS.endpoint, description: AF.endpoint },
-      capability: { ...capabilitySchema, description: AF.capability },
+      capability: {
+        ...capabilitySchema,
+        properties: {
+          ...capabilitySchema.properties,
+          name: { type: 'string', pattern: AGENT_CONTRACT.capabilityName },
+          version: { type: 'string', pattern: AGENT_CONTRACT.capabilityVersion },
+        },
+        description: AF.capability,
+      },
       grant: {
         type: 'object',
         additionalProperties: false,
         required: ['audiences', 'lifetime_seconds'],
-        description: AF.audiences,
+        description: AF.grant,
         properties: {
           audiences: {
             type: 'array',
-            maxItems: AGENT_LIMITS.audiences,
-            items: { type: 'string', maxLength: 300 },
+            minItems: AGENT_CONTRACT.audiences.min,
+            maxItems: AGENT_CONTRACT.audiences.max,
+            uniqueItems: true,
+            items: {
+              type: 'string',
+              pattern: AGENT_CONTRACT.audience,
+              maxLength: AGENT_CONTRACT.audienceLength,
+            },
           },
-          lifetime_seconds: { type: 'integer', minimum: 1 },
+          lifetime_seconds: {
+            type: 'integer',
+            minimum: AGENT_CONTRACT.lifetimeSeconds.min,
+            maximum: AGENT_CONTRACT.lifetimeSeconds.max,
+          },
         },
       },
       budget: {
@@ -1708,27 +1845,42 @@ export const AGENT_TOOL = {
         required: ['max_concurrent', 'max_starts_per_day'],
         description: AF.budget,
         properties: {
-          max_concurrent: { type: 'integer', minimum: 1 },
-          max_starts_per_day: { type: 'integer', minimum: 1 },
+          max_concurrent: {
+            type: 'integer',
+            minimum: AGENT_CONTRACT.maxConcurrent.min,
+            maximum: AGENT_CONTRACT.maxConcurrent.max,
+          },
+          max_starts_per_day: {
+            type: 'integer',
+            minimum: AGENT_CONTRACT.maxStartsPerDay.min,
+            maximum: AGENT_CONTRACT.maxStartsPerDay.max,
+          },
         },
       },
       enabled: { type: 'boolean', description: AF.enabled },
-      default_expires_in: { type: ['integer', 'null'] },
-      name: { ...nullableText(64), description: AF.name },
-      title: { ...nullableText(60), description: AF.title },
-      description: nullableText(500),
-      attribution: nullableText(200),
-      ask_again: { type: 'boolean' },
+      default_expires_in: { type: ['integer', 'null'], description: AF.defaultExpiresIn },
+      name: {
+        type: ['string', 'null'],
+        pattern: AGENT_CONTRACT.shareName,
+        maxLength: AGENT_CONTRACT.shareNameLength,
+        description: AF.name,
+      },
+      // JSON Schema counts maxLength in characters (code points), as Sess counts these three.
+      title: { ...nullableText(AGENT_CONTRACT.title), description: AF.title },
+      description: { ...nullableText(AGENT_CONTRACT.description), description: AF.description },
+      attribution: { ...nullableText(AGENT_CONTRACT.attribution), description: AF.attribution },
+      ask_again: { type: 'boolean', description: AF.askAgain },
     },
   },
   outputSchema: agentResultSchema,
-  // list and status read; register and verify are safe to repeat; update makes a new version and
-  // unshare takes an address down (destructive), so the tool as a whole is neither.
+  // Writes only (sess_read_agent reads): register and verify are safe to repeat; update makes a new
+  // version and unshare takes an address down (destructive), so the tool as a whole is neither.
   annotations: {
     title: AGENT_TITLE,
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: false,
+    // Open: verify has Sess fetch the agent's own site, and share puts it at a public address.
     openWorldHint: true,
   },
   _meta: meta,
@@ -1744,7 +1896,7 @@ export const INVOKE_TOOL = {
     additionalProperties: false,
     required: ['action'],
     properties: {
-      action: { enum: [...INVOKE_ACTIONS], description: AF.invokeAction },
+      action: { enum: [...INVOKE_WRITE_ACTIONS], description: AF.invokeAction },
       agent: agentIdSchema,
       start_id: { type: 'string', pattern: START_ID_PATTERN.source, description: AF.startId },
       input: { type: 'object', description: AF.input },
@@ -1758,8 +1910,69 @@ export const INVOKE_TOOL = {
     readOnlyHint: false,
     destructiveHint: true,
     idempotentHint: false,
+    // Open: a start has Sess send the input to the agent's own endpoint.
     openWorldHint: true,
   },
+  _meta: meta,
+} as const;
+
+/**
+ * Both readers' annotations: they change nothing of the user's and contact no agent. Not open: each
+ * stays within one bounded, private set. sess_read_agent reads the connected workspace's own agents
+ * and their status, never an agent's endpoint; sess_read_run reads the agents this connection may
+ * run, or a run it already holds, and starts, allows and cancels nothing.
+ */
+const readerHints = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
+/**
+ * sess_read_agent (sess-mcp-tools/13): sess_agent's list and status, on their own, over a client
+ * with only the agents' reads (AgentReadOperations).
+ */
+export const READ_AGENT_TOOL = {
+  name: READ_AGENT_TOOL_NAME,
+  title: READ_AGENT_TITLE,
+  description: READ_AGENT_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['action'],
+    properties: {
+      action: { enum: [...AGENT_READ_ACTIONS], description: RF2.readAgentAction },
+      agent: agentIdSchema,
+    },
+  },
+  outputSchema: agentResultSchema,
+  // It reads only, and keeps nothing.
+  annotations: { title: READ_AGENT_TITLE, ...readerHints },
+  _meta: meta,
+} as const;
+
+/**
+ * sess_read_run (sess-mcp-tools/13): sess_invoke's list and run, on their own, over a client with
+ * only the runs' reads (RunReadOperations).
+ */
+export const READ_RUN_TOOL = {
+  name: READ_RUN_TOOL_NAME,
+  title: READ_RUN_TITLE,
+  description: READ_RUN_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['action'],
+    properties: {
+      action: { enum: [...RUN_READ_ACTIONS], description: RF2.readRunAction },
+      start_id: { type: 'string', pattern: START_ID_PATTERN.source, description: RF2.readStartId },
+    },
+  },
+  outputSchema: invokeResultSchema,
+  // It sends nothing to an agent and changes nothing of the user's: it keeps only its own record
+  // of what Sess last said of a run it started (and drops an ended run's credential).
+  annotations: { title: READ_RUN_TITLE, ...readerHints },
   _meta: meta,
 } as const;
 
@@ -1898,10 +2111,61 @@ export function verifyTool(bounds: VerifyBounds) {
       },
     },
     outputSchema: verifyResultSchema,
-    // It reads only what it is given and changes nothing; it fetches the issuer's public keys and
-    // their history (and sends a receipt record to the issuer's public check), so the world is open.
+    // It reads only what it is given and changes nothing. It may fetch the issuer's public keys and
+    // their history; it never sends the file (sess-mcp-tools/14).
     annotations: {
       title: VERIFY_TITLE,
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      // Not open: it computes over the bytes it is given, against one configured issuer's keys and
+      // key history. Nothing in the file chooses where it looks, and the file goes nowhere.
+      openWorldHint: false,
+    },
+    _meta: meta,
+  } as const;
+}
+
+/** sess_verify on a local server (LOCAL_VERIFY_BOUNDS): the catalog's declaration of it. */
+export const VERIFY_TOOL = verifyTool(LOCAL_VERIFY_BOUNDS);
+
+/**
+ * sess_verify_record (sess-mcp-tools/14) with the characters a server takes (recordMaxChars): a
+ * receipt record only, its validated record forwarded whole to the trusted issuer's public check.
+ * Its words are signed (src/verify-words.ts). Same result as sess_verify.
+ */
+export function verifyRecordTool(bounds: VerifyBounds) {
+  const maxChars = recordMaxChars(bounds);
+  return {
+    name: VERIFY_RECORD_TOOL_NAME,
+    title: VERIFY_RECORD_TITLE,
+    description: verifyRecordDescription(maxChars),
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['content'],
+      properties: {
+        content: { type: 'string', minLength: 1, maxLength: maxChars, description: VRF.content },
+        expected: {
+          type: 'object',
+          additionalProperties: false,
+          description: VRF.expected,
+          properties: {
+            workspace_id: idSchema,
+            session_id: idSchema,
+            event_id: idSchema,
+            revision: { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision },
+            action_id: idSchema,
+          },
+        },
+      },
+    },
+    outputSchema: verifyResultSchema,
+    // It changes nothing anywhere: Sess's public check answers whether the record is genuine and
+    // keeps nothing for the caller. Open: it sends the whole supplied record, which can hold a
+    // question and an answer, to that public check, and the description says so before any call.
+    annotations: {
+      title: VERIFY_RECORD_TITLE,
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
@@ -1911,8 +2175,8 @@ export function verifyTool(bounds: VerifyBounds) {
   } as const;
 }
 
-/** sess_verify on a local server (LOCAL_VERIFY_BOUNDS): the catalog's declaration of it. */
-export const VERIFY_TOOL = verifyTool(LOCAL_VERIFY_BOUNDS);
+/** sess_verify_record on a local server: the catalog's declaration of it. */
+export const VERIFY_RECORD_TOOL = verifyRecordTool(LOCAL_VERIFY_BOUNDS);
 
 // ---- sess_receipts (sess-mcp-tools/10) ---------------------------------------------------------
 
@@ -2027,27 +2291,65 @@ export const RECEIPTS_TOOL = {
     additionalProperties: false,
     required: ['operation'],
     properties: {
-      operation: { enum: [...RECEIPT_OPERATIONS], description: RF.operation },
+      operation: { enum: [...RECEIPT_READ_OPERATIONS], description: RF.operation },
       event_id: eventIdSchema,
       session_id: { type: 'string', pattern: '^ses_[0-9A-HJKMNP-TV-Z]{26}$', description: RF.sessionId },
       custody: { enum: ['archival', 'exception'], description: RF.custody },
       target_id: { type: 'string', pattern: '^tgt_[0-9A-HJKMNP-TV-Z]{26}$', description: RF.targetId },
       accepted_from: instantSchema(RF.acceptedFrom),
       accepted_to: instantSchema(RF.acceptedTo),
-      from_sequence: { type: 'integer', minimum: 1, description: RF.fromSequence },
-      to_sequence: { type: 'integer', minimum: 1, description: RF.toSequence },
       limit: { type: 'integer', minimum: 1, maximum: RECEIPT_LIMITS.maxLimit, description: RF.limit },
       cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,400}$', description: RF.cursor },
     },
   },
   outputSchema: receiptsResultSchema,
-  // Every operation reads; nothing changes at Sess (an export counts toward its rate limit only).
+  // Every operation reads; nothing changes at Sess.
   annotations: {
     title: RECEIPTS_TITLE,
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
-    openWorldHint: true,
+    // Not open: every operation reads the connected workspace's own receipts, within the
+    // permissions the connection already has.
+    openWorldHint: false,
+  },
+  _meta: meta,
+} as const;
+
+/**
+ * sess_export_receipts (sess-mcp-tools/14): sess_receipts' export on its own, a range required.
+ * Its words are signed (src/receipt-words.ts). A range is either both times or both
+ * sequence numbers; the parser (parseExportArgs) holds the pairs, as the schema cannot say "one of
+ * two pairs" without a combinator some hosts refuse.
+ */
+export const EXPORT_RECEIPTS_TOOL = {
+  name: EXPORT_RECEIPTS_TOOL_NAME,
+  title: EXPORT_RECEIPTS_TITLE,
+  description: EXPORT_RECEIPTS_DESCRIPTION,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      accepted_from: instantSchema(EF.acceptedFrom),
+      accepted_to: instantSchema(EF.acceptedTo),
+      from_sequence: { type: 'integer', minimum: 1, description: EF.fromSequence },
+      to_sequence: { type: 'integer', minimum: 1, description: EF.toSequence },
+      custody: { enum: ['archival', 'exception'], description: EF.custody },
+      target_id: { type: 'string', pattern: '^tgt_[0-9A-HJKMNP-TV-Z]{26}$', description: EF.targetId },
+      limit: { type: 'integer', minimum: 1, maximum: RECEIPT_LIMITS.maxLimit, description: EF.limit },
+      cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,400}$', description: EF.cursor },
+    },
+  },
+  outputSchema: receiptsResultSchema,
+  // Nothing changes at Sess (an export counts toward the workspace's exports only), so read-only as
+  // the hints define it. It returns records with the questions and answers Sess keeps, in bulk.
+  annotations: {
+    title: EXPORT_RECEIPTS_TITLE,
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    // Not open: it returns a bounded range of the connected workspace's own receipts.
+    openWorldHint: false,
   },
   _meta: meta,
 } as const;
@@ -2061,11 +2363,16 @@ export const INBOX_SCOPE = 'sess:inboxes';
 export interface CatalogEntry {
   readonly tool:
     | (typeof TOOLS)[number]
+    | typeof READ_LINK_TOOL
     | typeof ANSWER_TOOL
+    | typeof READ_AGENT_TOOL
     | typeof AGENT_TOOL
+    | typeof READ_RUN_TOOL
     | typeof INVOKE_TOOL
     | typeof VERIFY_TOOL
-    | typeof RECEIPTS_TOOL;
+    | typeof VERIFY_RECORD_TOOL
+    | typeof RECEIPTS_TOOL
+    | typeof EXPORT_RECEIPTS_TOOL;
   /** The OAuth scopes a hosted connection needs for the tool's own operations. */
   readonly scopes: readonly string[];
   /** Listed only where the connection holds this scope (absent: listed on every connection). */
@@ -2078,35 +2385,130 @@ export interface CatalogEntry {
  * from. Adding a tool here changes all of them.
  */
 export const TOOL_CATALOG: readonly CatalogEntry[] = [
-  ...TOOLS.map((tool) => ({
-    tool,
-    scopes: tool.name === 'sess_inbox' ? [INTERACT_SCOPE, INBOX_SCOPE] : [INTERACT_SCOPE],
-  })),
+  // sess_inbox is listed only with INBOX_SCOPE: a connection without it never sees a tool it cannot use.
+  ...TOOLS.map((tool) =>
+    tool.name === 'sess_inbox'
+      ? { tool, scopes: [INTERACT_SCOPE, INBOX_SCOPE], listedWith: INBOX_SCOPE }
+      : { tool, scopes: [INTERACT_SCOPE] },
+  ),
+  // Each reader is listed and allowed with its writer's scope: one scope still grants both.
+  { tool: READ_LINK_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
   { tool: ANSWER_TOOL, scopes: [INTERACT_SCOPE, ANSWER_SCOPE], listedWith: ANSWER_SCOPE },
+  { tool: READ_AGENT_TOOL, scopes: [INTERACT_SCOPE, AGENTS_SCOPE], listedWith: AGENTS_SCOPE },
   { tool: AGENT_TOOL, scopes: [INTERACT_SCOPE, AGENTS_SCOPE], listedWith: AGENTS_SCOPE },
+  { tool: READ_RUN_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
   { tool: INVOKE_TOOL, scopes: [INTERACT_SCOPE, INVOKE_SCOPE], listedWith: INVOKE_SCOPE },
   // No scope of its own: it checks only what it is given, with no workspace credential.
   { tool: VERIFY_TOOL, scopes: [INTERACT_SCOPE] },
+  // Nor this: it sends the supplied record to the issuer's public check, with no credential. Listed
+  // only where the SDK has checkReceiptFile's archivalRecord option (ListingOptions.checkingRecords).
+  { tool: VERIFY_RECORD_TOOL, scopes: [INTERACT_SCOPE] },
   { tool: RECEIPTS_TOOL, scopes: [INTERACT_SCOPE, RECEIPTS_SCOPE], listedWith: RECEIPTS_SCOPE },
+  // The export, its own tool: listed and allowed with the same scope as sess_receipts.
+  { tool: EXPORT_RECEIPTS_TOOL, scopes: [INTERACT_SCOPE, RECEIPTS_SCOPE], listedWith: RECEIPTS_SCOPE },
 ];
 
-/** What a connection may list beyond the six tools every connection has. */
+/**
+ * What a connection may list beyond the five tools every connection has (sess_request,
+ * sess_response, sess_publish, sess_complete and sess_ask).
+ */
 export interface ListingOptions {
   /** sess_verify: the SDK has checkReceiptFile (no scope of its own). Default false. */
   verifying?: boolean;
+  /**
+   * sess_verify_record: `verifying`, and the SDK's checkReceiptFile has its archivalRecord option
+   * (recordCheckingAvailable; no scope of its own). Default false.
+   */
+  checkingRecords?: boolean;
   /** sess_answer: ANSWER_SCOPE (hosted) and the SDK's link operations. */
   answering: boolean;
   /** sess_agent: AGENTS_SCOPE (hosted) and the SDK's agent operations. */
   agents?: boolean;
   /** sess_invoke: INVOKE_SCOPE (hosted), the SDK's run operations and an origin to start from. */
   invoking?: boolean;
-  /** sess_receipts: RECEIPTS_SCOPE (hosted), reading receipts turned on and the evidence reads. */
+  /**
+   * sess_receipts and sess_export_receipts: RECEIPTS_SCOPE (hosted), reading receipts turned on and
+   * the evidence reads.
+   */
   receipts?: boolean;
+  /**
+   * sess_inbox and sess_response's inbox selector: INBOX_SCOPE (hosted). Default true: the local
+   * server's API key has no scopes, and Sess decides there. Without it sess_inbox is not listed and
+   * sess_response is listed without its inbox fields (responseToolWithoutInboxes).
+   */
+  inboxes?: boolean;
+}
+
+/** sess_response's inbox selector fields, hidden and refused where the connection has no INBOX_SCOPE. */
+export const INBOX_SELECTOR_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'] as const;
+
+/**
+ * Signed 24 December 2026, as written: sess_response's title, and its cursor line, where the
+ * connection has no INBOX_SCOPE (the others name inboxes it cannot read).
+ */
+export const NO_INBOX_RESPONSE_TITLE = 'Read Sess answers';
+export const NO_INBOX_CURSOR_ARGUMENT =
+  'With recent: next_cursor from the page before, to read the next page.';
+
+/** sess_response's result keys that only an inbox read, list or name check returns. */
+const INBOX_RESULT_KEYS = ['inbox', 'view', 'answers', 'inboxes', 'names'];
+
+/**
+ * sess_response as a connection without INBOX_SCOPE lists it, the whole tool checked: no inbox
+ * selector field; its description less the inbox sentences (INBOX_READ_RULE); its title and cursor
+ * line without inboxes; and its result schema less the inbox results and their branches.
+ */
+export function responseToolWithoutInboxes() {
+  const tool = structuredClone(TOOLS.find((t) => t.name === 'sess_response')!);
+  const properties = tool.inputSchema.properties as Record<string, { description?: string }>;
+  for (const field of INBOX_SELECTOR_FIELDS) delete properties[field];
+  properties.cursor = { ...properties.cursor, description: NO_INBOX_CURSOR_ARGUMENT };
+  const output = tool.outputSchema as {
+    properties: Record<string, unknown>;
+    anyOf: { required: string[] }[];
+  };
+  for (const key of INBOX_RESULT_KEYS) delete output.properties[key];
+  output.anyOf = output.anyOf.filter((branch) => !branch.required.some((k) => INBOX_RESULT_KEYS.includes(k)));
+  return {
+    ...tool,
+    title: NO_INBOX_RESPONSE_TITLE,
+    description: tool.description.replace(`${INBOX_READ_RULE} `, ''),
+    annotations: { ...tool.annotations, title: NO_INBOX_RESPONSE_TITLE },
+  };
+}
+
+/**
+ * Exactly what a connection with these permissions lists, as tools/list answers it: the catalog's
+ * tools it may list, sess_response without its inbox fields where inboxes are not allowed, and
+ * sess_verify with the given sizes (a hosted connection's: hostedVerifyBounds). Each a fresh copy.
+ */
+export function advertisedTools(
+  options: ListingOptions & { verifyBounds?: VerifyBounds },
+): readonly CatalogEntry['tool'][] {
+  // sess_verify names sess_verify_record only where sess_verify_record is listed beside it.
+  const verify = (tool: ReturnType<typeof verifyTool>) =>
+    options.checkingRecords === true
+      ? tool
+      : { ...tool, description: tool.description.replace(`${VERIFY_RECORD_POINTER} `, '') };
+  return listedTools(options).map((tool) =>
+    structuredClone(
+      tool.name === VERIFY_TOOL_NAME
+        ? verify(options.verifyBounds ? verifyTool(options.verifyBounds) : VERIFY_TOOL)
+        : tool.name === VERIFY_RECORD_TOOL_NAME && options.verifyBounds
+          ? verifyRecordTool(options.verifyBounds)
+          : tool.name === 'sess_response' && options.inboxes === false
+            ? responseToolWithoutInboxes()
+            : tool.name === AGENT_TOOL_NAME && options.inboxes === false
+              ? { ...tool, description: tool.description.replace(` ${AGENT_INBOX_POINTER}`, '') }
+              : tool,
+    ),
+  ) as readonly CatalogEntry['tool'][];
 }
 
 /** The tools a connection lists: every catalog entry, less those it lacks the scope to list. */
 export function listedTools(options: ListingOptions): readonly CatalogEntry['tool'][] {
   const allowed = new Set<string>([
+    ...(options.inboxes === false ? [] : [INBOX_SCOPE]),
     ...(options.answering ? [ANSWER_SCOPE] : []),
     ...(options.agents ? [AGENTS_SCOPE] : []),
     ...(options.invoking ? [INVOKE_SCOPE] : []),
@@ -2115,6 +2517,8 @@ export function listedTools(options: ListingOptions): readonly CatalogEntry['too
   return TOOL_CATALOG.filter(
     (entry) =>
       (entry.listedWith === undefined || allowed.has(entry.listedWith)) &&
-      (entry.tool.name !== VERIFY_TOOL_NAME || options.verifying === true),
+      (entry.tool.name !== VERIFY_TOOL_NAME || options.verifying === true) &&
+      (entry.tool.name !== VERIFY_RECORD_TOOL_NAME ||
+        (options.verifying === true && options.checkingRecords === true)),
   ).map((entry) => entry.tool);
 }

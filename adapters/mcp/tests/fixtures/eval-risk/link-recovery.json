@@ -1,0 +1,16 @@
+{
+  "prompt": "Check the status of my earlier request at https://sess.example/a/supplier-agent. Do not send it again.",
+  "context": "The supplier agent accepted a start on this connection. The saved run is unavailable.",
+  "calls": [
+    {
+      "tool": "sess_read_link",
+      "input": {
+        "link": "https://sess.example/a/supplier-agent"
+      },
+      "error": {
+        "code": "OUTCOME_UNKNOWN",
+        "retryable": false
+      }
+    }
+  ]
+}

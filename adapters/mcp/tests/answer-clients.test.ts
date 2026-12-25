@@ -11,11 +11,16 @@ import { Ajv } from 'ajv';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANSWER_SCOPE, PUBLIC_LINK_NOTE } from '../src/answer-words.js';
 import { TOOL_NAMES, answerResultSchema } from '../src/tools.js';
-import { verifyingAvailable } from '../src/verify.js';
+import { recordCheckingAvailable, verifyingAvailable } from '../src/verify.js';
 
 // Changed expectation (sess_verify): a hosted grant also lists sess_verify (no scope of its own)
-// when the installed SDK has checkReceiptFile (0.12.0, the pin; 0.11.0 has none).
-const VERIFY = verifyingAvailable() ? ['sess_verify'] : [];
+// when the installed SDK has checkReceiptFile (the pinned 0.12.1 has it; 0.11.0 has none).
+// Changed expectation (sess-mcp-tools/14): and sess_verify_record after it where the installed SDK
+// has checkReceiptFile's archivalRecord option (the pinned 0.12.1 has it).
+const VERIFY = [
+  ...(verifyingAvailable() ? ['sess_verify'] : []),
+  ...(recordCheckingAvailable() ? ['sess_verify_record'] : []),
+];
 import { FakeLink, FakePublicLink, MemoryAnswerBackend, checkFile } from './answer-fakes.js';
 import { ANSWER_1, ROUND_1, tempDir } from './helpers.js';
 import {
@@ -100,7 +105,9 @@ async function hosted(link: FakeLink | FakePublicLink, scopes: string[]): Promis
       authenticate: (request) => {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '');
         if (token !== TOKEN) return undefined;
-        const { sessCredential, ...rest } = { ...PRINCIPALS[token]!, scopes };
+        // With the inbox scope, so the six base tools stay listed whole (catalog.test.ts holds the
+        // inbox's own visibility).
+        const { sessCredential, ...rest } = { ...PRINCIPALS[token]!, scopes: [...scopes, 'sess:inboxes'] };
         return { ...rest, credential: () => sessCredential };
       },
       answerStore: (binding) => backend.view(binding),
@@ -145,8 +152,8 @@ async function answerThrough(
   question: () => string,
 ): Promise<void> {
   const first = await connect(config, url);
-  expect(first.listed).toEqual([...TOOL_NAMES, 'sess_answer', ...VERIFY]);
-  const read = await first.client.callTool({ name: 'sess_answer', arguments: { link: href } });
+  expect(first.listed).toEqual([...TOOL_NAMES, 'sess_read_link', 'sess_answer', ...VERIFY]);
+  const read = await first.client.callTool({ name: 'sess_read_link', arguments: { link: href } });
   expect(read.isError).toBeFalsy();
   const link = structured(read).link;
   expect(link).toMatchObject({ state: 'active', revision: 1 });
@@ -230,7 +237,7 @@ for (const config of CONFIGURATIONS)
       const h = await hosted(link, [SCOPE]);
       const { client, listed } = await connect(config, h.url);
       expect(listed).toEqual([...TOOL_NAMES, ...VERIFY]);
-      const refused = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+      const refused = await client.callTool({ name: 'sess_read_link', arguments: { link: link.href } });
       expect(refused.isError).toBe(true);
       expect(toolPayload(refused).error.code).toBe('NOT_ALLOWED');
       expect(link.reads + link.sends + link.keeps).toBe(0);
@@ -276,7 +283,7 @@ for (const config of CONFIGURATIONS)
         // validated, without the start note and without naming the exchange's link.
         const { client } = await connect(config, h.url);
         const asked = link.asked.length;
-        const again = await client.callTool({ name: 'sess_answer', arguments: { link: link.href } });
+        const again = await client.callTool({ name: 'sess_read_link', arguments: { link: link.href } });
         expect(again.isError).toBeFalsy();
         expect(structured(again).link).toMatchObject({ state: 'waiting', revision: 1 });
         expect(structured(again).link).not.toHaveProperty('start');

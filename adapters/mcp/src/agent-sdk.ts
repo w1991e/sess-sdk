@@ -1,6 +1,6 @@
 // sess_agent's and sess_invoke's operations over the SDK: `sess.targets` and `sess.invocations`
 // (@sess.si/sdk 0.12.0). They are looked up on the client at run time, as sess_answer's link
-// operations are: on an SDK without them (0.11.0 has neither; the pinned 0.12.0 has both) neither
+// operations are: on an SDK without them (0.11.0 has neither; the pinned 0.12.1 has both) neither
 // tool is listed, and a call is refused before anything is sent.
 //
 // One read has no SDK method: a connection that may run agents but not manage them reads Sess's
@@ -91,7 +91,7 @@ export function sdkRunOperations(sess: Sess, runnable: RunOperations['runnable']
     runnable,
     async issueGrant(agent, audience) {
       const { data } = await t.issueGrant(agent, { audience });
-      // The SDK keeps the secret out of JSON and inspection; it is read here, once, to be sealed.
+      // The SDK keeps the secret out of JSON and inspection; it is read here, once, to be saved.
       return { grant: data.grant as never, secret: data.secret };
     },
     revokeGrant: async (agent, grant) => (await t.revokeGrant(agent, grant)).data as never,

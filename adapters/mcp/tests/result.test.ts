@@ -24,6 +24,13 @@ import {
   tempDir,
 } from './helpers.js';
 
+/**
+ * Changed expectation (unreleased, after 0.13.0): the length messages end with the shorten rule's
+ * signed approval exception.
+ */
+const APPROVE =
+  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+
 let dir: ReturnType<typeof tempDir>;
 beforeEach(() => {
   dir = tempDir();
@@ -169,19 +176,19 @@ describe('sess_complete arguments: the result', () => {
         { title: 't'.repeat(61) },
         '/result/title',
         60,
-        '/result/title is 61 characters; the limit is 60. Shorten it to at most 60 characters.',
+        `/result/title is 61 characters; the limit is 60. Shorten it to at most 60 characters. ${APPROVE}`,
       ],
       [
         { title: 'T', text: 'x'.repeat(281) },
         '/result/text',
         280,
-        '/result/text is 281 characters; the limit is 280. Shorten it to at most 280 characters.',
+        `/result/text is 281 characters; the limit is 280. Shorten it to at most 280 characters. ${APPROVE}`,
       ],
       [
         { title: 'T', rows: [{ label: 'l'.repeat(25), value: 'v' }] },
         '/result/rows/0/label',
         24,
-        '/result/rows/0/label is 25 characters; the limit is 24. Shorten it to at most 24 characters.',
+        `/result/rows/0/label is 25 characters; the limit is 24. Shorten it to at most 24 characters. ${APPROVE}`,
       ],
       [
         {
@@ -193,7 +200,7 @@ describe('sess_complete arguments: the result', () => {
         },
         '/result/rows/1/value',
         200,
-        '/result/rows/1/value is 201 characters; the limit is 200. Shorten it to at most 200 characters.',
+        `/result/rows/1/value is 201 characters; the limit is 200. Shorten it to at most 200 characters. ${APPROVE}`,
       ],
       // Sess copy RES-2: more rows than the limit.
       [

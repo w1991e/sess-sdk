@@ -8,11 +8,20 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { SessError } from '@sess.si/sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentsAvailableOn, runnableReader, sdkAgentOperations, sdkRunOperations } from '../src/agent-sdk.js';
-import { AGENTS_SCOPE, AGENT_MESSAGES, INVOKE_SCOPE, RUN_UNKNOWN_NOTE } from '../src/agent-words.js';
+import {
+  AGENTS_SCOPE,
+  AGENT_MESSAGES,
+  INVOKE_SCOPE,
+  READER_MESSAGES,
+  RUN_UNKNOWN_NOTE,
+} from '../src/agent-words.js';
 import {
   AGENT_ACTION_HINTS,
   INVOKE_ACTION_HINTS,
+  agentReader,
   runnableOf,
+  type AgentReadOperations,
+  type RunReadOperations,
   type AgentOperations,
   type InvocationApi,
   type RunOperations,
@@ -24,6 +33,8 @@ import { startStoreContract } from '../src/testing/start-contract.js';
 import {
   AGENT_TOOL,
   INVOKE_TOOL,
+  READ_AGENT_TOOL,
+  READ_RUN_TOOL,
   TOOL_CATALOG,
   agentResultSchema,
   invokeResultSchema,
@@ -79,6 +90,8 @@ class FakeAgentApi {
   log: string[] = [];
   sends: { grant: string; requestId: string; input: string; origin: string }[] = [];
   faults: Partial<Record<'register' | 'issue' | 'start' | 'verify', Fault[]>> = {};
+  /** What Sess says of a shared address's readiness on the next share: set by each test. */
+  readiness: { missing: string[]; can_start: boolean } = { missing: [], can_start: true };
   #n = 0;
 
   #fault(kind: keyof FakeAgentApi['faults']): Fault | undefined {
@@ -105,7 +118,17 @@ class FakeAgentApi {
         expires_at: verified ? new Date(this.now + (opts.verifiedFor ?? 30 * 24 * HOUR)).toISOString() : null,
       },
       counts: { started: 0, completed: 0 },
-      sharing: { name: null, shared: false, title: null, can_start: false, missing: [] },
+      sharing: {
+        name: null,
+        shared: false,
+        title: null,
+        description: null,
+        attribution: null,
+        ask_again: false,
+        can_start: false,
+        missing: [],
+      },
+      default_expires_in: null,
     });
     return agent;
   }
@@ -150,6 +173,8 @@ class FakeAgentApi {
       update: async (agent, patch) => {
         const t = this.#target(agent);
         if (patch.enabled !== undefined) t.enabled = patch.enabled as boolean;
+        if (patch.default_expires_in !== undefined)
+          t.default_expires_in = patch.default_expires_in as number | null;
         if (patch.grant) {
           t.grant = patch.grant as never;
           t.version++;
@@ -163,9 +188,23 @@ class FakeAgentApi {
           ...t.sharing,
           name: (settings.name as string) ?? t.sharing.name,
           title: (settings.title as string) ?? t.sharing.title,
+          // Left out keeps what is there; null clears it (Sess's sharing PATCH).
+          ...(settings.description !== undefined
+            ? { description: settings.description as string | null }
+            : {}),
+          ...(settings.attribution !== undefined
+            ? { attribution: settings.attribution as string | null }
+            : {}),
+          ...(settings.ask_again !== undefined ? { ask_again: settings.ask_again as boolean } : {}),
           shared: true,
         };
-        t.sharing.can_start = t.verification.status === 'verified' && t.enabled;
+        // A first share names the address and titles it; a fixture without them is not a share Sess
+        // takes, so it fails here rather than passing as one.
+        if (!t.sharing.name || !t.sharing.title)
+          throw new Error('fixture: a first share needs a name and a title');
+        // Readiness is the service's to work out; the fake returns what the test says it is.
+        t.sharing.missing = [...this.readiness.missing];
+        t.sharing.can_start = this.readiness.can_start;
         return structuredClone(t);
       },
       unshare: async (agent) => {
@@ -305,6 +344,8 @@ const seen: string[] = [];
 interface Tools {
   agent(args: Record<string, unknown>): Promise<any>;
   invoke(args: Record<string, unknown>): Promise<any>;
+  /** One tool by its name, as given. */
+  call(name: string, args: Record<string, unknown>): Promise<any>;
   list(): Promise<string[]>;
 }
 
@@ -339,9 +380,13 @@ async function connect(
     expect(result.structuredContent).toEqual(parsed);
     return parsed;
   };
+  // The reads go to their readers (sess-mcp-tools/13); every other action to its writer.
   return {
-    agent: (args) => call('sess_agent', args),
-    invoke: (args) => call('sess_invoke', args),
+    agent: (args) =>
+      call(['list', 'status'].includes(args.action as string) ? 'sess_read_agent' : 'sess_agent', args),
+    invoke: (args) =>
+      call(['list', 'run'].includes(args.action as string) ? 'sess_read_run' : 'sess_invoke', args),
+    call,
     list: async () => (await client.listTools()).tools.map((t) => t.name),
   };
 }
@@ -431,7 +476,9 @@ describe('sess_agent and sess_invoke: listing', () => {
         authenticate: (request) => {
           if (request.headers.get('authorization') !== 'Bearer mcp-token-alice') return undefined;
           const { sessCredential, ...rest } = PRINCIPALS['mcp-token-alice']!;
-          return { ...rest, scopes, credential: () => sessCredential };
+          // With the inbox scope, so the six base tools stay listed whole (the inbox's own
+          // visibility is catalog.test.ts's 32-combination table).
+          return { ...rest, scopes: [...scopes, 'sess:inboxes'], credential: () => sessCredential };
         },
         createClient: () =>
           (options.operations === false
@@ -446,16 +493,21 @@ describe('sess_agent and sess_invoke: listing', () => {
 
   it.each([
     ['neither scope', [SCOPE], []],
-    ['the agents scope alone', [SCOPE, AGENTS_SCOPE], ['sess_agent']],
-    ['the invoke scope alone', [SCOPE, INVOKE_SCOPE], ['sess_invoke']],
-    ['both scopes', [SCOPE, AGENTS_SCOPE, INVOKE_SCOPE], ['sess_agent', 'sess_invoke']],
+    ['the agents scope alone', [SCOPE, AGENTS_SCOPE], ['sess_read_agent', 'sess_agent']],
+    ['the invoke scope alone', [SCOPE, INVOKE_SCOPE], ['sess_read_run', 'sess_invoke']],
+    [
+      'both scopes',
+      [SCOPE, AGENTS_SCOPE, INVOKE_SCOPE],
+      ['sess_read_agent', 'sess_agent', 'sess_read_run', 'sess_invoke'],
+    ],
   ])(
     'a hosted connection with %s lists exactly its tools, and a call to the other is refused before anything is sent',
     async (_label, scopes, listed) => {
       const { api, client } = await hosted(scopes as string[], { startOrigin: START_ORIGIN });
       const agent = api.addTarget();
       const names = (await client.listTools()).tools.map((t) => t.name);
-      expect(names.filter((n) => n === 'sess_agent' || n === 'sess_invoke')).toEqual(listed);
+      const family = ['sess_read_agent', 'sess_agent', 'sess_read_run', 'sess_invoke'];
+      expect(names.filter((n) => family.includes(n))).toEqual(listed);
       // The six tools are listed on every connection.
       expect(names.slice(0, 6)).toEqual([
         'sess_request',
@@ -466,7 +518,9 @@ describe('sess_agent and sess_invoke: listing', () => {
         'sess_inbox',
       ]);
       for (const [tool, args, message] of [
-        ['sess_agent', { action: 'list' }, AGENT_MESSAGES.agentsNotAllowed],
+        ['sess_read_agent', { action: 'list' }, AGENT_MESSAGES.agentsNotAllowed],
+        ['sess_agent', { action: 'verify', agent }, AGENT_MESSAGES.agentsNotAllowed],
+        ['sess_read_run', { action: 'list' }, AGENT_MESSAGES.invokeNotAllowed],
         ['sess_invoke', { action: 'allow_start', agent }, AGENT_MESSAGES.invokeNotAllowed],
       ] as const) {
         const result = await client.callTool({ name: tool, arguments: args });
@@ -499,16 +553,27 @@ describe('sess_agent and sess_invoke: listing', () => {
   it('the catalog lists each tool only with its own scope, and the local server lists neither by default', async () => {
     // Changed expectation (sess_verify and sess_receipts follow them in the catalog): the two entries
     // by name, not as the catalog's last two.
-    const agentEntries = TOOL_CATALOG.filter((e) => ['sess_agent', 'sess_invoke'].includes(e.tool.name));
+    // sess-mcp-tools/13: each reader with its writer's scope.
+    const family = ['sess_read_agent', 'sess_agent', 'sess_read_run', 'sess_invoke'];
+    const agentEntries = TOOL_CATALOG.filter((e) => family.includes(e.tool.name));
     expect(agentEntries.map((e) => [e.tool.name, e.scopes, e.listedWith])).toEqual([
+      ['sess_read_agent', ['sess:interact', 'sess:agents'], 'sess:agents'],
       ['sess_agent', ['sess:interact', 'sess:agents'], 'sess:agents'],
+      ['sess_read_run', ['sess:interact', 'sess:invoke'], 'sess:invoke'],
       ['sess_invoke', ['sess:interact', 'sess:invoke'], 'sess:invoke'],
     ]);
     const names = (o: Parameters<typeof listedTools>[0]) => listedTools(o).map((t) => t.name);
     expect(names({ answering: false })).not.toContain('sess_agent');
     expect(names({ answering: false, agents: true })).toContain('sess_agent');
+    expect(names({ answering: false, agents: true })).toContain('sess_read_agent');
     expect(names({ answering: false, agents: true })).not.toContain('sess_invoke');
-    expect(names({ answering: true, invoking: true }).slice(-2)).toEqual(['sess_answer', 'sess_invoke']);
+    expect(names({ answering: false, agents: true })).not.toContain('sess_read_run');
+    expect(names({ answering: true, invoking: true }).slice(-4)).toEqual([
+      'sess_read_link',
+      'sess_answer',
+      'sess_read_run',
+      'sess_invoke',
+    ]);
     const dir = tempDir();
     try {
       const { connect: attach } = createSessMcpServer({
@@ -527,22 +592,44 @@ describe('sess_agent and sess_invoke: listing', () => {
   });
 
   it('marks each tool as cautiously as its most cautious action, with its approved title', () => {
+    // sess-mcp-tools/13: each tool's hints over its own actions; the readers' are all read-only.
+    const of = <K extends string>(
+      hints: Record<K, { readOnly: boolean; destructive: boolean; idempotent: boolean }>,
+      actions: readonly string[],
+    ) => actions.map((a) => hints[a as K]);
     for (const [tool, hints] of [
-      [AGENT_TOOL, Object.values(AGENT_ACTION_HINTS)],
-      [INVOKE_TOOL, Object.values(INVOKE_ACTION_HINTS)],
+      [READ_AGENT_TOOL, of(AGENT_ACTION_HINTS, READ_AGENT_TOOL.inputSchema.properties.action.enum)],
+      [AGENT_TOOL, of(AGENT_ACTION_HINTS, AGENT_TOOL.inputSchema.properties.action.enum)],
+      [READ_RUN_TOOL, of(INVOKE_ACTION_HINTS, READ_RUN_TOOL.inputSchema.properties.action.enum)],
+      [INVOKE_TOOL, of(INVOKE_ACTION_HINTS, INVOKE_TOOL.inputSchema.properties.action.enum)],
     ] as const) {
+      // Changed expectation: the two readers stay within the connected workspace's own agents and
+      // this connection's own runs, so they are not open-world; the writers still are.
       expect(tool.annotations).toEqual({
         title: tool.title,
         readOnlyHint: hints.every((x) => x.readOnly),
         destructiveHint: hints.some((x) => x.destructive),
         idempotentHint: hints.every((x) => x.idempotent),
-        openWorldHint: true,
+        openWorldHint: tool === AGENT_TOOL || tool === INVOKE_TOOL,
       });
     }
+    expect([READ_AGENT_TOOL, READ_RUN_TOOL].map((t) => t.annotations.readOnlyHint)).toEqual([true, true]);
+    expect([AGENT_TOOL, INVOKE_TOOL].map((t) => t.annotations.readOnlyHint)).toEqual([false, false]);
     expect(AGENT_TOOL.title).toBe('Manage your connected agents');
     expect(INVOKE_TOOL.title).toBe('Run agents in your workspace');
-    expect(Object.keys(AGENT_ACTION_HINTS)).toEqual(AGENT_TOOL.inputSchema.properties.action.enum);
-    expect(Object.keys(INVOKE_ACTION_HINTS)).toEqual(INVOKE_TOOL.inputSchema.properties.action.enum);
+    // Every action is one tool's, and only one's.
+    expect(
+      [
+        ...READ_AGENT_TOOL.inputSchema.properties.action.enum,
+        ...AGENT_TOOL.inputSchema.properties.action.enum,
+      ].sort(),
+    ).toEqual(Object.keys(AGENT_ACTION_HINTS).sort());
+    expect(
+      [
+        ...READ_RUN_TOOL.inputSchema.properties.action.enum,
+        ...INVOKE_TOOL.inputSchema.properties.action.enum,
+      ].sort(),
+    ).toEqual(Object.keys(INVOKE_ACTION_HINTS).sort());
   });
 
   it('takes no API key or credential as an argument, and returns no secret field', () => {
@@ -666,6 +753,115 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       ).toMatchObject({
         code: 'INVALID_ARGUMENTS',
       });
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('status reads back the four settings it writes, as Sess names them; list stays as it was; a reply without them is not Sess’s', async () => {
+    const s = await makeStore();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget();
+      const tools = await connect(await s.open(), api);
+      const fresh = (await tools.agent({ action: 'status', agent })).agent;
+      expect([fresh.description, fresh.attribution, fresh.ask_again, fresh.default_expires_in]).toEqual([
+        null,
+        null,
+        false,
+        null,
+      ]);
+      await tools.agent({
+        action: 'share',
+        agent,
+        name: 'weekend',
+        title: 'Weekend',
+        description: 'Plans a weekend.\n\nIt books nothing.',
+        attribution: 'Data: open weather records',
+        ask_again: true,
+      });
+      await tools.agent({ action: 'update', agent, default_expires_in: 3600 });
+      const read = (await tools.agent({ action: 'status', agent })).agent;
+      expect({
+        description: read.description,
+        attribution: read.attribution,
+        ask_again: read.ask_again,
+        default_expires_in: read.default_expires_in,
+      }).toEqual({
+        description: 'Plans a weekend.\n\nIt books nothing.',
+        attribution: 'Data: open weather records',
+        ask_again: true,
+        default_expires_in: 3600,
+      });
+      // Left out keeps what is there; null clears it.
+      await tools.agent({ action: 'share', agent, title: 'Weekend' });
+      expect((await tools.agent({ action: 'status', agent })).agent.description).toBe(
+        'Plans a weekend.\n\nIt books nothing.',
+      );
+      await tools.agent({ action: 'share', agent, description: null });
+      await tools.agent({ action: 'update', agent, default_expires_in: null });
+      const cleared = (await tools.agent({ action: 'status', agent })).agent;
+      expect([cleared.description, cleared.default_expires_in]).toEqual([null, null]);
+      // list is unchanged: none of the four.
+      const [summary] = (await tools.agent({ action: 'list' })).agents;
+      expect(Object.keys(summary).sort()).toEqual(
+        [
+          'id',
+          'name',
+          'title',
+          'shared',
+          'enabled',
+          'verified',
+          'verifiedUntil',
+          'canStart',
+          'missing',
+        ].sort(),
+      );
+      // A reply that lacks one is not Sess's: refused, never filled in.
+      delete (api.targets.get(agent)!.sharing as Partial<TargetApi['sharing']>).ask_again;
+      expect((await tools.agent({ action: 'status', agent })).error).toMatchObject({
+        code: 'SESS_PROTOCOL_ERROR',
+      });
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('after share, the result says whether the address can start yet (canStart) and what is missing', async () => {
+    const s = await makeStore();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget({ verified: false, enabled: false });
+      const tools = await connect(await s.open(), api);
+      // A valid first share, and Sess's readiness as it returns it: all four reasons, in its order.
+      // Changed expectation: the adapter maps what Sess returns; the fake no longer works it out.
+      const ALL_MISSING = ['verified', 'enabled', 'accepts_empty_input', 'sess_site_audience'];
+      api.readiness = { missing: ALL_MISSING, can_start: false };
+      const waiting = (await tools.agent({ action: 'share', agent, name: 'weekend', title: 'Weekend' }))
+        .agent;
+      expect([waiting.shared, waiting.name, waiting.title, waiting.canStart, waiting.missing]).toEqual([
+        true,
+        'weekend',
+        'Weekend',
+        false,
+        ALL_MISSING,
+      ]);
+      // Each reason on its own, as Sess returns it.
+      for (const reason of ALL_MISSING) {
+        api.readiness = { missing: [reason], can_start: false };
+        const one = (await tools.agent({ action: 'share', agent })).agent;
+        expect([one.canStart, one.missing], reason).toEqual([false, [reason]]);
+      }
+      // Genuinely ready: nothing missing, and Sess says it can start.
+      api.readiness = { missing: [], can_start: true };
+      const ready = (await tools.agent({ action: 'share', agent })).agent;
+      expect([ready.shared, ready.name, ready.title, ready.canStart, ready.missing]).toEqual([
+        true,
+        'weekend',
+        'Weekend',
+        true,
+        [],
+      ]);
     } finally {
       s.cleanup();
     }
@@ -960,9 +1156,11 @@ describe.each(STORES)('sess_invoke, %s', (label, makeStore) => {
       ).toMatchObject({
         code: 'START_UNCERTAIN',
       });
+      // Read with sess_read_run: its own line, which sends the agent to its owner, not to start.
       expect((await tools.invoke({ action: 'run', start_id: START })).error).toMatchObject({
         code: 'START_UNCERTAIN',
-        message: AGENT_MESSAGES.runNotConfirmed,
+        message: READER_MESSAGES.runNotConfirmed,
+        retryable: false,
       });
       expect(api.sends.length).toBe(sends);
       expect(api.admissions()).toBe(0);
@@ -1122,10 +1320,10 @@ describe('the SDK wiring (sess.targets and sess.invocations, SDK 0.12.0)', () =>
   );
   const invocations = Object.fromEntries(['start', 'retrieve', 'cancel'].map((n) => [n, fn()]));
 
-  // Changed expectation (the SDK 0.12.0 registry transition): the pinned SDK is now the published
-  // 0.12.0, which has every method, so its client is found (was 0.11.0, which had none). A client
+  // Changed expectation (the registry transitions): the pinned SDK is the published
+  // 0.12.1, which has every method (since 0.12.0; 0.11.0 had none), so its client is found. A client
   // missing one method is still not found (below).
-  it('is found only on a client that has every method; the pinned SDK 0.12.0 has all', async () => {
+  it('is found only on a client that has every method; the pinned SDK 0.12.1 has all', async () => {
     const { Sess } = await import('@sess.si/sdk');
     expect(agentsAvailableOn(new Sess({ apiKey: () => '', baseUrl: 'https://api.sess.test' }))).toBe(true);
     expect(agentsAvailableOn({})).toBe(false);
@@ -1217,3 +1415,258 @@ describe('the SDK wiring (sess.targets and sess.invocations, SDK 0.12.0)', () =>
     await expect(reader(START_ORIGIN)).rejects.toMatchObject({ kind: 'protocol' });
   });
 });
+
+// The read/write split (sess-mcp-tools/13): sess_read_agent and sess_read_run read on clients that
+// hold only the reads, and the writers take no read. Nothing a reader does sends a start, a grant,
+// a revoke, a cancel or a change, in every state a start's record can be in.
+describe.each(STORES)('the readers, %s', (_label, makeStore) => {
+  const START = 'weekly-2026-w51-read';
+  /** Every write the fake Sess saw: starts sent, grants issued, and changes logged. */
+  const writes = (api: FakeAgentApi) => ({ sends: api.sends.length, log: [...api.log] });
+
+  it('sess_read_run sends nothing in each state of a start: none, saved with its run, ended, uncertain', async () => {
+    const s = await makeStore();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget();
+      const tools = await connect(await s.open(), api);
+      // No record: refused, nothing sent.
+      expect((await tools.call('sess_read_run', { action: 'run', start_id: START })).error).toMatchObject({
+        code: 'NOT_FOUND',
+        message: AGENT_MESSAGES.runUnknownStart,
+      });
+      expect(writes(api)).toEqual({ sends: 0, log: [] });
+      // A saved start with its run: read with the run's own credential, nothing sent again.
+      await tools.call('sess_invoke', { action: 'allow_start', agent });
+      const started = (
+        await tools.call('sess_invoke', { action: 'start', agent, start_id: START, input: { week: 51 } })
+      ).run;
+      const before = writes(api);
+      expect(before).toEqual({ sends: 1, log: ['issue'] });
+      const read = (await tools.call('sess_read_run', { action: 'run', start_id: START })).run;
+      expect([read.id, read.status]).toEqual([started.id, 'admitted']);
+      expect(writes(api)).toEqual(before);
+      // Ended: the reader records what Sess said and drops the run's credential (its bookkeeping);
+      // a later read answers from that record, asking Sess nothing.
+      api.finish(started.id);
+      expect((await tools.call('sess_read_run', { action: 'run', start_id: START })).run.status).toBe(
+        'completed',
+      );
+      api.runs.get(started.id)!.inv = { ...api.runs.get(started.id)!.inv, status: 'admitted' };
+      expect((await tools.call('sess_read_run', { action: 'run', start_id: START })).run.status).toBe(
+        'completed',
+      );
+      expect(writes(api)).toEqual(before);
+      // Uncertain (the reply lost): the reader says so and resends nothing; only sess_invoke's
+      // identical start resolves it.
+      const other = `${START}-lost`;
+      api.faults.start = ['drop_after'];
+      await tools.call('sess_invoke', { action: 'start', agent, start_id: other, input: { week: 52 } });
+      const uncertain = writes(api);
+      expect(uncertain.sends).toBe(2);
+      for (let i = 0; i < 2; i++)
+        expect((await tools.call('sess_read_run', { action: 'run', start_id: other })).error).toMatchObject({
+          code: 'START_UNCERTAIN',
+          message: READER_MESSAGES.runNotConfirmed,
+          retryable: false,
+        });
+      expect(writes(api)).toEqual(uncertain);
+      // list reads only, held permissions included.
+      expect((await tools.call('sess_read_run', { action: 'list' })).agents).toHaveLength(1);
+      expect(writes(api)).toEqual(uncertain);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('sess_read_agent reads list and status and changes nothing', async () => {
+    const s = await makeStore();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget({ verified: false });
+      const tools = await connect(await s.open(), api);
+      expect((await tools.call('sess_read_agent', { action: 'list' })).agents.map((a: any) => a.id)).toEqual([
+        agent,
+      ]);
+      expect(
+        (await tools.call('sess_read_agent', { action: 'status', agent })).agent.verification.status,
+      ).toBe('pending');
+      expect(
+        (await tools.call('sess_read_agent', { action: 'status', agent: id('tgt', 99) })).error,
+      ).toMatchObject({
+        code: 'NOT_FOUND',
+        message: AGENT_MESSAGES.notFound,
+      });
+      expect(writes(api)).toEqual({ sends: 0, log: [] });
+      expect(api.targets.get(agent)!.verification.status).toBe('pending');
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  it('a write sent to a reader, or a read to a writer, is refused before anything is sent, naming the other tool', async () => {
+    const s = await makeStore();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget();
+      const tools = await connect(await s.open(), api);
+      for (const [tool, args, message] of [
+        [
+          'sess_read_agent',
+          { action: 'register', endpoint: 'https://agent.example/run' },
+          READER_MESSAGES.agentWritesElsewhere,
+        ],
+        ['sess_read_agent', { action: 'verify', agent }, READER_MESSAGES.agentWritesElsewhere],
+        ['sess_read_agent', { action: 'share', agent, name: 'weekly' }, READER_MESSAGES.agentWritesElsewhere],
+        // A write argument beside a read action is refused for the argument, before the action.
+        [
+          'sess_read_agent',
+          { action: 'status', agent, enabled: false },
+          READER_MESSAGES.agentWritesElsewhere,
+        ],
+        [
+          'sess_read_run',
+          { action: 'start', agent, start_id: START, input: {} },
+          READER_MESSAGES.runWritesElsewhere,
+        ],
+        ['sess_read_run', { action: 'allow_start', agent }, READER_MESSAGES.runWritesElsewhere],
+        ['sess_read_run', { action: 'cancel', start_id: START }, READER_MESSAGES.runWritesElsewhere],
+        ['sess_read_run', { action: 'run', start_id: START, input: {} }, READER_MESSAGES.runWritesElsewhere],
+        ['sess_agent', { action: 'list' }, READER_MESSAGES.agentReadsElsewhere],
+        ['sess_agent', { action: 'status', agent }, READER_MESSAGES.agentReadsElsewhere],
+        ['sess_invoke', { action: 'list' }, READER_MESSAGES.runReadsElsewhere],
+        ['sess_invoke', { action: 'run', start_id: START }, READER_MESSAGES.runReadsElsewhere],
+      ] as const) {
+        expect((await tools.call(tool, args)).error, `${tool} ${JSON.stringify(args)}`).toMatchObject({
+          code: 'INVALID_ARGUMENTS',
+          message,
+        });
+      }
+      expect(writes(api)).toEqual({ sends: 0, log: [] });
+    } finally {
+      s.cleanup();
+    }
+  });
+});
+
+// sess_read_run reads only the runs this connection started: another connection of the same
+// workspace, given the same start_id, finds none and sends nothing, while both list the same
+// runnable agents (Sess decides that view, not the connector).
+const TWO_CONNECTIONS: [string, () => { open(which: 'a' | 'b'): Promise<HandleStore>; cleanup(): void }][] = [
+  [
+    'two local profiles',
+    () => {
+      const dir = tempDir();
+      return {
+        open: (which) =>
+          ProfileHandleStore.open(
+            dir.path,
+            which === 'a' ? 'default' : 'second',
+            'https://api.sess.test',
+            'synthetic-owner-key-one',
+          ),
+        cleanup: dir.cleanup,
+      };
+    },
+  ],
+  [
+    'two hosted grants',
+    () => {
+      const backend = new MemoryHandleBackend();
+      const binding = (which: 'a' | 'b') =>
+        grantBinding({
+          origin: 'https://api.sess.test',
+          workspaceId: 'wks_synthetic',
+          principalId: 'usr_alice',
+          clientId: which === 'a' ? 'https://host-one.test/client.json' : 'https://host-two.test/client.json',
+          grantId: which === 'a' ? 'grt_alice_one' : 'grt_alice_two',
+          grantGeneration: 'gen_1',
+        });
+      return { open: async (which) => backend.view(binding(which)), cleanup: () => undefined };
+    },
+  ],
+];
+
+describe.each(TWO_CONNECTIONS)('sess_read_run across two connections, %s', (_label, make) => {
+  it('a run started on one connection is not read on the other, which sends nothing; both list the same runnable agents', async () => {
+    const s = make();
+    try {
+      const api = new FakeAgentApi();
+      const agent = api.addTarget();
+      const one = await connect(await s.open('a'), api);
+      const two = await connect(await s.open('b'), api);
+      const START = 'weekly-2026-w52-two';
+      await one.call('sess_invoke', { action: 'allow_start', agent });
+      const started = (
+        await one.call('sess_invoke', { action: 'start', agent, start_id: START, input: { week: 52 } })
+      ).run;
+      const before = { sends: api.sends.length, log: [...api.log] };
+      // The other connection, the same start_id: no run of its own, and nothing sent.
+      expect((await two.call('sess_read_run', { action: 'run', start_id: START })).error).toMatchObject({
+        code: 'NOT_FOUND',
+        message: AGENT_MESSAGES.runUnknownStart,
+      });
+      expect({ sends: api.sends.length, log: [...api.log] }).toEqual(before);
+      // The connection that started it reads it.
+      expect((await one.call('sess_read_run', { action: 'run', start_id: START })).run.id).toBe(started.id);
+      // Both list the same runnable agents, as Sess returns them; only allowedUntil, this
+      // connection's own permission to start, differs: the first allowed it, the second did not.
+      const listOne = (await one.call('sess_read_run', { action: 'list' })).agents;
+      const listTwo = (await two.call('sess_read_run', { action: 'list' })).agents;
+      expect(listOne.map((a: { allowedUntil: unknown }) => typeof a.allowedUntil)).toEqual(['string']);
+      expect(listTwo.map((a: { allowedUntil: unknown }) => a.allowedUntil)).toEqual([null]);
+      const without = (list: Record<string, unknown>[]) => list.map(({ allowedUntil: _, ...rest }) => rest);
+      expect(without(listTwo)).toEqual(without(listOne));
+      expect({ sends: api.sends.length, log: [...api.log] }).toEqual(before);
+    } finally {
+      s.cleanup();
+    }
+  });
+});
+
+describe('the readers are built from the reads alone', () => {
+  it('agentReader forwards only list, retrieve, runnable and retrieve, even when handed whole clients', async () => {
+    const api = new FakeAgentApi();
+    const agent = api.addTarget();
+    const touched: string[] = [];
+    const spy = <T extends object>(target: T): T =>
+      new Proxy(target, {
+        get: (t, key, r) => {
+          if (typeof key === 'string') touched.push(key);
+          return Reflect.get(t, key, r);
+        },
+      });
+    const s = await STORES[1]![1]();
+    try {
+      const reader = agentReader({
+        store: await s.open(),
+        // Whole clients at run time: the reader takes only what its Pick names.
+        agents: spy(api.agents()),
+        runs: spy(api.runOps()),
+        startOrigin: START_ORIGIN,
+        now: () => new Date(api.now),
+        diagnostics: () => {},
+      });
+      await reader.agent({ action: 'list' });
+      await reader.agent({ action: 'status', agent });
+      await reader.invoke({ action: 'list' });
+      expect([...new Set(touched)].sort()).toEqual(['list', 'retrieve', 'runnable']);
+      expect(writes0(api)).toBe(true);
+    } finally {
+      s.cleanup();
+    }
+    // At the type level, a reader's client has no write.
+    const reads: AgentReadOperations = api.agents();
+    const runReads: RunReadOperations = api.runOps();
+    // @ts-expect-error: sess_read_agent's client has no register
+    void reads.register;
+    // @ts-expect-error: sess_read_run's client has no start
+    void runReads.start;
+    // @ts-expect-error: sess_read_run's client has no issueGrant
+    void runReads.issueGrant;
+  });
+});
+
+function writes0(api: FakeAgentApi): boolean {
+  return api.sends.length === 0 && api.log.length === 0;
+}

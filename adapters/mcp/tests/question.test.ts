@@ -967,4 +967,70 @@ describe('nothing new is stored', () => {
     await adapter.response({ handle, revision: 1 });
     expect(savedFiles()).toEqual(before);
   });
+
+  // sess_complete's description (signed 25 December 2026): a confirmed completion "drops the
+  // answer's contents and keeps which action was chosen". The local profile store, and the
+  // hosted-style store (the durable hosted one lives in the private Sess runtime).
+  const BUTTONS = {
+    mode: 'interactive',
+    title: 'Approve this commit?',
+    source: {
+      kind: 'sess_surface',
+      components: [{ type: 'record', label: 'What changed (sample)', fields: { 'a.js': 'One new line' } }],
+    },
+    actions: [
+      { id: 'approve', label: 'Approve', intent: 'approve' },
+      { id: 'stop', label: 'Stop', intent: 'reject' },
+    ],
+  };
+  describe.each(['local', 'hosted-style'] as const)('a confirmed completion, %s store', (kind) => {
+    it.each([
+      { form: 'with fields', interaction: ROUND_1, action: ANSWER_1.action_id, data: ANSWER_1.data },
+      { form: 'with only buttons', interaction: BUTTONS, action: 'approve', data: {} },
+    ])(
+      'drops the answer’s contents and keeps which action was chosen: a form $form',
+      async ({ interaction, action, data }) => {
+        const fake = new FakeSess();
+        const backend = new MemoryHandleBackend();
+        const adapter =
+          kind === 'local'
+            ? adapterWith(dir.path, fake, { verify: acceptingVerifier(fake) })
+            : new SessMcpAdapter({
+                context: async () => ({
+                  client: clientFor(
+                    fake,
+                    acceptingVerifier(fake),
+                  )({ apiKey: API_KEY, origin: ORIGIN } as AdapterConfig),
+                  store: backend.view(
+                    grantBinding({
+                      origin: ORIGIN,
+                      workspaceId: 'wks_synthetic',
+                      principalId: 'usr_alice',
+                      clientId: 'https://host-one.test/client.json',
+                      grantId: 'grt_alice',
+                      grantGeneration: 'gen_1',
+                    }),
+                  ),
+                  maxWaitMs: 60_000,
+                }),
+                diagnostics: () => undefined,
+              });
+        const saved = () => {
+          const rows = kind === 'local' ? savedFiles() : [...backend.rows.values()];
+          expect(rows).toHaveLength(1);
+          return JSON.parse(rows[0]!);
+        };
+        const { handle } = (await adapter.request(parseRequestArgs({ interaction }))).interaction;
+        const eventId = fake.answer(data, action);
+        await adapter.response({ handle, revision: 1, waitMs: 0 });
+        const answer = { revision: 1, eventId, actionId: action };
+        expect(saved()).toMatchObject({ state: 'answered' });
+        expect(saved().answer).toEqual({ ...answer, data });
+        await adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId });
+        expect(saved()).toMatchObject({ state: 'completed' });
+        // With only buttons this is the saved answer unchanged: its contents were empty already.
+        expect(saved().answer).toEqual({ ...answer, data: {} });
+      },
+    );
+  });
 });
