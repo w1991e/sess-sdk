@@ -7,7 +7,10 @@
   or complete was `MUTATION_OUTCOME_UNKNOWN`; both said the call could be repeated. A refused read
   returns no answer and changes nothing. While a receipt is restricted, a saved publish or complete is
   kept, so the same call can go through once the restriction is lifted. After a deletion it cannot,
-  and the exchange is blocked.
+  and the exchange is blocked. The same holds when Sess has accepted a completion but refuses to let
+  it be read back.
+- The refusal of a value over its length limit now also says that what the person must approve goes
+  unchanged in one or more text components.
 - The message for an exchange whose publish or complete is saved and not confirmed now says what is so
   and that only that same call can settle it.
 - Depends on `@sess.si/sdk` 0.12.1 (was 0.10.0). The SDK's changelog lists what changed since 0.10.0.

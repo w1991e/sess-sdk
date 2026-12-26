@@ -117,16 +117,19 @@ export function fail(code: AdapterErrorCode, message: string): never {
   throw new SessAdapterError(code, message);
 }
 
+/** The approval rule of the description and the skill, added at the end of Sess's length sentences. */
+const APPROVE_UNCHANGED = 'What the person must approve goes unchanged in one or more text components.';
+
 /** Sess's own sentences for a length error (`field` is a JSON pointer); the title has its own. */
 export function lengthMessage(field: string, limit: number, length: number): string {
   if (field === '/interaction/title')
     return `The title can be at most ${limit} characters. Keep it to a short heading, about 40.`;
-  return `${field} is ${length} characters; the limit is ${limit}. Shorten it to at most ${limit} characters.`;
+  return `${field} is ${length} characters; the limit is ${limit}. Shorten it to at most ${limit} characters. ${APPROVE_UNCHANGED}`;
 }
 
 /** Sess's sentence for an enum ID with no option label, shown as its own label and too long. */
 export function fallbackLabelMessage(field: string, limit: number, length: number): string {
-  return `${field} is ${length} characters and has no option label, so it is shown as its label; the limit is ${limit}. Give it an option label of at most ${limit} characters, or shorten it.`;
+  return `${field} is ${length} characters and has no option label, so it is shown as its label; the limit is ${limit}. Give it an option label of at most ${limit} characters, or shorten it. ${APPROVE_UNCHANGED}`;
 }
 
 /** A value over its length limit: field, limit, its length and the one-line fix. */

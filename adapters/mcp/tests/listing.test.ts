@@ -1424,10 +1424,10 @@ describe('listing.json artifacts', () => {
         `In ${manifest.version}, not yet published: \`sess_agent\` (Manage your connected agents) and \`sess_invoke\``,
       );
     else expect(readme).not.toMatch(/, not yet published: `sess_(?:answer|agent)`/);
-    // The OpenClaw install line names the OpenClaw release that is published (its
-    // compatibility.json publication record), never an earlier one (0.5.0's packed README still
-    // said 0.1.0).
-    const openclaw = JSON.parse(read('../openclaw/compatibility.json')).publication.version;
+    // The OpenClaw install line names the OpenClaw package's own version, never an earlier one
+    // (0.5.0's packed README still said 0.1.0). Changed expectation: it was the published release's.
+    // This README is packed, and a prepared OpenClaw version is released before this package.
+    const openclaw = JSON.parse(read('../openclaw/package.json')).version;
     const openclawPins = [...readme.matchAll(/npm:@sess\.si\/openclaw@([^\s"`')]+)/g)].map((m) => m[1]);
     expect(openclawPins).toEqual([openclaw]);
     expect(readme.match(/\]\(COMPATIBILITY\.md\)/g)).toHaveLength(1);

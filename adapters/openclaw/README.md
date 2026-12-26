@@ -6,7 +6,7 @@ An OpenClaw agent asks a person for a structured decision. Sess hosts the form b
 link, the person answers on any device, and the agent receives the answer only after the SDK has
 verified its signed receipt for that exact revision.
 
-> **Status:** `0.4.1` is the current release, on the npm dist-tag `latest`. `next` stays at `0.1.0-rc.5`. It depends on `@sess.si/sdk@0.10.0`. Qualified host: OpenClaw 2026.10.3 (Node 24.16 or later). OpenClaw 2026.10.7 (Node 24.22.1 or later) ran the agent-turn round trip on the preview on 27 October; production qualification follows. See [compatibility.json](compatibility.json) for exactly what was tested.
+> **Status:** `0.5.0` is the current release, on the npm dist-tag `latest`. `next` stays at `0.1.0-rc.5`. It depends on `@sess.si/sdk@0.12.1`. Qualified host: OpenClaw 2026.10.3 (Node 24.16 or later). OpenClaw 2026.10.7 (Node 24.22.1 or later) ran the agent-turn round trip on the preview on 27 October; production qualification follows. See [compatibility.json](compatibility.json) for exactly what was tested.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ verified its signed receipt for that exact revision.
 ## Install and enable
 
 ```bash
-openclaw plugins install npm:@sess.si/openclaw@0.4.1 --no-enable
+openclaw plugins install npm:@sess.si/openclaw@0.5.0 --no-enable
 openclaw sess setup          # preview only: prints exactly what would change
 openclaw sess setup --yes    # apply the previewed change
 openclaw sess doctor
@@ -192,7 +192,8 @@ its limit fails with `INVALID_ARGUMENTS`, and the error also carries `field` (a 
 as `/interaction/title`; for a record key it ends with that key), `limit` and `length`. Its
 message is Sess's own: "The title can be at most 60 characters. Keep it to a short heading, about
 40." for the title, otherwise "{field} is {length} characters; the limit is {limit}. Shorten it to
-at most {limit} characters." A Sess length refusal on create (`CREATE_REJECTED`) carries the same
+at most {limit} characters." It then adds: "What the person must approve goes unchanged in one or
+more text components." A Sess length refusal on create (`CREATE_REJECTED`) carries the same
 fields when the SDK reports them.
 
 `AUTHORITY_REVOKED` from `sess_request` after its Session was created and saved means: redeliver

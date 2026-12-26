@@ -104,8 +104,12 @@ release depends on `@sess.si/sdk` 0.12.1.
   returned. No answer is returned now, a saved one included, and nothing is changed, so the same call
   returns the answer once Sess gives it. `sess_complete` stays `completed` when Sess refuses the read
   of the question, and leaves out the answer.
+- When Sess has accepted a completion but refuses to let it be read back, `sess_complete` is that same
+  refusal. While a receipt is restricted the completion stays pending; after a deletion the exchange
+  is blocked, since no call could settle it.
 - The message for an exchange whose publish or complete is saved and not confirmed now says what is so
   and that only that same call can settle it.
+- The README's OpenClaw section installs `@sess.si/openclaw@0.5.0`.
 - `sess_receipts` `bundle` and `pdf` report the receipt as `restricted` or `deleted` only when that
   receipt itself is. When Sess refuses the file because of another receipt, the call
   is the error `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, about the file. To tell the two apart,

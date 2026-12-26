@@ -138,7 +138,7 @@ their answer. OpenClaw uses the Sess plugin, `@sess.si/openclaw`, rather than th
    is published on npm with a signed build. Answer `y`.
 
    ```sh
-   openclaw plugins install npm:@sess.si/openclaw@0.4.1 --no-enable
+   openclaw plugins install npm:@sess.si/openclaw@0.5.0 --no-enable
    openclaw sess setup --yes
    ```
 
@@ -530,7 +530,8 @@ so after verification the server makes one more authenticated read and releases 
 the Session is still at that revision with that answer (or completed at that same revision). A
 saved `answered` result is re-confirmed the same way on every `sess_response`. If that read
 fails, the call returns `SESS_UNAVAILABLE` and changes nothing (since 0.12.0,
-`NOT_FOUND` when Sess answers it not found, below); if the Session has moved on, the
+`NOT_FOUND` when Sess answers it not found, and since 0.13.0 `EVIDENCE_RESTRICTED` or
+`EVIDENCE_DELETED` when Sess refuses it because of a receipt, both below); if the Session has moved on, the
 exchange is blocked (`RECOVERY_BLOCKED`), or a conflict is reported when another local call
 changed it first. A response that the SDK itself rejects while decoding (for example a lower
 revision that still lists later answers, or an `active` Session that already has an answer at its
@@ -553,7 +554,7 @@ Codes map to the shared adapter error classes (`adapters/CONTRACT.md`, "Error cl
 | --------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `INVALID_ARGUMENTS`                                                                                       | `invalid_arguments`             | Fix the arguments                                                                                                                                                                         |
 | `HANDLE_NOT_FOUND`, `BINDING_MISMATCH`                                                                    | `not_found`                     | No (other profile, origin or key)                                                                                                                                                         |
-| `REVISION_MISMATCH`, `RESPONSE_MISMATCH`, `PENDING_MUTATION_DIFFERS`, `MUTATION_PENDING`, `INVALID_STATE` | `conflict`                      | Follow the message; nothing was sent                                                                                                                                                      |
+| `REVISION_MISMATCH`, `RESPONSE_MISMATCH`, `PENDING_MUTATION_DIFFERS`, `MUTATION_PENDING`, `INVALID_STATE` | `conflict`                      | Follow the message; no answer was returned                                                                                                                                                |
 | `CREATE_REJECTED`                                                                                         | `create_rejected`               | No; no Session exists                                                                                                                                                                     |
 | `PLAN_LIMIT_REACHED`                                                                                      | `create_rejected`               | No; no Session exists. The workspace reached a limit of its plan                                                                                                                          |
 | `CREATE_OUTCOME_UNKNOWN`                                                                                  | `create_unknown`                | No; this server does not retry it                                                                                                                                                         |
@@ -615,8 +616,9 @@ saved, and a group or an inbox. No answer is returned, a saved one included, and
 so once a restriction is lifted the same call returns the answer if Sess gives it. A completion Sess
 confirmed stays `completed`: where Sess refuses the reads after it, `response` is left out and
 `response_unavailable` and `question_unavailable` are `restricted` or `deleted`. When Sess has accepted
-a completion but refuses to let it be read back, the call is the refusal and the completion stays
-pending. A network failure, a timeout or a server error is not such a refusal, and is handled as above.
+a completion but refuses to let it be read back, the call is the refusal: while a receipt is
+restricted the completion stays pending, and after a deletion the exchange is blocked. A network
+failure, a timeout or a server error is not such a refusal, and is handled as above.
 
 ## Configuration (environment of the server process only)
 
