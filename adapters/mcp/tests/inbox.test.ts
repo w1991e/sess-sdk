@@ -1350,7 +1350,7 @@ describe('sess_response with the inbox selector: one answer Sess will not show f
       [
         409,
         'EVIDENCE_RESTRICTED',
-        'Sess refused this read: a receipt is restricted. No answer was returned and nothing was changed. A restriction can be lifted; Sess refuses this read until then.',
+        'Sess refused this read: a receipt is restricted. No answer was returned and nothing was changed. Only Sess can end the restriction; it refuses this read until then.',
       ],
       [
         410,

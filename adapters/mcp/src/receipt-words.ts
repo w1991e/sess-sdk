@@ -181,7 +181,7 @@ export const RECEIPT_MESSAGES = {
    * receipt itself is not known to be in that state: what is said is of the file only.
    */
   fileRestricted:
-    'Sess does not give this file now: a receipt of its exchange is restricted. A restriction can be lifted; Sess refuses this file until then. status reads the state of the receipt you named.',
+    'Sess does not give this file now: a receipt of its exchange is restricted. Only Sess can end the restriction; it refuses this file until then. status reads the state of the receipt you named.',
   /** Proposed. */
   fileDeleted:
     'Sess no longer gives this file: a receipt was deleted. The refusal is permanent. status reads the state of the receipt you named.',

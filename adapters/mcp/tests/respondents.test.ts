@@ -1227,7 +1227,7 @@ describe('sess_response on a group: one answer Sess will not show for checking',
         409,
         'EVIDENCE_RESTRICTED',
         'a receipt is restricted',
-        'A restriction can be lifted; Sess refuses this read until then.',
+        'Only Sess can end the restriction; it refuses this read until then.',
       ],
       [410, 'EVIDENCE_DELETED', 'a receipt was deleted', 'The refusal is permanent.'],
     ] as const) {

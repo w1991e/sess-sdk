@@ -20,8 +20,8 @@ const ANSWER_REASONS =
   '"not_representable": what Sess holds cannot be shown in this form, and a later call gives the same; ' +
   '"not_verified": the answer Sess returned for this completed exchange differs from the one it completed with, or its receipt did not pass the check again or could not be checked here; ' +
   // Proposed: the two refusals Sess names.
-  '"restricted": Sess refused the read because a receipt is restricted, until the restriction is lifted; ' +
-  '"deleted": Sess refused the read because a receipt was deleted, for good';
+  '"restricted": Sess refused the read because a receipt is restricted, and a later call gives the same until the restriction ends; ' +
+  '"deleted": Sess refused the read because a receipt was deleted, and a later call gives the same';
 /** Signed. All of them, for `question_unavailable` and the description (`too_large` is the question's only). */
 const REASONS = `${ANSWER_REASONS}; "too_large": the question is over 32 KiB and is not returned in part.`;
 

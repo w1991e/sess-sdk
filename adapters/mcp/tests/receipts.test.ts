@@ -841,7 +841,7 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
   describe('a file Sess refuses because of a receipt of its exchange', () => {
     const LINES = {
       EVIDENCE_RESTRICTED:
-        'Sess does not give this file now: a receipt of its exchange is restricted. A restriction can be lifted; Sess refuses this file until then. status reads the state of the receipt you named.',
+        'Sess does not give this file now: a receipt of its exchange is restricted. Only Sess can end the restriction; it refuses this file until then. status reads the state of the receipt you named.',
       EVIDENCE_DELETED:
         'Sess no longer gives this file: a receipt was deleted. The refusal is permanent. status reads the state of the receipt you named.',
     } as const;

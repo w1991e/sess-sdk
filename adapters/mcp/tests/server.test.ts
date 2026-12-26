@@ -35,13 +35,15 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * come from. Renewed a fourth time for a schema change (proposed words): `question_unavailable` and
  * `response_unavailable` take two values more, `restricted` and `deleted`, with a clause each, in the
  * output schemas of sess_response (was 8c4827ae…) and sess_complete (24b1a772…). before14 takes
- * exactly those out, so every pin of /13 and before holds unchanged.
+ * exactly those out, so every pin of /13 and before holds unchanged. Renewed once more for those two
+ * clauses alone, "and a later call gives the same" as the reasons beside them: sess_response (was
+ * 0009b335…) and sess_complete (f9b11fb1…).
  */
 const PINS_14: Readonly<Record<string, string>> = {
   sess_request: '3edb255bacd409e1cdd391ad80a1c354ab01806c9d5391b9cd5229b4936ac2ce',
-  sess_response: '0009b335cabbac4eb259247e9e9a298e0b42f0e78aa5774d458330f865fb7c3d',
+  sess_response: '3c2ace4db2df3c61aefef615bb1bec557235a1c3bfe5bfa9581f153962d483ea',
   sess_publish: '605ac0223b6e60bd4f2d76ffa919fb459289fab3e2cbfbd58217fe268ed95331',
-  sess_complete: 'f9b11fb1f7c0233c481a01f4ea49df07ce7a49d77bc1898441fb1f674ecfeece',
+  sess_complete: '9995ac8efc5301ef731c80f442396b86bd9c224bae7ea8cd55d2de08136ec084',
   sess_ask: '52bff031769aa7965ab51f4e13d64a2c4a1dc23a75922a0e6afede72e0fe6530',
   sess_inbox: '2aa32e1b3926e29829cf7fee347160dd28e0e24388ca15371dfc7e8956c5446b',
   sess_read_link: 'e8a0558bb5a204f5c1f1f6e605dde9250522bb3112576f2bcdd4ae7b6031b82e',
@@ -117,9 +119,9 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
-    // Within a host's upfront budget. Changed expectation (proposed): 3,994 characters (was 3,818,
-    // and 4,092 before that), with a clause for each of Sess's two refusals because of a receipt.
-    expect(descriptionOf('sess_response')).toHaveLength(3994);
+    // Within a host's upfront budget. Changed expectation: 4,044 characters (was 3,994, 3,818 and
+    // 4,092 before that), the clauses for Sess's two refusals in the form of the reasons beside them.
+    expect(descriptionOf('sess_response')).toHaveLength(4044);
     expect(descriptionOf('sess_complete')).toMatch(
       /^Finishes an answered exchange: the person’s page then shows that they are done, with a result if you give one; until then it shows the answer as sent\. /,
     );
@@ -867,7 +869,7 @@ describe('MCP server', () => {
     // Also at /14: the two reasons for Sess's refusals because of a receipt, taken out of exactly the
     // two properties that carry them, values and clauses.
     const REFUSED_CLAUSES =
-      '; "restricted": Sess refused the read because a receipt is restricted, until the restriction is lifted; "deleted": Sess refused the read because a receipt was deleted, for good';
+      '; "restricted": Sess refused the read because a receipt is restricted, and a later call gives the same until the restriction ends; "deleted": Sess refused the read because a receipt was deleted, and a later call gives the same';
     const withoutRefusedReasons = (schema: unknown): unknown => {
       if (Array.isArray(schema)) return schema.map(withoutRefusedReasons);
       if (typeof schema !== 'object' || schema === null) return schema;
@@ -1435,7 +1437,9 @@ describe('MCP server', () => {
       // Renewed: the copy kept for the next step, "marks none read", and the listing sentence removed
       // (signed 25 December 2026); was cb4d5b6db7786fb0…. Renewed (proposed): a clause for each of
       // the two reasons a receipt gives, "restricted" and "deleted"; was 942fd88559579934….
-      sess_response: 'e4359a7b43fb8a082a820a961ee146789d18de170befba1333d597b033aa988c',
+      // Renewed for those two clauses alone, "and a later call gives the same" as the reasons beside
+      // them; was e4359a7b43fb8a08….
+      sess_response: '8048fef73020d71986eecf9b2b56448b3ec956cb9a2050600d40b0a03c0b1abd',
       sess_publish: '3b67747a236f125b7f35f40f212d404c7fba50e7e4be08fad088d08425fa9245',
       // Renewed: what a confirmed completion drops and keeps (signed 25 December 2026); was
       // 215f665ce3691b91….

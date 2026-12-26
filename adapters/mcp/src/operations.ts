@@ -696,14 +696,14 @@ export const evidenceRefusal = (
     ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
     : 'This attempt changed nothing.';
   return code === 'EVIDENCE_RESTRICTED'
-    ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} It left the saved request as it was. A restriction can be lifted; Sess refuses this request until then.`
+    ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} It left the saved request as it was. Only Sess can end the restriction; it refuses this request until then.`
     : `Sess refused the ${operation}: a receipt was deleted. ${settles} The refusal is permanent. ${EXCHANGE_BLOCKED_LINE}`;
 };
 type EvidenceCode = 'EVIDENCE_RESTRICTED' | 'EVIDENCE_DELETED';
 /** How long either refusal lasts, for the lines below. */
 const refusedUntil = (code: EvidenceCode): string =>
   code === 'EVIDENCE_RESTRICTED'
-    ? 'A restriction can be lifted; Sess refuses this read until then.'
+    ? 'Only Sess can end the restriction; it refuses this read until then.'
     : 'The refusal is permanent.';
 const evidenceCause = (code: EvidenceCode): string =>
   code === 'EVIDENCE_RESTRICTED' ? 'a receipt is restricted' : 'a receipt was deleted';

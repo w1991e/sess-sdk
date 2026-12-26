@@ -38,7 +38,7 @@ const CAUSE = {
   EVIDENCE_DELETED: 'a receipt was deleted',
 } as const;
 const UNTIL = {
-  EVIDENCE_RESTRICTED: 'A restriction can be lifted; Sess refuses this read until then.',
+  EVIDENCE_RESTRICTED: 'Only Sess can end the restriction; it refuses this read until then.',
   EVIDENCE_DELETED: 'The refusal is permanent.',
 } as const;
 const refusedRead = (code: Code) => ({

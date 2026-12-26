@@ -1036,7 +1036,7 @@ describe('an own exchange Sess answers not found', () => {
         ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
         : 'This attempt changed nothing.';
       return code === 'EVIDENCE_RESTRICTED'
-        ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} It left the saved request as it was. A restriction can be lifted; Sess refuses this request until then.`
+        ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} It left the saved request as it was. Only Sess can end the restriction; it refuses this request until then.`
         : `Sess refused the ${operation}: a receipt was deleted. ${settles} The refusal is permanent. The exchange is blocked: this server releases no answer from it and sends nothing more for it.`;
     };
 
@@ -1093,7 +1093,7 @@ describe('an own exchange Sess answers not found', () => {
           message: evidenceLine('EVIDENCE_DELETED', operation, false),
           retryable: false,
         });
-        expect(error.message, operation).not.toMatch(/repeat|can be lifted/i);
+        expect(error.message, operation).not.toMatch(/repeat|can end/i);
         expect(record(handle), operation).toMatchObject({
           state: 'blocked',
           blockedReason: 'EVIDENCE_DELETED',
