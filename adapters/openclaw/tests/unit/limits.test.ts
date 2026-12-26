@@ -142,11 +142,12 @@ describe('every limit: N accepted, N+1 refused with field, limit, length and the
       const error = refused(over);
       expect(error.code).toBe('INVALID_ARGUMENTS');
       expect(error.toJSON()).toMatchObject({ field, limit, length: limit + 1 });
-      // Sess's own sentences: the title has its own; every other value names its pointer.
+      // Sess's own sentences: the title has its own; every other value names its pointer, and ends
+      // with the approval rule of the description and the skill (it said only to shorten it).
       expect(error.message).toBe(
         field === '/interaction/title'
           ? 'INVALID_ARGUMENTS: The title can be at most 60 characters. Keep it to a short heading, about 40.'
-          : `INVALID_ARGUMENTS: ${field} is ${limit + 1} characters; the limit is ${limit}. Shorten it to at most ${limit} characters.`,
+          : `INVALID_ARGUMENTS: ${field} is ${limit + 1} characters; the limit is ${limit}. Shorten it to at most ${limit} characters. What the person must approve goes unchanged in one or more text components.`,
       );
     });
   }
@@ -177,7 +178,7 @@ describe('every limit: N accepted, N+1 refused with field, limit, length and the
           const error = refused(withChoice(schemaOf(unit.repeat(31)), labels));
           expect(error.toJSON()).toMatchObject({ code: 'INVALID_ARGUMENTS', field, limit: 30, length: 31 });
           expect(error.message).toBe(
-            `INVALID_ARGUMENTS: ${field} is 31 characters and has no option label, so it is shown as its label; the limit is 30. Give it an option label of at most 30 characters, or shorten it.`,
+            `INVALID_ARGUMENTS: ${field} is 31 characters and has no option label, so it is shown as its label; the limit is 30. Give it an option label of at most 30 characters, or shorten it. What the person must approve goes unchanged in one or more text components.`,
           );
         }
         const id = unit.repeat(200);

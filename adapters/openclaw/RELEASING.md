@@ -21,7 +21,8 @@ release record, updated with any packed change.
 
 The `0.4.1` tarball (`npm run check` on Node 24.21.0 and npm 11.19.0; the release run's staged
 artifact and the registry integrity equal it). The `0.4.0`, `0.3.0` and `0.2.0` tarballs are
-recorded in their release records. No version is prepared.
+recorded in their release records. `0.5.0` is prepared for `latest`, on `@sess.si/sdk` 0.12.1, and
+not yet published; tag `openclaw-v0.5.0` only when it is released. It has no recorded tarball yet.
 
 | Field     | Value                                                                                             |
 | --------- | ------------------------------------------------------------------------------------------------- |

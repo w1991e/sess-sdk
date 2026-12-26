@@ -21,15 +21,16 @@
         "src/tools.ts: LINK_RULE, COMPLETE_RULE, the re-wait (REWAIT_RULE, NO_ANSWER_LINE), ASK_READ_RULE's last two sentences, INBOX_READ_RULE's last three sentences, INBOX_DESCRIPTION's sentences on what an inbox suits, on names and on listing and reading, sess_inbox's name field line, sess_request's and sess_ask's opening lines (what each does and suits, SUITED_TO, and sess_request's choice sentence), their sentences on reading the answer, on a new form and on a group's link, and where words to approve go when they are over a limit",
         "src/server.ts: the server instructions' first, second and fourth sentences and those lines where they stand, and the lines before a new link (shareLinkLines, shareAskLinkLines)",
         "src/errors.ts: APPROVE_UNCHANGED, and the second sentence for a receipt newer than this package",
-        "src/store.ts: what gives room when the unfinished exchanges are at their limit",
+        "src/store.ts: what gives room when the unfinished exchanges are at their limit, and the refusal of a saved exchange in an unsupported format",
         "src/close-words.ts: sess_complete's first and third sentences, close_group's line, the refusals that named whom to tell, and the one for an SDK that is too old",
-        "src/question-words.ts: the not_verified clause's end and COMPLETED_ANSWER_RULE's last clause",
+        "src/question-words.ts: the not_verified clause's end and COMPLETED_ANSWER_RULE's last clause; and the clauses for restricted and deleted",
         "src/recent-words.ts: RECENT_RULE's last two sentences",
-        "src/answer-words.ts: rule 4's first sentence, both descriptions' changed sentences, the summaries, the refusal of the connection's own link, and the refusals that said to ask, tell or stop (the exports WORDS lists as unsigned)",
+        "src/answer-words.ts: rule 4's first sentence, both descriptions' changed sentences (what a repeat does after an unknown outcome or for a pending file, and too_large), the summaries, the line for an accepted start whose saved run is gone (runLost), the refusal of the connection's own link, the refusals that said to ask, tell or stop, and the lines that say this call sent no answer, or on a first send that no answer was sent, where a read may have gone to Sess on the same call, four signed before among them (readCrossedAnswer, readCrossedRead, spellingConflict and answerRecordsCeiling) (the exports WORDS lists as unsigned)",
+        "src/answer-store.ts: the refusals of a saved answer in an unsupported format and of one more unresolved answer than the profile keeps, which say that this call sent no answer",
         "src/agent-words.ts: sess_agent's and sess_invoke's changed sentences, the grant and description lines, the run note, what another start could be, the share refusal at the plan's limit, and the refusals that said to ask or tell",
-        "src/receipt-words.ts: sess_receipts' and sess_export_receipts' changed sentences, the export note and the refusals that said to tell; and an answer's Session ID (ANSWER_SESSION_ID) and where sess_receipts' two ID arguments come from",
+        "src/receipt-words.ts: sess_receipts' and sess_export_receipts' changed sentences, the export note and the refusals that said to tell; an answer's Session ID (ANSWER_SESSION_ID) and where sess_receipts' two ID arguments come from; and Sess's refusal of a bundle or a PDF because of a restricted or deleted receipt (fileRestricted, fileDeleted)",
         "src/verify-words.ts: sess_verify's first sentence (\"you are given\"), and sess_verify_record's first sentence and its sentences on authority and on a refusal, the note on a receipt newer than the tool checks, and where a file too large for the tool can be checked",
-        "src/operations.ts: the refusals that said to tell the owner or the user, or not to call again; what a blocked exchange is (EXCHANGE_BLOCKED_LINE) and an unconfirmed create; what a repeated inbox change does; a retired inbox's name; and an SDK that is too old for inboxes",
+        "src/operations.ts: the refusals that said to tell the owner or the user, or not to call again; what a blocked exchange is (EXCHANGE_BLOCKED_LINE) and an unconfirmed create; what a repeated inbox change does; a retired inbox's name; an SDK that is too old for inboxes; Sess's refusal of a publish or a completion because of a restricted or deleted receipt (evidenceRefusal), of a read (evidenceReadRefusal), of one answer's check (evidenceAnswerRefusal) and of a completion's read-back (evidenceReadBackRefusal); and the line for a saved publish or complete not confirmed yet",
         "listings/plugin/skills/ask-a-person/SKILL.md: its changed sentences, its description included",
         "listings/plugin/skills/ask-a-group/SKILL.md: its changed sentences, its description included",
         "listings/plugin/skills/keep-an-inbox/SKILL.md: its changed sentences, its description included",
@@ -261,7 +262,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "855b2c1df82278646598f0eeee2867836ec52f96870e571a38d7d3f4d37a3575",
+            "sha256": "4dd695b284671a3743629f446dd89c34d11a35737e0a6e0f55bf2154a5961dda",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
@@ -298,7 +299,7 @@
             "description": "Read a Sess link someone sent, then answer it as the user says",
             "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
             "tools": ["sess_read_link", "sess_answer"],
-            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
+            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned, pending or too large to return."
           },
           {
             "description": "Answer a Sess link shared with a group",

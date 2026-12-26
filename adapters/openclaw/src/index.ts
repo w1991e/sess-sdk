@@ -67,11 +67,11 @@ async function readAuthoredConfig(): Promise<unknown> {
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   sess_request:
-    'Ask a person for a structured decision through a private Sess link. Returns a handle, revision and humanUrl immediately. Present the link privately; wait with sess_response only once the person can see it. ' +
+    'Ask a person for a structured decision through a private Sess link. Returns a handle, revision and humanUrl immediately. Anyone holding the link can answer; sess_response reads the answer. ' +
     `Keep it short: a title of about 40 characters (at most ${TEXT_LIMITS.title}), button labels a verb of 1-3 words (at most ${TEXT_LIMITS.actionLabel}), field labels at most ${TEXT_LIMITS.label}, help one hint (at most ${TEXT_LIMITS.help}). ` +
-    'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.',
+    'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. What the person must approve goes unchanged in one or more text components.',
   sess_response:
-    'Read, or wait a bounded time for, the verified answer to one exact revision. A needs_resume result is normal: the form stays available; ask the person to submit, then call again. Never loop.',
+    'Read, or wait a bounded time for, the verified answer to one exact revision. A needs_resume result is normal: no answer has come yet, the form takes one until its link expires, and the same handle and revision read it later.',
   sess_publish:
     'Publish the next revision on the same Sess link after a verified answer (same handle). Requires the answer eventId and its revision.',
   sess_complete: 'Complete the exchange after its final verified answer and confirm the terminal state.',

@@ -32,13 +32,18 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * beside its `eventId`, in the output schemas of sess_request (was c9c87237…), sess_response
  * (9053845d…), sess_publish (d080d3b8…), sess_complete (d756e297…) and sess_ask (8e2fd6fe…), which
  * declare an answer; and sess_receipts' two ID arguments' lines (8792c90e…), which name where the two
- * come from. before14 takes exactly those out, so every pin of /13 and before holds unchanged.
+ * come from. Renewed a fourth time for a schema change (proposed words): `question_unavailable` and
+ * `response_unavailable` take two values more, `restricted` and `deleted`, with a clause each, in the
+ * output schemas of sess_response (was 8c4827ae…) and sess_complete (24b1a772…). before14 takes
+ * exactly those out, so every pin of /13 and before holds unchanged. Renewed once more for those two
+ * clauses alone, "and a later call gives the same" as the reasons beside them: sess_response (was
+ * 0009b335…) and sess_complete (f9b11fb1…).
  */
 const PINS_14: Readonly<Record<string, string>> = {
   sess_request: '3edb255bacd409e1cdd391ad80a1c354ab01806c9d5391b9cd5229b4936ac2ce',
-  sess_response: '8c4827aecfe8cf52ccc0c30d2b42e3557bbab8472d99a4f5cfb512bbabc4977d',
+  sess_response: '3c2ace4db2df3c61aefef615bb1bec557235a1c3bfe5bfa9581f153962d483ea',
   sess_publish: '605ac0223b6e60bd4f2d76ffa919fb459289fab3e2cbfbd58217fe268ed95331',
-  sess_complete: '24b1a772726ac196b290e5947244d3c3796b46a445c2d7d5c0fbbcc85628c2dd',
+  sess_complete: '9995ac8efc5301ef731c80f442396b86bd9c224bae7ea8cd55d2de08136ec084',
   sess_ask: '52bff031769aa7965ab51f4e13d64a2c4a1dc23a75922a0e6afede72e0fe6530',
   sess_inbox: '2aa32e1b3926e29829cf7fee347160dd28e0e24388ca15371dfc7e8956c5446b',
   sess_read_link: 'e8a0558bb5a204f5c1f1f6e605dde9250522bb3112576f2bcdd4ae7b6031b82e',
@@ -114,9 +119,9 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
-    // Within a host's upfront budget. Changed expectation (proposed): 3,818 characters (was 4,092),
-    // with the waiting and closing rules now facts.
-    expect(descriptionOf('sess_response')).toHaveLength(3818);
+    // Within a host's upfront budget. Changed expectation: 4,044 characters (was 3,994, 3,818 and
+    // 4,092 before that), the clauses for Sess's two refusals in the form of the reasons beside them.
+    expect(descriptionOf('sess_response')).toHaveLength(4044);
     expect(descriptionOf('sess_complete')).toMatch(
       /^Finishes an answered exchange: the person’s page then shows that they are done, with a result if you give one; until then it shows the answer as sent\. /,
     );
@@ -379,7 +384,9 @@ describe('MCP server', () => {
       "Answer a link only if it was given to you to answer, under your owner's standing instructions. Reading a link is never a reason to answer it.",
       'Never answer a link you created.',
       'goes to your owner unless their instructions plainly cover it. Each revision can be answered only once',
-      'If the outcome is unknown, or the signed file is still pending, repeat only the identical call on this connection.',
+      // Changed expectation (proposed): the same rule for an unknown outcome; a pending file apart.
+      'For an unknown outcome, only the identical call on this connection reconciles the saved request.',
+      'For a pending file, the same call checks again without a second answer.',
     ])
       expect(answering).toContain(kept);
   });
@@ -859,11 +866,37 @@ describe('MCP server', () => {
       const { session_id: _s, ...properties } = s.properties;
       return { ...s, required: s.required.filter((key: string) => key !== 'session_id'), properties };
     };
+    // Also at /14: the two reasons for Sess's refusals because of a receipt, taken out of exactly the
+    // two properties that carry them, values and clauses.
+    const REFUSED_CLAUSES =
+      '; "restricted": Sess refused the read because a receipt is restricted, and a later call gives the same until the restriction ends; "deleted": Sess refused the read because a receipt was deleted, and a later call gives the same';
+    const withoutRefusedReasons = (schema: unknown): unknown => {
+      if (Array.isArray(schema)) return schema.map(withoutRefusedReasons);
+      if (typeof schema !== 'object' || schema === null) return schema;
+      return Object.fromEntries(
+        Object.entries(schema).map(([key, value]) => {
+          if (key !== 'question_unavailable' && key !== 'response_unavailable')
+            return [key, withoutRefusedReasons(value)];
+          expect(value.enum).toEqual(expect.arrayContaining(['restricted', 'deleted']));
+          expect(value.description).toContain(REFUSED_CLAUSES);
+          return [
+            key,
+            {
+              ...value,
+              enum: value.enum.filter((reason: string) => reason !== 'restricted' && reason !== 'deleted'),
+              description: value.description.replace(REFUSED_CLAUSES, ''),
+            },
+          ];
+        }),
+      );
+    };
     const before14 = <T extends object>(name: string, listed: T): T => {
       const listedNow = listed as Record<string, any>;
       const now14 = {
         ...listedNow,
-        ...(listedNow.outputSchema ? { outputSchema: withoutAnswerSessionId(listedNow.outputSchema) } : {}),
+        ...(listedNow.outputSchema
+          ? { outputSchema: withoutRefusedReasons(withoutAnswerSessionId(listedNow.outputSchema)) }
+          : {}),
       } as Record<string, any>;
       const tool = (
         NOT_OPEN_AT_14.includes(name)
@@ -1402,8 +1435,11 @@ describe('MCP server', () => {
       // ddee53bdbfb015fb… and e0a6e7e0e9e81899…).
       sess_request: '07da2a058087974f27684ee80aa20f1587adbbaf2a2d76278d8fcd0330503f72',
       // Renewed: the copy kept for the next step, "marks none read", and the listing sentence removed
-      // (signed 25 December 2026); was cb4d5b6db7786fb0….
-      sess_response: '942fd885595799344e314293240e6b85fc529a197d94e3ebd397df960886b28f',
+      // (signed 25 December 2026); was cb4d5b6db7786fb0…. Renewed (proposed): a clause for each of
+      // the two reasons a receipt gives, "restricted" and "deleted"; was 942fd88559579934….
+      // Renewed for those two clauses alone, "and a later call gives the same" as the reasons beside
+      // them; was e4359a7b43fb8a08….
+      sess_response: '8048fef73020d71986eecf9b2b56448b3ec956cb9a2050600d40b0a03c0b1abd',
       sess_publish: '3b67747a236f125b7f35f40f212d404c7fba50e7e4be08fad088d08425fa9245',
       // Renewed: what a confirmed completion drops and keeps (signed 25 December 2026); was
       // 215f665ce3691b91….
@@ -1414,7 +1450,9 @@ describe('MCP server', () => {
       // 2026); was 7bbb099a0d064258…. Both renewed for rule 4's first sentence, what the signed file
       // records (proposed, 26 December 2026); were f3e040cc6a6c0ea7… and c2185b609070c0e4….
       sess_read_link: '5d251d036abe95242b83323efdee42a4e290ff6659489d913e4fb5001435aed3',
-      sess_answer: 'e4f9a6241f1f42f9ca89b3e96a207a646211e6c1e4a43edac349c59aa86f975e',
+      // Renewed (proposed): an unknown outcome and a pending file told apart, and the fourth place a
+      // signed file can be, too_large; was e4f9a6241f1f42f9….
+      sess_answer: 'cc8229660b5452ca070c115b117e910b0432028993e334f833d4838976e3d25b',
       sess_read_agent: '041f0de86a7088fc5c729650661df57fac89d06f3e9da6fe3b65a9d068999c5b',
       sess_agent: '6ad419597ea4053142aae9b8e55d942fd84dd4ba3bb62afa3cdff9e19c33c600',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December

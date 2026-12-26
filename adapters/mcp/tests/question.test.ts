@@ -904,7 +904,8 @@ describe('a connection reads the question only of an exchange it could already r
 });
 
 describe('the result schemas name exactly the values that can occur', () => {
-  it('question_unavailable: five values; response_unavailable: four, never too_large', () => {
+  // Changed expectation (proposed): two values more, for Sess's two refusals because of a receipt.
+  it('question_unavailable: seven values; response_unavailable: six, never too_large', () => {
     for (const schema of [responseResultSchema, completeResultSchema]) {
       const interaction = (schema.properties.interaction as any).properties;
       expect(interaction.question_unavailable.enum).toEqual([
@@ -912,6 +913,8 @@ describe('the result schemas name exactly the values that can occur', () => {
         'unreadable_now',
         'not_representable',
         'not_verified',
+        'restricted',
+        'deleted',
         'too_large',
       ]);
       expect(interaction.response_unavailable.enum).toEqual([
@@ -919,6 +922,8 @@ describe('the result schemas name exactly the values that can occur', () => {
         'unreadable_now',
         'not_representable',
         'not_verified',
+        'restricted',
+        'deleted',
       ]);
     }
     const tooLarge = {

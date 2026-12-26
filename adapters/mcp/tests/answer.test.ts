@@ -242,21 +242,18 @@ describe('a hosted answer whose verified file is larger than a result returns', 
 });
 
 /**
- * The pending summary's own instruction, taken from its source and never typed here: the sentence
- * the pending summary has and the saved one does not, and its instruction (after its colon).
+ * The pending summary's own sentences, taken from its source and never typed here: those the pending
+ * summary has and the saved one does not (changed expectation: two, a fact and what a repeat does).
  */
-function pendingInstruction(): { sentence: string; instruction: string } {
+function pendingSentences(): string[] {
   const sentences = (s: string) => s.split(/(?<=\.)\s+/);
   const saved = new Set(sentences(acceptedSummary('approve', 1, 'saved')));
-  const only = sentences(acceptedSummary('approve', 1, 'pending')).filter((s) => !saved.has(s));
-  if (only.length !== 1) throw new Error(`expected one pending sentence, found ${only.length}`);
-  const sentence = only[0]!;
-  return { sentence, instruction: sentence.slice(sentence.indexOf(':') + 1).trim() };
+  return sentences(acceptedSummary('approve', 1, 'pending')).filter((s) => !saved.has(s));
 }
 
 // The default bound exactly: a verified file of MAX_RETURNED_FILE_BYTES is returned, and one byte
 // more is too_large, reported once and never pending; a repeat fetches nothing. The too-large line
-// says that repeating changes nothing, so what it must never carry is the pending line's instruction.
+// says that repeating changes nothing, so what it must never carry is a sentence of the pending line.
 describe('sess_answer at MAX_RETURNED_FILE_BYTES exactly', () => {
   /** One answer on a fresh link and engine, with a note of `length` ASCII characters. */
   const answerWith = async (length: number, maxReturnedFileBytes?: number) => {
@@ -308,10 +305,12 @@ describe('sess_answer at MAX_RETURNED_FILE_BYTES exactly', () => {
     expect(answer.summary).toBe(
       fileTooLargeSummary('approve', 1, MAX_RETURNED_FILE_BYTES + 1, MAX_RETURNED_FILE_BYTES),
     );
-    const pending = pendingInstruction();
-    expect(pending.instruction).toMatch(/repeat/);
-    expect(answer.summary).not.toContain(pending.sentence);
-    expect(answer.summary).not.toContain(pending.instruction);
+    const pending = pendingSentences();
+    expect(pending).toHaveLength(2);
+    expect(pending[1]).toMatch(/repeat/);
+    for (const sentence of pending) expect(answer.summary).not.toContain(sentence);
+    expect(answer.summary).toContain('Repeating the call will not change that.');
+    expect(answer.summary).not.toMatch(/may never arrive|checks for it|call again|try again/i);
     const [sends, keeps] = [link.sends, link.keeps];
     const again = await engine().answer(args);
     if (!('answer' in again)) throw new Error('expected an answer');
@@ -561,9 +560,10 @@ describe('the local answer store’s refusal of an inconsistent record', () => {
       await expect(store.claimIntent(claimable(bad))).rejects.toMatchObject({
         code: 'STATE_STORE_ERROR',
         message:
-          'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
+          'A saved answer record is unreadable or inconsistent. It was left unchanged and this call sent no answer.',
       });
-      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/nothing was sent\.$/);
+      // Changed expectation: a record can be found bad after a read went to Sess on the same call.
+      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/this call sent no answer\.$/);
     } finally {
       h.cleanup();
     }

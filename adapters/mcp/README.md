@@ -131,14 +131,14 @@ Antigravity with your Google account, or use a Gemini API key.
 
 ## OpenClaw
 
-Sess asks you through your Claw. The agent gets four tools and uses them only when a decision is
-yours. OpenClaw uses the Sess plugin, `@sess.si/openclaw`, rather than this server.
+Sess asks you through your Claw. The agent gets four tools for asking a person and reading
+their answer. OpenClaw uses the Sess plugin, `@sess.si/openclaw`, rather than this server.
 
 1. **Install.** OpenClaw warns that the package comes from npm, not ClawHub. That is expected: Sess
    is published on npm with a signed build. Answer `y`.
 
    ```sh
-   openclaw plugins install npm:@sess.si/openclaw@0.4.1 --no-enable
+   openclaw plugins install npm:@sess.si/openclaw@0.5.0 --no-enable
    openclaw sess setup --yes
    ```
 
@@ -274,8 +274,8 @@ line breaks are kept in multiline fields.
 | `sess_complete`        | `handle`, `expected_revision`, `response_event_id`, optional `result`; or, to close a group early, an Ask's `handle` and `close_group: true`                                                                                                                                                                                                         | `completed`; after `close_group`, `closed` or `waiting`, with `ask` and a `note`                                                                                                                |
 | `sess_ask`             | `question`, `fields` (1–12), optional `details`, `submit_label`, `expires_in`, Advanced `respondents`                                                                                                                                                                                                                                                | `waiting`, with `humanUrl` and `expiresAt` (and `ask` with `respondents`)                                                                                                                       |
 | `sess_inbox`           | `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`, `shared`), `share`, `pause`, `retire` or `mark_read` (with `event_ids`, 1 to 100)                                                                                                                                                                      | No `interaction`: the `inbox`, or for `mark_read` what was `marked` and what was `unavailable`                                                                                                  |
-| `sess_read_link`       | `link`, optional `submission_id`                                                                                                                                                                                                                                                                                                                     | No `interaction`: the question as the link asks it; for a finished private link also `agent_result`; for a connected agent's run with no question to read, `exchange` instead. It sends nothing |
-| `sess_answer`          | `link`, `revision`, `action`, `data`, optional `submission_id`                                                                                                                                                                                                                                                                                       | No `interaction`: whether the answer was accepted, and whether its signed file was saved, returned or is still pending; at a connected agent's address, `start` instead                         |
+| `sess_read_link`       | `link`, optional `submission_id`                                                                                                                                                                                                                                                                                                                     | No `interaction`: the question as the link asks it; for a finished private link also `agent_result`; for a connected agent's run with no question ready, `exchange` instead. It sends no answer |
+| `sess_answer`          | `link`, `revision`, `action`, `data`, optional `submission_id`                                                                                                                                                                                                                                                                                       | No `interaction`: whether the answer was accepted, and whether its signed file was saved, returned, pending or too large to return; at a connected agent's address, `start` instead             |
 | `sess_read_agent`      | `action`: `list`, or `status` with `agent`                                                                                                                                                                                                                                                                                                           | No `interaction`: `agents`, or one `agent` with its verification, the date it lapses and its `description`, `attribution`, `ask_again` and `default_expires_in`                                 |
 | `sess_agent`           | `action`: `register` (with `endpoint`, `capability`, `grant`, `budget`, optional `enabled`, `default_expires_in`), `verify`, `update` (with any of `capability`, `grant`, `budget`, `enabled`, `default_expires_in`), `share` (with optional `name`, `title`, `description`, `attribution`, `ask_again`) or `unshare`; `agent` except for `register` | No `interaction`: one `agent` with its verification, the date it lapses and its `description`, `attribution`, `ask_again` and `default_expires_in`                                              |
 | `sess_read_run`        | `action`: `list`, or `run` with `start_id`                                                                                                                                                                                                                                                                                                           | No `interaction`: `agents`, or the `run`                                                                                                                                                        |
@@ -344,6 +344,11 @@ read still needs `sess:receipts` and Sess's own authorization, a pair that is no
 `state: "not_found"`, and a restricted record is `state: "restricted"`. A refusal, and a
 `sess_response` result without its answer, carries neither.
 
+Since 0.13.0. When Sess refuses a `bundle` or a `pdf` because a receipt is restricted or was
+deleted, the server reads the named receipt's own status once. `state` is `restricted` or
+`deleted` only when that receipt itself is; otherwise the call is the error `EVIDENCE_RESTRICTED` or
+`EVIDENCE_DELETED`, which speaks of the file only.
+
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
 and `shared`), `share`, `pause`, `retire` (for good: it frees a place on the plan, and its name stays
@@ -372,13 +377,13 @@ Since 0.13.0. When `sess_response` returns an answer (state `answered` or
 description, field labels with the options chosen, and the buttons with the one pressed. It is read
 from Sess on that call and never saved. When it cannot be returned, `question` is `null` and
 `question_unavailable` says why. Reading a completed exchange returns its answer again only when
-Sess still returns it and its receipt checks again; nothing is sent again.
+Sess still returns it and its receipt checks again; nothing is published, completed or answered again.
 
 Since 0.11.0. `sess_answer` answers a Sess link your agent was given: a
 private link, an Ask's link or an inbox's address. Since `sess-mcp-tools/13` the read is its own tool:
-`sess_read_link` with `link` reads the question and sends nothing. With `link`,
+`sess_read_link` with `link` reads the question and sends no answer. With `link`,
 `revision`, `action` and `data`, `sess_answer` sends one answer and says whether it was accepted, and whether its
-signed file was saved, returned or is still pending. Calling it again with the same answer on the same server or connection sends the same saved request, never a second answer. Another server or connection has no saved request and cannot retry it. A different answer to the same question is `ANSWER_CONFLICT`. It never answers a link this server created
+signed file was saved, returned, pending or too large to return. After an unknown outcome, the identical call on the same server or connection sends the same saved request, never a second answer. For `pending`, that call checks for the file again without a second answer, and the file may never arrive. For `too_large`, a repeat returns the same status. Another server or connection has no saved request and cannot retry it. A different answer to the same question is `ANSWER_CONFLICT`. It never answers a link this server created
 (`NOT_ANSWERABLE`). Both are listed only where answering is allowed: always on a local server, and on
 a hosted connection only with the permission `sess:answer` beside `sess:interact`. It needs
 `@sess.si/sdk` 0.11.0 or later.
@@ -525,7 +530,8 @@ so after verification the server makes one more authenticated read and releases 
 the Session is still at that revision with that answer (or completed at that same revision). A
 saved `answered` result is re-confirmed the same way on every `sess_response`. If that read
 fails, the call returns `SESS_UNAVAILABLE` and changes nothing (since 0.12.0,
-`NOT_FOUND` when Sess answers it not found, below); if the Session has moved on, the
+`NOT_FOUND` when Sess answers it not found, and since 0.13.0 `EVIDENCE_RESTRICTED` or
+`EVIDENCE_DELETED` when Sess refuses it because of a receipt, both below); if the Session has moved on, the
 exchange is blocked (`RECOVERY_BLOCKED`), or a conflict is reported when another local call
 changed it first. A response that the SDK itself rejects while decoding (for example a lower
 revision that still lists later answers, or an `active` Session that already has an answer at its
@@ -548,13 +554,15 @@ Codes map to the shared adapter error classes (`adapters/CONTRACT.md`, "Error cl
 | --------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `INVALID_ARGUMENTS`                                                                                       | `invalid_arguments`             | Fix the arguments                                                                                                                                                                         |
 | `HANDLE_NOT_FOUND`, `BINDING_MISMATCH`                                                                    | `not_found`                     | No (other profile, origin or key)                                                                                                                                                         |
-| `REVISION_MISMATCH`, `RESPONSE_MISMATCH`, `PENDING_MUTATION_DIFFERS`, `MUTATION_PENDING`, `INVALID_STATE` | `conflict`                      | Follow the message; nothing was sent                                                                                                                                                      |
+| `REVISION_MISMATCH`, `RESPONSE_MISMATCH`, `PENDING_MUTATION_DIFFERS`, `MUTATION_PENDING`, `INVALID_STATE` | `conflict`                      | Follow the message; no answer was returned                                                                                                                                                |
 | `CREATE_REJECTED`                                                                                         | `create_rejected`               | No; no Session exists                                                                                                                                                                     |
 | `PLAN_LIMIT_REACHED`                                                                                      | `create_rejected`               | No; no Session exists. The workspace reached a limit of its plan                                                                                                                          |
 | `CREATE_OUTCOME_UNKNOWN`                                                                                  | `create_unknown`                | No; this server does not retry it                                                                                                                                                         |
 | `CREATED_NOT_SAVED`                                                                                       | `created_not_saved`             | No; a Session exists                                                                                                                                                                      |
 | `OUTCOME_UNKNOWN`                                                                                         | `outcome_unknown`               | Yes, repeat the identical call                                                                                                                                                            |
 | `MUTATION_REJECTED`                                                                                       | `mutation_rejected` (blocked)   | No; the exchange is blocked                                                                                                                                                               |
+| `EVIDENCE_RESTRICTED`                                                                                     | `evidence_refused`              | No, while Sess has a receipt restricted; a saved publish or complete is kept for the same call                                                                                            |
+| `EVIDENCE_DELETED`                                                                                        | `evidence_refused`              | No, for good; a publish or complete, or a completion's read-back, refused this way also blocks the exchange                                                                               |
 | `VERIFICATION_FAILED`                                                                                     | `verification_failed` (blocked) | No; the exchange is blocked                                                                                                                                                               |
 | `RECOVERY_BLOCKED`                                                                                        | `blocked`                       | No; the exchange is blocked                                                                                                                                                               |
 | `SESS_UNAVAILABLE`                                                                                        | `unavailable`                   | Yes, later; nothing changed                                                                                                                                                               |
@@ -576,8 +584,9 @@ package is updated, the same `sess_response` releases the answer. None of these 
 releases answer data or changes state. Every other verification failure blocks. Other SDK errors while reading, waiting or verifying
 change nothing: `api`, `transport`, `timeout` and `unknown_outcome` are retryable
 `SESS_UNAVAILABLE`, except Sess's `NOT_FOUND` on the read of a group's handle, which is
-`NOT_FOUND` and not retryable (above), and, since 0.12.0, Sess's not found on one
-of this server's own exchanges (below); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
+`NOT_FOUND` and not retryable (above), since 0.12.0, Sess's not found on one
+of this server's own exchanges (below), and, since 0.13.0, Sess's refusal because a receipt is
+restricted or was deleted (below); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
 and `protocol` (`SESS_PROTOCOL_ERROR`) are not retryable. A saved publish/complete that the SDK
 refuses to send because of its own deterministic checks (`not_sent` with kind `configuration`)
 blocks like a definitive rejection.
@@ -592,6 +601,24 @@ blocked, so the same call can still succeed later. When Sess has accepted a comp
 exchange cannot be read back, the call is `NOT_FOUND` and the completion stays pending; the same `sess_complete` settles it later. In a group
 or an inbox, an answer whose check Sess answers not found makes the read a retryable
 `SESS_UNAVAILABLE` with its own line, and no answer is released.
+
+Since 0.13.0. When Sess refuses a `sess_publish` or `sess_complete` because a receipt
+is restricted (409) or was deleted (410), the call is `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
+retryable: a known refusal that changed nothing, never `OUTCOME_UNKNOWN`. While a receipt is restricted
+the pending change is kept and the exchange is not blocked, so the same call can go through once the
+restriction is lifted. After a deletion the refusal is permanent and the exchange is blocked, with the
+saved request kept. Where the same request was sent before, the call also says that this refusal does
+not show whether that earlier attempt went through.
+
+Since 0.13.0. The same two refusals on a read are the same two codes, not retryable, in every form of
+`sess_response`: a private exchange, a wait, the receipt check, an answer this server had already
+saved, and a group or an inbox. No answer is returned, a saved one included, and nothing is changed,
+so once a restriction is lifted the same call returns the answer if Sess gives it. A completion Sess
+confirmed stays `completed`: where Sess refuses the reads after it, `response` is left out and
+`response_unavailable` and `question_unavailable` are `restricted` or `deleted`. When Sess has accepted
+a completion but refuses to let it be read back, the call is the refusal: while a receipt is
+restricted the completion stays pending, and after a deletion the exchange is blocked. A network
+failure, a timeout or a server error is not such a refusal, and is handled as above.
 
 ## Configuration (environment of the server process only)
 
@@ -626,7 +653,8 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   already confirmed publish or complete succeeds only with the identical expected revision and
   body; anything else is refused without a request. A deterministic rejection (for example a
   conflict or validation error) moves the record to `blocked` (since 0.12.0,
-  except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). For a `blocked` exchange
+  except Sess's not found, and since 0.13.0 its refusal while a receipt is restricted, which never block
+  and keep the saved request; see "Error classes"). For a `blocked` exchange
   this server releases no answer and sends nothing more, and a `create_unknown` one it does not retry; it never
   leaves those states on its own (see below). If a
   confirmed create cannot be saved, `CREATED_NOT_SAVED` says another request would create a second form.

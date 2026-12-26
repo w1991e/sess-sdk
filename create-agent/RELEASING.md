@@ -22,7 +22,8 @@ which replaced `0.3.1` (npm `latest` from 2026-11-29; release run 46311944896; i
 `latest` from 2026-11-22; release run 44971923768; its template pins `@sess.si/sdk` 0.5.0;
 integrity equal to the registry tarball), which replaced `0.2.0` (npm `latest` from 2026-11-19;
 release run 44622425673; integrity equal to the registry tarball), which replaced `0.1.0` (npm
-`latest` from 2026-11-01; integrity equal to the registry tarball). No version is prepared. The
+`latest` from 2026-11-01; integrity equal to the registry tarball). `0.3.4` is prepared for
+`latest`, its template on `@sess.si/sdk` 0.12.1, and not yet published. The
 last published candidate is `0.1.0-rc.6` (npm `next`, 2026-10-27; release run 40469398018; SHA-256
 and integrity as recorded in its release record, equal to the registry tarball). `0.1.0-rc.5`,
 `0.1.0-rc.4` and `0.1.0-rc.3` are published as well. Each version gets such a release record,
