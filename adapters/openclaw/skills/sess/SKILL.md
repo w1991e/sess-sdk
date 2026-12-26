@@ -25,8 +25,9 @@ The four Sess tools are optional tools: they are available where this host allow
    answer.
    - `answered`: the answer is verified for that exact revision (the plugin checked its signed
      receipt). Its `actorAssurance` is `link_holder`, not a verified identity.
-   - `waiting` or `needs_resume`: no answer yet. The form takes one until its link expires, and
-     `sess_response` with the same `handle` and `revision` reads it at any later time.
+   - `waiting` or `needs_resume`: no answer yet. The form takes one until its link expires, and a
+     later `sess_response` with the same `handle` and `revision` can read it while that revision is
+     still current and its answer remains available.
 4. To ask a follow-up on the same link, call `sess_publish` with the `handle`, the answered
    `revision` as `expected_revision`, its `eventId` as `response_event_id`, and the next
    `interaction`. The person may need to reload the same link. Then call `sess_response` with the
