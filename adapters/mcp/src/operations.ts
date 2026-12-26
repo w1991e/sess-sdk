@@ -1231,6 +1231,7 @@ export class SessMcpAdapter {
     const ctx = await this.#ctx();
     return new AgentTools({
       store: ctx.store,
+      ...(ctx.answers ? { answers: ctx.answers } : {}),
       ...(ctx.client.agents ? { agents: ctx.client.agents } : {}),
       ...(ctx.client.runs ? { runs: ctx.client.runs } : {}),
       ...(ctx.startOrigin ? { startOrigin: ctx.startOrigin } : {}),

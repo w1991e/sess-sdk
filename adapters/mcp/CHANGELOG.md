@@ -162,6 +162,23 @@ release depends on `@sess.si/sdk` 0.12.1.
   address of an inbox it has read or managed.
 - Words only: the tool words, this README and three error messages now say an answer is
   receipt-checked where they said it is verified.
+- `sess_read_link` and `sess_answer` now refuse the address of an agent this connection shared with
+  `sess_agent`, with `NOT_ANSWERABLE` before anything is sent, as they refuse the other links it
+  created. Before, the connection could read that address and start its own agent there. The address
+  is refused in any letter case and with its hyphens moved or left out, so an address someone else
+  holds under such a spelling is refused too. The address stays refused on this connection after
+  unshare or a rename. An agent shared before this release, from another connection or outside the
+  connector is not known here until `share` is called on this connection. When a `share`
+  with a `name` was sent and ends with neither Sess's confirmation nor a refusal the connector
+  recognizes as definite (so also after a lost reply, a timeout, a server error, a rate limit or a
+  refusal code it does not know), that address is refused at once; without a `name`, or if the
+  connector stops before the reply, it is refused only once the share is repeated. After such an
+  ending the address stays refused on this connection even if the share did not happen, as after a
+  rate limit, whoever holds that name. `share` now needs room among the links the connection
+  remembers, and is refused with `STATE_STORE_FULL` before anything is sent when there is none. If
+  Sess shares the agent but the address cannot be saved, the call is `STATE_STORE_ERROR` and says so.
+  Whenever the address cannot be saved, also after such an ending, it is refused only once a repeated
+  `share` saves it.
 
 ## 0.12.1
 

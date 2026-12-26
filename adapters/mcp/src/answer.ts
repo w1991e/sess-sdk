@@ -527,10 +527,10 @@ type VerifiedFile = { text: string; sha256: string; receipt: string };
 type Route = { origin: string; path: string; href: string; digest: string; continued: boolean };
 
 /**
- * Remembers a link this authority created or was handed by this connector (sess_request, sess_ask
- * and sess_inbox), as the digest of its path, so that sess_answer never reads or answers it. The
- * link is never stored. A link that is not a URL is not remembered and changes nothing. With the
- * `reservation` made before its create was dispatched, the mark takes that place.
+ * Remembers a link this authority created or was handed by this connector (sess_request, sess_ask,
+ * sess_inbox and sess_agent's share), as the digest of its path, so that sess_answer never reads or
+ * answers it. The link is never stored. A link that is not a URL is not remembered and changes
+ * nothing. With the `reservation` made before its create was dispatched, the mark takes that place.
  */
 export async function rememberOwnLink(
   store: AnswerStore,
@@ -540,8 +540,9 @@ export async function rememberOwnLink(
   reservation?: OwnLinkReservation,
   /**
    * An address only: the SDK's checked Sess-Inbox-Resolution of the owner operation that
-   * returned it. Kept (as digests) only when its held path is this address's own and its family
-   * that of the name; otherwise the mark is digest-only, as without one.
+   * returned it, or, for a shared agent's (Sess gives none), the one agents.ts writes. Kept (as
+   * digests) only when its held path is this address's own and its family that of the name; otherwise
+   * the mark is digest-only, as without one.
    */
   resolution?: { held: string; family: string; otherExact: readonly string[]; fallback: boolean },
 ): Promise<void> {

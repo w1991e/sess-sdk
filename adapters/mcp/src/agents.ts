@@ -15,6 +15,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { SessError } from '@sess.si/sdk';
 import { AGENT_MESSAGES as M, READER_MESSAGES, RUN_UNKNOWN_NOTE, verificationNote } from './agent-words.js';
+import { rememberOwnLink } from './answer.js';
+import { ownFamilyDigest, ownLinkDigest, type AnswerStore, type OwnLinkReservation } from './answer-store.js';
 import { AdapterError, ReaderHasNoWrite, type Diagnostics } from './errors.js';
 import { canonicalJson } from './internal/shared.js';
 import {
@@ -781,6 +783,8 @@ function unavailable(e: unknown): AdapterError {
 
 export interface AgentContext {
   store: HandleStore;
+  /** Where the address of an agent shared here is remembered as this connection's own, if anywhere. */
+  answers?: AnswerStore;
   agents?: AgentOperations;
   runs?: RunOperations;
   /** The exact origin this connection starts agents from (a hosted connector's resource origin). */
@@ -825,7 +829,7 @@ export class AgentTools {
         case 'update':
           return one(await agents.update(args.agent, args.patch));
         case 'share':
-          return one(await agents.share(args.agent, args.settings));
+          return one(await this.#share(agents, args.agent, args.settings));
         case 'unshare':
           return one(await agents.unshare(args.agent));
       }
@@ -846,6 +850,62 @@ export class AgentTools {
       }
       throw unavailable(error);
     }
+  }
+
+  /**
+   * A share, its address remembered as this connection's own before it is returned, so that
+   * sess_read_link and sess_answer refuse it. As for an inbox (operations.ts, `inbox`): a place is
+   * reserved before the share is sent, unless this connection already holds the mark of the address
+   * its name gives; the mark settles it and a refusal, or a share never sent, releases it.
+   *
+   * When the outcome is unknown the agent may be shared, so the address of a named share is marked
+   * then too, and stays refused even if the share did not happen (a mark is never removed). If that
+   * mark cannot be saved, or the share named no address, the place is kept and the address is
+   * remembered when the share is repeated; the outcome is reported as unknown either way.
+   */
+  async #share(agents: AgentOperations, agent: string, settings: JsonObject): Promise<TargetApi> {
+    const answers = this.#c.answers;
+    if (!answers) return agents.share(agent, settings);
+    const name = typeof settings.name === 'string' ? settings.name : undefined;
+    const held =
+      name !== undefined && (await answers.hasOwnLink(ownLinkDigest(`/a/${name}`)).catch(() => false));
+    const place = held ? undefined : await answers.reserveOwnLink();
+    let shared: TargetApi;
+    try {
+      shared = await agents.share(agent, settings);
+    } catch (error) {
+      if (place && (!uncertain(error) || notSent(error)))
+        await answers.releaseOwnLink(place).catch(() => undefined);
+      else if (place && name !== undefined)
+        await this.#rememberAddress(answers, name, place).catch(() => undefined);
+      throw error;
+    }
+    await this.#rememberAddress(answers, shared.sharing.name, place).catch(() => {
+      throw new AdapterError('STATE_STORE_ERROR', M.shareNotRemembered);
+    });
+    return shared;
+  }
+
+  /**
+   * Marks a shared agent's address. Sess gives no resolution of an agent's address, and a mark
+   * without one makes this connection refuse every other `/a/` address as uncertain. So the
+   * resolution is written here: the name's family, no other holder known, and this address opened
+   * by the family's other spellings. An address someone else holds under another spelling of the
+   * same name (hyphens moved) is therefore refused too, as this connection's own.
+   */
+  async #rememberAddress(
+    answers: AnswerStore,
+    name: string | null,
+    place: OwnLinkReservation | undefined,
+  ): Promise<void> {
+    if (name === null || !SHARE_NAME.test(name)) throw protocolFault();
+    const address = new URL(`/a/${name.toLowerCase()}`, answers.binding.origin);
+    await rememberOwnLink(answers, address.href, 'address', this.#c.now, place, {
+      held: address.pathname,
+      family: ownFamilyDigest(name),
+      otherExact: [],
+      fallback: true,
+    });
   }
 
   /**

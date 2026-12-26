@@ -1169,12 +1169,13 @@ export interface OwnLinkRecord {
   binding: Binding;
   /** `ownLinkDigest(path)`: the link's path only, so either Sess host gives the same digest. */
   linkDigest: string;
-  /** `link` (a private or Ask link, which ages out) or `address` (an inbox address, which does not). */
+  /** `link` (a private or Ask link, which ages out) or `address` (an inbox's or a shared agent's, which does not). */
   kind: 'link' | 'address';
   /**
    * An address only: how Sess's resolver holds it, from a checked Sess-Inbox-Resolution of
-   * an owner operation on this inbox (create, retrieve, share, pause, retire). Absent: a digest-only
-   * mark, which tells nothing about the other spellings of its family.
+   * an owner operation on this inbox (create, retrieve, share, pause, retire); a shared agent's is
+   * written by the connector (agents.ts), since Sess gives none. Absent: a digest-only mark, which
+   * tells nothing about the other spellings of its family.
    */
   resolution?: OwnAddressResolution;
   createdAt: string;

@@ -204,6 +204,14 @@ export const AGENT_MESSAGES = {
   versionConflict:
     'The agent changed after this connection was allowed to start it. Call allow_start again, then start with a new start_id.',
   unconfirmed: 'Sess did not confirm this change. It is safe to repeat: make the same call again.',
+  /**
+   * NOT SIGNED YET (proposed, 26 December 2026): Sess shared the agent, but its address could not be
+   * remembered as this connection's own. Its first and last sentences are INBOX_NOT_REMEMBERED_LINE's
+   * (operations.ts). Its middle one differs on purpose: an address that could not be saved is not yet
+   * refused, and the repeated share is what completes the refusal.
+   */
+  shareNotRemembered:
+    "Sess made the change, but this server could not save the agent's address, so it is not shown. A repeated share changes nothing more at Sess, and returns the agent and its public name once this server can save the address. On a server your owner runs, its state folder is the place to check.",
   registerUnknown:
     'Sess did not confirm the registration. Make the identical call again on this connection: you get the agent it registered, never a second one. If your owner reconnects or reauthorizes Sess first, a repeat can register a second one: the first call may have registered the agent or may still finish. list with sess_read_agent shows what is registered.',
   allowUnknown:
