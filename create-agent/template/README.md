@@ -36,7 +36,7 @@ The flow is in [agent.mjs](agent.mjs); the weather, the plan rule and their attr
 [weather.mjs](weather.mjs).
 
 1. Creates a Sess Session asking where (a city from a short list) and which day (Saturday or Sunday).
-2. Prints the Sess link. Anyone holding it can answer, so keep it to yourself.
+2. Prints the Sess link. Anyone holding it can answer.
 3. Waits for your answer and verifies its signed receipt.
 4. Reads the forecast for that city from MET Norway and, for US cities, active alerts from the US
    National Weather Service.
