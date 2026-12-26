@@ -1022,6 +1022,201 @@ describe('an own exchange Sess answers not found', () => {
         }
     });
 
+    // A refusal because of a restricted or deleted receipt of the exchange, written out (proposed).
+    const EVIDENCE = [
+      [409, 'EVIDENCE_RESTRICTED'],
+      [410, 'EVIDENCE_DELETED'],
+    ] as const;
+    const evidenceLine = (code: string, operation: Change, earlier: boolean) => {
+      const settles = earlier
+        ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
+        : 'This attempt changed nothing.';
+      return code === 'EVIDENCE_RESTRICTED'
+        ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} The request is saved as it was. A restriction can be lifted; Sess refuses this request until then.`
+        : `Sess refused the ${operation}: a receipt of this exchange was deleted. ${settles} The refusal is permanent. The exchange is blocked: this server releases no answer from it and sends nothing more for it.`;
+    };
+
+    it('a first send Sess refuses for a restricted receipt: that refusal, not an unknown outcome and not retryable; the saved request is kept byte for byte and goes through with the same key once the restriction is lifted', async () => {
+      for (const operation of ['publish', 'complete'] as const) {
+        fresh();
+        const fake = new FakeSess();
+        const script = scripted(fake);
+        // The SDK may retry; it does not retry this refusal.
+        const { adapter, saved } = local(script, { verify: acceptingVerifier(fake), maxRetries: 2 });
+        const { handle, eventId } = await answeredWith(adapter, fake);
+        const [method, path] = route(operation);
+        let atSend: Map<string, Buffer> | undefined;
+        script.on(method, path, () => {
+          atSend = saved();
+          return answer(409, 'EVIDENCE_RESTRICTED')();
+        });
+        const error = await failure(change(adapter, operation, handle, eventId));
+        expect(shape(error), operation).toEqual({
+          code: 'EVIDENCE_RESTRICTED',
+          message: evidenceLine('EVIDENCE_RESTRICTED', operation, false),
+          retryable: false,
+        });
+        expect(error.message, operation).not.toMatch(/repeat|not confirmed/i);
+        expect(saved(), operation).toEqual(atSend);
+        const kept = record(handle);
+        expect(kept, operation).toMatchObject({ state: `${operation}_pending`, pending: { operation } });
+        expect(kept.blockedReason, operation).toBeUndefined();
+        const key = kept.pending.idempotencyKey;
+        expect(keysSent(script, operation), operation).toEqual([key]);
+
+        const done = await change(adapter, operation, handle, eventId);
+        expect(done.interaction, operation).toMatchObject(reconciled(operation));
+        expect(keysSent(script, operation), operation).toEqual([key, key]);
+      }
+    });
+
+    it('a first send Sess refuses for a deleted receipt: a permanent refusal; the exchange is blocked with its saved request kept, and nothing more is sent', async () => {
+      for (const operation of ['publish', 'complete'] as const) {
+        fresh();
+        const fake = new FakeSess();
+        const script = scripted(fake);
+        const { adapter } = local(script, { verify: acceptingVerifier(fake), maxRetries: 2 });
+        const { handle, eventId } = await answeredWith(adapter, fake);
+        const [method, path] = route(operation);
+        let pending: unknown;
+        script.on(method, path, () => {
+          pending = record(handle).pending;
+          return answer(410, 'EVIDENCE_DELETED')();
+        });
+        const error = await failure(change(adapter, operation, handle, eventId));
+        expect(shape(error), operation).toEqual({
+          code: 'EVIDENCE_DELETED',
+          message: evidenceLine('EVIDENCE_DELETED', operation, false),
+          retryable: false,
+        });
+        expect(error.message, operation).not.toMatch(/repeat|can be lifted/i);
+        expect(record(handle), operation).toMatchObject({
+          state: 'blocked',
+          blockedReason: 'EVIDENCE_DELETED',
+        });
+        expect(record(handle).pending, operation).toEqual(pending);
+
+        // Neither the same call nor a read sends anything, and neither asks for a repeat.
+        const sent = script.sent.length;
+        for (const again of [
+          await failure(change(adapter, operation, handle, eventId)),
+          await failure(adapter.response({ handle, revision: 1, waitMs: 0 })),
+        ]) {
+          expect(again, operation).toMatchObject({ code: 'RECOVERY_BLOCKED', retryable: false });
+          expect(again.message, operation).toContain('(EVIDENCE_DELETED)');
+        }
+        expect(script.sent.length, operation).toBe(sent);
+      }
+    });
+
+    it('an unknown outcome, then either refusal: the refusal is told as this attempt’s, the earlier outcome as still open, and the saved request is unchanged', async () => {
+      for (const operation of ['publish', 'complete'] as const)
+        for (const [status, code] of EVIDENCE) {
+          fresh();
+          const label = `${operation} ${code}`;
+          const fake = new FakeSess();
+          const script = scripted(fake);
+          const { adapter } = local(script, { verify: acceptingVerifier(fake) });
+          const { handle, eventId } = await answeredWith(adapter, fake);
+          const [method, path] = route(operation);
+          // The first send lands, but its answer is lost: still an unknown outcome, as before.
+          script.on(method, path, async (init) => {
+            await fake.fetch(`${ORIGIN}${path}`, init);
+            return networkFailure();
+          });
+          expect(shape(await failure(change(adapter, operation, handle, eventId))), label).toEqual({
+            code: 'OUTCOME_UNKNOWN',
+            message: unknownLine(operation),
+            retryable: true,
+          });
+          const pending = record(handle).pending;
+
+          script.on(method, path, answer(status, code));
+          expect(shape(await failure(change(adapter, operation, handle, eventId))), label).toEqual({
+            code,
+            message: evidenceLine(code, operation, true),
+            retryable: false,
+          });
+          expect(record(handle).pending, label).toEqual(pending);
+          expect(keysSent(script, operation), label).toEqual([
+            pending.idempotencyKey,
+            pending.idempotencyKey,
+          ]);
+          if (code === 'EVIDENCE_DELETED') {
+            expect(record(handle).state, label).toBe('blocked');
+            continue;
+          }
+          // Once lifted, the identical call settles the change that had landed.
+          const done = await change(adapter, operation, handle, eventId);
+          expect(done.interaction, label).toMatchObject(reconciled(operation));
+        }
+    });
+
+    it('a lost attempt and then either refusal inside one call: the earlier attempt is told as still open', async () => {
+      for (const operation of ['publish', 'complete'] as const)
+        for (const [status, code] of EVIDENCE) {
+          fresh();
+          const label = `${operation} ${code}`;
+          const fake = new FakeSess();
+          const script = scripted(fake);
+          const { adapter } = local(script, { verify: acceptingVerifier(fake), maxRetries: 1 });
+          const { handle, eventId } = await answeredWith(adapter, fake);
+          const [method, path] = route(operation);
+          script.on(method, path, networkFailure);
+          script.on(method, path, answer(status, code));
+          const error = await failure(change(adapter, operation, handle, eventId));
+          expect(shape(error), label).toEqual({
+            code,
+            message: evidenceLine(code, operation, true),
+            retryable: false,
+          });
+          expect(script.pending(), label).toBe(0);
+        }
+    });
+
+    it('a hosted connection answers both refusals the same way', async () => {
+      for (const operation of ['publish', 'complete'] as const)
+        for (const [status, code] of EVIDENCE) {
+          const label = `${operation} ${code}`;
+          const fake = new FakeSess();
+          const script = scripted(fake);
+          const { adapter } = hosted(script, { verify: acceptingVerifier(fake) });
+          const { handle, eventId } = await answeredWith(adapter, fake);
+          const [method, path] = route(operation);
+          script.on(method, path, answer(status, code));
+          expect(shape(await failure(change(adapter, operation, handle, eventId))), label).toEqual({
+            code,
+            message: evidenceLine(code, operation, false),
+            retryable: false,
+          });
+        }
+    });
+
+    it('control: a 409 or 410 that is not one of these two refusals stays an unknown outcome', async () => {
+      for (const operation of ['publish', 'complete'] as const)
+        for (const [status, code] of [
+          [409, 'EVIDENCE_DELETED'],
+          [410, 'EVIDENCE_RESTRICTED'],
+          [409, 'OTHER_CODE'],
+          [410, undefined],
+        ] as const) {
+          fresh();
+          const label = `${operation} ${status} ${code}`;
+          const fake = new FakeSess();
+          const script = scripted(fake);
+          const { adapter } = local(script, { verify: acceptingVerifier(fake) });
+          const { handle, eventId } = await answeredWith(adapter, fake);
+          const [method, path] = route(operation);
+          script.on(method, path, answer(status, code));
+          expect(shape(await failure(change(adapter, operation, handle, eventId))), label).toEqual({
+            code: 'OUTCOME_UNKNOWN',
+            message: unknownLine(operation),
+            retryable: true,
+          });
+          expect(record(handle).state, label).toBe(`${operation}_pending`);
+        }
+    });
+
     it('a repeat answered 401 or 403 still blocks, as before', async () => {
       for (const operation of ['publish', 'complete'] as const)
         for (const [status, code] of [

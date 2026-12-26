@@ -344,6 +344,11 @@ read still needs `sess:receipts` and Sess's own authorization, a pair that is no
 `state: "not_found"`, and a restricted record is `state: "restricted"`. A refusal, and a
 `sess_response` result without its answer, carries neither.
 
+Since 0.13.0. When Sess refuses a `bundle` or a `pdf` because a receipt of the exchange is restricted
+or deleted, the server reads the named receipt's own status once. `state` is `restricted` or
+`deleted` only when that receipt itself is; otherwise the call is the error `EVIDENCE_RESTRICTED` or
+`EVIDENCE_DELETED`, which speaks of the file only.
+
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
 and `shared`), `share`, `pause`, `retire` (for good: it frees a place on the plan, and its name stays
@@ -593,6 +598,14 @@ exchange cannot be read back, the call is `NOT_FOUND` and the completion stays p
 or an inbox, an answer whose check Sess answers not found makes the read a retryable
 `SESS_UNAVAILABLE` with its own line, and no answer is released.
 
+Since 0.13.0. When Sess refuses a `sess_publish` or `sess_complete` because a receipt of the exchange
+is restricted (409) or was deleted (410), the call is `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
+retryable: a known refusal that changed nothing, never `OUTCOME_UNKNOWN`. While a receipt is restricted
+the pending change is kept and the exchange is not blocked, so the same call can go through once the
+restriction is lifted. After a deletion the refusal is permanent and the exchange is blocked, with the
+saved request kept. Where the same request was sent before, the call also says that this refusal does
+not show whether that earlier attempt went through.
+
 ## Configuration (environment of the server process only)
 
 | Variable                                 | Meaning                                                                                                                |
@@ -626,7 +639,8 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   already confirmed publish or complete succeeds only with the identical expected revision and
   body; anything else is refused without a request. A deterministic rejection (for example a
   conflict or validation error) moves the record to `blocked` (since 0.12.0,
-  except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). For a `blocked` exchange
+  except Sess's not found, and since 0.13.0 its refusal while a receipt is restricted, which never block
+  and keep the saved request; see "Error classes"). For a `blocked` exchange
   this server releases no answer and sends nothing more, and a `create_unknown` one it does not retry; it never
   leaves those states on its own (see below). If a
   confirmed create cannot be saved, `CREATED_NOT_SAVED` says another request would create a second form.

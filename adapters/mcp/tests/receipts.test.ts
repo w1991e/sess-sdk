@@ -838,6 +838,126 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
     },
   );
 
+  describe('a file Sess refuses because of a receipt of its exchange', () => {
+    const LINES = {
+      EVIDENCE_RESTRICTED:
+        'Sess does not give this file now: a receipt of its exchange is restricted. A restriction can be lifted; Sess refuses this file until then. status reads the state of the receipt you named.',
+      EVIDENCE_DELETED:
+        'Sess no longer gives this file: a receipt of its exchange was deleted. The refusal is permanent. status reads the state of the receipt you named.',
+    } as const;
+    type Code = keyof typeof LINES;
+    const STATUS = { EVIDENCE_RESTRICTED: 409, EVIDENCE_DELETED: 410 } as const;
+    /** A bundle and a PDF refused with `code`; the receipt's own status route answers `own`. */
+    async function refusedFiles(code: Code, own: Reply) {
+      const { api, call } = await hosted([SCOPE, RECEIPTS_SCOPE]);
+      const event = evt();
+      const session = ses();
+      const record = `/v1/evidence/records/${event}`;
+      const bundle = `/v1/sessions/${session}/events/${event}/bundle`;
+      const refused = { status: STATUS[code], json: errorBody(code) };
+      api.replies.set(`GET ${bundle}`, refused);
+      api.replies.set(`GET ${record}/pdf`, refused);
+      api.replies.set(`GET ${record}`, own);
+      const out = [];
+      for (const [path, args] of [
+        [bundle, { operation: 'bundle', session_id: session, event_id: event }],
+        [`${record}/pdf`, { operation: 'pdf', event_id: event }],
+      ] as const) {
+        api.seen = [];
+        const { result, payload } = await call(args);
+        // The file is asked for once, then only the receipt's own status, with the same credential.
+        expect(api.seen.map((s) => `${s.method} ${s.url.pathname}`)).toEqual([
+          `GET ${path}`,
+          `GET ${record}`,
+        ]);
+        expect(new Set(api.seen.map((s) => s.authorization)).size).toBe(1);
+        out.push({ operation: args.operation, result, payload });
+      }
+      return { out, event, call };
+    }
+    const status = (value: string): Reply => ({ json: { event_id: evt(), status: value } });
+
+    it.each(['EVIDENCE_RESTRICTED', 'EVIDENCE_DELETED'] as const)(
+      '%s on a receipt Sess still keeps: an error about the file, never that receipt’s state; status still reads available',
+      async (code) => {
+        const { out, event, call } = await refusedFiles(code, status('available'));
+        for (const { result, payload } of out) {
+          expect(result.isError).toBe(true);
+          expect(payload.error).toEqual({ code, message: LINES[code], retryable: false });
+          expect(payload.state).toBeUndefined();
+        }
+        const { payload } = await call({ operation: 'status', event_id: event });
+        expect(payload).toMatchObject({ state: 'ok', record: { status: 'available' } });
+      },
+    );
+
+    it.each([
+      ['EVIDENCE_RESTRICTED', 'restricted', 'restricted', RECEIPTS_NOTES.restricted],
+      ['EVIDENCE_DELETED', 'deleted', 'deleted', RECEIPTS_NOTES.deleted],
+      // Refused for a restriction, but the receipt itself is deleted: the permanent state is told.
+      ['EVIDENCE_RESTRICTED', 'deleted', 'deleted', RECEIPTS_NOTES.deleted],
+    ] as const)('%s, the receipt itself %s: its own state', async (code, own, state, note) => {
+      const { out } = await refusedFiles(code, status(own));
+      for (const { operation, result, payload } of out) {
+        expect(result.isError).toBeFalsy();
+        expect(payload).toEqual({
+          operation,
+          state,
+          note,
+          code: state === 'deleted' ? 'EVIDENCE_DELETED' : 'EVIDENCE_RESTRICTED',
+        });
+        expect(validateResult(payload)).toBe(true);
+      }
+    });
+
+    it('a permanent refusal of a restricted receipt’s file is not told as a state that can end', async () => {
+      const { out } = await refusedFiles('EVIDENCE_DELETED', status('restricted'));
+      for (const { payload } of out)
+        expect(payload.error).toEqual({
+          code: 'EVIDENCE_DELETED',
+          message: LINES.EVIDENCE_DELETED,
+          retryable: false,
+        });
+    });
+
+    it.each(['EVIDENCE_RESTRICTED', 'EVIDENCE_DELETED'] as const)(
+      '%s when the receipt’s status cannot be read: the file’s refusal, nothing said of the receipt',
+      async (code) => {
+        for (const own of [
+          { status: 503, json: errorBody('SERVICE_UNAVAILABLE') },
+          { status: 404, json: errorBody('NOT_FOUND') },
+          { json: 'not a record' },
+        ]) {
+          const { out } = await refusedFiles(code, own);
+          for (const { payload } of out)
+            expect(payload.error).toEqual({ code, message: LINES[code], retryable: false });
+          await h?.close();
+          h = undefined;
+        }
+      },
+    );
+
+    it('control: a 409 or 410 without these codes reads no status and stays a retryable failure', async () => {
+      const { api, call } = await hosted([SCOPE, RECEIPTS_SCOPE]);
+      const event = evt();
+      for (const [status, code] of [
+        [409, 'EVIDENCE_DELETED'],
+        [410, 'EVIDENCE_RESTRICTED'],
+        [409, 'OTHER_CODE'],
+      ] as const) {
+        api.replies.set(`GET /v1/evidence/records/${event}/pdf`, { status, json: errorBody(code) });
+        api.seen = [];
+        const { payload } = await call({ operation: 'pdf', event_id: event });
+        expect(payload.error).toEqual({
+          code: 'SESS_UNAVAILABLE',
+          message: RECEIPT_MESSAGES.unavailable,
+          retryable: true,
+        });
+        expect(api.seen).toHaveLength(1);
+      }
+    });
+  });
+
   it.each(['writing_system', 'too_long', undefined])(
     'a session with no PDF (%s) says so, with its reason',
     async (reason) => {

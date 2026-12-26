@@ -679,6 +679,36 @@ export const EXCHANGE_CHANGE_UNCONFIRMED_LINES: Readonly<Record<Actor, string>> 
   key: 'This key cannot change that exchange now. An attempt to change it may already have gone through.',
 };
 /**
+ * A publish or a sess_complete that Sess refuses because of a receipt of the exchange: 409
+ * EVIDENCE_RESTRICTED while one is restricted, 410 EVIDENCE_DELETED for good. Sess decided this
+ * attempt, so its outcome is known: it changed nothing. `earlier`: the saved request was, or may
+ * have been, sent before, and this refusal does not say what became of that (proposed wording).
+ */
+export const evidenceRefusal = (
+  code: EvidenceCode,
+  operation: 'publish' | 'complete',
+  earlier: boolean,
+): string => {
+  const settles = earlier
+    ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
+    : 'This attempt changed nothing.';
+  return code === 'EVIDENCE_RESTRICTED'
+    ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} The request is saved as it was. A restriction can be lifted; Sess refuses this request until then.`
+    : `Sess refused the ${operation}: a receipt of this exchange was deleted. ${settles} The refusal is permanent. ${EXCHANGE_BLOCKED_LINE}`;
+};
+type EvidenceCode = 'EVIDENCE_RESTRICTED' | 'EVIDENCE_DELETED';
+/**
+ * Exactly Sess's two evidence refusals of this operation. Matched by status and code, whatever the
+ * SDK's `outcome`: its rejection table does not list them, so it reports `unknown`.
+ */
+function evidenceCode(error: unknown, operation: 'publish' | 'complete'): EvidenceCode | undefined {
+  if (!(error instanceof SessError) || error.kind !== 'api' || error.operation !== `sessions.${operation}`)
+    return undefined;
+  if (error.status === 409 && error.code === 'EVIDENCE_RESTRICTED') return error.code;
+  if (error.status === 410 && error.code === 'EVIDENCE_DELETED') return error.code;
+  return undefined;
+}
+/**
  * The read-back after Sess answered a completion SESSION_COMPLETED, when that read is answered 404
  * not found. Sess gives no reason; the line names none. The pending completion is kept as it is.
  */
@@ -2507,7 +2537,8 @@ export class SessMcpAdapter {
     args: CompleteArgs,
     body?: JsonObject,
   ): Promise<
-    { record: HandleRecord; pending: PendingMutation } | { done: AdapterResult; completed?: HandleRecord }
+    | { record: HandleRecord; pending: PendingMutation; earlier: boolean }
+    | { done: AdapterResult; completed?: HandleRecord }
   > {
     const { store } = await this.#ctx();
     return store.withLock(args.handle, async () => {
@@ -2534,7 +2565,7 @@ export class SessMcpAdapter {
             'PENDING_MUTATION_DIFFERS',
             `A ${operation} for this exchange is already pending with different arguments. Repeat the original call to reconcile it.`,
           );
-        return { record, pending: p };
+        return { record, pending: p, earlier: true };
       }
       const used = record.processed.find((t) => t.eventId === args.responseEventId);
       if (used) {
@@ -2601,7 +2632,7 @@ export class SessMcpAdapter {
       Object.assign(record, { state: pendingState, pending, updatedAt: this.#now() });
       // Persisted before dispatch: replay uses exactly these values, never a regenerated identity.
       await store.save(record);
-      return { record, pending };
+      return { record, pending, earlier: false };
     });
   }
 
@@ -2609,9 +2640,22 @@ export class SessMcpAdapter {
     record: HandleRecord,
     operation: 'publish' | 'complete',
     error: unknown,
+    /** The saved request was already pending when this call began. */
+    earlier: boolean,
   ): Promise<never> {
     this.#options.diagnostics(`${operation}_failed`, { code: sessCode(error) });
     const code = safeCode(error);
+    // A known refusal of this attempt, never an unknown outcome. While a receipt is restricted the
+    // pending change is kept exactly as saved and nothing is blocked, so the same call can go through
+    // once the restriction is lifted. After a deletion it never can: the exchange is blocked, which
+    // keeps the saved request and sends nothing more.
+    const evidence = evidenceCode(error, operation);
+    if (evidence) {
+      if (evidence === 'EVIDENCE_DELETED') await this.#block(record, evidence, false);
+      // More than one attempt in this call: an earlier one of them had an uncertain outcome.
+      const before = earlier || (error as SessError).attempts !== 1;
+      throw new AdapterError(evidence, evidenceRefusal(evidence, operation, before));
+    }
     // Sess's not found to this send, first or repeat. A refusal of this send does not show that no
     // other send of the same saved request landed (an earlier call whose outcome was not confirmed,
     // or an identical call running now with the same idempotency key). So nothing is written
@@ -2704,7 +2748,7 @@ export class SessMcpAdapter {
           );
         }
       } else {
-        return this.#mutationFailed(record, 'complete', error);
+        return this.#mutationFailed(record, 'complete', error, prepared.earlier);
       }
     }
     if (!confirmed) return this.#block(record, 'COMPLETE_NOT_CONFIRMED');
@@ -2868,7 +2912,7 @@ export class SessMcpAdapter {
         },
       );
     } catch (error) {
-      return this.#mutationFailed(record, 'publish', error);
+      return this.#mutationFailed(record, 'publish', error, prepared.earlier);
     }
     if (result.data.id !== pending.sessionId || result.data.revision !== nextRevision)
       return this.#block(record, 'PUBLISH_NOT_CONFIRMED');

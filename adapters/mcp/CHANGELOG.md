@@ -84,6 +84,17 @@ release depends on `@sess.si/sdk` 0.12.1.
   the deadline ends first, nothing is blocked and the call can be repeated. A key still absent after
   the refresh blocks the exchange with `VERIFICATION_FAILED`, as before. The fix is `@sess.si/sdk`
   0.12.1's, and the README's limit "Receipt-key rotation window" is rewritten to say this.
+- `sess_publish` and `sess_complete` now report Sess's refusal because of a restricted or deleted
+  receipt of the exchange as that refusal, `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
+  retryable. Both were `OUTCOME_UNKNOWN`, which said to repeat the call. While a receipt is
+  restricted the saved request is kept and the exchange is not blocked, so the same call can go
+  through once the restriction is lifted. After a deletion the exchange is blocked, with the saved
+  request kept. On a repeat, the message says that the refusal does not show whether an earlier
+  attempt went through.
+- `sess_receipts` `bundle` and `pdf` report the receipt as `restricted` or `deleted` only when that
+  receipt itself is. When Sess refuses the file because of another receipt of the exchange, the call
+  is the error `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, about the file. To tell the two apart,
+  such a refusal adds one read of the receipt's status.
 - The rule for a value over its limit now says not to shorten something the person must approve:
   put it unchanged in one or more text components. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.

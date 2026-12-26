@@ -417,6 +417,26 @@ const sha256 = (bytes: Buffer) => `sha256:${createHash('sha256').update(bytes).d
 /** A Sess code or reason, only in its stable public shape. */
 const safe = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? v : undefined);
 
+/** The code and reason of a refusal in Sess's error shape; neither, for any other body. */
+function refusalOf(reply: EvidenceReply): { code?: string; reason?: string } {
+  let error: { code?: unknown; reason?: unknown } = {};
+  if (!reply.over && reply.contentType === 'application/json') {
+    try {
+      const parsed = JSON.parse(reply.body.toString('utf8')) as { error?: unknown };
+      if (isObject(parsed?.error)) error = parsed.error;
+    } catch {
+      // A body that is not Sess's error shape: the status alone decides.
+    }
+  }
+  return { code: safe(error.code, /^[A-Z_]{1,64}$/), reason: safe(error.reason, /^[a-z_]{1,64}$/) };
+}
+/** Exactly Sess's two evidence refusals. */
+function evidenceState(reply: EvidenceReply): 'restricted' | 'deleted' | undefined {
+  if (reply.status === 409 && refusalOf(reply).code === 'EVIDENCE_RESTRICTED') return 'restricted';
+  if (reply.status === 410 && refusalOf(reply).code === 'EVIDENCE_DELETED') return 'deleted';
+  return undefined;
+}
+
 // ---- The tool -----------------------------------------------------------------------------------
 
 export interface ReceiptsContext {
@@ -450,24 +470,53 @@ export class ReceiptTools {
         );
       throw new AdapterError('SESS_UNAVAILABLE', M.unavailable, true);
     }
+    const held = args.operation === 'bundle' || args.operation === 'pdf' ? evidenceState(reply) : undefined;
     const result =
-      reply.status >= 200 && reply.status < 300 ? this.#ok(args, reply, reads) : this.#refused(args, reply);
+      reply.status >= 200 && reply.status < 300
+        ? this.#ok(args, reply, reads)
+        : held && 'eventId' in args
+          ? await this.#fileHeld(args, held, reads, signal)
+          : this.#refused(args, reply);
     this.#c.diagnostics('receipts_read', { operation: args.operation, state: result.state });
     return result;
   }
 
-  #refused(args: ReceiptsArgs, reply: EvidenceReply): ReceiptsResult {
-    let error: { code?: unknown; reason?: unknown } = {};
-    if (!reply.over && reply.contentType === 'application/json') {
-      try {
-        const parsed = JSON.parse(reply.body.toString('utf8')) as { error?: unknown };
-        if (isObject(parsed?.error)) error = parsed.error;
-      } catch {
-        // A body that is not Sess's error shape: the status alone decides.
-      }
+  /**
+   * A bundle or PDF Sess refuses because of a receipt of its exchange. That can be another receipt
+   * than the one named, which Sess still keeps: so the named receipt's own status is read, once, and
+   * only that says it is restricted or deleted. Otherwise (it is available, or its status could not
+   * be read) the refusal is of the file, and nothing is said of the receipt.
+   */
+  async #fileHeld(
+    args: Extract<ReceiptsArgs, { eventId: string }>,
+    held: 'restricted' | 'deleted',
+    reads: EvidenceReads,
+    signal?: AbortSignal,
+  ): Promise<ReceiptsResult> {
+    let own: unknown;
+    try {
+      const reply = await reads.read(requestOf({ operation: 'status', eventId: args.eventId }), signal);
+      own =
+        evidenceState(reply) ??
+        (reply.status === 200 ? pick(jsonOf(reply), STATUS_FIELDS).status : undefined);
+    } catch {
+      // The file's own refusal stands; the receipt's state is not known here.
     }
-    const code = safe(error.code, /^[A-Z_]{1,64}$/);
-    const reason = safe(error.reason, /^[a-z_]{1,64}$/);
+    // A restricted receipt's file refused for good is a refusal of the file, not of a state that ends.
+    if (own === 'deleted' || (own === 'restricted' && held === 'restricted'))
+      return {
+        operation: args.operation,
+        state: own,
+        note: own === 'deleted' ? N.deleted : N.restricted,
+        code: own === 'deleted' ? 'EVIDENCE_DELETED' : 'EVIDENCE_RESTRICTED',
+      };
+    const code = held === 'deleted' ? 'EVIDENCE_DELETED' : 'EVIDENCE_RESTRICTED';
+    this.#c.diagnostics('receipts_refused', { operation: args.operation, code });
+    throw new AdapterError(code, held === 'deleted' ? M.fileDeleted : M.fileRestricted);
+  }
+
+  #refused(args: ReceiptsArgs, reply: EvidenceReply): ReceiptsResult {
+    const { code, reason } = refusalOf(reply);
     const custody = (
       state: ReceiptState,
       note: string,

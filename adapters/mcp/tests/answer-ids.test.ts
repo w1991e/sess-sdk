@@ -178,6 +178,10 @@ class Bundles {
         },
       });
     if (!this.permitted) return refused(403, 'ACTION_NOT_ALLOWED', 'receipts_permission_required');
+    // A receipt's own status: 200, also while it is restricted.
+    const own = /^\/v1\/evidence\/records\/(evt_\w+)$/.exec(pathname)?.[1];
+    if (own && [...this.held.keys()].some((k) => k.endsWith(`/${own}`)))
+      return json(200, { event_id: own, status: this.restricted.has(own) ? 'restricted' : 'available' });
     const pair = /^\/v1\/sessions\/(ses_\w+)\/events\/(evt_\w+)\/bundle$/.exec(pathname);
     const held = pair ? this.held.get(`${pair[1]}/${pair[2]}`) : undefined;
     if (held === undefined) return refused(404, 'NOT_FOUND');
