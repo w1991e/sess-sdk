@@ -397,12 +397,14 @@ describe('the local store’s admission threshold and absolute bound', () => {
     const line = STORE_FULL_MESSAGES.answerRecordsFull(19_000, 20_000);
     expect(line).toContain('20,000');
     expect(line).toContain('19,000');
-    expect(STORE_FULL_MESSAGES.answerRecordsCeiling(20_000)).toContain('20,000');
+    const ceiling = STORE_FULL_MESSAGES.answerRecordsCeiling(20_000);
+    expect(ceiling).toContain('20,000');
     // Neither says nothing was read (a read may have been made), nor promises removal by age.
-    for (const words of [line, STORE_FULL_MESSAGES.answerRecordsCeiling(20_000)]) {
-      expect(words).not.toMatch(/nothing (was )?read|30|days/i);
-      expect(words).toContain('no answer was sent');
-    }
+    for (const words of [line, ceiling]) expect(words).not.toMatch(/nothing (was )?read|30|days/i);
+    // Changed expectation: each speaks of this call alone, for an earlier call's answer may stand.
+    // The first already did ("This call did not fit, so …"); the second said "no answer was sent".
+    expect(line).toMatch(/ This call did not fit, so nothing new was kept and no answer was sent\.$/);
+    expect(ceiling).toMatch(/ Nothing new was kept, and this call sent no answer\.$/);
   });
 });
 

@@ -84,9 +84,9 @@ release depends on `@sess.si/sdk` 0.12.1.
   and may never arrive, and the identical call checks for it without a second answer. `too_large`: the
   file is larger than this connection returns, and a repeat gives the same status. A read of a link is
   said to send no answer, in place of "sends nothing". Messages of `sess_read_link` and `sess_answer`
-  that can follow a read no longer say "Nothing was sent": most now say that this call sent no
-  answer, which says nothing of an earlier call's, and the two raised only on a first send say that
-  no answer was sent. The refusal of a saved exchange record in an unsupported format no longer says
+  that can follow a read no longer say "Nothing was sent": they say that this call sent no answer,
+  which says nothing of an earlier call's. Three say that no answer was sent: the two raised only on
+  a first send, and the one for a call that did not fit in the local answer records. The refusal of a saved exchange record in an unsupported format no longer says
   whether anything was sent. Codes and behavior are unchanged.
 - A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
   key is not in the key set and the set was fetched in the last 10 seconds, the check waits for the

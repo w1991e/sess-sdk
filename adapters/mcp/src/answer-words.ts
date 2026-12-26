@@ -22,6 +22,8 @@
 // One rule for every message, by what its ending claims. "Nothing was sent." only where no request
 // left the connector. "This call sent no answer." where a request may have (a link's read, or a
 // connected agent's run read): it claims nothing about an earlier call, whose answer may stand.
+// "No answer was sent" stays in the two lines raised only on a first send (notSaved, unreachable),
+// and in answerRecordsFull, whose sentence is of this call by its own words.
 
 /** The OAuth scope that lists and allows sess_answer on a hosted connection, beside `sess:interact`. */
 export const ANSWER_SCOPE = 'sess:answer';
@@ -219,13 +221,13 @@ export const UNSIGNED_MESSAGES = {
    * twice, so the line no longer says it is.
    */
   readCrossedAnswer:
-    'An answer to this link was saved on this connection, so this read was not kept and no answer was sent. Read the link again to see where it stands; it is not answered twice.',
+    'An answer to this link was saved on this connection, so this read was not kept. This call sent no answer. Read the link again to see where it stands; it is not answered twice.',
   /**
    * A read that crossed other reads twice (no answer among them): not kept, and safe to repeat.
    * Beside the signed `busy`, which says an answer is being sent and is not true here.
    */
   readCrossedRead:
-    'Other reads of this link were saved while this one was in progress, so it was not kept. No answer was sent; the same call can be repeated.',
+    'Other reads of this link were saved while this one was in progress, so it was not kept. This call sent no answer; the same call can be repeated.',
   /**
    * A public link (an Ask's link or an inbox's address) whose one start this connection has
    * reserved (its admission fact), with that start's record gone: no new read starts another. The
@@ -241,10 +243,10 @@ export const UNSIGNED_MESSAGES = {
   /**
    * A spelling of an inbox address that cannot be tied to what this connection holds for it
    * (an earlier read or answer by this spelling now reads elsewhere, or it holds a decision of its
-   * own). The read request was made; no answer was sent, and the read was not kept.
+   * own). The read request was made; this call sent no answer, and the read was not kept.
    */
   spellingConflict:
-    'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept and no answer was sent. Use the address exactly as you first used it.',
+    'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept. This call sent no answer. Use the address exactly as you first used it.',
   /**
    * An answer begun at one spelling of a link (an inbox address, or a private or Ask link on
    * the other origin of the pair) is sent and resolved only at that spelling. Refused before any
@@ -294,7 +296,7 @@ export const STORE_FULL_MESSAGES = {
    * read, a started exchange's included) is not kept, and nothing is sent.
    */
   answerRecordsCeiling: (max: number) =>
-    `This server keeps at most ${count(max)} answer records for this profile and holds that many, so even a read of a private link could not be kept. Nothing new was kept and no answer was sent.`,
+    `This server keeps at most ${count(max)} answer records for this profile and holds that many, so even a read of a private link could not be kept. Nothing new was kept, and this call sent no answer.`,
 } as const;
 
 /**
