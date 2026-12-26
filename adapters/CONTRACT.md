@@ -243,7 +243,7 @@ errors, notes, diagnostics or telemetry, and removed from local state on `comple
 Each adapter documents how its codes map to: `invalid_arguments`, `not_found`, `conflict`,
 `create_rejected`, `create_unknown`, `created_not_saved`, `outcome_unknown` (retryable),
 `mutation_rejected` (blocked), `evidence_refused` (not retryable; blocked only by a deletion that
-refuses a publish or complete), `verification_failed` (blocked), `blocked`, `unavailable`
+refuses a publish or complete, or a completion's read-back), `verification_failed` (blocked), `blocked`, `unavailable`
 (retryable), `configuration`, `store`. SDK `protocol` errors during a read, wait or verification use the `configuration` class:
 non-retryable, with no state change. Protocol errors on a dispatched create or mutation follow
 the create and mutation outcome rules (`create_unknown` or recovery; pending retryable unknown).

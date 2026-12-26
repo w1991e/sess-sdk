@@ -268,6 +268,7 @@ describe('the plugin skills', () => {
       'src/question-words.ts',
       'src/recent-words.ts',
       'src/answer-words.ts',
+      'src/answer-store.ts',
       'src/agent-words.ts',
       'src/receipt-words.ts',
       'src/verify-words.ts',

@@ -247,6 +247,31 @@ export function connectedScenarios(
     );
 
     it(
+      'an answer whose own call finds the question ready is refused after that run read, and says only that no answer was sent',
+      withHarness(async (h) => {
+        const address = new FakeAgentAddress();
+        const store = await h.open(h.bindings.a);
+        await engine(store, address).read(address.href);
+        await engine(store, address).answer(startArgs(address));
+        const child = address.ask();
+        const runReads = address.runReads;
+        const unread = await failure(
+          engine(store, address).answer({
+            link: address.href,
+            revision: 1,
+            action: 'approve',
+            data: { note: 'ok' },
+          }),
+        );
+        expect([unread.code, unread.message]).toEqual(['INVALID_ARGUMENTS', ANSWER_MESSAGES.noRead]);
+        expect(unread.message).toMatch(/ No answer was sent\.$/);
+        expect(address.runReads, 'the run was read on this call').toBe(runReads + 1);
+        expect(child.events).toHaveLength(0);
+        expect(address.starts).toBe(1);
+      }),
+    );
+
+    it(
       'a lost reply: the start is resolved only by the identical call, under the same commitment; a read meanwhile sends nothing; a restart changes nothing',
       withHarness(async (h) => {
         const address = new FakeAgentAddress();

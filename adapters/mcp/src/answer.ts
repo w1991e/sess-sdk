@@ -489,7 +489,7 @@ function unknownOf(intent: AnswerIntentRecord): AdapterError {
   return new AdapterError('OUTCOME_UNKNOWN', intent.agent === true ? C.startUnknown : M.unknown, true);
 }
 
-/** A read that failed: nothing was sent, nothing recorded. */
+/** A read that failed: no answer was sent, nothing recorded. The request itself may have reached Sess. */
 function readFailure(error: unknown): AdapterError {
   if (error instanceof SessError) {
     if (error.code === 'LINK_PAGE_ONLY') return new AdapterError('NOT_ANSWERABLE', M.notAnswerable);

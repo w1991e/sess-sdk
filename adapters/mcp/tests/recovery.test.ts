@@ -151,7 +151,11 @@ describe('replay of a confirmed publish or complete', () => {
     const before = fake.calls.length;
     const error = await failure(adapter.complete({ handle, expectedRevision: 1, responseEventId: eventId }));
     expect(error.code).toBe('STATE_STORE_ERROR');
-    expect(error.message).toContain('unsupported format version');
+    // Changed expectation: a record is loaded again after a request too, so the line says nothing of
+    // what was sent.
+    expect(error.message).toBe(
+      'A saved exchange record uses an unsupported format version. It was left unchanged for manual inspection.',
+    );
     expect(fake.calls).toHaveLength(before);
     expect(record(handle).schema).toBe(1);
   });

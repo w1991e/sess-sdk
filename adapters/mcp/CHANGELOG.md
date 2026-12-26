@@ -83,7 +83,10 @@ release depends on `@sess.si/sdk` 0.12.1.
   state of an answer's signed file means. `pending`: the answer is accepted, its file is unavailable
   and may never arrive, and the identical call checks for it without a second answer. `too_large`: the
   file is larger than this connection returns, and a repeat gives the same status. A read of a link is
-  said to send no answer, in place of "sends nothing". Codes and behavior are unchanged.
+  said to send no answer, in place of "sends nothing". Messages of `sess_read_link` and `sess_answer`
+  that can follow a read now say that no answer was sent, in place of "Nothing was sent", and the
+  refusal of a saved exchange record in an unsupported format no longer says whether anything was
+  sent. Codes and behavior are unchanged.
 - A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
   key is not in the key set and the set was fetched in the last 10 seconds, the check waits for the
   rest of that time, never past its own deadline, refreshes the key set once and verifies the same

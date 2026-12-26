@@ -560,9 +560,10 @@ describe('the local answer store’s refusal of an inconsistent record', () => {
       await expect(store.claimIntent(claimable(bad))).rejects.toMatchObject({
         code: 'STATE_STORE_ERROR',
         message:
-          'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
+          'A saved answer record is unreadable or inconsistent. It was left unchanged and this call sent no answer.',
       });
-      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/nothing was sent\.$/);
+      // Changed expectation: a record can be found bad after a read went to Sess on the same call.
+      expect(PROPOSED_MESSAGES.storeInconsistent).toMatch(/this call sent no answer\.$/);
     } finally {
       h.cleanup();
     }

@@ -640,13 +640,13 @@ function revisionOk(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 999_999_999;
 }
 
-/** Version-checked decode of a saved intent, before anything is sent. */
+/** Version-checked decode of a saved intent, before any answer is sent (a read may have come first). */
 export function decodeAnswerIntent(raw: unknown, expectedKey: string): AnswerIntentRecord {
   const r = obj(raw);
   if (r.schema !== ANSWER_RECORD_SCHEMA || r.type !== 'sess.answer-intent')
     throw new AdapterError(
       'STATE_STORE_ERROR',
-      'A saved answer record uses an unsupported format version. It was left unchanged and nothing was sent.',
+      'A saved answer record uses an unsupported format version. It was left unchanged and this call sent no answer.',
     );
   if (r.key !== expectedKey || !str(r.key, ANSWER_KEY)) corrupt();
   checkBinding(r.binding);
@@ -1822,7 +1822,7 @@ export class ProfileAnswerStore implements AnswerStore {
     if (open >= MAX_UNRESOLVED_ANSWERS)
       throw new AdapterError(
         'STATE_STORE_FULL',
-        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. Nothing was sent.`,
+        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. No answer was sent.`,
       );
   }
 
