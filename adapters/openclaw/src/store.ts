@@ -295,7 +295,7 @@ async function upgradeLegacy(views: { legacy: BoundStore; active: BoundStore; ar
     if (existing === undefined || canonicalJson(existing) !== canonicalJson(value))
       fail(
         'STORE_UNAVAILABLE',
-        'The Sess state upgrade stopped at a destination collision; nothing was overwritten. Operator resolution is required.',
+        'The Sess state upgrade stopped at a destination collision; nothing was overwritten. The Sess tools stay unavailable on this Gateway while the two stored copies differ.',
       );
   };
   const mark = async (key: string, original: Stored) => {

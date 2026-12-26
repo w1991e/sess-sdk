@@ -20,9 +20,9 @@ does not prove a verified real-world identity, comprehension, exact screen pixel
 successful downstream execution. Applications decide which actions require stronger
 identity and executor-side authorization.
 
-Deliver `created.data.human_url` privately. Do not send it to analytics, tracing,
-third-party URL shorteners, issue trackers, or public logs. The SDK does not follow
-human URLs. The human-page origin can differ from the API origin and receipt issuer.
+Anyone who holds `created.data.human_url` can answer. A raw link in diagnostic logs lets
+whoever can read those logs answer too. The SDK does not follow human URLs.
+The human-page origin can differ from the API origin and receipt issuer.
 
 ## Full decision-receipt verification
 

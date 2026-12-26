@@ -66,13 +66,14 @@ function failNextApply(
 }
 
 describe('Create outcomes', () => {
-  it('a confirmed create that cannot be saved is created_not_saved and must not be repeated', async () => {
+  it('a confirmed create that cannot be saved is created_not_saved, and says what a new request would do', async () => {
     const host = await registerPlugin();
     failNextApply(host, (v) => v.state === 'waiting', 'throw');
     const error = await call(host, 'sess_request', conversation(), { interaction: round1() }).catch((e) => e);
     expect(error.code).toBe('CREATED_NOT_SAVED');
     expect(error.errorClass).toBe('created_not_saved');
-    expect(error.message).toMatch(/was created .*Do not repeat/);
+    // Changed expectation (proposed): the consequence of a repeat, in place of an order not to.
+    expect(error.message).toMatch(/was created .*A new sess_request would create a second Session\.$/);
     expect(error.message).not.toMatch(/\/[sn]\//);
     expect(sess.requests.filter((r) => r.path === '/v1/sessions')).toHaveLength(1);
   });
@@ -180,8 +181,9 @@ describe('Response outcomes', () => {
       /^RECOVERY_BLOCKED: /,
     );
     sess.status = 'active';
+    // Changed expectation (proposed): what the plugin does, in place of a turn to the operator.
     await expect(call(host, 'sess_response', conv, { handle, revision: 1, wait_ms: 0 })).rejects.toThrow(
-      /^RECOVERY_BLOCKED: .*operator/,
+      /^RECOVERY_BLOCKED: The exchange is blocked: this plugin releases no answer from it and sends nothing more for it\.$/,
     );
   });
 
