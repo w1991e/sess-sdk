@@ -179,6 +179,9 @@ release depends on `@sess.si/sdk` 0.12.1.
   Sess shares the agent but the address cannot be saved, the call is `STATE_STORE_ERROR` and says so.
   Whenever the address cannot be saved, also after such an ending, it is refused only once a repeated
   `share` saves it.
+- From this release on the result schemas are open: a later release can add a field or a value, or
+  allow a longer text or list, and a client that holds this release's tool list still accepts the
+  result.
 
 ## 0.12.1
 

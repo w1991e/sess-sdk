@@ -730,7 +730,8 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
         respondents: {
           create: async () => {
             asks.creates++;
-            return { askId: `ask_01JASK${'0'.repeat(20)}`, link: ASK_LINK, expiresAt: null, max: 3 };
+            const expiresAt = '2027-12-01T00:00:00.000Z';
+            return { askId: `ask_01JASK${'0'.repeat(20)}`, link: ASK_LINK, expiresAt, max: 3 };
           },
           retrieve: async () => {
             throw new Error('not used');

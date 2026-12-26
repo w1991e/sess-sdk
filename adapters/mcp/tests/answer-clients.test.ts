@@ -293,7 +293,9 @@ for (const config of CONFIGURATIONS)
       });
   });
 
-describe('the declaration admits the approved note and nothing else', () => {
+// The exact schema: what this release returns. The tools declare it open (openResult), where `start` is
+// a note whose words a later release may change.
+describe('the exact result of a read has the approved note and nothing else', () => {
   const validate = new Ajv({ strict: false }).compile(answerResultSchema);
   const read = (extra: Record<string, unknown> = {}) => ({
     link: { state: 'active', revision: 1, actions: [], note: 'n', ...extra },

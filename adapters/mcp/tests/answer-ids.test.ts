@@ -7,7 +7,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { SessError, type AcceptedResponse } from '@sess.si/sdk';
-import { Ajv } from 'ajv';
 import { afterEach, describe, expect, it } from 'vitest';
 import type {
   AskOperations,
@@ -20,6 +19,7 @@ import { RECEIPTS_NOTES, RECEIPTS_SCOPE, RECEIPT_MESSAGES } from '../src/receipt
 import { evidenceReads } from '../src/receipts.js';
 import { createSessMcpServer } from '../src/server.js';
 import { TOOL_CATALOG } from '../src/tools.js';
+import { expectExactResult } from './exact-results.js';
 import {
   ANSWER_1,
   API_KEY,
@@ -236,10 +236,6 @@ afterEach(async () => {
   dir = undefined;
 });
 
-const ajv = new Ajv({ strict: false });
-const OUTPUTS = new Map<string, ReturnType<typeof ajv.compile>>(
-  TOOL_CATALOG.map(({ tool }) => [tool.name, ajv.compile(tool.outputSchema as object)]),
-);
 type Call = (name: string, args: Record<string, unknown>) => Promise<{ isError: boolean; payload: any }>;
 interface Connection {
   fake: FakeSess;
@@ -256,8 +252,8 @@ const calling =
       structuredContent?: unknown;
     };
     if (result.isError) return { isError: true, payload: toolPayload(result) };
-    const validate = OUTPUTS.get(name)!;
-    expect(validate(result.structuredContent), `${name} ${JSON.stringify(validate.errors)}`).toBe(true);
+    // Held to the exact schema: the declared one is open.
+    expectExactResult(name, result.structuredContent);
     return { isError: false, payload: result.structuredContent };
   };
 

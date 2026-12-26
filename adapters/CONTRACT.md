@@ -56,6 +56,12 @@ full SDK receipt verification and was current at release. `completed`: the inten
 call resumes the same handle. Blocked recovery, validation and authority failures use the host's
 error contract, not a fifth success state.
 
+A result never fails a client that holds the tool list of an earlier release, back to 0.13.0's. A
+later release can add a field or a value, or allow a longer text or list; a client ignores a field it
+does not know, and reads a value it does not know as unknown, never as a success. What a result states
+about itself in a fixed value never takes a second value and is never returned where it is not true:
+anything new is a new field.
+
 ## Recovery state names
 
 `create_intent`, `create_unknown`, `waiting`, `answered`, `publish_pending`, `complete_pending`,

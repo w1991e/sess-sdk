@@ -24,7 +24,7 @@ import { COMPLETE_QUESTION_LINE } from '../src/question-words.js';
 import { AdapterError, stderrDiagnostics } from '../src/errors.js';
 import { sdkClient, type AskCloseRecord, type AskOperations, type AskPage } from '../src/operations.js';
 import { createSessMcpServer } from '../src/server.js';
-import { ASK_READ_RULE, TOOLS, completeResultSchema } from '../src/tools.js';
+import { ASK_READ_RULE, TOOLS, completeResultSchema, openResult } from '../src/tools.js';
 import { parseCompleteArgs, parseCompleteToolArgs, type JsonObject } from '../src/validate.js';
 import { API_KEY, FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.js';
 import { SCOPE, modernClient, startHttp, type Harness } from './http-helpers.js';
@@ -143,7 +143,8 @@ describe('sess_complete close_group: the tool as a host reads it', () => {
     const input = tool.inputSchema as any;
     expect(input.properties.close_group).toMatchObject({ const: true });
     expect(input.properties.close_group.description).toContain('it cannot be undone');
-    expect(tool.outputSchema).toBe(completeResultSchema);
+    // Changed expectation: the declaration is the exact schema opened (was that schema itself).
+    expect(tool.outputSchema).toEqual(openResult(completeResultSchema));
     // sess_response tells the agent which one call an Ask takes.
     expect(ASK_READ_RULE).toContain('sess_complete with its handle and close_group: true closes the group');
   });

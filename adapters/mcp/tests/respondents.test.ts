@@ -14,7 +14,7 @@ import {
   type SessClient,
 } from '../src/operations.js';
 import { createSessMcpServer } from '../src/server.js';
-import { TOOLS } from '../src/tools.js';
+import { TOOLS, resultSchema } from '../src/tools.js';
 import { parseAskArgs, parseRequestArgs, type JsonObject } from '../src/validate.js';
 import { VERSION } from '../src/version.js';
 import { API_KEY, FakeSess, ORIGIN, ROUND_1, clientFor, env, tempDir } from './helpers.js';
@@ -233,7 +233,9 @@ describe('sess_ask with respondents: the schema', () => {
     expect(Object.keys((request.inputSchema as any).properties)).toEqual(['interaction', 'expires_in']);
     const out = (request.outputSchema as any).properties.interaction.properties;
     expect(out.ask).toBeUndefined();
-    expect(out.state.enum).not.toContain('closed');
+    // Changed expectation: the declared state names its values in words; the exact one lists them.
+    expect(out.state.description).not.toContain('closed');
+    expect(resultSchema.properties.interaction.properties.state.enum).not.toContain('closed');
     expect(() => parseRequestArgs({ interaction: ROUND_1, respondents: { max: 3 } })).toThrow(AdapterError);
   });
 

@@ -183,7 +183,7 @@ class World {
         create: async () => ({
           askId: `ask_01JASK${'0'.repeat(20)}`,
           link: ASK_LINK,
-          expiresAt: null,
+          expiresAt: '2027-12-01T00:00:00.000Z',
           max: 3,
         }),
       },

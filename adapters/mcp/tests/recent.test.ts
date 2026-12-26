@@ -183,14 +183,17 @@ describe('sess_response recent: the catalog', () => {
     expect(tool.description).toContain(RECENT_RULE);
     // The receipt check stays last.
     expect(tool.description.indexOf(RECENT_RULE)).toBeLessThan(tool.description.length - RECENT_RULE.length);
-    expect((tool.outputSchema as { anyOf: unknown[] }).anyOf).toContainEqual({
+    expect(tool.outputSchema.anyOf).toContainEqual({
       required: ['recent', 'next_cursor'],
     });
   });
 
   it('says what each kind is in the signed words, never as a person (signed 2026-12-19)', () => {
     // Changed expectation: was "exchange: one person. group_ask: one link for many people."
-    expect(RECENT_RESULT.kind).toBe('exchange: one private link. group_ask: one link many can answer.');
+    // And its last sentence, as every list of values that a later release may add to.
+    expect(RECENT_RESULT.kind).toBe(
+      'exchange: one private link. group_ask: one link many can answer. These are the values in this release.',
+    );
     const tool = TOOLS.find((t) => t.name === 'sess_response')!;
     expect(JSON.stringify(tool.outputSchema)).toContain(JSON.stringify(RECENT_RESULT.kind));
   });

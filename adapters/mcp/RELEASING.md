@@ -140,7 +140,9 @@ readback. Nothing in them publishes or reads the registry.
 
 ## After publication
 
-Record the published version, integrity, dist-tag and provenance link in `compatibility.json`, and
-qualify the registry install (`npx -y @sess.si/mcp@<version>`) before documenting it as tested.
+Record the published version, integrity, dist-tag and provenance link in `compatibility.json`, and in
+the same change record its tool list for `tests/held-tool-list.test.ts` (its header says how), which
+fails without it. Then qualify the registry install (`npx -y @sess.si/mcp@<version>`) before
+documenting it as tested.
 Submitting `server.json` to the MCP registry is a separate owner action with `mcp-publisher`; see
 [LISTINGS.md](LISTINGS.md).
