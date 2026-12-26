@@ -872,16 +872,20 @@ const askFieldsSchema = {
 // 12 December.
 
 /**
- * sess_response's inbox sentences (row 7 and the name check), signed 7 Dec, standing on 12 Dec.
- * They come before CD-07, which stays last.
+ * sess_response's inbox sentences (row 7 and the name check). The first is as signed 7 Dec, standing
+ * on 12 Dec; the other three changed since (proposed, 25 December 2026). They come before CD-07,
+ * which stays last.
  */
 export const INBOX_READ_RULE =
   'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks none read; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
   "Pass list_inboxes: true to list this workspace's inboxes. " +
   'check_names with up to five names says which are free. ' +
-  'Never guess a name or an address: use the exact one Sess or an authorized source gave you, character for character.';
+  'Never guess the name or address of an existing inbox: use the exact one Sess or an authorized source gave you, character for character.';
 
-/** sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. */
+/**
+ * sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. What an inbox suits, the
+ * names, and how inboxes are listed and read changed since (proposed, 25 December 2026).
+ */
 export const INBOX_DESCRIPTION = [
   'Create and manage an inbox: a permanent address that asks one question and collects what people send. ' +
     'For answers collected over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
@@ -1227,7 +1231,7 @@ export const TOOLS = [
     name: 'sess_ask',
     title: 'Ask a short question through Sess',
     description:
-      'Asks a person a question on a page they open by link, on any device, and gets a typed answer.\n' +
+      'Asks a person, in or outside this chat, a question on a page they open by link, on any device, and gets a typed answer.\n' +
       `${SUITED_TO} ${RECEIPT_LIMIT}\n` +
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +

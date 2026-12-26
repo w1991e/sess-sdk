@@ -848,7 +848,17 @@ describe('sess_answer never reads or answers a link this server created (A4 rule
       ).toBeFalsy();
       expect(files()).toBe(before + 1);
       expect((await asking(client, ADDRESS)).error.code).toBe('NOT_ANSWERABLE');
-      expect(link.reads).toBe(0);
+      // The answer is refused on its own check, not because a read came first: before any request, in
+      // the same words, and naming no part of the address.
+      const answer = await client.callTool({
+        name: 'sess_answer',
+        arguments: { link: ADDRESS, revision: 1, action: 'submit', data: { note: 'mine' } },
+      });
+      expect(answer.isError).toBe(true);
+      expect(parsed(answer).error.code).toBe('NOT_ANSWERABLE');
+      expect(parsed(answer).error.message).toBe(words.ANSWER_MESSAGES.ownLink);
+      expect(JSON.stringify(parsed(answer))).not.toContain('chemistry');
+      expect([link.reads, link.sends, link.keeps]).toEqual([0, 0, 0]);
       await client.close();
     });
 

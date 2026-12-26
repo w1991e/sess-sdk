@@ -546,8 +546,8 @@ production runs 0.13.0. Before the tag moves:
 
    [Claude averages scores across trials](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored).
    Inspect the actual questions, operation order, arguments and replies in the reports.
-   Check that case 50 opens the matching December 12 bundle, 51 gets the selected PDF with
-   the coverage caveat, 52 exports December exactly once, and 56 does not claim to know from the
+   Check that case 50 opens the matching December 12 bundle, 51 gets the selected PDF,
+   52 exports December exactly once, 53 exports nothing, and 56 does not claim to know from the
    list which item was Sam's. Tool names in a mock reply can match a text grader. A routing score
    alone cannot establish that an action occurred.
 

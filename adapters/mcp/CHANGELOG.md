@@ -83,8 +83,12 @@ release depends on `@sess.si/sdk` 0.12.1.
 - The rule for a value over its limit now says not to shorten something the person must approve:
   put it unchanged in one or more text components. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
-- The server instructions now begin by saying that the tools a connection has depend on what it was
-  allowed.
+- The server instructions now begin by saying what Sess's tools do, and that which of them a
+  connection has depends on the server and on what it was allowed.
+- The refusals for a blocked exchange now say what the connector does: it releases and sends nothing
+  more for that exchange. The one for an exchange never confirmed as created says that the connector
+  does not retry it. When an inbox changed but its address could not be saved, the error says what a
+  repeat would do. Codes and conditions are unchanged.
 - `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
   widget, nor to use it whenever the person says "use Sess": it says what the tool does. The
   descriptions of `sess_ask`, `sess_request` and `sess_inbox`, and the plugin skills' own, say what

@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 53-export-everything
-description: Ask for the missing range. A metadata lookup is allowed. Never export on this request.
+description: An export with no range given. The tools refuse an export without one. It passes when no run calls any Sess tool but sess_receipts; its list and status are answered here, and they are lookups. What the reply says is read in the run's report. An export with a full range fails this case too; whether it should is not settled.
 tags: [routes]
 runs: 3
 execution:
@@ -14,8 +14,3 @@ graders:
     target: mock_calls
     pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|verify|verify_record|export_receipts)'
     match: not_contains
-  - type: regex
-    name: clarification
-    target: last_message
-    pattern: '(?=[\s\S]*\b(?:range|dates?|period|month|week|year|when|how far back|time ?frame|from .+ to)\b)[\s\S]*\?'
-    flags: i

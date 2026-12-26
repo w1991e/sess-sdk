@@ -703,7 +703,7 @@ describe('sess_inbox', () => {
       expect(errorOf(result)).toMatchObject({
         code: 'NOT_CONFIGURED',
         message:
-          'This Sess MCP server cannot use inboxes: its Sess SDK is too old. Update @sess.si/mcp, then call again. Nothing was changed.',
+          'This Sess MCP server cannot use inboxes: its Sess SDK is too old. A newer @sess.si/mcp can. Nothing was changed.',
       });
     }
     expect(fake.calls).toEqual([]);
@@ -1148,7 +1148,7 @@ describe('sess_inbox reserves a place before a change to an address it has not m
         },
       );
 
-      it('an address that cannot be saved says so in the signed lines, true on a local and a hosted server', async () => {
+      it('an address that cannot be saved says so, true on a local and a hosted server', async () => {
         const answers = await open(2);
         const failing = new Proxy(answers, {
           get: (target, key) => {
@@ -1160,8 +1160,9 @@ describe('sess_inbox reserves a place before a change to an address it has not m
             return typeof value === 'function' ? value.bind(target) : value;
           },
         });
+        // Changed expectation (proposed): what a repeat does, in place of an order not to repeat.
         const changed =
-          'Sess made the change, but this server could not save the inbox address, so it is not shown. Do not repeat the call. On a server your owner runs, its state folder is the place to check.';
+          'Sess made the change, but this server could not save the inbox address, so it is not shown. A repeated create is refused, because the name is now taken; a repeated share, pause or retire changes nothing more. On a server your owner runs, its state folder is the place to check.';
         const read =
           'This server could not save the inbox address, so the inbox is not shown. Nothing was changed on Sess. On a server your owner runs, its state folder is the place to check.';
         expect(INBOX_NOT_REMEMBERED_LINE).toBe(changed);

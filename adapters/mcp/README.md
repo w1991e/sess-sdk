@@ -316,7 +316,7 @@ record on its own: give its JSON text as `content` (at most 65,536 bytes; a host
 up to 40,960 characters) and optionally `expected`. To check it, the connector forwards the
 complete validated record to Sess's public verifier without a credential, and sends nothing else.
 Use it with authority to send that record there; standing authority is enough. A refusal by
-`sess_verify` forwards nothing and is no reason to send the file here. It is listed only where the installed `@sess.si/sdk` has `checkReceiptFile`'s
+`sess_verify` forwards nothing, and is no reason to send the file here. It is listed only where the installed `@sess.si/sdk` has `checkReceiptFile`'s
 `archivalRecord` option (0.12.1); anything that is not a receipt record is refused, with nothing
 forwarded to the verifier, naming `sess_verify`. It returns the same `verification` as `sess_verify`, is read-only
 and needs no permission beyond `sess:interact`. A receipt shows what Sess accepted from someone holding the link, not who answered
@@ -534,23 +534,23 @@ example `INVALID_ARGUMENTS`, `HANDLE_NOT_FOUND`, `BINDING_MISMATCH`, `CREATE_OUT
 
 Codes map to the shared adapter error classes (`adapters/CONTRACT.md`, "Error classes"):
 
-| Code                                                                                                      | Class                           | Retry?                                                                                                                                                |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INVALID_ARGUMENTS`                                                                                       | `invalid_arguments`             | Fix the arguments                                                                                                                                     |
-| `HANDLE_NOT_FOUND`, `BINDING_MISMATCH`                                                                    | `not_found`                     | No (other profile, origin or key)                                                                                                                     |
-| `REVISION_MISMATCH`, `RESPONSE_MISMATCH`, `PENDING_MUTATION_DIFFERS`, `MUTATION_PENDING`, `INVALID_STATE` | `conflict`                      | Follow the message; nothing was sent                                                                                                                  |
-| `CREATE_REJECTED`                                                                                         | `create_rejected`               | No; no Session exists                                                                                                                                 |
-| `PLAN_LIMIT_REACHED`                                                                                      | `create_rejected`               | No; no Session exists. The workspace reached a limit of its plan                                                                                      |
-| `CREATE_OUTCOME_UNKNOWN`                                                                                  | `create_unknown`                | No; owner resolution                                                                                                                                  |
-| `CREATED_NOT_SAVED`                                                                                       | `created_not_saved`             | No; a Session exists                                                                                                                                  |
-| `OUTCOME_UNKNOWN`                                                                                         | `outcome_unknown`               | Yes, repeat the identical call                                                                                                                        |
-| `MUTATION_REJECTED`                                                                                       | `mutation_rejected` (blocked)   | No; owner resolution                                                                                                                                  |
-| `VERIFICATION_FAILED`                                                                                     | `verification_failed` (blocked) | No; owner resolution                                                                                                                                  |
-| `RECOVERY_BLOCKED`                                                                                        | `blocked`                       | No; owner resolution                                                                                                                                  |
-| `SESS_UNAVAILABLE`                                                                                        | `unavailable`                   | Yes, later; nothing changed                                                                                                                           |
-| `NOT_CONFIGURED`, `SESS_PROTOCOL_ERROR`                                                                   | `configuration`                 | After the owner fixes the configuration                                                                                                               |
-| `RECEIPT_NEWER`                                                                                           | `configuration`                 | After the owner updates `@sess.si/mcp`; nothing changed                                                                                               |
-| `STATE_STORE_ERROR`, `STATE_STORE_FULL`                                                                   | `store`                         | Only if `retryable` is true (a transient read/write failure); unreadable, inconsistent or unsupported-version records and a full store need the owner |
+| Code                                                                                                      | Class                           | Retry?                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INVALID_ARGUMENTS`                                                                                       | `invalid_arguments`             | Fix the arguments                                                                                                                                                                         |
+| `HANDLE_NOT_FOUND`, `BINDING_MISMATCH`                                                                    | `not_found`                     | No (other profile, origin or key)                                                                                                                                                         |
+| `REVISION_MISMATCH`, `RESPONSE_MISMATCH`, `PENDING_MUTATION_DIFFERS`, `MUTATION_PENDING`, `INVALID_STATE` | `conflict`                      | Follow the message; nothing was sent                                                                                                                                                      |
+| `CREATE_REJECTED`                                                                                         | `create_rejected`               | No; no Session exists                                                                                                                                                                     |
+| `PLAN_LIMIT_REACHED`                                                                                      | `create_rejected`               | No; no Session exists. The workspace reached a limit of its plan                                                                                                                          |
+| `CREATE_OUTCOME_UNKNOWN`                                                                                  | `create_unknown`                | No; this server does not retry it                                                                                                                                                         |
+| `CREATED_NOT_SAVED`                                                                                       | `created_not_saved`             | No; a Session exists                                                                                                                                                                      |
+| `OUTCOME_UNKNOWN`                                                                                         | `outcome_unknown`               | Yes, repeat the identical call                                                                                                                                                            |
+| `MUTATION_REJECTED`                                                                                       | `mutation_rejected` (blocked)   | No; the exchange is blocked                                                                                                                                                               |
+| `VERIFICATION_FAILED`                                                                                     | `verification_failed` (blocked) | No; the exchange is blocked                                                                                                                                                               |
+| `RECOVERY_BLOCKED`                                                                                        | `blocked`                       | No; the exchange is blocked                                                                                                                                                               |
+| `SESS_UNAVAILABLE`                                                                                        | `unavailable`                   | Yes, later; nothing changed                                                                                                                                                               |
+| `NOT_CONFIGURED`, `SESS_PROTOCOL_ERROR`                                                                   | `configuration`                 | After the owner fixes the configuration                                                                                                                                                   |
+| `RECEIPT_NEWER`                                                                                           | `configuration`                 | After the owner updates `@sess.si/mcp`; nothing changed                                                                                                                                   |
+| `STATE_STORE_ERROR`, `STATE_STORE_FULL`                                                                   | `store`                         | Only if `retryable` is true (a transient read/write failure); unreadable, inconsistent or unsupported-version records need the owner; a full store has room when an exchange is completed |
 
 After a Session or Ask is deleted at the end of its retention period, a lookup of its handle
 through a connection answers `HANDLE_NOT_FOUND`.
@@ -560,7 +560,7 @@ copy of `adapters/shared/core.ts`): a key-set fetch failure or refresh cooldown 
 `SESS_UNAVAILABLE`; a missing trusted workspace (`VERIFICATION_CONTEXT_MISSING`) is
 `NOT_CONFIGURED` naming `SESS_EXPECTED_WORKSPACE_ID`. A receipt newer than this package can check
 (the SDK's `receipt_newer`, `RECEIPT_NEWER`: a later receipt type or revision envelope) is
-`RECEIPT_NEWER`: "This receipt is newer than @sess.si/mcp <version>. Update @sess.si/mcp to check
+`RECEIPT_NEWER`: "This receipt is newer than @sess.si/mcp <version>. A newer @sess.si/mcp can check
 it. No answer data was returned." It is not a verification failure and never blocks; once the
 package is updated, the same `sess_response` releases the answer. None of these records anything,
 releases answer data or changes state. Every other verification failure blocks. Other SDK errors while reading, waiting or verifying
@@ -616,8 +616,9 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   already confirmed publish or complete succeeds only with the identical expected revision and
   body; anything else is refused without a request. A deterministic rejection (for example a
   conflict or validation error) moves the record to `blocked` (since 0.12.0,
-  except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). `blocked` and `create_unknown`
-  records need owner review; the server never leaves those states on its own (see below). If a
+  except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). For a `blocked` exchange
+  this server releases and sends nothing more, and a `create_unknown` one it does not retry; it never
+  leaves those states on its own (see below). If a
   confirmed create cannot be saved, `CREATED_NOT_SAVED` says not to repeat the request.
   After a confirmed completion the link and the answer's contents are removed from this server's
   own local record; which action was chosen stays. This clears the server's own copy only: the

@@ -68,7 +68,7 @@ export function closeGroupNote(closedBy: 'owner' | 'max' | 'deadline', counts: C
 /** Signed. sess_complete's refusals and uncertain outcome for close_group. */
 export const CLOSE_GROUP_MESSAGES = {
   notConfigured:
-    'This Sess MCP server cannot close a group: its Sess SDK has no Ask close. Update @sess.si/mcp. Nothing was sent.',
+    'This Sess MCP server cannot close a group: its Sess SDK has no Ask close. A newer @sess.si/mcp can. Nothing was sent.',
   notGroup:
     'This handle is one person’s exchange, not a group: close_group takes a handle from sess_ask with respondents. To finish this exchange, call sess_complete with its expected_revision and response_event_id instead. Nothing was sent.',
   notFound:

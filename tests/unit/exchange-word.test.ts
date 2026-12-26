@@ -270,8 +270,9 @@ describe('One word: exchange', () => {
     expect(read('adapters/mcp/src/tools.ts')).toContain(
       'Replace the form with the next step after a receipt-checked answer, keeping the same private link.',
     );
+    // Changed expectation (proposed): what gives room, in place of what to do first.
     expect(read('adapters/mcp/src/store.ts')).toContain(
-      'unfinished exchanges are kept per profile. Complete or resolve one first.',
+      'unfinished exchanges are kept per profile. There is room when one is completed.',
     );
     expect(read('adapters/mcp/src/store.ts')).toContain("'Unknown exchange handle.'");
     expect(read('adapters/mcp/src/store.ts')).toContain(

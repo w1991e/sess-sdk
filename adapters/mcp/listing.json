@@ -19,16 +19,17 @@
       "items": [
         "copy.long: its last paragraph's first sentence, on who can answer",
         "src/tools.ts: LINK_RULE, COMPLETE_RULE, the re-wait (REWAIT_RULE, NO_ANSWER_LINE), ASK_READ_RULE's last two sentences, INBOX_READ_RULE's last three sentences, INBOX_DESCRIPTION's sentences on what an inbox suits, on names and on listing and reading, sess_inbox's name field line, sess_request's and sess_ask's opening lines (what each does and suits, SUITED_TO, and sess_request's choice sentence), their sentences on reading the answer, on a new form and on a group's link, and where words to approve go when they are over a limit",
-        "src/server.ts: the server instructions' first and third sentences and those lines where they stand, and the lines before a new link (shareLinkLines, shareAskLinkLines)",
-        "src/errors.ts: APPROVE_UNCHANGED",
-        "src/close-words.ts: sess_complete's first and third sentences, close_group's line, and the refusals that named whom to tell",
+        "src/server.ts: the server instructions' first, second and fourth sentences and those lines where they stand, and the lines before a new link (shareLinkLines, shareAskLinkLines)",
+        "src/errors.ts: APPROVE_UNCHANGED, and the second sentence for a receipt newer than this package",
+        "src/store.ts: what gives room when the unfinished exchanges are at their limit",
+        "src/close-words.ts: sess_complete's first and third sentences, close_group's line, the refusals that named whom to tell, and the one for an SDK that is too old",
         "src/question-words.ts: the not_verified clause's end and COMPLETED_ANSWER_RULE's last clause",
         "src/recent-words.ts: RECENT_RULE's last two sentences",
         "src/answer-words.ts: rule 4's first sentence, both descriptions' changed sentences, the summaries, the refusal of the connection's own link, and the refusals that said to ask, tell or stop (the exports WORDS lists as unsigned)",
         "src/agent-words.ts: sess_agent's and sess_invoke's changed sentences, the grant and description lines, the run note, what another start could be, the share refusal at the plan's limit, and the refusals that said to ask or tell",
         "src/receipt-words.ts: sess_receipts' and sess_export_receipts' changed sentences, the export note and the refusals that said to tell",
-        "src/verify-words.ts: sess_verify's first sentence (\"you are given\"), and sess_verify_record's first sentence and its sentences on authority and on a refusal",
-        "src/operations.ts: the refusals that said to tell the owner or the user, or not to call again",
+        "src/verify-words.ts: sess_verify's first sentence (\"you are given\"), and sess_verify_record's first sentence and its sentences on authority and on a refusal, the note on a receipt newer than the tool checks, and where a file too large for the tool can be checked",
+        "src/operations.ts: the refusals that said to tell the owner or the user, or not to call again; what a blocked exchange is (EXCHANGE_BLOCKED_LINE) and an unconfirmed create; what a repeated inbox change does; a retired inbox's name; and an SDK that is too old for inboxes",
         "listings/plugin/skills/ask-a-person/SKILL.md: its changed sentences, its description included",
         "listings/plugin/skills/ask-a-group/SKILL.md: its changed sentences, its description included",
         "listings/plugin/skills/keep-an-inbox/SKILL.md: its changed sentences, its description included",
@@ -255,7 +256,7 @@
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "38b6d7719097a6e36acbed229dd3e8b6378edaf37d1f9e52731f52869b5a84dc"
+            "sha256": "72ca53214cd3eb6c0133908514c102e91d05a3aed755ab3c3b76ebb0ba12547d"
           },
           {
             "name": "answer-a-link",
@@ -270,7 +271,7 @@
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "37c3d2679515ff23bd342ba5786028bd5cc2236970dbedd47ac6daeb9467c77c"
+            "sha256": "010e863e6f516c8aacde69d6f03f4aa40a2e4f912d28b904c0b28e58a89b6bb7"
           }
         ]
       },

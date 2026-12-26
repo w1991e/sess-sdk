@@ -524,7 +524,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
         JSON.stringify({
           error: {
             code: 'RECEIPT_NEWER',
-            message: `This receipt is newer than @sess.si/mcp ${VERSION}. Update @sess.si/mcp to check it. No answer data was returned.`,
+            message: `This receipt is newer than @sess.si/mcp ${VERSION}. A newer @sess.si/mcp can check it. No answer data was returned.`,
             retryable: false,
           },
         }),

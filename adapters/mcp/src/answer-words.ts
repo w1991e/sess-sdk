@@ -161,7 +161,7 @@ export const ANSWER_MESSAGES = {
   notAllowed:
     'This connection is not allowed to read or answer Sess links. Your owner can allow it by connecting Sess again.',
   notConfigured:
-    'This Sess server cannot answer links: its Sess SDK is too old, or answering is not set up here. Update @sess.si/mcp. Nothing was sent.',
+    'This Sess server cannot answer links: its Sess SDK is too old, which a newer @sess.si/mcp fixes, or answering is not set up here. Nothing was sent.',
   notSaved: 'The answer could not be saved before sending, so nothing was sent. Try again.',
 } as const;
 

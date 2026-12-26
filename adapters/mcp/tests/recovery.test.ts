@@ -439,8 +439,9 @@ describe('an own exchange Sess answers not found', () => {
     `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`;
   const unknownLine = (operation: string) =>
     `The ${operation} outcome is not confirmed. Repeat the same call to reconcile it with the saved request.`;
+  // Changed expectation (proposed): what the server does from here, with no turn to the owner.
   const rejectedLine = (operation: string, reason: string) =>
-    `Sess rejected the ${operation} (${reason}). The exchange is blocked for owner review.`;
+    `Sess rejected the ${operation} (${reason}). The exchange is blocked: this server releases and sends nothing more for it.`;
   const sessionPath = `/v1/sessions/${SESSION_ID}`;
 
   it('the exported lines are the words written out here', () => {

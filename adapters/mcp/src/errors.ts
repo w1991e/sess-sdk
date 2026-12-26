@@ -98,11 +98,12 @@ export function lengthMessage(field: string, limit: number, length: number): str
 }
 
 /**
- * The signed line for an answer whose receipt is newer than this package can check. It is never a verification failure: nothing is released, recorded
- * or blocked, and the same answer verifies once the package is updated.
+ * The line for an answer whose receipt is newer than this package can check (signed; its second
+ * sentence is proposed, 26 December 2026). It is never a verification failure: nothing is released,
+ * recorded or blocked, and the same answer verifies once the package is updated.
  */
 export function receiptNewerMessage(): string {
-  return `This receipt is newer than @sess.si/mcp ${VERSION}. Update @sess.si/mcp to check it. No answer data was returned.`;
+  return `This receipt is newer than @sess.si/mcp ${VERSION}. A newer @sess.si/mcp can check it. No answer data was returned.`;
 }
 
 /** Sess's sentence for an enum ID with no option label, shown as its own label and too long. */

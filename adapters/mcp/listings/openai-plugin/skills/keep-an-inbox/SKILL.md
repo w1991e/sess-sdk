@@ -61,7 +61,7 @@ To see the user's inboxes, call `sess_response` with `list_inboxes: true`. To re
 
 - An inbox has no `handle` and no `revision`. Do not call `sess_complete` or `sess_publish` for it: each person's page completes on its own.
 - The question cannot be changed. To ask something else, make a new inbox under another name.
-- Never guess a name or an address: use the exact one Sess or an authorized source gave you, character for character.
+- Never guess the name or address of an existing inbox: use the exact one Sess or an authorized source gave you, character for character.
 - Anyone who has the address can answer. Never answer the address yourself.
 - A receipt records what was shown and chosen, not who answered. If the user needs to tell answers apart, add a field for the person's name when you create the inbox.
 - Sess keeps answers for the user's plan's period from the day they were sent, then removes them. Reading or marking read does not keep them longer. An answer with status `purged` has been removed: its content is gone.

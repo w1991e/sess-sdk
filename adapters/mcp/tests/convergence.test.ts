@@ -46,8 +46,9 @@ const request = () => parseRequestArgs({ interaction: ROUND_1 });
 /** One person's answer, the lines as signed (17 December 2026), written out. */
 const NOT_CONFIGURED_SIGNED =
   'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
-const RECEIPT_REFUSED_SIGNED =
-  'An answer arrived but its Sess receipt did not verify. It was not released; the exchange is blocked for owner review.';
+/** Changed expectation (proposed): what the server does from here, with no turn to the owner. */
+const RECEIPT_REFUSED =
+  'An answer arrived but its Sess receipt did not verify. It was not released. The exchange is blocked: this server releases and sends nothing more for it.';
 
 describe('vendored shared core (adapters/CONTRACT.md, Convergence)', () => {
   it('src/internal/shared.ts is byte-identical to adapters/shared/core.ts', () => {
@@ -99,9 +100,9 @@ describe('verification configuration errors', () => {
     fake.answerSigned(ANSWER_1.data, ANSWER_1.action_id, options);
     const error = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
     expect(error.code).toBe('VERIFICATION_FAILED');
-    // Signed 17 December 2026: not released, blocked.
-    expect(error.message).toBe(RECEIPT_REFUSED_SIGNED);
-    expect(ANSWER_RECEIPT_REFUSED_LINE).toBe(RECEIPT_REFUSED_SIGNED);
+    // Not released, blocked.
+    expect(error.message).toBe(RECEIPT_REFUSED);
+    expect(ANSWER_RECEIPT_REFUSED_LINE).toBe(RECEIPT_REFUSED);
     expect(JSON.stringify({ ...error, message: error.message })).not.toContain(
       String(ANSWER_1.data.activity),
     );
@@ -109,9 +110,24 @@ describe('verification configuration errors', () => {
     const saved = record(interaction.handle);
     expect(saved.state).toBe('blocked');
     expect(saved.answer).toBeUndefined();
-    // Blocked afterwards: the same handle stays blocked and still releases nothing.
+    // Blocked afterwards: the same handle stays blocked, releases nothing and sends nothing, as the line
+    // says, on a read and on a complete.
+    const sent = fake.calls.length;
     const again = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
     expect(again.code).toBe('RECOVERY_BLOCKED');
+    expect(again.message).toBe(
+      `The exchange is blocked: this server releases and sends nothing more for it. Reason: ${saved.blockedReason}.`,
+    );
+    const complete = await failure(
+      adapter.complete({
+        handle: interaction.handle,
+        expectedRevision: 1,
+        responseEventId: 'evt_00000000000000000000000001',
+      }),
+    );
+    expect(complete.code).toBe('RECOVERY_BLOCKED');
+    expect(complete.message).toBe(again.message);
+    expect(fake.calls).toHaveLength(sent);
     expect(JSON.stringify({ ...again, message: again.message })).not.toContain(
       String(ANSWER_1.data.activity),
     );

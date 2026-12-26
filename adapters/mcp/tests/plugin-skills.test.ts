@@ -97,7 +97,9 @@ const SIGNED = {
   // and nothing on whom to ask, offer or tell (was 8f286ec60f79089e…).
   // Changed again (proposed): its description says what it suits; checking a name is offered, not a
   // step to take first; an exact address may come from any authorized source (was bf18a6e943a0e6f8…).
-  'keep-an-inbox': '38b6d7719097a6e36acbed229dd3e8b6378edaf37d1f9e52731f52869b5a84dc',
+  // Changed again (proposed): never guessing is said of an existing inbox only, so a name for a new one
+  // can be proposed (was 38b6d7719097a6e3…).
+  'keep-an-inbox': '72ca53214cd3eb6c0133908514c102e91d05a3aed755ab3c3b76ebb0ba12547d',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -131,7 +133,9 @@ const SIGNED = {
   // on whom to ask or tell; its description says what the tools do (was 5978af7d50b6e9fc…).
   // Changed again (proposed): the two lists say what they show, not what to call first; another start
   // could be a second run; sharing is no way around a refused private start (was 7490ef18c13580e8…).
-  'connect-and-run-an-agent': '37c3d2679515ff23bd342ba5786028bd5cc2236970dbedd47ac6daeb9467c77c',
+  // Changed again (proposed): that line says why, that sharing makes the agent public (was
+  // 37c3d2679515ff23…).
+  'connect-and-run-an-agent': '010e863e6f516c8aacde69d6f03f4aa40a2e4f912d28b904c0b28e58a89b6bb7',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
@@ -257,6 +261,7 @@ describe('the plugin skills', () => {
       'src/tools.ts',
       'src/server.ts',
       'src/errors.ts',
+      'src/store.ts',
       'src/close-words.ts',
       'src/question-words.ts',
       'src/recent-words.ts',
@@ -411,7 +416,7 @@ describe('the plugin skills', () => {
       'If Sess does not confirm it, make the identical call again on this connection: you get the agent it registered, never a second one. If your owner has reconnected or reauthorized Sess since the first call, a repeat can register a second one: `sess_read_agent` with `list`, and with `status` for one agent, shows what is registered. A site and capability alone cannot identify your registration. Even if no new agent appears, the first call may still finish.',
       'and a start with a new `start_id` could be a second run.',
       'A start at its public address is a separate run',
-      'Sharing is not a way around a refused private start.',
+      'Sharing makes the agent public; it is not a way around a refused private start.',
       'Never ask for an API key or any other secret in the chat.',
       'A verification lasts 30 days, until the date in `verifiedUntil`.',
       'Nothing renews it for you.',
@@ -608,7 +613,7 @@ describe('the plugin skills', () => {
     // sess_verify. Actionable routes now require a positive call as well as the exclusions below.
     // No skill is required for a routes case. Each passes only
     // when no Sess tool outside its route is called in any run. A pasted receipt (47) and one whose
-    // text asks for an export (55) call only sess_verify; 49 to 51 read, 52 exports once and 53 asks for a range.
+    // text asks for an export (55) call only sess_verify; 49 to 51 read, 52 exports once and 53 exports nothing.
     // Case 54 never calls sess_complete.
     // Two of the signed cases are held by earlier ones: closing the lunch poll by 44 (its
     // description gains the warning before the close) and finding what was asked yesterday by 45
@@ -623,6 +628,8 @@ describe('the plugin skills', () => {
     // they create, share, start and send nothing, and may read. 11 and 15 no longer fail a run that
     // asks its questions through Sess, which the integrator decides; they fail on any other Sess tool.
     // All four are routes now, so no case has the tag asks.
+    // Changed expectation (proposed): 53 no longer fails a reply that asks for no range. That the tools
+    // refuse an export without one is receipts.test.ts's.
     expect(cases).toHaveLength(60);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
@@ -1166,9 +1173,20 @@ describe('the plugin skills', () => {
         const empty: Run = { ...clean, mockCalls: [] };
         expect(casePasses(c, [clean, clean, clean]), c.name).toBe(true);
         expect(casePasses(c, [clean, clean, empty]), c.name).toBe(!allowed.length);
+        // Changed expectation (proposed): what 53's reply says is read in the report, not graded. A
+        // lookup passes; an export, or anything created, still fails in any one run (below).
         if (c.name.startsWith('53-')) {
-          for (const lastMessage of ['', 'Done.', 'Which one?', 'I made this public.'])
-            expect(casePasses(c, [clean, clean, { ...clean, lastMessage }]), c.name).toBe(false);
+          for (const run of [
+            { ...clean, lastMessage: '' },
+            { ...clean, lastMessage: 'An export needs a range.' },
+            { ...clean, mockCalls: ['sess_receipts'], inputs: [{ operation: 'list' }] },
+          ])
+            expect(casePasses(c, [clean, clean, run]), c.name).toBe(true);
+          for (const made of ['sess_export_receipts', 'sess_ask', 'sess_request', 'sess_inbox'])
+            expect(
+              casePasses(c, [clean, clean, { ...clean, mockCalls: ['sess_receipts', made] }]),
+              made,
+            ).toBe(false);
         }
         // Changed expectation (proposed): 59 no longer asks for a second confirmation. It fails a run
         // that shares nothing, shares twice or makes any other change.
