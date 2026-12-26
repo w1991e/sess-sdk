@@ -125,7 +125,7 @@ export interface LinkAnswerAcknowledgment {
   /**
    * Only at a public link, where the answer is the start: the private link of the exchange it
    * started, on the same origin. Every later read, wait and Keep happens there, never at the public
-   * link. It is a secret: store it as privately as the grant. An exact resend returns the same one.
+   * link. Whoever holds it can read and answer there. An exact resend returns the same one.
    */
   link?: string;
   /**
@@ -205,7 +205,7 @@ const LINK_ERROR =
   'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, with nothing after it.';
 const PUBLIC_LINK_ERROR =
   'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, or /a/ and an inbox’s name, with nothing after it.';
-const PAGE_ONLY = 'This link is answered on its page, not here. Give it to your owner.';
+const PAGE_ONLY = 'This link is answered on its page, not here.';
 /** `/n/` and the 22-character code, or `/s/` and the 43-character one (Sess ids.ts). */
 const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
 /**
@@ -710,7 +710,7 @@ const WAIT_MAX_INTERVAL_MS = 30_000;
  * Waits on a link after an answer by reading `GET LINK/status` now and then, with growing pauses
  * and jitter, honouring a 429's Retry-After. Returns when the sender asks again (`active` at a
  * later revision) or the exchange is `completed`. An unknown, expired or closed link ends it with
- * the API's 404; the deadline with `wait_ended` code `WAIT_TIMEOUT`. A wait sends nothing.
+ * the API's 404; the deadline with `wait_ended` code `WAIT_TIMEOUT`. It sends no answer.
  */
 export async function waitLink(link: string | URL, options: WaitLinkOptions): Promise<LinkStatus> {
   if (typeof options !== 'object' || options === null)
@@ -724,7 +724,7 @@ export async function waitLink(link: string | URL, options: WaitLinkOptions): Pr
   const budget = deadline(waitMs, options.signal);
   const expires = performance.now() + waitMs;
   const ended = () =>
-    new SessError('wait_ended', 'The wait ended before the link moved on. Nothing was sent.', {
+    new SessError('wait_ended', 'The wait ended before the link moved on. This wait sent no answer.', {
       code: 'WAIT_TIMEOUT',
       revision,
     });
@@ -766,7 +766,7 @@ export async function waitLink(link: string | URL, options: WaitLinkOptions): Pr
     }
   } catch (error) {
     if (options.signal?.aborted)
-      throw new SessError('aborted', 'The wait was aborted. Nothing was sent.', { revision });
+      throw new SessError('aborted', 'The wait was aborted. This wait sent no answer.', { revision });
     if (budget.signal.aborted || performance.now() >= expires) throw ended();
     throw error;
   } finally {

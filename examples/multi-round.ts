@@ -258,14 +258,15 @@ export function assertCurrentStep(state: Checkpoint, answer: WaitResult): void {
 }
 
 /**
- * Three rounds on one Session. The caller holds an exclusive durable worker lease,
- * keeps credential identity stable across uncertain retries, and privately protects
- * its checkpoint path. This example does no external business side effects.
+ * Three rounds on one Session. The caller holds an exclusive durable worker lease
+ * and keeps credential identity stable across uncertain retries. The checkpoint holds the
+ * person's link; anyone who holds it can answer. This example does no external business
+ * side effects.
  */
 export async function runMultiRound(
   sess: Sess,
   store: CheckpointStore,
-  deliverPrivately: (url: string) => Promise<void>,
+  deliver: (url: string) => Promise<void>,
   expectedWorkspaceId?: string,
   credentialScope?: string,
 ): Promise<void> {
@@ -287,7 +288,7 @@ export async function runMultiRound(
       revision: created.data.revision,
     };
     await store.save(structuredClone(state));
-    await deliverPrivately(created.data.human_url);
+    await deliver(created.data.human_url);
   }
   if (state.phase === 'creating' || !state.sessionId)
     throw new Error('Unresolved creation intent. Do not automatically create again.');
@@ -373,7 +374,7 @@ export async function runMultiRound(
       }
       await store.save(structuredClone(state));
       if (state.phase === 'completed')
-        return runMultiRound(sess, store, deliverPrivately, expectedWorkspaceId, credentialScope);
+        return runMultiRound(sess, store, deliver, expectedWorkspaceId, credentialScope);
     }
     const answer = await sess.sessions.waitForResponse(sessionId, { revision: state.revision });
     assertCurrentStep(state, answer);

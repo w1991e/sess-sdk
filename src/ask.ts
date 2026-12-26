@@ -215,8 +215,8 @@ export interface AskRespondentsHandle<T> {
   /** The Ask's ID, to read or close it later with `sess.asks`. */
   readonly askId: string;
   /**
-   * The one link to share with everyone who should answer. Each person gets their own page. Keep
-   * it out of logs.
+   * The one link for everyone who answers. Each person gets their own page. Anyone who holds it can
+   * answer. A raw link in diagnostic logs lets whoever can read those logs answer too.
    */
   readonly link: string;
   readonly max: number;
@@ -261,7 +261,10 @@ export interface AskAnswerOptions<T = unknown> {
 }
 /** One question: its private link now, its verified answer later. */
 export interface AskHandle<T> {
-  /** Private bearer link for the person. Deliver it only to them; keep it out of logs. */
+  /**
+   * Private bearer link for the person: anyone who holds it can answer. A raw link in diagnostic
+   * logs lets whoever can read those logs answer too.
+   */
   readonly link: string;
   readonly sessionId: string;
   /** The Surface revision of the question, for recovery through the advanced API. */

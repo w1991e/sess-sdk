@@ -83,7 +83,7 @@ export const ANSWER_WORDS = Object.freeze({
   grantUsed:
     "This grant's answer was already accepted with other values. Run the same command with that answer to save its file.",
   closed: 'This question takes no more answers.',
-  notHere: 'This link cannot be answered here. Give it to your owner.',
+  notHere: 'This link cannot be answered here.',
   refused: 'Sess refused it.',
 });
 
@@ -285,7 +285,7 @@ export async function runAnswer(argv: readonly string[], io: AnswerIo): Promise<
           ? mismatchWords(parsed.kind === 'answer' && parsed.grant)
           : safe(e.message),
       );
-    // A read (alone, or the one before an answer) sends nothing.
+    // A read (alone, or the one before an answer) sends no answer.
     if (parsed.kind === 'read' || e.operation === 'links.read') {
       io.stdout(`${e.kind === 'api' ? refusalWords(e) : ANSWER_WORDS.notRead}\n${details(e)}`);
       return ANSWER_EXIT.refused;

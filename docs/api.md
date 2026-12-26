@@ -462,7 +462,7 @@ const { file } = await answer(link, {
   again, with the same grant file in place.
 - `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
   reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
-  is completed or the wait ends (ten minutes unless `waitMs` is given). It sends nothing.
+  is completed or the wait ends (ten minutes unless `waitMs` is given). It sends no answer.
 - Once a private link is `completed`, `readLink`'s `agent_result` says what the finished page shows
   under "From the agent". `status` is `given`, with the `result`; `none`, when the page shows none;
   or `not_available`, when this Sess server cannot say: do not report that as none. The result is

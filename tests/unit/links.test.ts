@@ -184,6 +184,7 @@ describe('readLink', () => {
     const e = await refusedWith(readLink(LINK, { fetch }));
     expect(e.kind).toBe('api');
     expect(e.code).toBe('LINK_PAGE_ONLY');
+    expect(e.message).toBe('This link is answered on its page, not here.');
     expectNoLink(e);
   });
 
@@ -457,5 +458,19 @@ describe('linkStatus and waitLink', () => {
     );
     const e = await refusedWith(waitLink(LINK, { fetch, revision: 1, intervalMs: 1000, waitMs: 1200 }));
     expect([e.kind, e.code]).toEqual(['wait_ended', 'WAIT_TIMEOUT']);
+    // The wait read the link's status, and an answer was sent before it: it speaks of the wait alone.
+    expect(e.message).toBe('The wait ended before the link moved on. This wait sent no answer.');
+  });
+
+  it('aborted after a status read, it says that the wait sent no answer', async () => {
+    const stop = new AbortController();
+    const { fetch, calls } = mockFetch(json({ state: 'waiting', revision: 1 }));
+    const waiting = refusedWith(
+      waitLink(LINK, { fetch, revision: 1, intervalMs: 1000, waitMs: 8000, signal: stop.signal }),
+    );
+    setTimeout(() => stop.abort(), 200);
+    const e = await waiting;
+    expect(calls).toHaveLength(1);
+    expect([e.kind, e.message]).toEqual(['aborted', 'The wait was aborted. This wait sent no answer.']);
   });
 });

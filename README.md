@@ -43,12 +43,12 @@ if (approved) console.log(`Refund of ${amount.toFixed(2)} approved.`);
 <!-- /example:ask -->
 
 `sess.ask()` checks the question locally, creates the Session once and returns its Sess link
-before anything waits. The link is a bearer capability: deliver it only to the person, never to
-logs or analytics. `answer()` waits for the person (ten minutes by default), verifies the signed
-receipt against the exact question, checks that the answer is still the current step, completes the
-Session and returns the values typed from your fields. Completion closes the Session: the link no
-longer accepts answers. Field types are `text`, `number`, `integer`, `boolean`, `choice`,
-`multi_choice` and `rating` ([API reference](docs/api.md#ask-one-question)).
+before anything waits. The link is a bearer capability: anyone who holds it can answer.
+A raw link in diagnostic logs lets whoever can read those logs answer too. `answer()` waits
+for the person (ten minutes by default), verifies the signed receipt against the exact question,
+checks that the answer is still the current step, completes the Session and returns
+the values typed from your fields. Completion closes the Session: the link no longer accepts answers.
+Field types are `text`, `number`, `integer`, `boolean`, `choice`, `multi_choice` and `rating` ([API reference](docs/api.md#ask-one-question)).
 
 If the wait times out (`wait_ended`, code `WAIT_TIMEOUT`) or you abort it, nothing changes remotely:
 call `answer()` again on the same handle. An error with `outcome: "unknown"` means completion is not
@@ -170,7 +170,7 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.12.1` is the current release, served under the `latest` dist-tag. An inbox is a permanent address that asks one question and collects what people send. When
+**Release status:** `0.12.1` is the current release, served under the `latest` dist-tag; `0.12.2` is not yet published. An inbox is a permanent address that asks one question and collects what people send. When
 you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.
@@ -265,8 +265,8 @@ const created = await sess.sessions.create({
   },
 });
 
-// Privately deliver created.data.human_url through your application's handoff.
-// It is a bearer capability: do not put it in ordinary logs or analytics.
+// created.data.human_url is the link the person answers on. Anyone who holds this link can answer.
+// A raw link in diagnostic logs lets whoever can read those logs answer too.
 const answer = await sess.sessions.waitForResponse(created.data.id, {
   revision: created.data.revision,
 });
@@ -321,8 +321,8 @@ from `@sess.si/sdk/receipts` ([Security](docs/security.md#decision-bundles)). Fo
 [closing-receipt-v1](docs/spec/closing-receipt-v1.md).
 
 To give someone a decision bundle for one of your answers, export it with your API key:
-`sess.sessions.exportDecisionBundle(sessionId, eventId)` returns it exactly as Sess sent it. Check
-it with `verifyDecisionBundle` before you share it ([API](docs/api.md#owner-resources)).
+`sess.sessions.exportDecisionBundle(sessionId, eventId)` returns it exactly as Sess sent it.
+`verifyDecisionBundle` checks it ([API](docs/api.md#owner-resources)).
 
 ## Show the link as a QR code
 
@@ -338,12 +338,11 @@ printQr(link); // prints "Scan to answer on your phone" and the code, on an inte
 const svg = qr(link, { format: 'svg' }); // also 'png' (bytes) and 'terminal' (text)
 ```
 
-Use it where a person sees a screen but not their phone: a desktop chat window, a dashboard, a kiosk,
-print. Skip it in SMS, or when the person is already on their phone. Sess never shows or sends the
-code; your agent chooses. `printQr` prints nothing without a TTY, in CI (`CI` set), in production
-(`NODE_ENV=production`), with `--no-qr` or with `{ qr: false }`, and draws without colour under
-`NO_COLOR`. The code is the private link in another form: keep it wherever you keep the link, and
-never in logs, analytics or a URL.
+It suits a screen away from the person's phone: a desktop chat window, a dashboard, a kiosk, print.
+Sess never shows or sends the code. `printQr` prints nothing without a TTY, in CI (`CI` set), in
+production (`NODE_ENV=production`), with `--no-qr` or with `{ qr: false }`, and draws without colour under
+`NO_COLOR`. The code is the private link in another form: anyone who scans it can answer,
+and in diagnostic logs it lets whoever can read those logs answer too.
 
 ## Runtime and imports
 

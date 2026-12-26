@@ -231,7 +231,25 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     expect(isStartCard(data)).toBe(false);
     await expect(
       startLink(ADDRESS, { surface_revision: 1 }, { fetch: s.fetch, dir, maxRetries: 0 }),
-    ).rejects.toMatchObject({ code: 'START_CARD_EXPECTED', outcome: 'not_sent' });
+    ).rejects.toMatchObject({
+      code: 'START_CARD_EXPECTED',
+      outcome: 'not_sent',
+      // Said after the read, so it speaks of the answer alone.
+      message: 'This link is not an agent’s Start card. Answer it with answer. No answer was sent.',
+    });
+    expect(s.starts()).toBe(0);
+    expect(await grantFiles()).toEqual([]);
+  });
+
+  it('startLink at an address that takes no answer now is refused, and starts nothing', async () => {
+    const s = connectedSess({ card: { version: 1, state: 'waiting', surface_revision: 1 } });
+    await expect(
+      startLink(ADDRESS, { surface_revision: 1 }, { fetch: s.fetch, dir, maxRetries: 0 }),
+    ).rejects.toMatchObject({
+      code: 'LINK_NOT_ACTIVE',
+      outcome: 'not_sent',
+      message: 'The link takes no answer now.',
+    });
     expect(s.starts()).toBe(0);
     expect(await grantFiles()).toEqual([]);
   });
@@ -300,21 +318,26 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     const s = connectedSess({
       card: { ...CARD, response_schema: { type: 'object', properties: { note: { type: 'string' } } } },
     });
+    const unclear = {
+      kind: 'protocol',
+      outcome: 'not_sent',
+      message: 'This agent’s address did not read as a Start card. No answer or start was sent.',
+    };
     await expect(
       answer(
         ADDRESS,
         { surface_revision: 3, action_id: 'start', data: {} },
         { fetch: s.fetch, dir, maxRetries: 0 },
       ),
-    ).rejects.toMatchObject({ kind: 'protocol', outcome: 'not_sent' });
+    ).rejects.toMatchObject(unclear);
     await expect(
       startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 }),
-    ).rejects.toMatchObject({ kind: 'protocol', outcome: 'not_sent' });
+    ).rejects.toMatchObject(unclear);
     expect(s.starts()).toBe(0);
     expect(await grantFiles()).toEqual([]);
   });
 
-  it('answer() at a Start card refuses before anything is sent, and points to startLink', async () => {
+  it('answer() at a Start card refuses after the read, sends no answer or start, and points to startLink', async () => {
     const s = connectedSess();
     await expect(
       answer(
@@ -322,7 +345,13 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
         { surface_revision: 3, action_id: 'start', data: {} },
         { fetch: s.fetch, dir, maxRetries: 0 },
       ),
-    ).rejects.toMatchObject({ kind: 'configuration', code: 'START_CARD', outcome: 'not_sent' });
+    ).rejects.toMatchObject({
+      kind: 'configuration',
+      code: 'START_CARD',
+      outcome: 'not_sent',
+      message:
+        'This address starts an agent and holds no question. Start it with startLink. This call sent no answer or start.',
+    });
     expect(s.starts()).toBe(0);
     expect(await grantFiles()).toEqual([]);
   });
@@ -458,7 +487,12 @@ describe('AL-21 startLink', () => {
         { surface_revision: 3, action_id: 'start', data: {} },
         { fetch: s.fetch, dir, grantFile: result.grantFile },
       ),
-    ).rejects.toMatchObject({ code: 'START_CARD', outcome: 'not_sent' });
+    ).rejects.toMatchObject({
+      code: 'START_CARD',
+      outcome: 'not_sent',
+      // The start was sent and accepted by the earlier call: the message speaks of this one.
+      message: expect.stringMatching(/ This call sent no answer or start\.$/),
+    });
     expect(s.starts()).toBe(1);
   });
 });

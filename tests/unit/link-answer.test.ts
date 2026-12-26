@@ -390,6 +390,7 @@ describe('answer', () => {
     const s = sess();
     const e = await failure(run(s, { grantFile: join(dir, 'occupied', 'grant.json') }));
     expect(facts(e)).toEqual(['configuration', 'INVALID_GRANT_FILE', 'not_sent']);
+    expect(e.message).toBe('The grant file cannot be written. No answer or start was sent.');
     expect(s.asked()).not.toContain('answer');
   });
 
@@ -449,6 +450,7 @@ describe('answer', () => {
       const s = sess({ read: () => json(read) });
       const e = await failure(run(s, {}, input));
       expect(facts(e)).toEqual(['api', code, 'not_sent']);
+      if (code === 'LINK_NOT_ACTIVE') expect(e.message).toBe('The link takes no answer now.');
       expect(s.asked()).toEqual(['read']);
       expect(await written()).toEqual([]);
     }
@@ -1267,6 +1269,20 @@ describe('sess answer', () => {
     expect(r.out.stdout).toBe(
       `${ANSWER_WORDS.notAnswered} ${ANSWER_WORDS.action}\n  Code        ACTION_NOT_FOUND\n`,
     );
+  });
+
+  it('a link it cannot answer, unknown or answered only on its page, is refused in one line, exit 1', async () => {
+    const page = () =>
+      new Response('<!doctype html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    for (const [read, code] of [
+      [() => refusal(404, 'NOT_FOUND'), 'NOT_FOUND'],
+      [page, 'LINK_PAGE_ONLY'],
+    ] as const) {
+      const r = await command(sess({ read }));
+      expect(r.exit).toBe(ANSWER_EXIT.refused);
+      expect(r.stdout).toMatch(/^This link cannot be answered here\.\n/);
+      expect(r.stdout).toContain(code);
+    }
   });
 
   it('its retry words name the grant file and the saved request', () => {
