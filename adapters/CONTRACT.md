@@ -176,8 +176,9 @@ observation reports a conflict.
   default and blocks.
 - Exception: `SESSION_COMPLETED` on complete. Read the Session; if it is completed at
   `expected_revision`, record and report `completed`; if the read fails, keep the mutation pending
-  (retryable, or not retryable when the adapter reports Sess's not found, or either evidence
-  refusal, to that read); otherwise block.
+  (retryable, or not retryable when the adapter reports Sess's not found, or its 409
+  `EVIDENCE_RESTRICTED`, to that read). Where Sess answers that read 410 `EVIDENCE_DELETED` → not
+  retryable, and `blocked` with the saved request kept: no later call can settle it. Otherwise block.
 - Exception: Sess's two evidence refusals of the publish or complete itself, whatever the SDK's
   `outcome`. 409 `EVIDENCE_RESTRICTED` → not retryable, the mutation kept pending, no block: the same
   call can go through once the restriction is lifted. 410 `EVIDENCE_DELETED` → not retryable, and

@@ -51,13 +51,23 @@ const refusedRead = (code: Code) => ({
 async function setup(real = false) {
   const fake = new FakeSess();
   /** Answers in the runtime's place while set: a status and a code, by method and path. */
-  const over: { refuse?: ((method: string, path: string) => [number, string] | undefined) | undefined } = {};
+  const over: {
+    refuse?: ((method: string, path: string) => [number, string] | undefined) | undefined;
+    /** Runs while a request that has reached the runtime waits for its answer. */
+    during?: ((method: string, path: string) => Promise<void>) | undefined;
+  } = {};
   const route = fake.fetch;
   fake.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
-    const refused = over.refuse?.(
+    const at = [
       init.method ?? 'GET',
       new URL(input instanceof Request ? input.url : input).pathname,
-    );
+    ] as const;
+    if (over.during) {
+      const answered = await route(input, init);
+      await over.during(...at);
+      return answered;
+    }
+    const refused = over.refuse?.(...at);
     if (!refused) return route(input, init);
     return new Response(JSON.stringify({ error: { code: refused[1], message: 'synthetic' } }), {
       status: refused[0],
@@ -199,6 +209,43 @@ describe('sess_response, refused because of a receipt', () => {
   });
 });
 
+/** A read of an exchange whose completion is saved and not confirmed. */
+const PENDING_COMPLETE = {
+  code: 'MUTATION_PENDING',
+  message:
+    'A complete for this exchange is pending: it is saved and not confirmed here. Only the same sess_complete call can settle it. This read returned no answer.',
+  retryable: false,
+};
+
+// The line says nothing of requests: these reads had sent theirs when another call saved its completion.
+describe('sess_response, overlapped by a completion that is saved and not confirmed', () => {
+  for (const [name, path, first] of [
+    ['a first read', SESSION, true],
+    ['the read before a saved answer is released', SESSION, false],
+    ['the final question read of a saved answer', QUESTION, false],
+  ] as const)
+    it(`${name}: pending, no answer, after the read reached Sess`, async () => {
+      const t = await setup();
+      const eventId = t.answer();
+      if (!first) await t.read();
+      let reached = 0;
+      t.over.during = async (method, at) => {
+        if (method !== 'GET' || !at.endsWith(path) || reached > 0) return;
+        reached += 1;
+        t.over.during = undefined;
+        if (first) await t.read();
+        t.fake.failNext = { method: 'POST', pathSuffix: '/complete', apply: false };
+        expect(errorOf(await t.complete(eventId)).code).toBe('OUTCOME_UNKNOWN');
+      };
+      const result = await t.read();
+      expect(reached).toBe(1);
+      expect(result.isError).toBe(true);
+      expect(errorOf(result)).toEqual(PENDING_COMPLETE);
+      expectNothingProtected(result, eventId);
+      expect((await t.complete(eventId)).structuredContent.interaction.state).toBe('completed');
+    });
+});
+
 describe('sess_complete, its reads refused because of a receipt', () => {
   for (const [status, code, reason] of CASES) {
     it(`the final question read, ${status}: completed, with neither the answer nor the question`, async () => {
@@ -259,7 +306,9 @@ describe('sess_complete, its reads refused because of a receipt', () => {
       expect(t.writes()).toEqual(['POST /v1/sessions', `POST /v1${SESSION}/complete`]);
     });
 
-    it(`the read-back after SESSION_COMPLETED, ${status}: the refusal, the completion kept pending; the same call settles it`, async () => {
+    // Changed expectation: after a deletion the read-back blocks, as the direct refusal does. It was
+    // kept pending, for a call that could never settle it.
+    it(`the read-back after SESSION_COMPLETED, ${status}: the refusal, the completion pending only while a lift can settle it`, async () => {
       const t = await setup();
       const eventId = t.answer();
       await t.read();
@@ -271,18 +320,28 @@ describe('sess_complete, its reads refused because of a receipt', () => {
       const result = await t.complete(eventId);
       expect(errorOf(result)).toEqual({
         code,
-        message: `Sess reports the exchange completed, but refused to read it back: ${CAUSE[code]}. The completion is not confirmed here, and its saved request is kept. ${UNTIL[code]}`,
+        message: `Sess reports the exchange completed, but refused to read it back: ${CAUSE[code]}. The completion is not confirmed here, and its saved request is kept. ${UNTIL[code]}${
+          code === 'EVIDENCE_DELETED'
+            ? ' The exchange is blocked: this server releases no answer from it and sends nothing more for it.'
+            : ''
+        }`,
         retryable: false,
       });
       expectNothingProtected(result, eventId);
+      if (code === 'EVIDENCE_DELETED') {
+        // Blocked with the saved request kept, and nothing more is sent, whatever Sess would answer.
+        const [was, is] = [pending, savedFiles()].map((files) => JSON.parse(files[0]!));
+        expect(is).toMatchObject({ state: 'blocked', blockedReason: code, pending: was.pending });
+        t.over.refuse = undefined;
+        const sent = t.fake.calls.length;
+        for (const act of [() => t.complete(eventId), () => t.read()])
+          expect(errorOf(await act())).toMatchObject({ code: 'RECOVERY_BLOCKED', retryable: false });
+        expect(t.fake.calls.length).toBe(sent);
+        return;
+      }
       expect(savedFiles()).toEqual(pending);
-      // A read meanwhile sends nothing, and says what is so.
-      expect(errorOf(await t.read())).toEqual({
-        code: 'MUTATION_PENDING',
-        message:
-          'A complete for this exchange is pending: it is saved and not confirmed here. Only the same sess_complete call can settle it. This read sent no request and returned no answer.',
-        retryable: false,
-      });
+      // A read meanwhile says what is so.
+      expect(errorOf(await t.read())).toEqual(PENDING_COMPLETE);
       t.over.refuse = undefined;
       expect((await t.complete(eventId)).structuredContent.interaction.state).toBe('completed');
     });

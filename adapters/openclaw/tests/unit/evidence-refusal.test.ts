@@ -142,7 +142,30 @@ describe('a publish or complete Sess refuses because of a receipt', () => {
     });
   }
 
-  it.each(CASES)('a completion’s read-back %s %s: kept pending', async (status, code) => {
+  for (const operation of ['publish', 'complete'] as const)
+    it.each(CASES)(
+      `the read before a first ${operation} %s %s: the refusal, nothing saved or sent; the same call then goes through`,
+      async (status, code) => {
+        const { read, change } = await started();
+        await read();
+        for (const path of [base(), `${base()}/surfaces/1`]) {
+          sess.intercept = (method, at) =>
+            method === 'GET' && at === path ? refusal(status, code) : undefined;
+          expect(await message(change(operation)), path).toBe(readLine(code));
+        }
+        sess.intercept = undefined;
+        expect(sess.requests.filter((r) => isChange(operation, r.method, r.path))).toHaveLength(0);
+        // The verified answer is as it was: it is read again, and the change is a first one.
+        expect((await read()).details.interaction.state).toBe('answered');
+        const done = await change(operation);
+        expect(done.details.interaction.state).toBe(operation === 'publish' ? 'waiting' : 'completed');
+        expect(sess.requests.filter((r) => isChange(operation, r.method, r.path))).toHaveLength(1);
+      },
+    );
+
+  // Changed expectation: after a deletion the read-back blocks, as the direct refusal does. It was
+  // kept pending, for a call that could never settle it.
+  it.each(CASES)('a completion’s read-back %s %s: pending, or blocked for good', async (status, code) => {
     const { read, change } = await started();
     await read();
     let completed = false;
@@ -154,8 +177,21 @@ describe('a publish or complete Sess refuses because of a receipt', () => {
       return completed && path === base() ? refusal(status, code) : undefined;
     };
     expect(await message(change('complete'))).toBe(
-      `${code}: Sess reports the exchange completed, but refused to read it back: ${CAUSE[code]}. The completion is not confirmed here, and its saved request is kept. ${UNTIL[code]}`,
+      `${code}: Sess reports the exchange completed, but refused to read it back: ${CAUSE[code]}. The completion is not confirmed here, and its saved request is kept. ${UNTIL[code]}${
+        code === 'EVIDENCE_DELETED'
+          ? ' The exchange is blocked: this plugin releases no answer from it and sends nothing more for it.'
+          : ''
+      }`,
     );
+    if (code === 'EVIDENCE_DELETED') {
+      const sent = sess.requests.length;
+      expect(await message(change('complete'))).toMatch(/^RECOVERY_BLOCKED: /);
+      expect(await message(read())).toMatch(/^RECOVERY_BLOCKED: /);
+      expect(sess.requests.length).toBe(sent);
+      return;
+    }
     expect(await message(read())).toMatch(/^STATE_CONFLICT: /);
+    sess.intercept = undefined;
+    expect((await change('complete')).details.interaction.state).toBe('completed');
   });
 });

@@ -661,10 +661,13 @@ async function dispatchMutation(
         ).data;
       } catch (readError) {
         const refused = evidenceCode(readError);
+        // While a receipt is restricted the same call settles it once the restriction is lifted.
+        // After a deletion no call can: the exchange is blocked, as when Sess refuses the completion.
+        if (refused === 'EVIDENCE_DELETED') await block(deps, record, `complete_readback_refused_${refused}`);
         if (refused)
           fail(
             refused,
-            `Sess reports the exchange completed, but refused to read it back: ${EVIDENCE_CAUSE[refused]}. The completion is not confirmed here, and its saved request is kept. ${EVIDENCE_UNTIL[refused]}`,
+            `Sess reports the exchange completed, but refused to read it back: ${EVIDENCE_CAUSE[refused]}. The completion is not confirmed here, and its saved request is kept. ${EVIDENCE_UNTIL[refused]}${refused === 'EVIDENCE_DELETED' ? ` ${BLOCKED_LINE}` : ''}`,
           );
         fail(
           'MUTATION_OUTCOME_UNKNOWN',

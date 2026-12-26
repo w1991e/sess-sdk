@@ -722,10 +722,12 @@ export const evidenceAnswerRefusal = (code: EvidenceCode): string =>
   `Sess refused to give one answer for checking: ${evidenceCause(code)}. No answers were returned and nothing was changed.`;
 /**
  * The read-back after Sess answered a completion SESSION_COMPLETED, refused with either code
- * (proposed). The completion is not confirmed by this connector, so it is kept pending.
+ * (proposed). The completion is not confirmed by this connector. While a receipt is restricted it is
+ * kept pending: the same call settles it once the restriction is lifted. After a deletion no call
+ * can, so the exchange is blocked, as it is when Sess refuses the completion itself.
  */
 export const evidenceReadBackRefusal = (code: EvidenceCode): string =>
-  `Sess reports the exchange completed, but refused to read it back: ${evidenceCause(code)}. The completion is not confirmed here, and its saved request is kept. ${refusedUntil(code)}`;
+  `Sess reports the exchange completed, but refused to read it back: ${evidenceCause(code)}. The completion is not confirmed here, and its saved request is kept. ${refusedUntil(code)}${code === 'EVIDENCE_DELETED' ? ` ${EXCHANGE_BLOCKED_LINE}` : ''}`;
 /** What a completed result says in place of the answer and the question, for either code. */
 const EVIDENCE_REASON = { EVIDENCE_RESTRICTED: 'restricted', EVIDENCE_DELETED: 'deleted' } as const;
 
@@ -2409,7 +2411,7 @@ export class SessMcpAdapter {
         const operation = record.pending!.operation;
         throw new AdapterError(
           'MUTATION_PENDING',
-          `A ${operation} for this exchange is pending: it is saved and not confirmed here. Only the same sess_${operation} call can settle it. This read sent no request and returned no answer.`,
+          `A ${operation} for this exchange is pending: it is saved and not confirmed here. Only the same sess_${operation} call can settle it. This read returned no answer.`,
         );
       }
       case 'answered':
@@ -2791,11 +2793,13 @@ export class SessMcpAdapter {
             current.data.revision === pending.expectedRevision &&
             sameResult(current.data);
         } catch (readError) {
-          // The read-back failed: the completion stays pending and the same call reconciles later.
+          // The read-back failed: the completion stays pending and the same call reconciles later,
+          // except after a deletion, when no call can.
           this.#options.diagnostics('complete_readback_failed', { code: sessCode(readError) });
           if (exchangeNotFound(readError, EXCHANGE_READS))
             throw new AdapterError('NOT_FOUND', COMPLETION_NOT_READABLE_LINES[this.#actor()]);
           const evidence = evidenceCode(readError);
+          if (evidence === 'EVIDENCE_DELETED') await this.#block(record, evidence, false);
           if (evidence) throw new AdapterError(evidence, evidenceReadBackRefusal(evidence));
           throw new AdapterError(
             'OUTCOME_UNKNOWN',
