@@ -247,7 +247,7 @@ export function connectedScenarios(
     );
 
     it(
-      'an answer whose own call finds the question ready is refused after that run read, and says only that no answer was sent',
+      'an answer whose own call finds the question ready is refused after that run read, and says only that this call sent no answer',
       withHarness(async (h) => {
         const address = new FakeAgentAddress();
         const store = await h.open(h.bindings.a);
@@ -264,7 +264,7 @@ export function connectedScenarios(
           }),
         );
         expect([unread.code, unread.message]).toEqual(['INVALID_ARGUMENTS', ANSWER_MESSAGES.noRead]);
-        expect(unread.message).toMatch(/ No answer was sent\.$/);
+        expect(unread.message).toMatch(/ This call sent no answer\.$/);
         expect(address.runReads, 'the run was read on this call').toBe(runReads + 1);
         expect(child.events).toHaveLength(0);
         expect(address.starts).toBe(1);

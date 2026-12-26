@@ -435,7 +435,7 @@ describe('sess_answer words and wiring', () => {
     );
     // Changed expectation: a connected agent's run may have been read on the same call.
     expect(words.ANSWER_MESSAGES.staleRead).toBe(
-      'The question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first. No answer was sent.',
+      'The question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first. This call sent no answer.',
     );
     // Refuses a word that is in neither list, and a list that names a word that is not there.
     const exported = Object.keys(words)
@@ -517,7 +517,7 @@ describe('sess_answer words and wiring', () => {
         'Sess refused the answer: this link takes no answer here now. Read it again to see where it stands.',
       unreachable: 'Sess could not be reached. No answer was sent; the same call can be repeated.',
       readUnreachable: 'Sess could not be reached. Nothing was read; the same call can be repeated.',
-      readProtocol: 'Sess returned a read this client cannot accept. No answer was sent.',
+      readProtocol: 'Sess returned a read this client cannot accept. This call sent no answer.',
       storeInconsistent:
         'A saved answer record is unreadable or inconsistent. It was left unchanged and this call sent no answer.',
     });
@@ -537,7 +537,8 @@ describe('sess_answer words and wiring', () => {
     ])
       expect(line).not.toMatch(/nothing was sent/i);
     // Nor where a request may have gone first: the read that failed, or a connected agent's run read
-    // before the answer was looked at or sent. Each says only that no answer was sent.
+    // before the answer was looked at or sent. Each speaks of this call alone: an earlier call's
+    // answer may have been sent, and accepted.
     for (const line of [
       words.ANSWER_MESSAGES.notFound,
       words.ANSWER_MESSAGES.notAnswerable,
@@ -552,7 +553,7 @@ describe('sess_answer words and wiring', () => {
       words.ANSWER_MESSAGES.fieldsMismatch('/data/x'),
       words.ANSWER_MESSAGES.notConfigured,
     ])
-      expect(line).toMatch(/ No answer was sent\.$/);
+      expect(line).toMatch(/ This call sent no answer\.$/);
     for (const line of [
       words.ANSWER_MESSAGES.notSaved,
       words.PROPOSED_MESSAGES.unreachable,

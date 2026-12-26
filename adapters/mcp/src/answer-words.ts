@@ -19,8 +19,9 @@
 // unsigned, and listing.json's copy.proposed.items names them. "Signed" below is each line's state
 // before that change.
 //
-// One rule for every message: "Nothing was sent" only where no request left the connector. Where a
-// read, or a connected agent's run read, may have gone to Sess on the same call: "No answer was sent".
+// One rule for every message, by what its ending claims. "Nothing was sent." only where no request
+// left the connector. "This call sent no answer." where a request may have (a link's read, or a
+// connected agent's run read): it claims nothing about an earlier call, whose answer may stand.
 
 /** The OAuth scope that lists and allows sess_answer on a hosted connection, beside `sess:interact`. */
 export const ANSWER_SCOPE = 'sess:answer';
@@ -139,22 +140,22 @@ export const ANSWER_MESSAGES = {
     `This server can remember at most ${max} links it created, so that it never answers its own, and it is full. Nothing was created or changed. The record is in the server's local state folder.`,
   notSessLink: 'This is not a Sess link this server can answer. Nothing was sent.',
   // Signed 24 December 2026 (the split).
-  noRead: 'Read the link first with sess_read_link. No answer was sent.',
+  noRead: 'Read the link first with sess_read_link. This call sent no answer.',
   staleRead:
-    'The question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first. No answer was sent.',
+    'The question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first. This call sent no answer.',
   stale:
     'The answer was not accepted, because the question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first.',
   notAnswerable:
-    'This link takes no answer here now: it is waiting for its sender, it is finished, or it takes answers only on its page. No answer was sent.',
-  notFound: 'This link is unavailable. No answer was sent.',
+    'This link takes no answer here now: it is waiting for its sender, it is finished, or it takes answers only on its page. This call sent no answer.',
+  notFound: 'This link is unavailable. This call sent no answer.',
   rateLimited: (seconds: number | undefined) =>
     seconds === undefined
       ? 'Sess asked for a pause. Wait a little, then read the link again before answering.'
       : `Sess asked for a pause. Wait ${seconds} seconds, then read the link again before answering.`,
   noSuchAction:
-    'The question has no such action. Choose one of the actions the read returned. No answer was sent.',
+    'The question has no such action. Choose one of the actions the read returned. This call sent no answer.',
   fieldsMismatch: (field: string) =>
-    `\`data\` does not match the fields the read returned (${field}). Fix it and call again. No answer was sent.`,
+    `\`data\` does not match the fields the read returned (${field}). Fix it and call again. This call sent no answer.`,
   refused: 'Sess refused the answer. Read the link again before deciding again.',
   conflict:
     'A different answer to this revision is already saved and may have been sent. Only that exact call can be repeated here. A second answer is never sent.',
@@ -164,7 +165,7 @@ export const ANSWER_MESSAGES = {
   notAllowed:
     'This connection is not allowed to read or answer Sess links. Your owner can allow it by connecting Sess again.',
   notConfigured:
-    'This Sess server cannot answer links: its Sess SDK is too old, which a newer @sess.si/mcp fixes, or answering is not set up here. No answer was sent.',
+    'This Sess server cannot answer links: its Sess SDK is too old, which a newer @sess.si/mcp fixes, or answering is not set up here. This call sent no answer.',
   notSaved: 'The answer could not be saved before sending, so no answer was sent. Try again.',
 } as const;
 
@@ -184,7 +185,7 @@ export const PROPOSED_MESSAGES = {
   /** A read that could not reach Sess. */
   readUnreachable: 'Sess could not be reached. Nothing was read; the same call can be repeated.',
   /** A read Sess answered with something this client cannot accept. */
-  readProtocol: 'Sess returned a read this client cannot accept. No answer was sent.',
+  readProtocol: 'Sess returned a read this client cannot accept. This call sent no answer.',
   /**
    * A saved record that cannot be used, a public link's continuation included. Found before any
    * request or after a read, and the record may be of an answer sent earlier: it speaks of this call.
@@ -357,17 +358,17 @@ export function startedSummary(state: keyof typeof RUN_LINES, reported = false):
 
 /** A read of the address after the start, with no question to read: the run was read from Sess. */
 export function exchangeSummary(state: Exclude<keyof typeof RUN_LINES, 'ready'>, reported = false): string {
-  return `${RUN_LINES[state]}${reported ? ` ${FINAL_RESULT_LINE}` : ''} No answer was sent.`;
+  return `${RUN_LINES[state]}${reported ? ` ${FINAL_RESULT_LINE}` : ''} This call sent no answer.`;
 }
 
 /** Signed: refusals and outcomes at a connected agent's address. */
 export const CONNECTED_MESSAGES = {
   /** An answer while the run has no question yet. */
   notAskedYet:
-    'The agent you started has not asked anything yet, so there is nothing to answer. Read this address again later. No answer was sent.',
+    'The agent you started has not asked anything yet, so there is nothing to answer. Read this address again later. This call sent no answer.',
   /** An answer after the run ended without a question to answer. */
   runEnded: (state: string) =>
-    `The run you started has ended (${state}), so there is nothing to answer. No answer was sent.`,
+    `The run you started has ended (${state}), so there is nothing to answer. This call sent no answer.`,
   /** A start whose outcome is not known. */
   startUnknown:
     'Sess may have accepted the start. Repeat only the identical call on this connection: it checks first and never starts the agent twice.',

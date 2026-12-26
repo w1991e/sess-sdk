@@ -1822,7 +1822,7 @@ export class ProfileAnswerStore implements AnswerStore {
     if (open >= MAX_UNRESOLVED_ANSWERS)
       throw new AdapterError(
         'STATE_STORE_FULL',
-        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. No answer was sent.`,
+        `At most ${MAX_UNRESOLVED_ANSWERS} unresolved answers are kept per profile. Resolve one first. This call sent no answer.`,
       );
   }
 
