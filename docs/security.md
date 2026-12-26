@@ -158,7 +158,8 @@ shared closing-receipt-v1 conformance corpus.
 
 A [bundle-v1](spec/bundle-v1.md) decision bundle is a deliberate disclosure of one accepted
 decision: the [receipt-v1](spec/receipt-v1.md) receipt, the complete accepted Surface and input,
-and the issuer's public keys. A [bundle-v2](spec/bundle-v2.md) bundle carries a
+and the public key the receipt names, when the issuer's published key set holds it.
+A [bundle-v2](spec/bundle-v2.md) bundle carries a
 [receipt-v2](spec/receipt-v2.md) receipt and the revision envelope it commits to as well; without
 that envelope, with another, or with its compact form (a QR code's, never a file's), it is invalid
 with reason `revision`. A later bundle version, receipt type or envelope `sess_revision` is
