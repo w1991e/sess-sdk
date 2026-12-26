@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.4
+
+- The agent it writes depends exactly on `@sess.si/sdk` `0.12.1` (0.3.3 wrote `0.9.0`). The SDK's
+  [changelog](../CHANGELOG.md) lists what changed since 0.9.0.
+- The README it writes says that anyone holding the link can answer, and no longer to keep it to
+  yourself.
+- A plan's weather line separates its parts with commas (it was a middle dot).
+- The agent names itself to Sess as User-Agent `sess-create-agent/0.3.4`.
+
 ## 0.3.3
 
 - The agent it writes depends exactly on `@sess.si/sdk` `0.9.0` (0.3.2 wrote `0.8.0`). It

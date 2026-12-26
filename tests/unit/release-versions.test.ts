@@ -1,8 +1,8 @@
 // The 0.12.0 release's versions (starting connected agents): the SDK 0.12.0 and @sess.si/mcp
 // 0.12.0, released on it (sess_agent and sess_invoke), followed by the patch 0.12.1 and now the
 // minor 0.13.0 on the SDK's patch 0.12.1; before them, the SDK 0.11.0 with
-// @sess.si/mcp 0.11.0 and its patch 0.11.1. @sess.si/create-agent (0.3.3) and the
-// openclaw adapter (0.4.1) are not bumped in this release; each consumer, mcp included, depends
+// @sess.si/mcp 0.11.0 and its patch 0.11.1. @sess.si/create-agent (0.3.4) and the
+// openclaw adapter (0.5.0) are prepared beside mcp 0.13.0; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
 // published SDK versions, so the template's and the adapters' dependency stayed on the published pin
 // (release/sdk-candidate.json) while 0.12.0 was a prepared successor (release/sdk-next-candidate.json),
@@ -192,9 +192,10 @@ describe('the 0.12.0 release versions', () => {
     expect((next ?? pin).version).toBe(sdk);
   });
 
-  it('create-agent is not bumped in this release (0.3.3), and its template depends exactly on the published pin', () => {
+  // Changed expectation (the packages prepared beside mcp 0.13.0): create-agent is 0.3.4, was 0.3.3.
+  it('create-agent is 0.3.4, and its template depends exactly on the published pin', () => {
     const initializer = json('create-agent/package.json');
-    expect(initializer.version).toBe('0.3.3');
+    expect(initializer.version).toBe('0.3.4');
     expect(text('create-agent/template/agent.mjs')).toContain(
       `const USER_AGENT = 'sess-create-agent/${initializer.version}';`,
     );
@@ -224,10 +225,10 @@ describe('the 0.12.0 release versions', () => {
     );
   });
 
-  // The openclaw adapter is prepared as 0.4.1; its dependency is the published pin.
-  it('@sess.si/openclaw is 0.4.1 in every record, and depends exactly on the published pin', () => {
+  // The openclaw adapter is prepared as 0.5.0 (was 0.4.1); its dependency is the published pin.
+  it('@sess.si/openclaw is 0.5.0 in every record, and depends exactly on the published pin', () => {
     const openclaw = json('adapters/openclaw/package.json');
-    expect(openclaw.version).toBe('0.4.1');
+    expect(openclaw.version).toBe('0.5.0');
     expect(json('adapters/openclaw/openclaw.plugin.json').version).toBe(openclaw.version);
     expect(json('adapters/openclaw/compatibility.json').version).toBe(openclaw.version);
     expect(text('adapters/openclaw/src/doctor.ts')).toContain(
