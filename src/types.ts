@@ -284,7 +284,10 @@ export interface CreateAskRequest {
 export interface CreateAskResponse {
   id: string;
   revision: number;
-  /** The link to share with everyone who should answer. Returned once; keep it out of logs. */
+  /**
+   * The one link for everyone who answers. Returned once. Anyone who holds it can answer. A raw link
+   * in diagnostic logs gives the same key to whoever can read those logs.
+   */
   human_url: string;
   /** The Ask's deadline (ISO 8601): from it no one new may start. */
   action_expires_at: string;
