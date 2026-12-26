@@ -843,7 +843,7 @@ describe('sess_receipts: one decision, the whole session, and custody states', (
       EVIDENCE_RESTRICTED:
         'Sess does not give this file now: a receipt of its exchange is restricted. A restriction can be lifted; Sess refuses this file until then. status reads the state of the receipt you named.',
       EVIDENCE_DELETED:
-        'Sess no longer gives this file: a receipt of its exchange was deleted. The refusal is permanent. status reads the state of the receipt you named.',
+        'Sess no longer gives this file: a receipt was deleted. The refusal is permanent. status reads the state of the receipt you named.',
     } as const;
     type Code = keyof typeof LINES;
     const STATUS = { EVIDENCE_RESTRICTED: 409, EVIDENCE_DELETED: 410 } as const;

@@ -184,7 +184,7 @@ export const RECEIPT_MESSAGES = {
     'Sess does not give this file now: a receipt of its exchange is restricted. A restriction can be lifted; Sess refuses this file until then. status reads the state of the receipt you named.',
   /** Proposed. */
   fileDeleted:
-    'Sess no longer gives this file: a receipt of its exchange was deleted. The refusal is permanent. status reads the state of the receipt you named.',
+    'Sess no longer gives this file: a receipt was deleted. The refusal is permanent. status reads the state of the receipt you named.',
   /** Signed. sess_receipts given operation export (sess-mcp-tools/14). */
   exportElsewhere: 'To export a range of receipts, use sess_export_receipts. Nothing was sent.',
   /** Signed. sess_export_receipts given an operation. */

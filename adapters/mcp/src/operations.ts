@@ -613,9 +613,12 @@ function passingFailure(error: unknown): boolean {
  * Maps an SDK error from a read, wait or verification (no state change in any case):
  * `configuration` and `protocol` are deterministic and not retryable; `api`, `transport`,
  * `timeout`, `unknown_outcome` and anything unrecognized are retryable unavailability. Callers
- * handle `aborted`, `wait_ended` and `receipt_verification` before this.
+ * handle `aborted`, `wait_ended` and `receipt_verification` before this. Sess's two evidence refusals
+ * are known refusals, never unavailability: returned as themselves and not retryable.
  */
 function unavailable(error: unknown): AdapterError {
+  const evidence = evidenceCode(error);
+  if (evidence) return new AdapterError(evidence, evidenceReadRefusal(evidence));
   const code = safeCode(error);
   const detail = code ? ` (${code})` : '';
   if (error instanceof SessError && error.kind === 'configuration')
@@ -693,17 +696,47 @@ export const evidenceRefusal = (
     ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
     : 'This attempt changed nothing.';
   return code === 'EVIDENCE_RESTRICTED'
-    ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} The request is saved as it was. A restriction can be lifted; Sess refuses this request until then.`
-    : `Sess refused the ${operation}: a receipt of this exchange was deleted. ${settles} The refusal is permanent. ${EXCHANGE_BLOCKED_LINE}`;
+    ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} It left the saved request as it was. A restriction can be lifted; Sess refuses this request until then.`
+    : `Sess refused the ${operation}: a receipt was deleted. ${settles} The refusal is permanent. ${EXCHANGE_BLOCKED_LINE}`;
 };
 type EvidenceCode = 'EVIDENCE_RESTRICTED' | 'EVIDENCE_DELETED';
+/** How long either refusal lasts, for the lines below. */
+const refusedUntil = (code: EvidenceCode): string =>
+  code === 'EVIDENCE_RESTRICTED'
+    ? 'A restriction can be lifted; Sess refuses this read until then.'
+    : 'The refusal is permanent.';
+const evidenceCause = (code: EvidenceCode): string =>
+  code === 'EVIDENCE_RESTRICTED' ? 'a receipt is restricted' : 'a receipt was deleted';
 /**
- * Exactly Sess's two evidence refusals of this operation. Matched by status and code, whatever the
- * SDK's `outcome`: its rejection table does not list them, so it reports `unknown`.
+ * A read Sess refuses with either code (proposed): sess_response in every form, its receipt check and
+ * the final question read included. No answer data is returned, saved or not, and the saved record
+ * is left as it was, so once a restriction is lifted the same call reads normally.
  */
-function evidenceCode(error: unknown, operation: 'publish' | 'complete'): EvidenceCode | undefined {
-  if (!(error instanceof SessError) || error.kind !== 'api' || error.operation !== `sessions.${operation}`)
-    return undefined;
+export const evidenceReadRefusal = (code: EvidenceCode): string =>
+  `Sess refused this read: ${evidenceCause(code)}. No answer was returned and nothing was changed. ${refusedUntil(code)}`;
+/**
+ * One answer of a group or an inbox whose own check Sess refuses with either code (proposed). It says
+ * nothing of a later read of the group, which Sess may answer without that answer.
+ */
+export const evidenceAnswerRefusal = (code: EvidenceCode): string =>
+  `Sess refused to give one answer for checking: ${evidenceCause(code)}. No answers were returned and nothing was changed.`;
+/**
+ * The read-back after Sess answered a completion SESSION_COMPLETED, refused with either code
+ * (proposed). The completion is not confirmed by this connector, so it is kept pending.
+ */
+export const evidenceReadBackRefusal = (code: EvidenceCode): string =>
+  `Sess reports the exchange completed, but refused to read it back: ${evidenceCause(code)}. The completion is not confirmed here, and its saved request is kept. ${refusedUntil(code)}`;
+/** What a completed result says in place of the answer and the question, for either code. */
+const EVIDENCE_REASON = { EVIDENCE_RESTRICTED: 'restricted', EVIDENCE_DELETED: 'deleted' } as const;
+
+/**
+ * Exactly Sess's two evidence refusals, of any request or of the one named. Matched by status and
+ * code, whatever the SDK's `outcome`: its rejection table does not list them, so for a publish or a
+ * complete it reports `unknown`.
+ */
+function evidenceCode(error: unknown, operation?: 'publish' | 'complete'): EvidenceCode | undefined {
+  if (!(error instanceof SessError) || error.kind !== 'api') return undefined;
+  if (operation !== undefined && error.operation !== `sessions.${operation}`) return undefined;
   if (error.status === 409 && error.code === 'EVIDENCE_RESTRICTED') return error.code;
   if (error.status === 410 && error.code === 'EVIDENCE_DELETED') return error.code;
   return undefined;
@@ -1282,14 +1315,16 @@ export class SessMcpAdapter {
    * only after this call read (or completed) the Session successfully, so any failure of it, a not
    * found included, is `unreadable_now`: Sess deletes a Session and its revisions together, so a
    * missing revision here says nothing about deletion. A failure never fails the call and never
-   * changes the saved record.
+   * changes the saved record, with one exception: Sess's two evidence refusals withhold the answer
+   * itself, not only its question, so they are returned as `refused` for the caller to release
+   * nothing.
    */
   async #readQuestion(
     sessionId: string,
     revision: number,
     answer: { actionId: string; data: Record<string, unknown> },
     signal?: AbortSignal,
-  ): Promise<QuestionPart> {
+  ): Promise<QuestionPart | { refused: EvidenceCode }> {
     const { client } = await this.#ctx();
     // A client without the revision read (a test double; sdkClient always wires it) can never read
     // it: the same on every call, so never `unreadable_now`.
@@ -1301,6 +1336,14 @@ export class SessMcpAdapter {
     try {
       read = await client.sessions.retrieveSurface(sessionId, revision, signal ? { signal } : {});
     } catch (error) {
+      const refused = evidenceCode(error);
+      if (refused) {
+        this.#options.diagnostics('question_unavailable', {
+          reason: EVIDENCE_REASON[refused],
+          code: sessCode(error),
+        });
+        return { refused };
+      }
       this.#options.diagnostics('question_unavailable', { reason: 'unreadable_now', code: sessCode(error) });
       return { question: null, question_unavailable: 'unreadable_now' };
     }
@@ -1318,7 +1361,8 @@ export class SessMcpAdapter {
    * asks for a repeat: every failure is a `completed` result without the answer, with
    * `response_unavailable` (and the question's value) saying why. The Session read answered not
    * found, or refused (another 4xx), or a Session that no longer lists the answer: `not_available`
-   * (Sess gives no reason). A network failure, timeout, cancellation, 429 or server error:
+   * (Sess gives no reason). Any of its reads refused because a receipt is restricted or was deleted:
+   * `restricted` or `deleted`. A network failure, timeout, cancellation, 429 or server error:
    * `unreadable_now`. A body that cannot be read in this form, or no saved answer identity:
    * `not_representable`. An answer that Sess returns but that differs from the saved one, or whose
    * receipt does not verify, is newer than this package checks, or cannot be checked here:
@@ -1342,6 +1386,8 @@ export class SessMcpAdapter {
     };
     /** A failure of a read that is not a receipt check's own verdict. */
     const readFailed = (error: unknown) => {
+      const evidence = evidenceCode(error);
+      if (evidence) return absent(EVIDENCE_REASON[evidence], sessCode(error));
       if (exchangeNotFound(error, EXCHANGE_READS)) return absent('not_available', sessCode(error));
       if (passingFailure(error)) return absent('unreadable_now', sessCode(error));
       if (error instanceof SessError && error.kind === 'api') return absent('not_available', sessCode(error));
@@ -1534,6 +1580,7 @@ export class SessMcpAdapter {
       return { inbox: inboxView(inbox), view: args.view, answers, next_cursor: page.next_cursor };
     } catch (error) {
       if (error instanceof AdapterError) throw error;
+      if (evidenceCode(error)) throw unavailable(error);
       throw inboxRefusal(error, 'read') ?? unavailable(error);
     }
   }
@@ -1624,6 +1671,8 @@ export class SessMcpAdapter {
             'An answer in this inbox has a Sess receipt that did not verify. No answers were released.',
             sessCode(error),
           );
+        const evidence = evidenceCode(error);
+        if (evidence) throw new AdapterError(evidence, evidenceAnswerRefusal(evidence));
         // The inbox was just read; one answer's Session or revision was not found. Nothing released.
         if (exchangeNotFound(error, EXCHANGE_READS))
           throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
@@ -2106,6 +2155,8 @@ export class SessMcpAdapter {
             'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released.',
           );
         }
+        const evidence = evidenceCode(error);
+        if (evidence) throw new AdapterError(evidence, evidenceAnswerRefusal(evidence));
         // The group was just read; one respondent's Session or revision was not found. Nothing
         // of this read is released.
         if (exchangeNotFound(error, EXCHANGE_READS))
@@ -2358,7 +2409,7 @@ export class SessMcpAdapter {
         const operation = record.pending!.operation;
         throw new AdapterError(
           'MUTATION_PENDING',
-          `A ${operation} for this exchange is pending. Repeat that exact sess_${operation} call to reconcile it before reading again.`,
+          `A ${operation} for this exchange is pending: it is saved and not confirmed here. Only the same sess_${operation} call can settle it. This read sent no request and returned no answer.`,
         );
       }
       case 'answered':
@@ -2438,8 +2489,11 @@ export class SessMcpAdapter {
     if (fresh.kind === 'progress') return await this.#block(record, fresh.reason);
     // The question (sess-mcp-tools/11): the answer's own revision, read now and checked by revision
     // number and Session ID only (not against the receipt's hash); its failure is reported in the
-    // result and never withholds the confirmed answer.
+    // result and never withholds the confirmed answer. A refusal because a receipt is restricted or
+    // was deleted is no such failure: it withholds the answer too, and the saved copy is not used.
     const question = await this.#readQuestion(record.sessionId!, revision, answer, signal);
+    if ('refused' in question)
+      throw new AdapterError(question.refused, evidenceReadRefusal(question.refused));
     return store.withLock(record.handle, async () => {
       const current = await this.#load(store, record.handle);
       if (
@@ -2741,6 +2795,8 @@ export class SessMcpAdapter {
           this.#options.diagnostics('complete_readback_failed', { code: sessCode(readError) });
           if (exchangeNotFound(readError, EXCHANGE_READS))
             throw new AdapterError('NOT_FOUND', COMPLETION_NOT_READABLE_LINES[this.#actor()]);
+          const evidence = evidenceCode(readError);
+          if (evidence) throw new AdapterError(evidence, evidenceReadBackRefusal(evidence));
           throw new AdapterError(
             'OUTCOME_UNKNOWN',
             'Sess reports the exchange completed, but it could not be read back to confirm. Repeat the same sess_complete call later.',
@@ -2795,6 +2851,16 @@ export class SessMcpAdapter {
       { actionId: answer.actionId, data },
       signal,
     );
+    // Sess refused the question because a receipt is restricted or was deleted: the completion stays
+    // confirmed, and neither the answer nor any part of it is in the result.
+    if ('refused' in question) {
+      const reason = EVIDENCE_REASON[question.refused];
+      return this.#result(done, 'completed', {
+        response_unavailable: reason,
+        question: null,
+        question_unavailable: reason,
+      });
+    }
     return this.#result(done, 'completed', {
       response: {
         eventId: answer.eventId,

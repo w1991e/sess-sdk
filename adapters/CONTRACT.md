@@ -157,8 +157,13 @@ observation reports a conflict.
   Sess's definite not found as a non-retryable not-found, as it documents (for the MCP connector,
   its README's "Error classes", above). `aborted` → local cancellation
   above. `protocol` and `configuration` → non-retryable error, no state change.
-- While a publish or complete is pending, `response` returns a conflict telling the caller to
-  repeat the pending call.
+- Exception: Sess's two evidence refusals of any of these reads (409 `EVIDENCE_RESTRICTED`, 410
+  `EVIDENCE_DELETED`, matched by status and code) → not retryable, returned under their own codes, no
+  state change, no block, and no answer data, a locally saved answer included. A read that only adds
+  to an answer (its question) is one of these reads: refused so, the answer is withheld too. Where
+  the adapter already recorded `completed`, the result stays `completed` without the answer.
+- While a publish or complete is pending, `response` returns a conflict saying that the request is
+  saved and unconfirmed and that only the same call can settle it.
 
 ## Mutation outcomes
 
@@ -169,8 +174,13 @@ observation reports a conflict.
   default and blocks.
 - Exception: `SESSION_COMPLETED` on complete. Read the Session; if it is completed at
   `expected_revision`, record and report `completed`; if the read fails, keep the mutation pending
-  (retryable, or not retryable when the adapter reports Sess's not found to that read); otherwise
-  block.
+  (retryable, or not retryable when the adapter reports Sess's not found, or either evidence
+  refusal, to that read); otherwise block.
+- Exception: Sess's two evidence refusals of the publish or complete itself, whatever the SDK's
+  `outcome`. 409 `EVIDENCE_RESTRICTED` → not retryable, the mutation kept pending, no block: the same
+  call can go through once the restriction is lifted. 410 `EVIDENCE_DELETED` → not retryable, and
+  `blocked` with the saved request kept. Each says that this attempt changed nothing and, where the
+  request was sent before, that it does not show whether that attempt went through.
 - A `not_sent` failure caused by the SDK's own deterministic input or configuration checks (kind
   `configuration`, for example a corrupt saved `If-Match`) → `blocked`, because an identical replay
   can never succeed.
@@ -229,7 +239,8 @@ errors, notes, diagnostics or telemetry, and removed from local state on `comple
 
 Each adapter documents how its codes map to: `invalid_arguments`, `not_found`, `conflict`,
 `create_rejected`, `create_unknown`, `created_not_saved`, `outcome_unknown` (retryable),
-`mutation_rejected` (blocked), `verification_failed` (blocked), `blocked`, `unavailable`
+`mutation_rejected` (blocked), `evidence_refused` (not retryable; blocked only by a deletion that
+refuses a publish or complete), `verification_failed` (blocked), `blocked`, `unavailable`
 (retryable), `configuration`, `store`. SDK `protocol` errors during a read, wait or verification use the `configuration` class:
 non-retryable, with no state change. Protocol errors on a dispatched create or mutation follow
 the create and mutation outcome rules (`create_unknown` or recovery; pending retryable unknown).

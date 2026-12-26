@@ -1032,8 +1032,8 @@ describe('an own exchange Sess answers not found', () => {
         ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
         : 'This attempt changed nothing.';
       return code === 'EVIDENCE_RESTRICTED'
-        ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} The request is saved as it was. A restriction can be lifted; Sess refuses this request until then.`
-        : `Sess refused the ${operation}: a receipt of this exchange was deleted. ${settles} The refusal is permanent. The exchange is blocked: this server releases no answer from it and sends nothing more for it.`;
+        ? `Sess refused the ${operation}: a receipt of this exchange is restricted. ${settles} It left the saved request as it was. A restriction can be lifted; Sess refuses this request until then.`
+        : `Sess refused the ${operation}: a receipt was deleted. ${settles} The refusal is permanent. The exchange is blocked: this server releases no answer from it and sends nothing more for it.`;
     };
 
     it('a first send Sess refuses for a restricted receipt: that refusal, not an unknown outcome and not retryable; the saved request is kept byte for byte and goes through with the same key once the restriction is lifted', async () => {

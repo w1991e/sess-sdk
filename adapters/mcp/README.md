@@ -344,8 +344,8 @@ read still needs `sess:receipts` and Sess's own authorization, a pair that is no
 `state: "not_found"`, and a restricted record is `state: "restricted"`. A refusal, and a
 `sess_response` result without its answer, carries neither.
 
-Since 0.13.0. When Sess refuses a `bundle` or a `pdf` because a receipt of the exchange is restricted
-or deleted, the server reads the named receipt's own status once. `state` is `restricted` or
+Since 0.13.0. When Sess refuses a `bundle` or a `pdf` because a receipt is restricted or was
+deleted, the server reads the named receipt's own status once. `state` is `restricted` or
 `deleted` only when that receipt itself is; otherwise the call is the error `EVIDENCE_RESTRICTED` or
 `EVIDENCE_DELETED`, which speaks of the file only.
 
@@ -560,6 +560,8 @@ Codes map to the shared adapter error classes (`adapters/CONTRACT.md`, "Error cl
 | `CREATED_NOT_SAVED`                                                                                       | `created_not_saved`             | No; a Session exists                                                                                                                                                                      |
 | `OUTCOME_UNKNOWN`                                                                                         | `outcome_unknown`               | Yes, repeat the identical call                                                                                                                                                            |
 | `MUTATION_REJECTED`                                                                                       | `mutation_rejected` (blocked)   | No; the exchange is blocked                                                                                                                                                               |
+| `EVIDENCE_RESTRICTED`                                                                                     | `evidence_refused`              | No, while Sess has a receipt restricted; a saved publish or complete is kept for the same call                                                                                            |
+| `EVIDENCE_DELETED`                                                                                        | `evidence_refused`              | No, for good; a publish or complete refused this way also blocks the exchange                                                                                                             |
 | `VERIFICATION_FAILED`                                                                                     | `verification_failed` (blocked) | No; the exchange is blocked                                                                                                                                                               |
 | `RECOVERY_BLOCKED`                                                                                        | `blocked`                       | No; the exchange is blocked                                                                                                                                                               |
 | `SESS_UNAVAILABLE`                                                                                        | `unavailable`                   | Yes, later; nothing changed                                                                                                                                                               |
@@ -581,8 +583,9 @@ package is updated, the same `sess_response` releases the answer. None of these 
 releases answer data or changes state. Every other verification failure blocks. Other SDK errors while reading, waiting or verifying
 change nothing: `api`, `transport`, `timeout` and `unknown_outcome` are retryable
 `SESS_UNAVAILABLE`, except Sess's `NOT_FOUND` on the read of a group's handle, which is
-`NOT_FOUND` and not retryable (above), and, since 0.12.0, Sess's not found on one
-of this server's own exchanges (below); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
+`NOT_FOUND` and not retryable (above), since 0.12.0, Sess's not found on one
+of this server's own exchanges (below), and, since 0.13.0, Sess's refusal because a receipt is
+restricted or was deleted (below); `aborted` ends the wait as `needs_resume`; `configuration` (`NOT_CONFIGURED`)
 and `protocol` (`SESS_PROTOCOL_ERROR`) are not retryable. A saved publish/complete that the SDK
 refuses to send because of its own deterministic checks (`not_sent` with kind `configuration`)
 blocks like a definitive rejection.
@@ -598,13 +601,22 @@ exchange cannot be read back, the call is `NOT_FOUND` and the completion stays p
 or an inbox, an answer whose check Sess answers not found makes the read a retryable
 `SESS_UNAVAILABLE` with its own line, and no answer is released.
 
-Since 0.13.0. When Sess refuses a `sess_publish` or `sess_complete` because a receipt of the exchange
+Since 0.13.0. When Sess refuses a `sess_publish` or `sess_complete` because a receipt
 is restricted (409) or was deleted (410), the call is `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
 retryable: a known refusal that changed nothing, never `OUTCOME_UNKNOWN`. While a receipt is restricted
 the pending change is kept and the exchange is not blocked, so the same call can go through once the
 restriction is lifted. After a deletion the refusal is permanent and the exchange is blocked, with the
 saved request kept. Where the same request was sent before, the call also says that this refusal does
 not show whether that earlier attempt went through.
+
+Since 0.13.0. The same two refusals on a read are the same two codes, not retryable, in every form of
+`sess_response`: a private exchange, a wait, the receipt check, an answer this server had already
+saved, and a group or an inbox. No answer is returned, a saved one included, and nothing is changed,
+so once a restriction is lifted the same call returns the answer if Sess gives it. A completion Sess
+confirmed stays `completed`: where Sess refuses the reads after it, `response` is left out and
+`response_unavailable` and `question_unavailable` are `restricted` or `deleted`. When Sess has accepted
+a completion but refuses to let it be read back, the call is the refusal and the completion stays
+pending. A network failure, a timeout or a server error is not such a refusal, and is handled as above.
 
 ## Configuration (environment of the server process only)
 

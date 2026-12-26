@@ -24,6 +24,9 @@ export interface Question {
  * - `not_representable`: what Sess holds cannot be shown in this form; a later call gives the same.
  * - `not_verified`: only on a completed result: Sess returned the answer, but it differs from the
  *   saved one, or its receipt did not pass the check again or could not be checked here.
+ * - `restricted`, `deleted`: only on a completed result: Sess refused the read by name, because a
+ *   receipt is restricted (409 EVIDENCE_RESTRICTED, while the restriction lasts) or was deleted (410
+ *   EVIDENCE_DELETED, for good). Neither the answer nor the question is returned.
  * - `too_large`: the question is over QUESTION_MAX_BYTES; never truncated.
  */
 export const UNAVAILABLE_REASONS = [
@@ -31,6 +34,8 @@ export const UNAVAILABLE_REASONS = [
   'unreadable_now',
   'not_representable',
   'not_verified',
+  'restricted',
+  'deleted',
   'too_large',
 ] as const;
 export type QuestionUnavailable = (typeof UNAVAILABLE_REASONS)[number];
@@ -41,6 +46,8 @@ export const RESPONSE_UNAVAILABLE_REASONS = [
   'unreadable_now',
   'not_representable',
   'not_verified',
+  'restricted',
+  'deleted',
 ] as const;
 export type ResponseUnavailable = (typeof RESPONSE_UNAVAILABLE_REASONS)[number];
 

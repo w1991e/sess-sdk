@@ -44,15 +44,17 @@ release depends on `@sess.si/sdk` 0.12.1.
   record rows are left out. It is read from Sess on that call, never from a saved copy, and is at
   most 32 KiB of JSON.
 - When the question cannot be returned, `question` is `null` and `question_unavailable` says why:
-  `not_available`, `unreadable_now`, `not_representable`, `not_verified` or `too_large`. A
-  question that cannot be read never fails the call.
+  `not_available`, `unreadable_now`, `not_representable`, `not_verified`, `restricted`, `deleted` or
+  `too_large`. A question that cannot be read never fails the call, except when Sess refuses it
+  because a receipt is restricted or was deleted (below).
 - `sess_response` on a completed exchange, and a repeated `sess_complete`, now return the answer
   again (`interaction.response`) when Sess still returns it and its receipt checks again. The state
   is always `completed`, and these calls never fail because of this read. When the answer is not
   returned, `response_unavailable` says why: `not_available` (Sess did not return the exchange or
-  no longer lists the answer), `unreadable_now`, `not_representable`, or `not_verified` (the answer
+  no longer lists the answer), `unreadable_now`, `not_representable`, `not_verified` (the answer
   Sess returned differs from the one the exchange completed with, or its receipt did not pass the
-  check again or could not be checked here). Nothing changes in any of these cases. Once an
+  check again or could not be checked here), or `restricted` or `deleted` (Sess refused the read
+  because a receipt is restricted or was deleted). Nothing changes in any of these cases. Once an
   exchange is completed, the connector still keeps none of the answer's contents; it keeps which
   action was chosen, as before.
 - Returning the question, and the answer again, adds only reads. Nothing is published, completed or
@@ -85,14 +87,22 @@ release depends on `@sess.si/sdk` 0.12.1.
   the refresh blocks the exchange with `VERIFICATION_FAILED`, as before. The fix is `@sess.si/sdk`
   0.12.1's, and the README's limit "Receipt-key rotation window" is rewritten to say this.
 - `sess_publish` and `sess_complete` now report Sess's refusal because of a restricted or deleted
-  receipt of the exchange as that refusal, `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
+  receipt as that refusal, `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
   retryable. Both were `OUTCOME_UNKNOWN`, which said to repeat the call. While a receipt is
   restricted the saved request is kept and the exchange is not blocked, so the same call can go
   through once the restriction is lifted. After a deletion the exchange is blocked, with the saved
   request kept. On a repeat, the message says that the refusal does not show whether an earlier
   attempt went through.
+- `sess_response` reports the same two refusals of a read by the same two codes, not retryable, for a
+  private exchange, a group and an inbox. They were `SESS_UNAVAILABLE`, which said the call could be
+  repeated, or, where only the final read of the question was refused, the saved answer was still
+  returned. No answer is returned now, a saved one included, and nothing is changed, so the same call
+  returns the answer once Sess gives it. `sess_complete` stays `completed` when Sess refuses the read
+  of the question, and leaves out the answer.
+- The message for an exchange whose publish or complete is saved and not confirmed now says what is so
+  and that only that same call can settle it.
 - `sess_receipts` `bundle` and `pdf` report the receipt as `restricted` or `deleted` only when that
-  receipt itself is. When Sess refuses the file because of another receipt of the exchange, the call
+  receipt itself is. When Sess refuses the file because of another receipt, the call
   is the error `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, about the file. To tell the two apart,
   such a refusal adds one read of the receipt's status.
 - The rule for a value over its limit now says not to shorten something the person must approve:

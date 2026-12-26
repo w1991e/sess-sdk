@@ -1214,6 +1214,56 @@ describe('sess_response on a group: one answer Sess will not show for checking',
     }
   });
 
+  it('refused because a receipt is restricted or was deleted, for one respondent or for the group: that refusal, not retryable, nothing released or changed; a later read releases it', async () => {
+    const runtime = createFakeRuntime();
+    const client = await connectRuntime(runtime);
+    const { handle } = (await call(client, 'sess_ask', { ...QUESTION, respondents: { max: 3 } }))
+      .structuredContent.interaction;
+    const id = runtime.start()!;
+    runtime.answerRespondent(id, { understood: 'Yes' });
+    const before = savedFiles();
+    for (const [status, code, cause, until] of [
+      [
+        409,
+        'EVIDENCE_RESTRICTED',
+        'a receipt is restricted',
+        'A restriction can be lifted; Sess refuses this read until then.',
+      ],
+      [410, 'EVIDENCE_DELETED', 'a receipt was deleted', 'The refusal is permanent.'],
+    ] as const) {
+      for (const [where, message] of [
+        [
+          `/v1/sessions/${id}`,
+          `Sess refused to give one answer for checking: ${cause}. No answers were returned and nothing was changed.`,
+        ],
+        [
+          `/v1/sessions/${id}/surfaces/1`,
+          `Sess refused to give one answer for checking: ${cause}. No answers were returned and nothing was changed.`,
+        ],
+        [
+          '/v1/asks/',
+          `Sess refused this read: ${cause}. No answer was returned and nothing was changed. ${until}`,
+        ],
+      ] as const) {
+        runtime.setHook(({ method, path }) =>
+          method === 'GET' && (where.endsWith('/') ? path.startsWith(where) : path === where)
+            ? failure(status, code)
+            : undefined,
+        );
+        const result = await call(client, 'sess_response', { handle, revision: 1 });
+        expect(errorOf(result), `${code} ${where}`).toEqual({ code, message, retryable: false });
+        expect(result.structuredContent, `${code} ${where}`).toBeUndefined();
+        expect(result.content[0]!.text, `${code} ${where}`).not.toContain('"Yes"');
+        expect(savedFiles(), `${code} ${where}`).toEqual(before);
+      }
+    }
+    runtime.setHook(undefined);
+    const later = await call(client, 'sess_response', { handle, revision: 1 });
+    expect(later.structuredContent.interaction.ask.respondents[0].response.data).toEqual({
+      understood: 'Yes',
+    });
+  });
+
   it('every other failure of that read keeps its earlier answer', async () => {
     const runtime = createFakeRuntime();
     const client = await connectRuntime(runtime);
