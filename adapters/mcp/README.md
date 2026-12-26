@@ -341,8 +341,8 @@ private answer, each group respondent's and each inbox answer. The two name its 
 connection that lists `sess_receipts`, `bundle` with that `session_id` and with the `eventId` as
 `event_id` returns that decision, with no `list` first. They are identifiers and give no access: the
 read still needs `sess:receipts` and Sess's own authorization, a pair that is not one receipt is
-`state: "not_found"`, and a restricted record is `state: "restricted"`. A refusal, and a result
-without its answer, carries neither.
+`state: "not_found"`, and a restricted record is `state: "restricted"`. A refusal, and a
+`sess_response` result without its answer, carries neither.
 
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
@@ -629,7 +629,7 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). For a `blocked` exchange
   this server releases no answer and sends nothing more, and a `create_unknown` one it does not retry; it never
   leaves those states on its own (see below). If a
-  confirmed create cannot be saved, `CREATED_NOT_SAVED` says not to repeat the request.
+  confirmed create cannot be saved, `CREATED_NOT_SAVED` says another request would create a second form.
   After a confirmed completion the link and the answer's contents are removed from this server's
   own local record; which action was chosen stays. This clears the server's own copy only: the
   hosted Session and receipt follow their own retention. At most 100 unfinished exchanges are kept per
