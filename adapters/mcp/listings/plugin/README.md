@@ -6,7 +6,11 @@ Ask one person, or share one link with a group for feedback, a class check or pi
 
 Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.
 
-Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.
+Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.
+
+With your permission, your agent can connect an agent you run yourself at your own HTTPS endpoint. While its site is verified, your agent can start it from your chat with typed input and read what those runs return. Your agent can also put an agent that needs no input at a public address, where anyone who has the address can start it.
+
+Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.
 
 Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
 

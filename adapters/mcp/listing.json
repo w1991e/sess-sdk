@@ -13,11 +13,12 @@
     "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
     "recoveryLine": "Open the link and answer. If your agent has stopped waiting, go back to the chat and say \"continue\".",
     "inboxParagraph": "Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.",
-    "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
+    "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.",
+    "agentsParagraph": "With your permission, your agent can connect an agent you run yourself at your own HTTPS endpoint. While its site is verified, your agent can start it from your chat with typed input and read what those runs return. Your agent can also put an agent that needs no input at a public address, where anyone who has the address can start it.",
+    "receiptsParagraph": "Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.",
     "proposed": {
       "note": "Words in the generated listings, or that the tools return, that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
       "items": [
-        "copy.long: its last paragraph's first sentence, on who can answer",
         "src/tools.ts: LINK_RULE, COMPLETE_RULE, the re-wait (REWAIT_RULE, NO_ANSWER_LINE), ASK_READ_RULE's last two sentences, INBOX_READ_RULE's last three sentences, INBOX_DESCRIPTION's sentences on what an inbox suits, on names and on listing and reading, sess_inbox's name field line, sess_request's and sess_ask's opening lines (what each does and suits, SUITED_TO, and sess_request's choice sentence), their sentences on reading the answer, on a new form and on a group's link, and where words to approve go when they are over a limit",
         "src/server.ts: the server instructions' first, second and fourth sentences and those lines where they stand, and the lines before a new link (shareLinkLines, shareAskLinkLines)",
         "src/errors.ts: APPROVE_UNCHANGED, and the second sentence for a receipt newer than this package",

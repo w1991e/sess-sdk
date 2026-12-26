@@ -583,7 +583,8 @@ describe('listing.json artifacts', () => {
     const signed = [
       "Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.",
       'Ask one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.',
-      // Changed expectation (proposed): who can answer, with no word on whom to share it with.
+      // Changed expectation (signed 26 December 2026): who can answer, with no word on whom to share
+      // it with.
       'Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.',
     ].join('\n\n');
     const { listing } = inputs();
@@ -601,17 +602,21 @@ describe('listing.json artifacts', () => {
       if (path !== 'listings/claude-connector.json' && path !== 'listings/plugin/.claude-plugin/plugin.json')
         expect(text, path).not.toContain(answering);
     const [first, second, third] = signed.split('\n\n');
-    // Changed expectation (the answering listing): OpenAI's longDescription is the long with the
-    // answer paragraph after its second paragraph (was the long alone); the long itself is unchanged.
+    // Changed expectation (signed 26 December 2026): OpenAI's longDescription is the long with the
+    // inbox, answer, agents and receipts paragraphs after its second paragraph (was the answer
+    // paragraph alone); the long itself is unchanged.
+    const { inboxParagraph, answerParagraph, agentsParagraph, receiptsParagraph } = listing.copy;
+    const added = [inboxParagraph, answerParagraph, agentsParagraph, receiptsParagraph];
     expect(
       JSON.parse(read('listings/openai-plugin/.codex-plugin/plugin.json')).interface.longDescription,
-    ).toBe([first, second, listing.copy.answerParagraph, third].join('\n\n'));
+    ).toBe([first, second, ...added, third].join('\n\n'));
     // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
     // paragraph just before Connect. Changed expectation: the README's third paragraph is the inbox's,
     // between the long's second and third (was the long's three paragraphs together); and (the
-    // answering listing) its fourth is the answer paragraph.
+    // answering listing) its fourth is the answer paragraph. Changed again (signed 26 December 2026):
+    // its fifth and sixth are the agents and receipts paragraphs.
     expect(read('listings/plugin/README.md')).toContain(
-      `\n\n${first}\n\n${second}\n\n${listing.copy.inboxParagraph}\n\n${listing.copy.answerParagraph}\n\n${third}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
+      `\n\n${[first, second, ...added, third, listing.copy.runsLine].join('\n\n')}\n\n## Connect\n`,
     );
     expect(read('listings/plugin/README.md')).not.toContain(signed);
     expect(listing.copy.registry).toBe(oneLiner);
@@ -779,8 +784,9 @@ describe('listing.json artifacts', () => {
     const inbox = i.listing.copy.inboxParagraph;
     expect(
       readme.startsWith(
-        // and (the answering listing) the answer paragraph after the inbox's.
-        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
+        // and (the answering listing) the answer paragraph after the inbox's, then (signed 26
+        // December 2026) the agents and receipts paragraphs.
+        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${i.listing.copy.agentsParagraph}\n\n${i.listing.copy.receiptsParagraph}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
       ),
     ).toBe(true);
     expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
@@ -789,36 +795,6 @@ describe('listing.json artifacts', () => {
     expect(check(i).errors).not.toContain(message);
     const dropped = new Map(generate(i)).set(path, readme.replace(`${sentence}\n\n`, ''));
     expect(check(i, dropped).errors).toEqual([message]);
-  });
-
-  it('the plugin README’s third paragraph is the signed inbox paragraph, and nowhere else carries it', () => {
-    const paragraph =
-      'Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.';
-    const i = inputs();
-    expect(i.listing.copy.inboxParagraph).toBe(paragraph);
-    const path = 'listings/plugin/README.md';
-    const files = generate(i);
-    const readme = files.get(path)!;
-    expect(readme.split('\n## ')[0]!.split('\n\n')[3]).toBe(paragraph);
-    // The long stays three paragraphs everywhere else: no other generated file carries the paragraph.
-    // Changed expectation: Cursor's bundle carries the same README (generated, the same bytes).
-    expect(files.get('listings/cursor-plugin/README.md')).toBe(readme);
-    for (const [other, text] of files)
-      if (other !== path && other !== 'listings/cursor-plugin/README.md')
-        expect(text, other).not.toContain(paragraph);
-    expect(i.listing.copy.long).not.toContain(paragraph);
-    const message = `${path}'s third paragraph must be listing.json's inboxParagraph`;
-    expect(check(i).errors).toEqual([]);
-    // Dropped from the README, or moved after the long's third paragraph: each fails.
-    const dropped = new Map(files).set(path, readme.replace(`${paragraph}\n\n`, ''));
-    expect(check(i, dropped).errors).toContain(message);
-    const third = i.listing.copy.long.split('\n\n')[2];
-    const answer = i.listing.copy.answerParagraph;
-    const moved = new Map(files).set(
-      path,
-      readme.replace(`${paragraph}\n\n${answer}\n\n${third}`, `${answer}\n\n${third}\n\n${paragraph}`),
-    );
-    expect(check(i, moved).errors).toContain(message);
   });
 
   it('one synthetic tool and one synthetic skill added to the declaration reach every host’s output and the review cases', () => {
@@ -904,31 +880,74 @@ describe('listing.json artifacts', () => {
       expect(files.get(manifest)).toBe(generate(inputs()).get(manifest));
   });
 
-  it('says what the bundle also does: the answer paragraph in the README and OpenAI’s long description', () => {
+  // Changed expectation (signed 26 December 2026): one case for the four paragraphs, where the inbox's
+  // and the answer's each had its own. OpenAI's long description takes the inbox paragraph too (it was
+  // the README's alone), so the answer's is its fourth (was its third); the answer's last sentence is
+  // the one signed that day (was "It answers only when your instructions allow, and never a link it
+  // created."); and the agents and receipts paragraphs are new.
+  it('says what the bundle also does: the four signed paragraphs, in the README and OpenAI’s long description and nowhere else', () => {
+    const signed = [
+      [
+        'third',
+        'inboxParagraph',
+        'Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.',
+      ],
+      [
+        'fourth',
+        'answerParagraph',
+        "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.",
+      ],
+      [
+        'fifth',
+        'agentsParagraph',
+        'With your permission, your agent can connect an agent you run yourself at your own HTTPS endpoint. While its site is verified, your agent can start it from your chat with typed input and read what those runs return. Your agent can also put an agent that needs no input at a public address, where anyone who has the address can start it.',
+      ],
+      [
+        'sixth',
+        'receiptsParagraph',
+        'Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.',
+      ],
+    ] as const;
     const i = inputs();
-    const answer = i.listing.copy.answerParagraph as string;
-    expect(answer).toBe(
-      "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only when your instructions allow, and never a link it created.",
-    );
+    const readmePath = 'listings/plugin/README.md';
+    const openaiPath = 'listings/openai-plugin/.codex-plugin/plugin.json';
+    const cursorPath = 'listings/cursor-plugin/README.md';
     const files = generate(i);
-    const readme = files.get('listings/plugin/README.md')!;
-    expect(readme.split('\n## ')[0]!.split('\n\n')[4]).toBe(answer);
-    const plugin = JSON.parse(files.get('listings/openai-plugin/.codex-plugin/plugin.json')!);
-    expect(plugin.interface.longDescription.split('\n\n')[2]).toBe(answer);
-    // Claude's connector form keeps the signed long alone; no other file carries the paragraph.
-    for (const [other, text] of files)
-      if (
-        other !== 'listings/plugin/README.md' &&
-        other !== 'listings/cursor-plugin/README.md' &&
-        other !== 'listings/openai-plugin/.codex-plugin/plugin.json'
-      )
-        expect(text, other).not.toContain(answer);
-    expect(scanText('listings/plugin/README.md', readme)).toEqual([]);
-    const message =
-      "listings/plugin/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph";
+    const readme = files.get(readmePath)!;
+    const longOf = (text: string): string[] => JSON.parse(text).interface.longDescription.split('\n\n');
+    const [first, second, third] = i.listing.copy.long.split('\n\n');
+    const whole = [first, second, ...signed.map(([, , paragraph]) => paragraph), third];
+    // OpenAI's long description is these seven paragraphs and nothing else; the README opens with
+    // them; Cursor's bundle carries the same README (generated, the same bytes).
+    expect(longOf(files.get(openaiPath)!)).toEqual(whole);
+    expect(readme.split('\n## ')[0]!.split('\n\n').slice(1, 8)).toEqual(whole);
+    expect(files.get(cursorPath)).toBe(readme);
+    for (const path of [readmePath, cursorPath, openaiPath]) expect(read(path), path).toBe(files.get(path));
+    expect(scanText(readmePath, readme)).toEqual([]);
     expect(check(i).errors).toEqual([]);
-    const dropped = new Map(files).set('listings/plugin/README.md', readme.replace(`${answer}\n\n`, ''));
-    expect(check(i, dropped).errors).toContain(message);
+    for (const [ordinal, field, paragraph] of signed) {
+      expect(i.listing.copy[field]).toBe(paragraph);
+      // The long stays three paragraphs everywhere else: no other generated file carries one of these,
+      // nor does the connector's own README.
+      expect(i.listing.copy.long).not.toContain(paragraph);
+      expect(read('README.md')).not.toContain(paragraph);
+      for (const [other, text] of files)
+        if (![readmePath, cursorPath, openaiPath].includes(other))
+          expect(text, other).not.toContain(paragraph);
+      // Dropped from the README or from OpenAI's, or moved after the long's third paragraph: each fails.
+      const message = `the ${ordinal} paragraph of ${readmePath} and of OpenAI's longDescription must be listing.json's ${field}`;
+      const dropped = readme.replace(`${paragraph}\n\n`, '');
+      expect(check(i, new Map(files).set(readmePath, dropped)).errors).toContain(message);
+      const moved = dropped.replace(`${third}\n\n`, `${third}\n\n${paragraph}\n\n`);
+      expect(check(i, new Map(files).set(readmePath, moved)).errors).toContain(message);
+      const openaiDropped = edit(files, openaiPath, (p) => {
+        p.interface.longDescription = whole.filter((other) => other !== paragraph).join('\n\n');
+      });
+      expect(check(i, openaiDropped).errors).toContain(message);
+      const missing = inputs();
+      delete missing.listing.copy[field];
+      expect(check(missing, files).errors).toContain(message);
+    }
   });
 
   it('the review cases send and receive: a private link, a group’s link and an inbox’s address; the refusals are true', () => {
