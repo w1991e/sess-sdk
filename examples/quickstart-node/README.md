@@ -62,8 +62,8 @@ unset SESS_API_KEY                             # when you are done
 You can also load `SESS_API_KEY` from your secret manager. Never pass it as an argument.
 
 The program prints the human URL **before** it starts waiting. That URL is a bearer link: anyone
-who holds it can respond, so open it yourself or deliver it privately to the intended person. Do not
-paste it into logs, tickets or chat channels.
+who holds it can respond. To try the program, open it yourself and answer. A raw link in
+diagnostic logs gives the same key to whoever can read those logs.
 
 Optional environment (not needed for the ordinary path):
 
