@@ -116,8 +116,8 @@ so I can edit it, approve it or stop."_
 
 1. `sess_request` returns a handle, revision 1 and a private `humanUrl` **immediately**. The form
    shows your message and the drafted reply in a field you can edit, with approve and stop. The
-   agent presents the link. It should start a bounded wait only when the link has visibly reached
-   you; otherwise it ends its turn and you ask it to continue after answering.
+   agent gives you the link in its reply. If your host shows that reply only after the turn ends,
+   answer first and then ask the agent to continue.
 2. `sess_response` reads, or waits up to the configured budget for, your answer to that revision.
    Once you have approved (with or without edits) or stopped, it returns `answered` with
    `verified: true` and `actorAssurance: "link_holder"`. The agent continues only on that verified
@@ -147,7 +147,7 @@ agent to continue the same Sess exchange. The agent is not woken up automaticall
 - A lost create is never retried automatically; a lost publish/complete is replayed only with
   its saved request, `If-Match` and idempotency key.
 - The Sess link is a bearer capability: anyone holding it can answer. It is not logged.
-  Do not use these tools in shared or group conversations.
+  Shared and group conversations are not supported: everyone in one can read the link.
 
 ## Errors
 
@@ -162,16 +162,16 @@ one class of the shared adapter contract:
 | `CREATE_REJECTED`          | `create_rejected`     | No Session was created; do not retry unchanged                         |
 | `PLAN_LIMIT_REACHED`       | `create_rejected`     | No Session was created: the workspace reached a limit of its plan      |
 | `CREATE_OUTCOME_UNKNOWN`   | `create_unknown`      | A Session may exist; never created again automatically                 |
-| `CREATED_NOT_SAVED`        | `created_not_saved`   | A Session was created but not saved locally; do not repeat the request |
+| `CREATED_NOT_SAVED`        | `created_not_saved`   | A Session was created but not saved; a new request makes a second one  |
 | `MUTATION_OUTCOME_UNKNOWN` | `outcome_unknown`     | Retryable: repeat the same call to replay the saved request            |
 | `MUTATION_REJECTED`        | `mutation_rejected`   | Sess rejected the saved publish/complete; the exchange is blocked      |
 | `VERIFICATION_FAILED`      | `verification_failed` | The answer failed receipt verification; the exchange is blocked        |
-| `RECOVERY_BLOCKED`         | `blocked`             | Needs explicit operator resolution                                     |
+| `RECOVERY_BLOCKED`         | `blocked`             | Blocked, or its origin or key changed; nothing is released or sent     |
 | `UNAVAILABLE`              | `unavailable`         | Retryable: Sess or receipt keys unreachable; nothing changed           |
 | `CANCELLED`                | `unavailable`         | The local wait was cancelled; nothing was cancelled in Sess            |
 | `AUTHORITY_REVOKED`        | `unavailable`         | The host revoked this invocation; see the note below                   |
 | `PROTOCOL_ERROR`           | `configuration`       | Sess returned an invalid response; not retryable, nothing changed      |
-| `RECEIPT_NEWER`            | `configuration`       | The receipt is newer than this plugin; update it. Nothing was returned |
+| `RECEIPT_NEWER`            | `configuration`       | Newer than this plugin; a newer one checks it. Nothing was returned    |
 | `CONFIGURATION`            | `configuration`       | Plugin configuration is invalid or incomplete                          |
 | `CREDENTIAL_MISSING`       | `configuration`       | The API key variable is not set in the Gateway process                 |
 | `HOST_CAPABILITY_MISSING`  | `configuration`       | The OpenClaw host lacks a required capability                          |
