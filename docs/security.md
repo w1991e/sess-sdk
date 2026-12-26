@@ -20,8 +20,8 @@ does not prove a verified real-world identity, comprehension, exact screen pixel
 successful downstream execution. Applications decide which actions require stronger
 identity and executor-side authorization.
 
-Anyone who holds `created.data.human_url` can answer. A raw link in diagnostic logs gives
-the same key to whoever can read those logs. The SDK does not follow human URLs.
+Anyone who holds `created.data.human_url` can answer. A raw link in diagnostic logs lets
+whoever can read those logs answer too. The SDK does not follow human URLs.
 The human-page origin can differ from the API origin and receipt issuer.
 
 ## Full decision-receipt verification
