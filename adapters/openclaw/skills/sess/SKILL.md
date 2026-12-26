@@ -46,6 +46,6 @@ Rules:
   `sess_request` could make a second one.
 - `RECOVERY_BLOCKED`: the plugin did not go on with that exchange.
 - An `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED` error is Sess's refusal because a receipt is
-  restricted or was deleted, and carries no answer. A restriction can be lifted; Sess refuses the
+  restricted or was deleted, and carries no answer. Only Sess can end a restriction; it refuses the
   call until then. A deletion is permanent.
 - Sess cannot wake you when an answer comes. A later turn in the same conversation can read it.

@@ -33,7 +33,7 @@ const CAUSE = {
   EVIDENCE_DELETED: 'a receipt was deleted',
 } as const;
 const UNTIL = {
-  EVIDENCE_RESTRICTED: 'A restriction can be lifted; Sess refuses this until then.',
+  EVIDENCE_RESTRICTED: 'Only Sess can end the restriction; it refuses this until then.',
   EVIDENCE_DELETED: 'The refusal is permanent.',
 } as const;
 const refusal = (status: number, code: string) =>
@@ -109,7 +109,7 @@ describe('a publish or complete Sess refuses because of a receipt', () => {
       sess.intercept = (method, path) =>
         isChange(operation, method, path) ? refusal(409, 'EVIDENCE_RESTRICTED') : undefined;
       expect(await message(change(operation))).toBe(
-        `EVIDENCE_RESTRICTED: Sess refused the ${operation}: a receipt is restricted. This attempt changed nothing. A restriction can be lifted; Sess refuses this until then. The saved request is as it was before this attempt.`,
+        `EVIDENCE_RESTRICTED: Sess refused the ${operation}: a receipt is restricted. This attempt changed nothing. Only Sess can end the restriction; it refuses this until then. The saved request is as it was before this attempt.`,
       );
       expect(await message(read())).toBe(
         'STATE_CONFLICT: A publish or complete of this exchange is pending: it is saved and not confirmed here. Only that same call can settle it. This call sent no request and returned no answer.',

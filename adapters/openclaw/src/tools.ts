@@ -133,7 +133,7 @@ const EVIDENCE_CAUSE: Readonly<Record<EvidenceCode, string>> = {
   EVIDENCE_DELETED: 'a receipt was deleted',
 };
 const EVIDENCE_UNTIL: Readonly<Record<EvidenceCode, string>> = {
-  EVIDENCE_RESTRICTED: 'A restriction can be lifted; Sess refuses this until then.',
+  EVIDENCE_RESTRICTED: 'Only Sess can end the restriction; it refuses this until then.',
   EVIDENCE_DELETED: 'The refusal is permanent.',
 };
 /** The conflict of any other call while a publish or complete is saved and not confirmed. */
