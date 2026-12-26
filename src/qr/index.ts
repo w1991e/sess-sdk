@@ -148,8 +148,8 @@ function pngOf(m: QrMatrix): Uint8Array {
  * - `png`: PNG bytes, 8 pixels per module.
  * - `terminal`: text with Unicode half blocks, for an interactive terminal (see {@link printQr}).
  *
- * The drawing is the link itself in another encoding: keep it wherever the link may be, and never
- * in logs, analytics or a URL.
+ * The drawing is the link itself in another encoding: anyone who scans it can answer, and in
+ * diagnostic logs it lets whoever can read those logs answer too.
  */
 export function qr(url: string, options: QrSvgOptions | QrTerminalOptions): string;
 export function qr(url: string, options: QrPngOptions): Uint8Array;

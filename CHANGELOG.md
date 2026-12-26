@@ -2,9 +2,9 @@
 
 ## 0.12.2 — unreleased
 
-- The README and the comments on a link's fields say what the link permits: anyone who holds it can
-  answer, and a raw link in diagnostic logs lets whoever can read those logs answer too. They
-  no longer say where to send it.
+- The README and the SDK's own comments say what the link permits: anyone who holds it can answer,
+  and a raw link in diagnostic logs lets whoever can read those logs answer too. They no longer say
+  where to send it.
 - Six error messages that `waitLink`, `answer` and `startLink` can give after a read of the link no
   longer end "Nothing was sent.", which could be read as saying that Sess was never asked; the read
   itself is a request. A wait that ended (`WAIT_TIMEOUT`) or was aborted now ends "This wait sent no

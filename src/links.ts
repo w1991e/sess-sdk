@@ -125,7 +125,7 @@ export interface LinkAnswerAcknowledgment {
   /**
    * Only at a public link, where the answer is the start: the private link of the exchange it
    * started, on the same origin. Every later read, wait and Keep happens there, never at the public
-   * link. It is a secret: store it as privately as the grant. An exact resend returns the same one.
+   * link. Whoever holds it can read and answer there. An exact resend returns the same one.
    */
   link?: string;
   /**

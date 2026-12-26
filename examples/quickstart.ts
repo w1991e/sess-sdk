@@ -32,11 +32,11 @@ export const invoiceInteraction = {
 /** A minimal in-process example. Use multi-round.ts for checkpointed continuation. */
 export async function reviewInvoice(
   sess: Sess,
-  deliverPrivately: (humanUrl: string) => Promise<void>,
+  deliver: (humanUrl: string) => Promise<void>,
   expectedWorkspaceId?: string,
 ): Promise<number> {
   const created = await sess.sessions.create({ interaction: invoiceInteraction });
-  await deliverPrivately(created.data.human_url);
+  await deliver(created.data.human_url);
   const answer = await sess.sessions.waitForResponse(created.data.id, { revision: created.data.revision });
   const verified = await sess.receipts.verifyResponse({
     sessionId: created.data.id,

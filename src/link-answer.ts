@@ -98,10 +98,10 @@ export interface AnswerResult {
   /**
    * Only for a public link (an Ask's link or an inbox's address), where the answer started your own
    * exchange: that exchange's private link, when this call sent or resent the answer. Read, wait and
-   * answer later questions there, never at the public link. It is a secret: keep it as privately as
-   * the grant file. The grant file does not hold it; another call with the same answer gets it again
-   * by an exact resend, never a second start. Sess answers that resend with the same private link
-   * until the exchange is revoked or purged.
+   * answer later questions there, never at the public link. Whoever holds it can read and answer
+   * there. The grant file does not hold it; another call with the same answer gets it again by an
+   * exact resend, never a second start. Sess answers that resend with the same private link until
+   * the exchange is revoked or purged.
    */
   link?: string;
   /**

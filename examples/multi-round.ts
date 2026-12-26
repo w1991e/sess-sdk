@@ -265,7 +265,7 @@ export function assertCurrentStep(state: Checkpoint, answer: WaitResult): void {
 export async function runMultiRound(
   sess: Sess,
   store: CheckpointStore,
-  deliverPrivately: (url: string) => Promise<void>,
+  deliver: (url: string) => Promise<void>,
   expectedWorkspaceId?: string,
   credentialScope?: string,
 ): Promise<void> {
@@ -287,7 +287,7 @@ export async function runMultiRound(
       revision: created.data.revision,
     };
     await store.save(structuredClone(state));
-    await deliverPrivately(created.data.human_url);
+    await deliver(created.data.human_url);
   }
   if (state.phase === 'creating' || !state.sessionId)
     throw new Error('Unresolved creation intent. Do not automatically create again.');
@@ -373,7 +373,7 @@ export async function runMultiRound(
       }
       await store.save(structuredClone(state));
       if (state.phase === 'completed')
-        return runMultiRound(sess, store, deliverPrivately, expectedWorkspaceId, credentialScope);
+        return runMultiRound(sess, store, deliver, expectedWorkspaceId, credentialScope);
     }
     const answer = await sess.sessions.waitForResponse(sessionId, { revision: state.revision });
     assertCurrentStep(state, answer);

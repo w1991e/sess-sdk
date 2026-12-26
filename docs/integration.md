@@ -90,8 +90,8 @@ The handle is an in-memory convenience, not durable state. Its completion identi
 Idempotency-Key) is kept only in the process, and nothing survives a restart. Business workflow,
 checkpoints and side effects stay in your application. To make a question recoverable:
 
-- persist `sessionId` and `revision` as soon as `ask()` resolves (and the link only if you must
-  deliver it again; it is a bearer capability, so protect it like a credential);
+- persist `sessionId` and `revision` as soon as `ask()` resolves (the link is needed again only
+  to deliver it again; it is a bearer capability: anyone who holds it can answer);
 - after a restart, call `sessions.waitForResponse(sessionId, { revision })`, then
   `receipts.verifyResponse`, then check your own expected step and the current Session
   (`status === "responded"` at that revision, retaining that event) as described above;
