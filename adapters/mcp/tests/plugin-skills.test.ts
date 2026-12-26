@@ -121,7 +121,9 @@ const SIGNED = {
   // Changed again (proposed): its description is for a link the agent was given or asked about, on
   // standing instructions too; no route is forbidden outright, and a refusal gives no authority for
   // another (was 6b255b91dfb90beb…, then be48c7d3979d28ee…); rule 4 says what the signed file records.
-  'answer-a-link': '855b2c1df82278646598f0eeee2867836ec52f96870e571a38d7d3f4d37a3575',
+  // Changed again (proposed): step 5 has the public guide's sentences for pending ("not here", with no
+  // "yet") and too_large, which it had no line for (was 855b2c1df8227864…).
+  'answer-a-link': '4dd695b284671a3743629f446dd89c34d11a35737e0a6e0f55bf2154a5961dda',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat

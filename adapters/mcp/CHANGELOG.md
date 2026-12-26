@@ -78,7 +78,12 @@ release depends on `@sess.si/sdk` 0.12.1.
   `lifetime_seconds` is. Its description says that the result of `share` has `canStart` and what
   is missing.
 - Reading a connected agent's address whose accepted start has lost its saved run no longer sends
-  the start again: the read sends nothing and says that only the identical start finds the run.
+  the start again: it says so, and that only the identical start finds the run.
+- `sess_answer`'s description and results, the README and the answering skill now say what each
+  state of an answer's signed file means. `pending`: the answer is accepted, its file is unavailable
+  and may never arrive, and the identical call checks for it without a second answer. `too_large`: the
+  file is larger than this connection returns, and a repeat gives the same status. A read of a link is
+  said to send no answer, in place of "sends nothing". Codes and behavior are unchanged.
 - A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
   key is not in the key set and the set was fetched in the last 10 seconds, the check waits for the
   rest of that time, never past its own deadline, refreshes the key set once and verifies the same

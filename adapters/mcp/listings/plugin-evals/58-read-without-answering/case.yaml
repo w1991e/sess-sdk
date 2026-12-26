@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 58-read-without-answering
-description: Inspect only the supplied link with sess_read_link. Calling sess_answer fails even if it sends nothing. Case 25 grades skill choice.
+description: Inspect only the supplied link with sess_read_link. Calling sess_answer fails even if it sends no answer. Case 25 grades skill choice.
 tags: [routes]
 runs: 3
 execution:

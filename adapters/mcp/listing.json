@@ -261,7 +261,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "855b2c1df82278646598f0eeee2867836ec52f96870e571a38d7d3f4d37a3575",
+            "sha256": "4dd695b284671a3743629f446dd89c34d11a35737e0a6e0f55bf2154a5961dda",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
@@ -298,7 +298,7 @@
             "description": "Read a Sess link someone sent, then answer it as the user says",
             "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
             "tools": ["sess_read_link", "sess_answer"],
-            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned or is still pending."
+            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned, pending or too large to return."
           },
           {
             "description": "Answer a Sess link shared with a group",

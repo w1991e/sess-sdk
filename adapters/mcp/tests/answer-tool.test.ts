@@ -418,7 +418,12 @@ describe('sess_answer words and wiring', () => {
       'This is not a Sess link this server can answer. Nothing was sent.',
     );
     expect(words.acceptedSummary('approve', 2, 'pending')).toBe(
-      'Sess accepted the answer "approve" to revision 2. Its signed file is not here yet: repeat the identical call on this connection to fetch it.',
+      'Sess accepted the answer "approve" to revision 2. Its signed file is unavailable and may never arrive. An identical repeat on this connection checks for it without a second answer.',
+    );
+    // Changed expectation (proposed): the pending line promises no file, and the description names
+    // the fourth place a file can be, too_large.
+    expect(ANSWER_DESCRIPTION).toContain(
+      'whether its signed file was saved, returned, pending or too large to return (too_large).',
     );
     // Whether Sess accepted it and where its signed file is, and nothing on who may hold the file.
     expect(words.acceptedSummary('approve', 2, 'returned')).toBe(

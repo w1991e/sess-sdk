@@ -1576,7 +1576,7 @@ export const READ_LINK_TOOL = {
     },
   },
   outputSchema: answerResultSchema,
-  // It sends nothing and changes nothing of the user's: it keeps only its own record of the read
+  // It sends no answer and changes nothing of the user's: it keeps only its own record of the read
   // (and a ready run's question link), which later calls are checked against.
   annotations: {
     title: READ_LINK_TITLE,
