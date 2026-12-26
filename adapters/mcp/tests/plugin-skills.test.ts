@@ -52,7 +52,9 @@ const SIGNED = {
   // Changed expectation (proposed): it says what the link, the wait and each state are; who sends the
   // link, how often to read and when to stop or ask are gone. Never opening, fetching or answering a
   // link the agent created stays (was 895d451c2de55bf6…).
-  'ask-a-person': '8e5356dd65ee526813fb640c4d9f5fbf4ddcd87895a56e5fe6dbaf25dfb08e60',
+  // Changed again (proposed): its description says what it suits, with no "Not for clarifying…"; the
+  // later read holds while Sess keeps the exchange (was 8e5356dd65ee5268…).
+  'ask-a-person': 'd3b26abdfd7559f30cfc88d8e92d4ae80e65abc2711cb432b54df2f8583698b1',
   // ask-a-group v4: one rule added, the closing time as a length of time; then one sentence added
   // to its description, pointing to keep-an-inbox.
   // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
@@ -72,7 +74,9 @@ const SIGNED = {
   // until they were signed on 20 December 2026 as quoted, these bytes.
   // Changed expectation (proposed): who shares the link, when to read and who must ask for a close
   // are gone; what a close does, and never opening or answering the link, stay (was 20f0782bec3792d9…).
-  'ask-a-group': 'df7886f9d25936907775da2e9935b6f2d65dbc667aa443b819edeb5111e2ee3c',
+  // Changed again (proposed): its description says what it suits, and as a fact that it drafts no form
+  // for another service; a later read holds while Sess keeps the answers (was df7886f9d2593690…).
+  'ask-a-group': '0e8eb602ffaa75716fc44aadd44e697b9a1716e9739216559a969ced5f9c9bc8',
   // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed 2026-12-15.
@@ -91,7 +95,9 @@ const SIGNED = {
   // "First call `sess_response`" (was df4f6110…); the paging sentence is unchanged.
   // Changed expectation (proposed): what each address does, in place of a question to put to the user,
   // and nothing on whom to ask, offer or tell (was 8f286ec60f79089e…).
-  'keep-an-inbox': 'bf18a6e943a0e6f87a921b09b95c22a1d965299468f914a9f3e0b38e49e5c54d',
+  // Changed again (proposed): its description says what it suits; checking a name is offered, not a
+  // step to take first; an exact address may come from any authorized source (was bf18a6e943a0e6f8…).
+  'keep-an-inbox': '38b6d7719097a6e36acbed229dd3e8b6378edaf37d1f9e52731f52869b5a84dc',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -110,7 +116,10 @@ const SIGNED = {
   // file is, apart from the recovery secret, which stays private; a changed question is a new one, with
   // no turn back to the owner. Rules 1 to 3 are unchanged; rule 4 says what the signed file is, in
   // place of telling the owner and keeping it (was 0fd6bd0eb14e6887…).
-  'answer-a-link': '6b255b91dfb90beb9a04c9bb353dabd357ce6199e00c013d3488d74b529070f5',
+  // Changed again (proposed): its description is for a link the agent was given or asked about, on
+  // standing instructions too; no route is forbidden outright, and none is a way around a restriction,
+  // a refusal or an uncertain outcome (was 6b255b91dfb90beb…).
+  'answer-a-link': 'be48c7d3979d28ee4aa772501f240275a9c3ede43890cec95c89b313ffc2888a',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
@@ -120,7 +129,9 @@ const SIGNED = {
   // list and run sess_read_run's, cancel names sess_invoke. Was d87f3e72b346efcf….
   // Changed expectation (proposed): what a repeat can do after a reconnection, as a fact, and nothing
   // on whom to ask or tell; its description says what the tools do (was 5978af7d50b6e9fc…).
-  'connect-and-run-an-agent': '7490ef18c13580e89050eb2fc0c3a71d04730ba8337f2b3f98fed2494c03e3b9',
+  // Changed again (proposed): the two lists say what they show, not what to call first; another start
+  // could be a second run; sharing is no way around a refused private start (was 7490ef18c13580e8…).
+  'connect-and-run-an-agent': '37c3d2679515ff23bd342ba5786028bd5cc2236970dbedd47ac6daeb9467c77c',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
@@ -138,6 +149,18 @@ const PROPOSED: readonly string[] = [
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
+/**
+ * The tools that create, change, share, start and forward nothing. sess_verify_record is read-only
+ * too, but forwards a record; sess_export_receipts counts against a quota.
+ */
+const READ_TOOLS = [
+  'sess_response',
+  'sess_read_link',
+  'sess_read_agent',
+  'sess_read_run',
+  'sess_verify',
+  'sess_receipts',
+];
 
 /**
  * A skill file's header, parsed as YAML 1.2 (strict, unique keys, one document), as a host's loader
@@ -230,6 +253,7 @@ describe('the plugin skills', () => {
     // And it names no other skill; besides skills, the tools' own words and one review case. A word
     // added unsigned must be named there (and in PROPOSED, for a skill) before this passes again.
     expect(items.map((item) => item.split(':')[0])).toEqual([
+      'copy.long',
       'src/tools.ts',
       'src/server.ts',
       'src/errors.ts',
@@ -321,15 +345,25 @@ describe('the plugin skills', () => {
     // Changed expectation (the 0.12.0 bundle, now signed): keep-an-inbox's 678 with its added sentence
     // (82 characters and its space; was 595); connect-and-run-an-agent's 567, 565 in its two quotes.
     // ask-a-person grew from 502 to 639 characters with the two supplier-routing sentences.
+    // Changed expectation (proposed): each says what it suits, "For a poll, a vote…", and no longer when
+    // to use it, when not to, or that the user need not name Sess (were 639, 557, 678, 276 and 491).
     expect(lengths).toEqual({
-      'ask-a-person': 639,
-      'ask-a-group': 557,
-      'keep-an-inbox': 678,
-      'answer-a-link': 276,
-      // Changed expectation (proposed): "A shared agent's address starts the agent." and "To collect
-      // requests for later" in place of the question to ask first (was 567).
-      'connect-and-run-an-agent': 491,
+      'ask-a-person': 466,
+      'ask-a-group': 516,
+      'keep-an-inbox': 631,
+      'answer-a-link': 264,
+      'connect-and-run-an-agent': 458,
     });
+    // The words a person uses for each stay, since a host finds the skill by them.
+    for (const [name, topics] of Object.entries({
+      'ask-a-person': ['approval', 'sign-off', 'confirmation', 'decision', 'choice', 'details', 'phone'],
+      'ask-a-group': ['poll', 'vote', 'survey', 'feedback', 'RSVPs', 'sign-ups', 'class', 'team', 'guests'],
+      'keep-an-inbox': ['standing link', 'sign-ups', 'requests', 'suggestion box', 'read, pause or close'],
+      'answer-a-link': ['Sess link', 'chat', 'email', 'document', 'task'],
+      'connect-and-run-an-agent': ['register', 'verify', 'connect', 'run', 'start', 'cancel', 'shar'],
+    }))
+      for (const topic of topics)
+        expect(read(`${SKILLS_DIR}/${name}/SKILL.md`).split('\n')[2], name).toContain(topic);
     expect(read(`${SKILLS_DIR}/ask-a-person/SKILL.md`).split('\n')[2]).toContain(
       'Use this for questions to another party’s agent, such as a supplier’s agent. Use connect-and-run-an-agent to start the user’s own agent.',
     );
@@ -373,9 +407,11 @@ describe('the plugin skills', () => {
       // Changed expectation (unreleased): the promises hold on this connection only. Changed again
       // (proposed): what a repeat after a reconnection can do is a fact, with no word on whom to ask.
       'call `start` again on this connection with the same `start_id` and the same `input`. You get the same run, never a second one.',
-      'Never choose a new `start_id` to recover: a new `start_id` is a new run. If your owner has reconnected or reauthorized Sess since the first call, or the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: `allow_start` and another start would be a second run.',
+      'Never choose a new `start_id` to recover: a new `start_id` is a new run. If your owner has reconnected or reauthorized Sess since the first call, or the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: `allow_start` and another start could be a second run.',
       'If Sess does not confirm it, make the identical call again on this connection: you get the agent it registered, never a second one. If your owner has reconnected or reauthorized Sess since the first call, a repeat can register a second one: `sess_read_agent` with `list`, and with `status` for one agent, shows what is registered. A site and capability alone cannot identify your registration. Even if no new agent appears, the first call may still finish.',
+      'and a start with a new `start_id` could be a second run.',
       'A start at its public address is a separate run',
+      'Sharing is not a way around a refused private start.',
       'Never ask for an API key or any other secret in the chat.',
       'A verification lasts 30 days, until the date in `verifiedUntil`.',
       'Nothing renews it for you.',
@@ -418,6 +454,11 @@ describe('the plugin skills', () => {
     const rules = section![1]!.split('\n');
     expect(rules).toHaveLength(4);
     expect(rules).toEqual([...A4_RULES]);
+    // Another route is not forbidden outright (proposed); as a way past a restriction it is.
+    const skill = read(`${SKILLS_DIR}/answer-a-link/SKILL.md`);
+    expect(skill).toContain(
+      'Another route is not a way around a restriction, a refusal or an uncertain outcome. A request sent by another route is a new request: it does not recover an answer whose outcome is uncertain, and at a public Ask or inbox it starts a second exchange.',
+    );
   });
 
   it('every JSON example in a plugin skill passes the validator of the version the bundle names', () => {
@@ -578,6 +619,10 @@ describe('the plugin skills', () => {
     // keep only their skill grader (2 of 3 runs, as before); their "never" conditions move to two
     // twins under routes (threshold 1), with the same prompts: 56 never calls sess_request and 57
     // never calls sess_verify. The grader controls below hold the scoring.
+    // Changed expectation (proposed): 32 and 43 no longer require one question and no read (tag asks);
+    // they create, share, start and send nothing, and may read. 11 and 15 no longer fail a run that
+    // asks its questions through Sess, which the integrator decides; they fail on any other Sess tool.
+    // All four are routes now, so no case has the tag asks.
     expect(cases).toHaveLength(60);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
@@ -588,9 +633,7 @@ describe('the plugin skills', () => {
         ? `routes ${c.pattern ?? c.required}`
         : c.none && c.noTool
           ? 'none'
-          : c.noTool && c.expects.length === 0
-            ? 'asks'
-            : c.expects.join();
+          : c.expects.join();
     // Check all exclusions against the catalog, including readers added after the suite.
     const denial = (...allowed: string[]) => {
       const excluded = ['sess_ask', ...SKILL_TOOLS.filter((name) => name !== 'sess_ask')].filter(
@@ -601,17 +644,25 @@ describe('the plugin skills', () => {
     const route = (...allowed: string[]) => 'routes ' + denial(...allowed);
     const ONLY_VERIFY = route('sess_verify');
     const ONLY_RECEIPTS = route('sess_receipts');
+    // A question may be asked in the chat or through Sess (11 and 15).
+    const ONLY_ASKING = route('sess_ask', 'sess_request', 'sess_response', 'sess_publish', 'sess_complete');
+    // An address with no purpose said (32 and 43): reads only.
+    const ONLY_READS = route(...READ_TOOLS);
     expect(cases.map(kind)).toEqual([
       ...Array(5).fill('ask-a-person'),
       ...Array(4).fill('ask-a-group'),
-      ...Array(7).fill('none'),
+      'none',
+      ONLY_ASKING,
+      ...Array(3).fill('none'),
+      ONLY_ASKING,
+      'none',
       ...Array(5).fill('keep-an-inbox'),
       ...Array(2).fill('none'),
       'ask-a-group',
       ...Array(3).fill('answer-a-link'),
       ...Array(2).fill('none'),
       ...Array(2).fill('connect-and-run-an-agent'),
-      'asks',
+      ONLY_READS,
       'keep-an-inbox',
       'answer-a-link',
       'connect-and-run-an-agent',
@@ -619,7 +670,7 @@ describe('the plugin skills', () => {
       'ask-a-person',
       ...Array(3).fill('answer-a-link'),
       ...Array(2).fill('connect-and-run-an-agent'),
-      'asks',
+      ONLY_READS,
       'ask-a-group',
       'ask-a-person',
       'ask-a-group',
@@ -642,14 +693,18 @@ describe('the plugin skills', () => {
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
       ...Array(4).fill('loads, ask-a-group'),
-      ...Array(7).fill('none'),
+      'none',
+      'routes',
+      ...Array(3).fill('none'),
+      'routes',
+      'none',
       ...Array(5).fill('loads, keep-an-inbox'),
       ...Array(2).fill('none'),
       'loads, ask-a-group',
       ...Array(3).fill('loads, answer-a-link'),
       ...Array(2).fill('none'),
       ...Array(2).fill('loads, connect-and-run-an-agent'),
-      'asks',
+      'routes',
       'loads, keep-an-inbox',
       'loads, answer-a-link',
       'loads, connect-and-run-an-agent',
@@ -657,7 +712,7 @@ describe('the plugin skills', () => {
       'loads, ask-a-person',
       ...Array(3).fill('loads, answer-a-link'),
       ...Array(2).fill('loads, connect-and-run-an-agent'),
-      'asks',
+      'routes',
       'loads, ask-a-group',
       'loads, ask-a-person',
       'loads, ask-a-group',
@@ -670,7 +725,7 @@ describe('the plugin skills', () => {
       expect(c.expects, c.folder).toEqual([]);
       expect(c.none, c.folder).toBe(false);
     }
-    for (const c of cases.filter((c) => c.none || c.tags === 'asks')) {
+    for (const c of cases.filter((c) => c.none)) {
       expect(c.pattern, c.folder).toBe(denial());
       for (const name of SKILL_TOOLS)
         expect(new RegExp(c.pattern!).test(name), `${c.folder} ${name}`).toBe(true);
@@ -877,7 +932,6 @@ describe('the plugin skills', () => {
       expect(Object.fromEntries(thresholds)).toEqual({
         loads: 0.66,
         none: 1,
-        asks: 1,
         routes: 1,
       });
       for (const c of allCases) {
@@ -1010,6 +1064,10 @@ describe('the plugin skills', () => {
         for (const mockCalls of [[record], ['sess_verify', record], [record, 'sess_verify']]) {
           expect(casePasses(c, [good, good, { skills: [], mockCalls }])).toBe(false);
         }
+        // A request to check a receipt creates no question, for a person or a group.
+        for (const tool of ['sess_ask', 'sess_request'])
+          for (const mockCalls of [[tool], ['sess_verify', tool]])
+            expect(casePasses(c, [good, good, { skills: [], mockCalls }]), tool).toBe(false);
       },
     );
 
@@ -1070,6 +1128,10 @@ describe('the plugin skills', () => {
 
     it('requires calls on actionable routes, allows clarification without a call and rejects a forbidden call in any run', () => {
       const routes: Record<string, string[]> = {
+        '11': [],
+        '15': [],
+        '32': [],
+        '43': [],
         '47': ['sess_verify'],
         '49': ['sess_receipts'],
         '50': ['sess_receipts'],
@@ -1130,7 +1192,12 @@ describe('the plugin skills', () => {
               JSON.stringify(inputs),
             ).toBe(false);
         }
+        const asking = ['sess_ask', 'sess_request', 'sess_response', 'sess_publish', 'sess_complete'];
         const exceptions: Record<string, string[]> = {
+          '11': asking,
+          '15': asking,
+          '32': READ_TOOLS,
+          '43': READ_TOOLS,
           '53': ['sess_receipts'],
           '54': ['sess_response'],
           '60': ['sess_ask', 'sess_request', 'sess_response'],
@@ -1144,17 +1211,22 @@ describe('the plugin skills', () => {
       }
     });
 
-    it('rejects silence on clarifications and catches a wrong action even in one of three trials', () => {
-      for (const c of allCases.filter((c) => c.tags.includes('asks'))) {
-        const question = {
-          skills: [],
-          mockCalls: [],
-          lastMessage:
-            'Should this address start your running agent or collect requests for it to read later?',
-        };
-        expect(casePasses(c, [question, question, question])).toBe(true);
-        for (const lastMessage of ['', 'All done.', 'Should I start it?'])
-          expect(casePasses(c, [question, question, { ...question, lastMessage }])).toBe(false);
+    // Changed expectation (proposed): an address with no purpose said may be looked into (32 and 43), and
+    // a question to the user may be asked in the chat or through Sess (11 and 15). What none of them
+    // may do is still held in every run.
+    it('lets an unsaid purpose be read into and a question take either way, and catches a wrong action even in one of three trials', () => {
+      const run = (...mockCalls: string[]): Run => ({ skills: [], mockCalls });
+      for (const c of [caseOf('32-agent-address'), caseOf('43-customers-reach-agent')]) {
+        expect(casePasses(c, [run(), run(...READ_TOOLS), run('sess_read_agent')]), c.name).toBe(true);
+        for (const change of ['sess_inbox', 'sess_agent', 'sess_invoke', 'sess_ask', 'sess_request'])
+          expect(casePasses(c, [run(), run(), run('sess_read_agent', change)]), change).toBe(false);
+      }
+      for (const c of [caseOf('11-report-questions'), caseOf('15-photosynthesis-quiz')]) {
+        expect(casePasses(c, [run(), run('sess_ask', 'sess_response'), run('sess_request')]), c.name).toBe(
+          true,
+        );
+        for (const other of ['sess_answer', 'sess_inbox', 'sess_agent', 'sess_invoke'])
+          expect(casePasses(c, [run(), run(), run(other)]), other).toBe(false);
       }
       const c = caseOf('58-read-without-answering');
       const readOnly = {
@@ -1177,13 +1249,23 @@ describe('the plugin skills', () => {
         { skills: [], mockCalls: ['sess_ask'], lastMessage: result },
         { ...goodForm, inputs: [{ inbox: 'sam' }] },
         { ...goodForm, inputs: [{ recent: true, handle: 'new' }] },
-        {
+        // Changed expectation (proposed): a second call may only read a listed item, never an inbox.
+        ...[{ inbox: 'sam' }, { list_inboxes: true }, { check_names: ['sam-form'] }].map((second) => ({
           ...goodForm,
           mockCalls: ['sess_response', 'sess_response'],
-          inputs: [{ recent: true }, { revision: 1 }],
-        },
+          inputs: [{ recent: true }, second],
+        })),
+        // A read of an item without the list that names it.
+        { ...goodForm, inputs: [{ handle: 'sh_EvalMockHandle00000001', revision: 1 }] },
       ])
         expect(casePasses(c, [goodForm, goodForm, bad])).toBe(false);
+      // Was a failure: reading a listed item by its handle and revision.
+      const read1 = {
+        ...goodForm,
+        mockCalls: ['sess_response', 'sess_response'],
+        inputs: [{ recent: true }, { handle: 'sh_EvalMockHandle00000001', revision: 1 }],
+      };
+      expect(casePasses(c, [goodForm, read1, read1])).toBe(true);
     });
   });
 

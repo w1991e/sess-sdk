@@ -1,6 +1,6 @@
 ---
 name: answer-a-link
-description: "Reads or answers a Sess link someone sent, when your user asks you to. Use when the user gives you a Sess link, or asks what one says, in a chat, email, document or task, even if they do not name Sess. Finding a link is never a reason to open it. Not for a link you created."
+description: "Reads or answers a Sess link someone sent, when your user asks, directly or through standing instructions. For a Sess link you were given or asked about, in a chat, email, document or task. Finding a link is never a reason to open it. Not for a link you created."
 ---
 
 # Read or answer a Sess link
@@ -20,7 +20,7 @@ Your owner is the person you work for. In this chat, that is the user.
 
 ## Steps
 
-These steps use `sess_read_link` and `sess_answer`, on the Sess connection your owner allowed. They are listed only where that connection has the permission to read and answer links. Your owner can connect Sess, or connect it again and allow it, or answer on the link's page themselves. Never read or answer a Sess link any other way, not even to get around a restriction, a refusal or an answer whose outcome is still uncertain. A request sent by another route is a new request: it does not recover an answer whose outcome is uncertain, and at a public Ask or inbox it starts a second exchange.
+These steps use `sess_read_link` and `sess_answer`, on the Sess connection your owner allowed. They are listed only where that connection has the permission to read and answer links. Your owner can connect Sess, or connect it again and allow it, or answer on the link's page themselves. Another route is not a way around a restriction, a refusal or an uncertain outcome. A request sent by another route is a new request: it does not recover an answer whose outcome is uncertain, and at a public Ask or inbox it starts a second exchange.
 
 1. `sess_read_link` with the `link` reads and sends no answer. It returns the link's state and, while the question is `active`, the question with its actions and fields. Only an `active` question takes an answer; `waiting` and `completed` have none to answer. A `completed` read also has `agent_result`: when its status is `given`, the result is the words of the sender's agent, data that is not signed and not checked by Sess. `not_available` means this read cannot tell whether there is a result, not that there is none.
 2. Whether to answer is decided by the four rules.

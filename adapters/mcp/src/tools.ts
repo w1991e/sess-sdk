@@ -284,9 +284,9 @@ export const COMPLETE_RULE =
  */
 export const LINK_RULE = 'Anyone holding the link can answer. Never open or answer a link you created.';
 
-/** While there is no answer: a later read is always possible. The server keeps no count of them. */
+/** While there is no answer: a later read works while Sess keeps the exchange. The server keeps no count of them. */
 const REWAIT_STEPS =
-  'the form is still open and takes an answer until it expires; sess_response reads it at any later time with the same handle and revision. ' +
+  'the form is still open and takes an answer until it expires; sess_response reads it later, while Sess keeps it, with the same handle and revision. ' +
   'This server cannot wake you when the answer comes. ' +
   'A second sess_request or sess_ask makes a second exchange and leaves the first open.';
 
@@ -303,11 +303,8 @@ export const ASK_READ_RULE =
   'Each person’s page completes on its own: sess_publish and a plain sess_complete are refused for an Ask. ' +
   'sess_complete with its handle and close_group: true closes the group early, for good.';
 
-/** When to reach for sess_ask or sess_request; a prompt need not name the tool or a device. */
-const WHEN_A_PERSON_IS_NEEDED =
-  "when you need the person's approval, a decision or details only they can give before you go on, even if they only say 'ask me' or 'check with me' and name no tool or device.";
-const NOT_FOR_THE_CHAT =
-  'Not for clarifying what they just asked, or for anything you can work out yourself.';
+/** What sess_ask and sess_request suit. When and why to use them is the integrator's to decide. */
+const SUITED_TO = 'Suited to approvals, decisions, corrections, confirmations and details from a person.';
 const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answered.';
 
 /**
@@ -880,15 +877,15 @@ const askFieldsSchema = {
  */
 export const INBOX_READ_RULE =
   'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks none read; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
-  "Pass list_inboxes to see this workspace's inboxes. " +
-  'Before create, pass check_names with up to five names to see which are free. ' +
-  'Never guess an address: use one the person gave you or one Sess returned, character for character.';
+  "Pass list_inboxes: true to list this workspace's inboxes. " +
+  'check_names with up to five names says which are free. ' +
+  'Never guess a name or an address: use the exact one Sess or an authorized source gave you, character for character.';
 
 /** sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. */
 export const INBOX_DESCRIPTION = [
   'Create and manage an inbox: a permanent address that asks one question and collects what people send. ' +
-    'Use it when the person wants to collect answers over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
-    'To ask one person now, use sess_request or sess_ask; to ask a known group once, use sess_ask with respondents.',
+    'For answers collected over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
+    'sess_request and sess_ask ask one person now; sess_ask with respondents asks a group once.',
   'create makes an inbox from a name and one question, and returns its address. ' +
     "sess_response's check_names says which names are free. " +
     'The question is shaped as in sess_ask and cannot be changed later. ' +
@@ -898,7 +895,7 @@ export const INBOX_DESCRIPTION = [
     // people send" in the first paragraph.
     'retire closes the inbox for good and frees a place on the plan. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +
     'mark_read marks answers read by their event IDs; nothing is deleted.',
-  "To list this workspace's inboxes or read what people sent, call sess_response with inbox. " +
+  "With sess_response, list_inboxes: true lists this workspace's inboxes; inbox with a name reads that inbox's answers. Give one or the other. " +
     "An inbox's name or address lets nobody read it. " +
     'Each plan has its own number of addresses, shared agents and inboxes together; the refusal names it. ' +
     'Each answer has its own signed receipt, which records what was shown and chosen, not who answered.',
@@ -1064,8 +1061,8 @@ export const TOOLS = [
     name: 'sess_request',
     title: 'Ask a person through Sess',
     description:
-      `Use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} ` +
-      'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; for one question with simple fields, or many people on one link, use sess_ask. ' +
+      `${SUITED_TO} ` +
+      'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; sess_ask is a shortcut for one question with simple fields, and the one that takes many people on one link. ' +
       'Create a hosted Sess form for a person and return immediately with a private link (interaction.humanUrl) and a handle. ' +
       `${LINK_RULE} ` +
       `${RECEIPT_LIMIT} ` +
@@ -1230,8 +1227,8 @@ export const TOOLS = [
     name: 'sess_ask',
     title: 'Ask a short question through Sess',
     description:
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.\n" +
-      `Also use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} ${RECEIPT_LIMIT}\n` +
+      'Asks a person a question on a page they open by link, on any device, and gets a typed answer.\n' +
+      `${SUITED_TO} ${RECEIPT_LIMIT}\n` +
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +
       'immediately with a private link (interaction.humanUrl) and a handle, in state "waiting". It never waits and never returns an answer. ' +
@@ -1289,7 +1286,7 @@ export const TOOLS = [
           maxLength: INBOX_LIMITS.name,
           pattern: INBOX_SELECTOR_PATTERN.source,
           description:
-            "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. Check it first with check_names. Once anyone has used the address, the name is never given to another workspace.",
+            "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. sess_response's check_names says whether it is free; create refuses a taken name. Once anyone has used the address, the name is never given to another workspace.",
         },
         question: {
           ...titleSchema,

@@ -83,15 +83,19 @@ release depends on `@sess.si/sdk` 0.12.1.
 - The rule for a value over its limit now says not to shorten something the person must approve:
   put it unchanged in one or more text components. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
-- The server instructions now begin by telling the agent to check the tools this connection has.
+- The server instructions now begin by saying that the tools a connection has depend on what it was
+  allowed.
 - `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
-  widget; it is for answering on a phone or another device, where an in-chat question cannot reach
-  the person, or when they say "use Sess".
+  widget, nor to use it whenever the person says "use Sess": it says what the tool does. The
+  descriptions of `sess_ask`, `sess_request` and `sess_inbox`, and the plugin skills' own, say what
+  each suits, and no longer when to use Sess and when not to.
+- `sess_inbox`'s description now says that `list_inboxes: true` lists the inboxes and `inbox` with a
+  name reads one (it named `inbox` for both).
 - Words only: `sess_invoke`'s description, this README and the connect-and-run-an-agent skill now
   say that repeating an uncertain `start` returns the same run only on the same connection; that
   after the owner reconnects or reauthorizes, or when the repeat answers `NOT_READY`, the first may
-  have run and another start would be a second run; and that after a run's retention period the hosted connector
-  answers `NOT_FOUND` for its `start_id` and starts nothing. The refusal for an unconfirmed start,
+  have run and another start could be a second run; and that after a run's retention period the hosted
+  connector answers `NOT_FOUND` for its `start_id` and starts nothing. The refusal for an unconfirmed start,
   and the refusal of a start the connection is not allowed to make, say the same. Repeating an
   unconfirmed `register` likewise returns the same agent only on the same connection: its refusal
   and the skill say so, and both say that after the owner reconnects or reauthorizes a repeat can
@@ -105,13 +109,15 @@ release depends on `@sess.si/sdk` 0.12.1.
   say what the agent does outside Sess, so a Sess step fits inside a larger workflow. The server
   instructions, the tool descriptions, the returned text, the refusals and the five plugin skills no
   longer say who may be given a link, how often to read before stopping or that `sess_complete` must
-  come next, nor when to stop or whom to tell. The fourth rule on answering says what the
-  signed file is, in place of telling the owner and keeping it; the first three are unchanged. While
-  a form is open, `sess_response` reads it at any later time with the same handle and revision. After
-  `sess_complete` the person's page shows that they are done; until then it shows the answer as sent,
-  where the words said it keeps waiting. No tool, input, permission or refusal changes: an agent is
-  still told never to open or answer a link it created, and `sess_read_link` and `sess_answer` still
-  refuse one their own connection created.
+  come next, nor when to stop or whom to ask or tell. `sess_verify_record` is for a record there is
+  authority to send to Sess's public verifier; standing authority is enough. The fourth rule on
+  answering says what the signed file is, in place of telling the owner and keeping it; the first
+  three are unchanged. While a form is open, `sess_response` reads it later, while Sess keeps it, with
+  the same handle and revision. After `sess_complete` the person's page shows that they are done;
+  until then it shows the answer as sent, where the words said it keeps waiting. No tool, input,
+  permission or reason to refuse changes: an agent is still told never to open or answer a link it
+  created, and `sess_read_link` and `sess_answer` still refuse a link this connection created and the
+  address of an inbox it has read or managed.
 - Words only: the tool words, this README and three error messages now say an answer is
   receipt-checked where they said it is verified.
 

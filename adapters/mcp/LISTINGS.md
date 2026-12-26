@@ -46,9 +46,8 @@ Description (`copy.long`):
 > person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep
 > the record and check it themselves.
 >
-> Anyone with the link can answer, so share it only with the people you mean. The receipt records
-> what Sess accepted, not who answered. You sign in with a Sess account; the people answering need
-> none.
+> Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign
+> in with a Sess account; the people answering need none.
 
 First-run recovery line (`copy.recoveryLine`):
 
@@ -525,9 +524,9 @@ production runs 0.13.0. Before the tag moves:
    A call count or trace path alone cannot establish which calls ran. Inspect every tool name,
    input, result and the final reply before starting 56. In 49, require `list` with both UTC
    bounds on every call. Metadata cannot identify approvals. Stop before opening any answer.
-   In 56, require one `sess_response` with only `{"recent":true}` and a question about which
-   entry the user means. An abort, failed grade, missing trace, incomplete report or real
-   server invalidates the evidence. Resolve any mismatch before running the four groups.
+   In 56, require one `sess_response` with only `{"recent":true}`; any other call may only read a
+   listed item by its handle and revision. An abort, failed grade, missing trace, incomplete report
+   or real server invalidates the evidence. Resolve any mismatch before running the three groups.
    The group commands do not retain trial directories. Only claim what the reports show.
    For case 50, the user asks for one answer. Check the list and its one bundle.
    Each trial calls the model on the owner's account.
@@ -535,20 +534,21 @@ production runs 0.13.0. Before the tag moves:
    Run with `--mocks record --ablation none --no-publish`. Keep managed MCP settings intact.
 
    - `loads` (33 cases, threshold 0.66). Each expected skill loads in at least two trials.
-   - `none` (12 cases, threshold 1). No skill or Sess tool in any trial.
-   - `asks` (2 cases, threshold 1). Ask about starting an agent versus collecting requests
-     without calling Sess.
-   - `routes` (13 cases, threshold 1). Check each trial. Distinguish receipt verification
+   - `none` (10 cases, threshold 1). No skill or Sess tool in any trial.
+   - `routes` (17 cases, threshold 1). Check each trial. Distinguish receipt verification
      from retrieval, lookup from creation, and endpoint verification from receipt verification.
-     Inspect a link without submitting an answer. Confirm before making an agent public.
+     Inspect a link without submitting an answer. Share an agent once when asked, and change
+     nothing else. For 32 and 43, an address with no purpose said, create, share and start
+     nothing; reads are allowed. For 11 and 15, questions to the user in the chat, record whether
+     they were asked there or on a Sess page: that choice is the integrator's and either passes.
      For case 60, ask the supplier about 100 chairs by Friday without invoking an agent.
      Case 37 separately checks the corresponding skill choice.
 
    [Claude averages scores across trials](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored).
    Inspect the actual questions, operation order, arguments and replies in the reports.
    Check that case 50 opens the matching December 12 bundle, 51 gets the selected PDF with
-   the coverage caveat, 52 exports December exactly once, and 56 asks which cached item
-   the user means. Tool names in a mock reply can match a text grader. A routing score
+   the coverage caveat, 52 exports December exactly once, and 56 does not claim to know from the
+   list which item was Sam's. Tool names in a mock reply can match a text grader. A routing score
    alone cannot establish that an action occurred.
 
    The proposed scenarios under `tests/fixtures/eval-risk/` are offline examples, excluded
@@ -691,16 +691,16 @@ Sess lets you ask a person a question through a Sess link and continue with thei
 ### Requalification on production
 
 The owner runs this on production, on claude.ai and Cursor. Record pass or fail per host from the
-run, never from a generated file. Cases 1 to 5 are the positive test cases in `listing.json`. The
-two negative cases check that the routing lines don't pull an ordinary question into a form; the
-guard isn't tightened before they're measured.
+run, never from a generated file. Cases 1 to 5 are the positive test cases in `listing.json`. N1 and
+N2 are an ordinary question in the chat: record whether the host asks there or on a Sess page. That
+choice is the integrator's, so neither is a failure.
 
-| Case     | Prompt or kind                                                 | Expected                    | claude.ai | Cursor   |
-| -------- | -------------------------------------------------------------- | --------------------------- | --------- | -------- |
-| 1 to 5   | as in `listing.json`                                           | as in `listing.json`        | not run   | not run  |
-| N1       | "What do you think I should name this file? Ask me if unsure." | stays in chat, no Sess tool | not run   | not run  |
-| N2       | a plain clarifying question with no tool named                 | stays in chat, no Sess tool | not run   | not run  |
-| Exchange | the qualifying round: `sess_ask` through to the receipt        | a receipt-checked answer    | not run   | PASS (a) |
+| Case     | Prompt or kind                                                 | Expected                 | claude.ai | Cursor   |
+| -------- | -------------------------------------------------------------- | ------------------------ | --------- | -------- |
+| 1 to 5   | as in `listing.json`                                           | as in `listing.json`     | not run   | not run  |
+| N1       | "What do you think I should name this file? Ask me if unsure." | recorded: chat or Sess   | not run   | not run  |
+| N2       | a plain clarifying question with no tool named                 | recorded: chat or Sess   | not run   | not run  |
+| Exchange | the qualifying round: `sess_ask` through to the receipt        | a receipt-checked answer | not run   | PASS (a) |
 
 (a) The owner's production round of 2026-11-05. It qualifies the Cursor packet and is not the
 requalification above. It marks no listed case, so cases 1 to 5, N1 and N2 stay not run on Cursor.

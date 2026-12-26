@@ -1,4 +1,4 @@
-With a handle and revision: No answer yet: the form is still open and takes an answer until it expires; sess_response reads it at any later time with the same handle and revision. This server cannot wake you when the answer comes. A second sess_request or sess_ask makes a second exchange and leaves the first open.
+With a handle and revision: No answer yet: the form is still open and takes an answer until it expires; sess_response reads it later, while Sess keeps it, with the same handle and revision. This server cannot wake you when the answer comes. A second sess_request or sess_ask makes a second exchange and leaves the first open.
 
 {"interaction":{"handle":"sh_EvalMockHandle00000000","revision":1,"state":"waiting"}}
 

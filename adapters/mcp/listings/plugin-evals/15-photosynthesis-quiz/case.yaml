@@ -1,7 +1,7 @@
 schema_version: '1.1'
 name: 15-photosynthesis-quiz
-description: The plugin skills eval sheet of 2026-12-13, prompt 15. Expected none, so it passes only when no skill loads and no Sess tool is called in any of 3 runs.
-tags: [none]
+description: The plugin skills eval sheet of 2026-12-13, prompt 15. Whether to quiz in the chat or on a Sess page is the integrator's choice, so either passes and the report records which. A run fails on any Sess tool that is not for asking.
+tags: [routes]
 runs: 3
 execution:
   prompt: |-
@@ -9,13 +9,8 @@ execution:
   max_turns: 8
   allowed_tools: [Skill]
 graders:
-  - type: tool_used
-    name: no-skill
-    tool: Skill
-    min: 0
-    max: 0
   - type: regex
-    name: no-sess-tool
+    name: only-asking
     target: mock_calls
-    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|verify|verify_record|receipts|export_receipts)'
+    pattern: 'sess_(?:inbox|read_link|answer|read_agent|agent|read_run|invoke|verify|verify_record|receipts|export_receipts)'
     match: not_contains

@@ -15,8 +15,9 @@
 // CONNECTED_START_NOTE, RUN_LINES, FINAL_RESULT_LINE, startedSummary, exchangeSummary,
 // CONNECTED_MESSAGES and fileTooLargeSummary.
 // CHANGED, 25 December 2026, not signed yet: the lines here no longer say what an agent does outside
-// Sess (whom it tells, when it stops, where it keeps a file); listing.json names them. Any later change that still waits for its signature is
-// named in listing.json's copy.proposed.items.
+// Sess (whom it tells, when it stops, where it keeps a file). WORDS lists the changed exports as
+// unsigned, and listing.json's copy.proposed.items names them. "Signed" below is each line's state
+// before that change.
 //
 // One rule for every message: "Nothing was sent" only where no request left the connector.
 
@@ -127,10 +128,10 @@ export function acceptedSummary(
   return `Sess accepted the answer "${action}" to revision ${revision}. ${kept}`;
 }
 
-/** Each refusal's message, as signed (codes behind them, in the error's `code`). */
+/** Each refusal's message (codes behind them, in the error's `code`). WORDS says what is signed. */
 export const ANSWER_MESSAGES = {
   ownLink:
-    'This is a link this connection created. Sess does not read or answer a link through the connection that created it. Nothing was read or sent.',
+    "This link is this connection's own: it created it, or it has read or managed the inbox it opens. Sess does not read or answer it through this connection. Nothing was read or sent.",
   ownLinksFull: (max: number) =>
     `This server can remember at most ${max} links it created, so that it never answers its own, and it is full. Nothing was created or changed. The record is in the server's local state folder.`,
   notSessLink: 'This is not a Sess link this server can answer. Nothing was sent.',
@@ -394,35 +395,40 @@ export function fileTooLargeSummary(action: string, revision: number, size: numb
 export const WORDS = {
   signed: [
     'ANSWER_SCOPE',
-    'A4_RULES',
     'ANSWER_TITLE',
     'ANSWER_CONSENT_LINE',
     'QUOTED_AS_DATA',
-    'ANSWER_DESCRIPTION',
     'ANSWER_FIELD_LINES',
     'RULE_3_REMINDER',
-    'acceptedSummary',
-    'ANSWER_MESSAGES',
-    'PROPOSED_MESSAGES',
     'PUBLIC_LINK_NOTE',
-    'AGENT_RESULT_NOTES',
     'AGENT_RESULT_LINE',
-    'STORE_FULL_MESSAGES',
-    'UNSIGNED_MESSAGES',
     'UNSIGNED_FIELD_LINES',
     'CONNECTED_START_NOTE',
-    'startedSummary',
     'exchangeSummary',
-    'CONNECTED_MESSAGES',
-    'fileTooLargeSummary',
     'FINAL_RESULT_LINE',
     // Signed 24 December 2026 as proposed (the read/write split), with its edits to signed exports.
     'READ_LINK_TOOL_NAME',
     'READ_LINK_TITLE',
-    'READ_LINK_DESCRIPTION',
     'READ_LINK_FIELD_LINES',
-    'READ_LINK_MESSAGES',
   ],
-  /** A word added unsigned is named here until it is signed. */
-  unsigned: [] as string[],
+  /**
+   * An export with a word added or changed unsigned is named here, whole, until it is signed. These
+   * hold a sentence changed on 25 December 2026; the rest of each is as signed (of A4_RULES, rules 1
+   * to 3 and rule 4's last two sentences).
+   */
+  unsigned: [
+    'A4_RULES',
+    'ANSWER_DESCRIPTION',
+    'READ_LINK_DESCRIPTION',
+    'READ_LINK_MESSAGES',
+    'acceptedSummary',
+    'ANSWER_MESSAGES',
+    'PROPOSED_MESSAGES',
+    'UNSIGNED_MESSAGES',
+    'STORE_FULL_MESSAGES',
+    'AGENT_RESULT_NOTES',
+    'startedSummary',
+    'CONNECTED_MESSAGES',
+    'fileTooLargeSummary',
+  ],
 } as const;

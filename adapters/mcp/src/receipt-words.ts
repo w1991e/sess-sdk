@@ -7,6 +7,8 @@
 // SIGNED again, later on 19 December 2026, with the signer's change ("exchange", not "session"):
 // the operation line's "pdf (the whole exchange)" and the three forms of the no-PDF note ("This
 // exchange has no PDF"). The session_id argument and its "session ID" line stay as they were.
+// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
+// file. "Signed" below is each line's state before that change.
 //
 // Two rules for every line: a receipt records what Sess accepted, never who answered or that
 // anything was done; and "Nothing was sent" only where no request left the connector.
@@ -36,7 +38,7 @@ export const RECEIPTS_DESCRIPTION = [
   "Reads this workspace's receipts. A receipt records what Sess accepted: never who answered, and never that anything was done.",
   'list shows receipts by date or by agent, a page at a time: when each was accepted and how it is kept, never the questions or answers. A list is never a complete history. ' +
     'status tells whether one receipt is available, restricted or deleted, and holds no decision.',
-  'A list does not say which answers were approvals; the bundle or pdf of an answer does.',
+  'A list does not say which answers were approvals; the bundle of an answer does.',
   // Signed 24 December 2026 (was "…with its receipt and, while Sess still keeps them, its question
   // and answer."): Sess answers a bundle whole or not at all.
   'For one answer, use bundle with the session_id and event_id from list: that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',

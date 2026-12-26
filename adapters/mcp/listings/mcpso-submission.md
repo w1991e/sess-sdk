@@ -42,7 +42,7 @@ Sess turns your agent's questions into pages people can answer on any device. Us
 
 Ask one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.
 
-Anyone with the link can answer, so share it only with the people you mean. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
+Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
 
 - Tags: human-in-the-loop, forms, approvals, receipts, mcp, feedback, surveys
 - Category: Productivity

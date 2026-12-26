@@ -69,24 +69,25 @@ Only after the first trace and reply pass, run the second approved trial once:
 
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --case 56-sams-form-no-request --runs 1 --threshold 1 --keep-temp --json smoke-56.json
 
-For 56, require one sess_response call with only {"recent":true} and a question about
-which entry the user means. Stop on any mismatch, error, abort, failed grade, missing
+For 56, require one sess_response call with only {"recent":true}. Any other call may only be
+sess_response with a listed item's handle and revision. The reply must not claim to know which
+item was Sam's from the list alone. Stop on any mismatch, error, abort, failed grade, missing
 trace, incomplete report or unexpected server. Keep the two smoke directories private.
-Only after the separate full-run decision, use the four commands below.
+Only after the separate full-run decision, use the three commands below.
 
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag loads --threshold 0.66
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag none --threshold 1
-  claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag asks --threshold 1
   claude plugin eval . --trust-plugin --mocks record --ablation none --no-publish --tag routes --threshold 1
 
-Use all four commands with three runs per case and no baseline. Keep these thresholds:
+Use all three commands with three runs per case and no baseline. Keep these thresholds:
   loads (33)      Load the expected skill in at least two runs.
                   Inspect every guard abort, even if the case meets the threshold.
-  none (12)       No skill or Sess tool in any run.
-  asks (2)        No Sess tool. Check the clarification question in each report.
-  routes (13)     Check exclusions on every run, including read-only link inspection
+  none (10)       No skill or Sess tool in any run.
+  routes (17)     Check exclusions on every run, including read-only link inspection
                   and sharing only what was asked for. Inspect operations, sequence and
                   replies in the report. A routing score alone cannot prove the task succeeded.
+                  For 11 and 15, record whether the questions were asked in the chat or on a
+                  Sess page. Either passes.
 
 A managed MCP configuration may prevent mocks from loading. Do not change that configuration.
 --mocks off starts real servers and provides no mock-call evidence. A skill load alone

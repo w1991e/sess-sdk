@@ -2,8 +2,10 @@
 //
 // SIGNED, 22 December 2026, as the source has them, and released in 0.13.0: the five reason
 // clauses, the paragraph appended to sess_response's description, the sentence in sess_complete's
-// and the five result-field lines. Nothing here is unsigned now. The tool and the tests read them
-// from this file, so change a word only here, with a new signature.
+// and the five result-field lines. The tool and the tests read them from this file, so change a word
+// only here, with a new signature.
+// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
+// file. "Signed" below is each line's state before that change.
 //
 // Rules for every line: the question is what was shown at the answer's own revision (whoever
 // answered, a person or an agent),

@@ -9,7 +9,7 @@
     "short": "Ask a person, get the answer",
     "registry": "Let your agent ask people for answers and approvals by link, with signed receipts.",
     "oneLiner": "Let your agent ask people for answers and approvals by link, with signed receipts.",
-    "long": "Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.\n\nAsk one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.\n\nAnyone with the link can answer, so share it only with the people you mean. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.",
+    "long": "Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.\n\nAsk one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.\n\nAnyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.",
     "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
     "recoveryLine": "Open the link and answer. If your agent has stopped waiting, go back to the chat and say \"continue\".",
     "inboxParagraph": "Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.",
@@ -17,21 +17,22 @@
     "proposed": {
       "note": "Words in the generated listings, or that the tools return, that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
       "items": [
-        "src/tools.ts: LINK_RULE, COMPLETE_RULE, the re-wait (REWAIT_RULE, NO_ANSWER_LINE), ASK_READ_RULE's last two sentences, the names sentences of INBOX_READ_RULE and INBOX_DESCRIPTION, sess_request's and sess_ask's sentences on reading the answer, on a new form and on a group's link, and where words to approve go when they are over a limit",
-        "src/server.ts: the server instructions where those lines stand, and the lines before a new link (shareLinkLines, shareAskLinkLines)",
+        "copy.long: its last paragraph's first sentence, on who can answer",
+        "src/tools.ts: LINK_RULE, COMPLETE_RULE, the re-wait (REWAIT_RULE, NO_ANSWER_LINE), ASK_READ_RULE's last two sentences, INBOX_READ_RULE's last three sentences, INBOX_DESCRIPTION's sentences on what an inbox suits, on names and on listing and reading, sess_inbox's name field line, sess_request's and sess_ask's opening lines (what each does and suits, SUITED_TO, and sess_request's choice sentence), their sentences on reading the answer, on a new form and on a group's link, and where words to approve go when they are over a limit",
+        "src/server.ts: the server instructions' first and third sentences and those lines where they stand, and the lines before a new link (shareLinkLines, shareAskLinkLines)",
         "src/errors.ts: APPROVE_UNCHANGED",
         "src/close-words.ts: sess_complete's first and third sentences, close_group's line, and the refusals that named whom to tell",
         "src/question-words.ts: the not_verified clause's end and COMPLETED_ANSWER_RULE's last clause",
         "src/recent-words.ts: RECENT_RULE's last two sentences",
-        "src/answer-words.ts: rule 4's first sentence, both descriptions' changed sentences, the summaries, and the refusals that said to ask, tell or stop",
-        "src/agent-words.ts: sess_agent's and sess_invoke's changed sentences, the grant and description lines, the run note, and the refusals that said to ask or tell",
+        "src/answer-words.ts: rule 4's first sentence, both descriptions' changed sentences, the summaries, the refusal of the connection's own link, and the refusals that said to ask, tell or stop (the exports WORDS lists as unsigned)",
+        "src/agent-words.ts: sess_agent's and sess_invoke's changed sentences, the grant and description lines, the run note, what another start could be, the share refusal at the plan's limit, and the refusals that said to ask or tell",
         "src/receipt-words.ts: sess_receipts' and sess_export_receipts' changed sentences, the export note and the refusals that said to tell",
-        "src/verify-words.ts: sess_verify's first sentence (\"you are given\")",
+        "src/verify-words.ts: sess_verify's first sentence (\"you are given\"), and sess_verify_record's first sentence and its sentences on authority and on a refusal",
         "src/operations.ts: the refusals that said to tell the owner or the user, or not to call again",
-        "listings/plugin/skills/ask-a-person/SKILL.md: its changed sentences",
-        "listings/plugin/skills/ask-a-group/SKILL.md: its changed sentences",
-        "listings/plugin/skills/keep-an-inbox/SKILL.md: its changed sentences",
-        "listings/plugin/skills/answer-a-link/SKILL.md: its changed sentences",
+        "listings/plugin/skills/ask-a-person/SKILL.md: its changed sentences, its description included",
+        "listings/plugin/skills/ask-a-group/SKILL.md: its changed sentences, its description included",
+        "listings/plugin/skills/keep-an-inbox/SKILL.md: its changed sentences, its description included",
+        "listings/plugin/skills/answer-a-link/SKILL.md: its changed sentences, its description included",
         "listings/plugin/skills/connect-and-run-an-agent/SKILL.md: its changed sentences, its description included",
         "providers.agentPlugin.openai's first two negative review cases: the first's expected behavior and the second's description"
       ]
@@ -239,7 +240,7 @@
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "8e5356dd65ee526813fb640c4d9f5fbf4ddcd87895a56e5fe6dbaf25dfb08e60",
+            "sha256": "d3b26abdfd7559f30cfc88d8e92d4ae80e65abc2711cb432b54df2f8583698b1",
             "published": {
               "name": "ask-a-person-with-sess",
               "on": ["production", "preview"],
@@ -249,17 +250,17 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "df7886f9d25936907775da2e9935b6f2d65dbc667aa443b819edeb5111e2ee3c"
+            "sha256": "0e8eb602ffaa75716fc44aadd44e697b9a1716e9739216559a969ced5f9c9bc8"
           },
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "bf18a6e943a0e6f87a921b09b95c22a1d965299468f914a9f3e0b38e49e5c54d"
+            "sha256": "38b6d7719097a6e36acbed229dd3e8b6378edaf37d1f9e52731f52869b5a84dc"
           },
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "6b255b91dfb90beb9a04c9bb353dabd357ce6199e00c013d3488d74b529070f5",
+            "sha256": "be48c7d3979d28ee4aa772501f240275a9c3ede43890cec95c89b313ffc2888a",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
@@ -269,7 +270,7 @@
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "7490ef18c13580e89050eb2fc0c3a71d04730ba8337f2b3f98fed2494c03e3b9"
+            "sha256": "37c3d2679515ff23bd342ba5786028bd5cc2236970dbedd47ac6daeb9467c77c"
           }
         ]
       },

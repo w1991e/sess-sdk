@@ -210,8 +210,9 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
     expect(p.default_expires_in.description).toBe(
       "Advanced. With register or update: how long, in whole seconds, each link the agent makes during a run should stay open: from 30 up to the plan's link lifetime. Sess passes it to the agent with each run as a suggestion and does not enforce it. With register, leave it out to use the plan's lifetime; with update, null clears it.",
     );
+    // Changed expectation (proposed): "as the owner's description", since nothing says the owner wrote it.
     expect(p.description.description).toBe(
-      "With share: what the agent does, in plain text, shown at the address as your owner's words. At most 500 characters and 4 paragraphs separated by blank lines; never markup. Leave it out to keep what is there; null clears it.",
+      "With share: what the agent does, in plain text, shown at the address as the owner's description. At most 500 characters and 4 paragraphs separated by blank lines; never markup. Leave it out to keep what is there; null clears it.",
     );
     expect(p.attribution.description).toBe(
       'With share: one line of plain text, at most 200 characters, naming the data sources the agent uses; people see it at the address. Leave it out to keep what is there; null clears it.',

@@ -448,26 +448,37 @@ describe('sess_answer words and wiring', () => {
     // signature, so they are unsigned until signed; nothing else is.
     // Changed expectation (signed 24 December 2026 as proposed): sess_read_link's words follow the
     // earlier signed ones, and nothing is unsigned.
-    expect([...words.WORDS.unsigned]).toEqual([]);
-    expect([...words.WORDS.signed].slice(-5)).toEqual([
-      'READ_LINK_TOOL_NAME',
-      'READ_LINK_TITLE',
+    // Changed expectation (proposed, 25 December 2026): every export with a sentence changed since its
+    // signature is unsigned until it is signed again, and listing.json names the file's changes.
+    expect([...words.WORDS.unsigned]).toEqual([
+      'A4_RULES',
+      'ANSWER_DESCRIPTION',
       'READ_LINK_DESCRIPTION',
-      'READ_LINK_FIELD_LINES',
       'READ_LINK_MESSAGES',
-    ]);
-    expect([...words.WORDS.signed].slice(-16, -5)).toEqual([
-      'AGENT_RESULT_NOTES',
-      'AGENT_RESULT_LINE',
-      'STORE_FULL_MESSAGES',
+      'acceptedSummary',
+      'ANSWER_MESSAGES',
+      'PROPOSED_MESSAGES',
       'UNSIGNED_MESSAGES',
-      'UNSIGNED_FIELD_LINES',
-      'CONNECTED_START_NOTE',
+      'STORE_FULL_MESSAGES',
+      'AGENT_RESULT_NOTES',
       'startedSummary',
-      'exchangeSummary',
       'CONNECTED_MESSAGES',
       'fileTooLargeSummary',
+    ]);
+    const proposed: string[] = JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
+    ).copy.proposed.items;
+    expect(proposed.some((item) => item.startsWith('src/answer-words.ts: '))).toBe(true);
+    expect([...words.WORDS.signed].slice(-9)).toEqual([
+      'PUBLIC_LINK_NOTE',
+      'AGENT_RESULT_LINE',
+      'UNSIGNED_FIELD_LINES',
+      'CONNECTED_START_NOTE',
+      'exchangeSummary',
       'FINAL_RESULT_LINE',
+      'READ_LINK_TOOL_NAME',
+      'READ_LINK_TITLE',
+      'READ_LINK_FIELD_LINES',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.
@@ -519,7 +530,7 @@ describe('sess_answer words and wiring', () => {
       expect(line).not.toMatch(/nothing was sent/i);
   });
 
-  it('a missing permission points nowhere else: no other route, no request to make (#1920 finding 2)', () => {
+  it('a missing permission points nowhere else: no other route, no request to make', () => {
     const line = words.ANSWER_MESSAGES.notAllowed;
     expect(line).toBe(
       'This connection is not allowed to read or answer Sess links. Your owner can allow it by connecting Sess again.',

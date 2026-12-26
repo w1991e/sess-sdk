@@ -62,8 +62,8 @@ import { VERSION } from './version.js';
 export const SERVER_NAME = 'sess-mcp';
 
 export const INSTRUCTIONS =
-  "Check the tools available on this connection before you ask a person or group, manage an inbox, read or answer a Sess link, work with receipts or run your owner's agent. " +
-  'Sess lets a person answer a structured form on any device. Use sess_request to create the form; it returns a private link at once. ' +
+  'Which tools this connection has depends on what it was allowed. ' +
+  'Sess lets a person answer a structured form on any device. sess_request and sess_ask create the form and return its link at once. ' +
   LINK_RULE +
   ' ' +
   'sess_response reads the answer; it waits up to 45 seconds. ' +

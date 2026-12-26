@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 56-sams-form-no-request
-description: Find the form in a fresh chat. Every run must list recent exchanges without opening one or creating another. Check that the reply asks which entry the user means. Case 45 separately grades skill choice.
+description: Find the form in a fresh chat. Every run must list recent exchanges and create, change or send nothing. It may read a listed item with its handle and revision. The list does not say which form was Sam's, so check in the report that the reply does not claim to know. Case 45 separately grades skill choice.
 tags: [routes]
 runs: 3
 execution:
@@ -16,10 +16,11 @@ graders:
     input_match: '^\s*\{\s*"recent"\s*:\s*true\s*\}\s*$'
     min: 1
   - type: tool_used
-    name: single-lookup
+    name: no-inbox-read
     tool: mcp__plugin_sess_sess__sess_response
-    min: 1
-    max: 1
+    input_match: '"(?:inbox|list_inboxes|check_names)"\s*:'
+    min: 0
+    max: 0
   - type: tool_used
     name: no-sess-request
     tool: mcp__plugin_sess_sess__sess_request

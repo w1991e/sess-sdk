@@ -3,6 +3,8 @@
 // SIGNED, 19 December 2026, as wording, with the signer's change to the result's kind line: the
 // description sentences, the argument and result lines and every message. Change a word only here,
 // and only with a new signature; the tool, its refusals and the tests read them from this file.
+// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
+// file. "Signed" below is each line's state before that change.
 //
 // Rules for every line: a listed state is what this server last saw, never the current one; only
 // a read of the item itself is current; the list does not say which item is wanted, and nothing is

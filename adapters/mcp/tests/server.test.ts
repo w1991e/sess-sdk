@@ -109,9 +109,9 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
-    // Within a host's upfront budget. Changed expectation (proposed): 3,786 characters (was 4,092),
+    // Within a host's upfront budget. Changed expectation (proposed): 3,798 characters (was 4,092),
     // with the waiting and closing rules now facts.
-    expect(descriptionOf('sess_response')).toHaveLength(3786);
+    expect(descriptionOf('sess_response')).toHaveLength(3798);
     expect(descriptionOf('sess_complete')).toMatch(
       /^Finishes an answered exchange: the person’s page then shows that they are done, with a result if you give one; until then it shows the answer as sent\. /,
     );
@@ -128,20 +128,20 @@ describe('MCP server', () => {
     expect(client.getInstructions()).not.toContain('Finish with sess_complete, or');
   });
 
-  it('begins the sess_ask description with the signed first line, then the routing line, then the mechanics unchanged (F1, F-LT-1)', async () => {
+  it('begins the sess_ask description with what it does, then what it suits, then the mechanics unchanged (F1, F-LT-1)', async () => {
     const { client } = await connect(new FakeSess());
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === 'sess_ask')!.description!;
-    const [first, routing, ...rest] = description.split('\n');
-    // Changed expectation (unreleased, after 0.13.0): the ranking clause over the host's own
-    // question widget is removed, signed; it waits on the phone prompt run again in installed Claude.
+    const [first, suited, ...rest] = description.split('\n');
+    // Changed expectation (proposed): what the tool does and suits, in place of when to use it and when
+    // not to ("whenever they … say 'use Sess'", "Not for clarifying what they just asked…"). The
+    // integrator decides when and why, and a request to check a receipt is no request for a question.
     expect(first).toBe(
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.",
+      'Asks a person a question on a page they open by link, on any device, and gets a typed answer.',
     );
     expect(description).not.toMatch(/prefer it over|question widget/);
-    expect(routing).toBe(
-      "Also use it when you need the person's approval, a decision or details only they can give before you go on, even if they only say 'ask me' or 'check with me' and name no tool or device. " +
-        'Not for clarifying what they just asked, or for anything you can work out yourself. ' +
+    expect(suited).toBe(
+      'Suited to approvals, decisions, corrections, confirmations and details from a person. ' +
         // "Anyone who has the link can answer." is said once now, in the link line further on.
         'A receipt records what was shown and chosen, not who answered.',
     );
@@ -156,20 +156,33 @@ describe('MCP server', () => {
     );
   });
 
-  // Signed verbatim (2026-11-10): one sentence in each description tells
-  // the host which of sess_ask and sess_request to use.
+  // "Use Sess" names every tool alike. No description claims it as its trigger, and none of the tools
+  // that ask a person says it checks a receipt; sess_verify's first sentence does.
+  it('no tool that asks a person is offered for "use Sess" alone, or for checking a receipt', () => {
+    const descriptionOf = (name: string) => TOOL_CATALOG.find((e) => e.tool.name === name)!.tool.description;
+    for (const { tool } of TOOL_CATALOG)
+      expect(tool.description, tool.name).not.toMatch(/['"“]use Sess['"”]/i);
+    for (const name of ['sess_ask', 'sess_request', 'sess_publish', 'sess_inbox'])
+      expect(descriptionOf(name), name).not.toMatch(/\b(check|verif)\w* (a|the|this) (Sess )?receipt/i);
+    expect(descriptionOf('sess_verify')).toMatch(/^Checks a Sess receipt you are given: /);
+  });
+
+  // One sentence in each description says what sess_ask and sess_request are each for (sess_ask's as
+  // signed on 2026-11-10).
   const SIGNED_ASK_CHOICE =
     'Use sess_ask for one question with up to 12 simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject.';
-  const SIGNED_REQUEST_CHOICE =
-    'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; for one question with simple fields, or many people on one link, use sess_ask.';
-  it('carries the signed sess_ask / sess_request choice sentence in each description, once and verbatim', async () => {
+  // Changed expectation (proposed): sess_ask is a shortcut, not a preference, since sess_request takes
+  // simple fields too.
+  const REQUEST_CHOICE =
+    'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; sess_ask is a shortcut for one question with simple fields, and the one that takes many people on one link.';
+  it('carries the sess_ask / sess_request choice sentence in each description, once and verbatim', async () => {
     const { client } = await connect(new FakeSess());
     const { tools } = await client.listTools();
     const ask = tools.find((t) => t.name === 'sess_ask')!.description!;
     const request = tools.find((t) => t.name === 'sess_request')!.description!;
     expect(ask.split(SIGNED_ASK_CHOICE)).toHaveLength(2);
-    expect(request.split(SIGNED_REQUEST_CHOICE)).toHaveLength(2);
-    expect(ask).not.toContain(SIGNED_REQUEST_CHOICE);
+    expect(request.split(REQUEST_CHOICE)).toHaveLength(2);
+    expect(ask).not.toContain(REQUEST_CHOICE);
     expect(request).not.toContain(SIGNED_ASK_CHOICE);
     // The "12" in the signed words is the sess_ask field cap.
     expect(ASK_LIMITS.fields).toBe(12);
@@ -179,20 +192,18 @@ describe('MCP server', () => {
     expect(request).not.toContain('sess_ask is shorter for a plain question');
   });
 
-  it('routes an approval, a decision or details only a person can give to sess_request, with its limits (F-LT-1)', async () => {
+  it('says what sess_request suits, then its choice sentence, with its limits (F-LT-1)', async () => {
     const { client } = await connect(new FakeSess());
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === 'sess_request')!.description!;
-    expect(description).toMatch(
-      new RegExp(
-        "^Use it when you need the person's approval, a decision or details only they can give before you go on, even if they only say 'ask me' or 'check with me' and name no tool or device\\. " +
-          'Not for clarifying what they just asked, or for anything you can work out yourself\\. ' +
-          // 0.3.0: the signed choice sentence replaces "It is the full form, with approve and
-          // reject buttons if you need them; sess_ask is shorter for a plain question."
-          'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; for one question with simple fields, or many people on one link, use sess_ask\\. ' +
+    // Changed expectation (proposed): what it suits, in place of when to use it and when not to.
+    expect(
+      description.startsWith(
+        'Suited to approvals, decisions, corrections, confirmations and details from a person. ' +
+          `${REQUEST_CHOICE} ` +
           'Create a hosted Sess form for a person and return immediately',
       ),
-    );
+    ).toBe(true);
     // Changed expectation (proposed): the link line says who can answer, and no more of delivery.
     expect(description).toContain(' Anyone holding the link can answer. ');
     expect(description).toContain(' A receipt records what was shown and chosen, not who answered.');
@@ -207,7 +218,7 @@ describe('MCP server', () => {
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description!;
     const rule = 'Anyone holding the link can answer. Never open or answer a link you created.';
     expect(client.getInstructions()).toContain(
-      `it returns a private link at once. ${rule} sess_response reads the answer; it waits up to 45 seconds. `,
+      `sess_request and sess_ask create the form and return its link at once. ${rule} sess_response reads the answer; it waits up to 45 seconds. `,
     );
     const reads =
       'sess_response reads the answer with the handle and revision, on this connection, in this run or a later one.';
@@ -237,61 +248,95 @@ describe('MCP server', () => {
       "The group's link: https://sess.example/h/x\n" +
         'Each person who opens it gets their own page. sess_response reads their answers.',
     );
-    // sess_read_link's and sess_answer's refusal of a link this server created (proposed). One
-    // sentence for a private link, a group's and an inbox's address. answer-tool.test.ts holds that
-    // both tools return it for each of the three.
+    // sess_read_link's and sess_answer's refusal of this connection's own link (proposed). One
+    // sentence for a private link, a group's and an inbox's address: an inbox this connection has only
+    // read or managed is its own too, whoever created it. answer-tool.test.ts holds that both tools
+    // return it for each of the three.
     expect(ANSWER_MESSAGES.ownLink).toBe(
-      'This is a link this connection created. Sess does not read or answer a link through the connection that created it. Nothing was read or sent.',
+      "This link is this connection's own: it created it, or it has read or managed the inbox it opens. Sess does not read or answer it through this connection. Nothing was read or sent.",
     );
   });
 
-  // What an agent does with a link, an answer or a receipt outside Sess, whom it tells, when it stops
-  // and whether it waits belong to its own workflow. No word an agent reads says it.
-  it('no instruction, tool, result line, refusal or packaged skill directs what happens outside Sess', () => {
+  // What an agent does with a link, an answer or a receipt outside Sess, whom it tells or asks, when it
+  // stops, whether it waits, and when it uses Sess at all belong to its own workflow. This holds that
+  // none of the sentences that said so comes back, in any form their pattern catches; a new sentence of
+  // another form is a reviewer's to see. CHANGELOG.md is left out: it names the words that went.
+  it('none of the removed directions on what happens outside Sess comes back, in the instructions, tools, source strings, skills, README or listing', () => {
     const words = (value: unknown): string[] =>
       typeof value === 'string'
         ? [value]
         : value !== null && typeof value === 'object'
           ? Object.values(value).flatMap(words)
           : [];
+    const joined = (source: string) =>
+      source
+        .split('\n')
+        .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
+        .join('\n')
+        .replace(/['"`]\s*\+\s*['"`]/g, '');
     const root = join(import.meta.dirname, '..');
     const skills = readdirSync(join(root, 'listings/plugin/skills')).map((name) =>
       readFileSync(join(root, 'listings/plugin/skills', name, 'SKILL.md'), 'utf8'),
     );
-    // The source's own string literals, comments aside: every refusal and note is one of them.
-    const literals = readdirSync(join(root, 'src'))
+    // The source's own strings, comments aside: every refusal and note is among them. Neighbouring
+    // literals joined with + are read as the one string they make, so a phrase split across two lines
+    // is seen.
+    const sources = readdirSync(join(root, 'src'))
       .filter((name) => name.endsWith('.ts'))
-      .flatMap((name) =>
-        readFileSync(join(root, 'src', name), 'utf8')
-          .split('\n')
-          .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)),
-      );
+      .map((name) => joined(readFileSync(join(root, 'src', name), 'utf8')));
+    // The listing's published words; `proposed` is the list of what waits for a signature.
+    const { proposed: _, ...copy } = JSON.parse(readFileSync(join(root, 'listing.json'), 'utf8')).copy;
     const all = [
       INSTRUCTIONS,
       shareLinkLines('x'),
       shareAskLinkLines('x'),
       ...words(TOOL_CATALOG.map((e) => e.tool)),
       ...skills,
-      ...literals,
-      // Two conditions stand, each taken out by its own words. sess_verify_record sends a whole record
-      // to Sess's public verification service, so it is for a record its user asks to check. A link
-      // someone else sent is read on the owner's authority, and standing instructions are enough.
+      ...sources,
+      readFileSync(join(root, 'README.md'), 'utf8'),
+      ...words(copy),
+      // One condition stands, taken out by its own words: a link someone else sent is read on the
+      // owner's authority, and standing instructions are enough. And the README tells the person who
+      // answered late, not an agent, to say continue in the chat.
     ].map((text) =>
       text
+        .replace(/\s+/g, ' ')
         .replace('Read one only when your owner asks, directly or through standing instructions.', '')
-        .replace('only when they ask to check that record', '')
-        .replace("Use it only when the user asks to check this record and to send all of it to Sess's", ''),
+        .replace('if it has stopped, answer and say continue.', ''),
     );
     expect(skills).toHaveLength(5);
-    const directs =
-      /\b(tell|ask|show) (your|the) (owner|user)\b|\btell the person\b|\bsay continue\b|\band stop\b|do not poll|up to three times|share (that|this|the) link|give the link (only|to)|in this private conversation|automatically send|only when (your|the) (owner|user|person)|unless (they|your owner) asks?|must call sess_complete/i;
-    for (const text of all) expect(directs.exec(text)?.[0], text.slice(0, 200)).toBeUndefined();
-    // The check sees what it is for: the words these replaced.
+    const directs = new RegExp(
+      [
+        // Whom to tell or ask, when to stop, how to wait, who gets a link.
+        String.raw`\b(tell|ask|show) (your|the) (owner|user)\b|\btell the person\b|\bask first\b|\bsay continue\b|\band stop\b`,
+        'do not poll|up to three times|share (that|this|the) link|share it only with|give the link (only|to)|in this private conversation',
+        'automatically send|only when (your|the) (owner|user|person)|only when they ask|when the user asks to check|unless (they|your owner) asks?',
+        'must call sess_complete|never turn to it on your own|to make room, stop',
+        // When to use Sess, and steps no protocol needs.
+        String.raw`not for clarifying|work out yourself|use it whenever|say 'use sess'|even if (they|the user) (do|does) not name sess|\buse when\b`,
+        'before you ask a person|before create, pass|check it first with|check the name\\.|not for drafting',
+        // Who may have supplied an address or a link.
+        'the (person|user) gave you|when the user gives you|the user gives you on its own',
+        'never read or answer a sess link any other way',
+      ].join('|'),
+      'i',
+    );
+    for (const text of all) expect(directs.exec(text)?.[0], text.slice(0, 200).concat(' …')).toBeUndefined();
+    // The check sees what it is for: the words these replaced, one split across two literals.
     for (const old of [
       'Never open, answer or automatically send that link.',
       'If there is still no answer, stop, tell the person the form is still open.',
       'Tell your owner; do not repeat the call unless they ask.',
       'you must call sess_complete next',
+      'if that is not clear, ask first, and never turn to it on your own when sess_verify refuses a file',
+      'Not for clarifying what they just asked, or for anything you can work out yourself.',
+      "Use it whenever they ask to answer on their phone, or say 'use Sess'.",
+      'Check the tools available on this connection before you ask a person or group.',
+      'Before create, pass check_names with up to five names to see which are free.',
+      'use one the person gave you or one Sess returned, character for character',
+      'To make room, stop sharing an agent, retire an inbox or change plan.',
+      'Anyone with the link can answer, so share it only with the people you mean.',
+      joined("  'if that is not clear, ' +\n    // a comment between\n    'ask ' +\n    'first'"),
     ])
       expect(old).toMatch(directs);
     // And the protections are still said, as instructions.
@@ -307,10 +352,10 @@ describe('MCP server', () => {
       expect(answering).toContain(kept);
   });
 
-  // Changed expectation (proposed): that the read can be repeated, at any time and in a later run. It was
+  // Changed expectation (proposed): that the read can be repeated later, while Sess keeps the exchange. It was
   // a cap of three more calls, then a stop until the person said "continue"; no server counts reads.
   const REWAIT =
-    'the form is still open and takes an answer until it expires; sess_response reads it at any later time with the same handle and revision. ' +
+    'the form is still open and takes an answer until it expires; sess_response reads it later, while Sess keeps it, with the same handle and revision. ' +
     'This server cannot wake you when the answer comes. ' +
     'A second sess_request or sess_ask makes a second exchange and leaves the first open.';
   it('the plugin skill and the server say the same of waiting: the form is open, and the read can be repeated', () => {
@@ -320,17 +365,18 @@ describe('MCP server', () => {
     );
     const step = skill.split('\n').find((line) => line.startsWith('3. '))!;
     expect(step).toContain(
-      'State `waiting` or `needs_resume` means no answer yet: the form is still open and takes an answer until it expires, and `sess_response` reads it at any later time, in this run or a later one, with the same `handle` and `revision`.',
+      'State `waiting` or `needs_resume` means no answer yet: the form is still open and takes an answer until it expires, and `sess_response` reads it later, while Sess keeps it, in this run or a later one, with the same `handle` and `revision`.',
     );
   });
 
   const UNBOUNDED =
     /poll (until|forever|repeatedly|indefinitely)|keep (calling|polling)|without limit|as many times|poll in a loop/i;
 
-  it('opens the server instructions with the signed sentence that sends the agent to the tools this connection has', async () => {
+  // Changed expectation (proposed): why a tool may be missing, as a fact, in place of a check to make first.
+  it('opens the server instructions with what decides the tools this connection has', async () => {
     const { client } = await connect(new FakeSess());
     expect(client.getInstructions()!).toMatch(
-      /^Check the tools available on this connection before you ask a person or group, manage an inbox, read or answer a Sess link, work with receipts or run your owner's agent\. Sess lets a person answer a structured form on any device\. /,
+      /^Which tools this connection has depends on what it was allowed\. Sess lets a person answer a structured form on any device\. /,
     );
   });
 
@@ -554,7 +600,7 @@ describe('MCP server', () => {
       'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in one or more text components of sess_request, which each hold up to 4,000 characters.';
     const PINNED_TOO_LONG =
       'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.';
-    // And for four schema lines that no longer say whom to ask or tell (proposed): each is put back as
+    // And for five schema lines that no longer say whom to ask or tell, or what to do first (proposed): each is put back as
     // it was when pinned, so every pin at every version still shows that nothing else changed.
     const LINES_AS_PINNED: readonly (readonly [now: string, pinned: string])[] = [
       [
@@ -570,8 +616,13 @@ describe('MCP server', () => {
         'in lifetime_seconds, how long each allow_start lasts. Change them only when your owner asks.',
       ],
       [
-        "shown at the address as your owner's words. At most",
+        "shown at the address as the owner's description. At most",
         "shown at the address as your owner's words. Use theirs, or show them yours before you share. At most",
+      ],
+      // And sess_inbox's name line, which no longer says to check a name before a create (proposed).
+      [
+        "sess_response's check_names says whether it is free; create refuses a taken name.",
+        'Check it first with check_names.',
       ],
     ];
     const listedNow = JSON.stringify(TOOL_CATALOG.map((e) => e.tool));
@@ -1261,7 +1312,12 @@ describe('MCP server', () => {
     // check a receipt record on its own, the connector sends that whole record to Sess's public
     // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
-      // Renewed again (proposed), twelve of the sixteen: no description says what an agent does outside
+      // Renewed again (proposed), seven: what each tool suits, with no word on when to use Sess or when
+      // not; how inboxes are listed and read; authority for a record's check; and what another start
+      // could be. Were: sess_request 27424e50bb6ba5c6…, sess_response d4c1a29ca12e664c…, sess_ask
+      // 6e905db081fb8166…, sess_inbox 19f6c2c7082b4f2f…, sess_invoke 7af3f2932093b715…,
+      // sess_verify_record 1d2da1a047163d9d… and sess_receipts ab3c6a65747ad03a….
+      // Before that (proposed), twelve of the sixteen: no description says what an agent does outside
       // Sess, whom it asks or tells, or that a call must follow. Were, in order: 73d5640bb678eeff…,
       // d92018507b6a48fc…, 7fe87dc90c3778fd…, 423af36357d8da34…, fd70a2ebbb817115…, 0e8e2b3d40400e8c…,
       // d540bd20731379b0…, 55d6a1d64e99cc92…, 93bac54774bcfb5c…, 3d84858c1e810cb1… (hosted
@@ -1270,16 +1326,16 @@ describe('MCP server', () => {
       // rule on who gets a private link (were 620e890d44283aa7… and 2f2343057d89e6e7…);
       // sess_response and sess_publish for "receipt-checked" in place of "verified" (were
       // ddee53bdbfb015fb… and e0a6e7e0e9e81899…).
-      sess_request: '27424e50bb6ba5c6689c9529c008369cd2a94a04979e22d9db74ef0b6df80704',
+      sess_request: '07da2a058087974f27684ee80aa20f1587adbbaf2a2d76278d8fcd0330503f72',
       // Renewed: the copy kept for the next step, "marks none read", and the listing sentence removed
       // (signed 25 December 2026); was cb4d5b6db7786fb0….
-      sess_response: 'd4c1a29ca12e664c2cea0a18785774de8d80d5125271724213a3b0a92cdc57ba',
+      sess_response: 'c37c6ac8020d9dfbdff0e103023c9da5429e276ae12ee06e18186b593641540d',
       sess_publish: '3b67747a236f125b7f35f40f212d404c7fba50e7e4be08fad088d08425fa9245',
       // Renewed: what a confirmed completion drops and keeps (signed 25 December 2026); was
       // 215f665ce3691b91….
       sess_complete: 'b3d39a9da4c52f10cea0f16180284277ff5c92c243b45e55e052c73de39ed947',
-      sess_ask: '6e905db081fb8166e271624789ae941fa31988c2b7ff6ee7849e160c7918cf28',
-      sess_inbox: '19f6c2c7082b4f2fe2304d405b4390bb6ae925de107bebc46c8bd9fa43b2af3f',
+      sess_ask: 'a805af281698fc4954dd01b2fd3c7760db778a2e6aaa31aac6f1183259fc0817',
+      sess_inbox: 'e99c28e482a53c75dd0c2b3415cb9f1bd17ca8f0908bd4ae4664b4402f5de58f',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
       // 2026); was 7bbb099a0d064258….
       sess_read_link: 'f3e040cc6a6c0ea78a9f17f1e4a82183ebbed7d70e9521c46cb77d60204ae9a7',
@@ -1289,7 +1345,7 @@ describe('MCP server', () => {
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
       // 2026); was 04e0619db9d0ce74….
       sess_read_run: '5aa7f33fbac3eedd0bfd9a873f97abaaa1ac1df934ac075dcdb17752e567a997',
-      sess_invoke: '7af3f2932093b715c4fdb8ab1b9733b5a4a2361cca8416fddc8a4bc8492f5a52',
+      sess_invoke: '5eaac7583950e7e6708c1ff7ac941d2f3eec451590e6992159f5357ce970906f',
       // Changed expectation (sess-mcp-tools/14; PROPOSED words, waiting on their signature):
       // sess_verify's first sentence and its fetch statement (no record, pointing to
       // sess_verify_record; local was a76151ef34914c32…, hosted e4c70f797dff94ac…), sess_receipts
@@ -1300,12 +1356,12 @@ describe('MCP server', () => {
       sess_verify: '5a0fb6bd8bda90af8d8504e510c5ce75b692cf2207cb8a1394df12c79e96b19b',
       // Renewed for the signed correction of what a record holds (24 December 2026); was
       // 0eea763f6fc269ee….
-      sess_verify_record: '1d2da1a047163d9dfae42f0d0d1da771c321b9a755bdf1a23d79dfdc704b2764',
+      sess_verify_record: '3644517edc137dc4ca8a8268e16faea07e972e8c4d7dc419a23ebb2b37b061a5',
       // Renewed for the paragraph on a request only to find or list (signed 24 December 2026);
       // was 7d5ef2dec0efaf43…, then 5ce747d78f48d567… (its proposed form). Renewed again for the
       // bundle sentence (signed 24 December 2026: a bundle comes whole or not at all); was
       // 9b7291528b373c0a….
-      sess_receipts: 'ab3c6a65747ad03aad2d03db5a9d68cda534a8fe88b1ca2a5530a1e7d7d197b4',
+      sess_receipts: '55abdf2ef1cc6bff07a0035d506b4f5be64dbd3908e43e3ce840fe0906654d59',
       sess_export_receipts: '10ef6ba5ca3260944b5900c0f70e49540fb582c76b3f93d50e1e2cbae7d451cf',
     };
     const descriptions = Object.fromEntries(
@@ -1327,8 +1383,9 @@ describe('MCP server', () => {
       'sess_verify_record’s hosted description changed: renew its pin only with the signed text',
       // Renewed for the corrected second and last paragraphs (signed 24 December 2026); was
       // 49557f031a6deec6…. Renewed for the signed correction of what a record holds; was
-      // 8caa3ea429a40edd….
-    ).toBe('952d37fcb30539ba3e55b939365427cebaba639258af32d365eec206d7ab2a5b');
+      // 8caa3ea429a40edd…. Renewed (proposed) for authority in place of asking first; was
+      // 952d37fcb30539ba….
+    ).toBe('9855392d174d095a15130785bd914598c3a5767e0814d31a86c2ba45948e901e');
     // Every tool the catalog has is pinned, and nothing else is: the pinned names equal the full
     // catalog's (TOOL_CATALOG: what a hosted connection lists with every scope and option on).
     expect(Object.keys(PINNED).sort()).toEqual(TOOL_CATALOG.map((e) => e.tool.name).sort());

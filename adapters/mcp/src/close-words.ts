@@ -6,6 +6,8 @@
 // private exchange's sentences of the description are the signed ones, unchanged. Change a word
 // only here, and only with a new signature; the tool, its refusals and the tests read them from
 // this file.
+// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
+// file. "Signed" and "unchanged", here and below, are each line's state before that change.
 //
 // Two rules for every line: closing a group keeps every accepted answer and reads none of them;
 // and "Nothing was sent" only where no request left the connector.

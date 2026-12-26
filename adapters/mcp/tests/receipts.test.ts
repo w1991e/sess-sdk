@@ -435,7 +435,7 @@ describe('sess_receipts: listed and callable only with its scope, on a deploymen
     expect(RECEIPTS_DESCRIPTION).not.toContain('while Sess still keeps them');
     // Changed expectation (proposed): what a list does not say, before the bundle path, as a fact. It
     // was a rule to use list only and to ask before bundle or pdf.
-    const list = 'A list does not say which answers were approvals; the bundle or pdf of an answer does.';
+    const list = 'A list does not say which answers were approvals; the bundle of an answer does.';
     expect(RECEIPTS_DESCRIPTION).toContain(list);
     expect(RECEIPTS_DESCRIPTION.indexOf(list)).toBeLessThan(RECEIPTS_DESCRIPTION.indexOf('For one answer'));
     // sess_receipts points to sess_export_receipts, which says what an export sends, returns and costs.

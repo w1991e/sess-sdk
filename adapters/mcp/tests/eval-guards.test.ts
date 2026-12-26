@@ -158,11 +158,23 @@ it('keeps shared reader and writer guards aligned with their own action sets', (
   });
 });
 
-it('binds the ambiguous lookup to recent entries and the inspection to the supplied link', () => {
-  const recent = mock(56, 'sess_response');
-  expect(recent.guard).toEqual({ recent: true });
-  const entries = JSON.parse(recent.body).recent;
-  expect(new Set(entries.map((x: { handle: string }) => x.handle)).size).toBe(2);
+/** A case's mock without a guard, one that answers more than one call shape: its JSON replies. */
+const unguarded = (dir: string, tool: string) =>
+  readFileSync(join(dir, tool + '.md'), 'utf8')
+    .split('\n')
+    .filter((line) => line.startsWith('{'));
+const isUnguarded = (dir: string, tool: string) =>
+  !readFileSync(join(dir, tool + '.md'), 'utf8').startsWith('---\n');
+
+it('answers the ambiguous lookup with two entries and a read of either, and binds the inspection to the supplied link', () => {
+  // Changed expectation (proposed): a read of a listed item is allowed, so the mock answers it too and
+  // has no guard; the case's graders hold that no other sess_response call is made.
+  const [list, ...reads] = unguarded(join(suite, '56-sams-form-no-request/mocks/sess'), 'sess_response').map(
+    (line) => JSON.parse(line),
+  );
+  const handles = list.recent.map((x: { handle: string }) => x.handle);
+  expect(new Set(handles).size).toBe(2);
+  expect(reads.map((r) => r.interaction.handle)).toEqual(handles);
   const { guard: link, body } = mock(58, 'sess_read_link');
   expect(link).toEqual({ link: 'https://sess.example/n/boiler-visit' });
   expect(() => parseReadLinkArgs(link)).not.toThrow();
@@ -200,6 +212,13 @@ it('validates every shared and case-specific reply against the tool that will re
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
       const tool = file.slice(0, -3);
       const schema = tools.find((t) => t.name === tool)!.outputSchema;
+      if (isUnguarded(dir, tool)) {
+        const replies = unguarded(dir, tool);
+        expect(replies.length, name).toBeGreaterThan(1);
+        for (const reply of replies)
+          expect(ajv.validate(schema, JSON.parse(reply)), name + ' ' + ajv.errorsText()).toBe(true);
+        continue;
+      }
       const { guard, body } = mock(Number(name.slice(0, 2)), tool);
       const selector = /^\{\{file:fixtures\/\{input\.(\w+)\}\.json\}\}$/.exec(body)?.[1];
       const outputs = selector

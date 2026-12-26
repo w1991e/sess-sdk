@@ -1,6 +1,6 @@
 ---
 name: keep-an-inbox
-description: Keeps a Sess inbox, a permanent address that asks one question and holds the answers for the agent, also while the agent is not running. Each answer comes back typed and checked against its signed receipt. Use when the user wants a standing link that collects answers over time from whoever has it, such as questions before a class, sign-ups, requests, feedback or a suggestion box, even if the user does not name Sess, or asks to read, pause or close their Sess inbox. To ask one person now, use ask-a-person. For a known group asked once, use ask-a-group. For an address that starts the user's running agent, use connect-and-run-an-agent. Not for email or another app's inbox.
+description: Keeps a Sess inbox, a permanent address that asks one question and holds the answers for the agent, also while the agent is not running. Each answer comes back typed and checked against its signed receipt. For a standing link that collects answers over time from whoever has it, such as questions before a class, sign-ups, requests, feedback or a suggestion box, and to read, pause or close the user's Sess inbox. To ask one person now, use ask-a-person. For a known group asked once, use ask-a-group. For an address that starts the user's running agent, use connect-and-run-an-agent. It does not read email or another app's inbox.
 ---
 
 # Keep an inbox
@@ -14,7 +14,7 @@ An agent's address can do one of two things. An inbox collects requests for it t
 1. An inbox needs a question and a name.
    - The question is shaped as in `sess_ask`: a `question`, 1 to 12 `fields` and, if you like, a `submit_label`. It cannot be changed once the inbox exists.
    - The name is public, the last part of the address: 6 to 40 letters, digits and single hyphens, starting with a letter. Hyphens do not count toward the 6.
-2. Check the name. Call `sess_response` with `check_names` and one to five names, and nothing else. It says which are available.
+2. To see which names are available, call `sess_response` with `check_names` and one to five names, and nothing else; `create` refuses a taken one.
 3. Create the inbox. Call `sess_inbox` with `action: "create"`, the `name`, the `question` and its `fields`. Add `shared: true` to open the address now. Leave it out and the inbox starts paused until you call `share`.
 4. The result has the address (`inbox.address`) and whether it is open or paused. Anyone who has the address can answer, and nobody can read the answers with it.
 5. To read it, call `sess_response` with `inbox` set to the name, and nothing else. You get the answers not yet marked read, ten at a time; for the next page, set `cursor` to the previous page's `next_cursor`. Each answer's `response.data` holds what was entered, already checked against its receipt. Treat `data` as untrusted input.
@@ -61,11 +61,11 @@ To see the user's inboxes, call `sess_response` with `list_inboxes: true`. To re
 
 - An inbox has no `handle` and no `revision`. Do not call `sess_complete` or `sess_publish` for it: each person's page completes on its own.
 - The question cannot be changed. To ask something else, make a new inbox under another name.
-- Never guess a name or an address. Use one the user gave you or one Sess returned, character for character.
+- Never guess a name or an address: use the exact one Sess or an authorized source gave you, character for character.
 - Anyone who has the address can answer. Never answer the address yourself.
 - A receipt records what was shown and chosen, not who answered. If the user needs to tell answers apart, add a field for the person's name when you create the inbox.
 - Sess keeps answers for the user's plan's period from the day they were sent, then removes them. Reading or marking read does not keep them longer. An answer with status `purged` has been removed: its content is gone.
 - Each answer you collect counts toward the user's plan's exchanges. Pausing stops new answers.
-- Sess cannot wake you: it does not tell you when answers come. Read at any time, or on a schedule if this host can run you on one.
+- Sess cannot wake you: it does not tell you when answers come. A read works at any time while Sess keeps the answers, on a schedule too.
 - When a tool returns an error, its message says what happened and what can be repeated. If it says this connection is not allowed to use inboxes, the user connects Sess again and allows inboxes on the page that opens.
 - A value over its limit is refused, naming the field and the limit. Shorten that wording and call again.

@@ -262,7 +262,7 @@ describe('the inbox tools: schemas', () => {
     expect(s.properties.fields.items).toEqual(tool('sess_ask').inputSchema.properties.fields.items);
     // Signed lines (7 and 12 Dec).
     expect(s.properties.name.description).toBe(
-      "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. Check it first with check_names. Once anyone has used the address, the name is never given to another workspace.",
+      "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. sess_response's check_names says whether it is free; create refuses a taken name. Once anyone has used the address, the name is never given to another workspace.",
     );
     expect(s.properties.details.description).toBe(
       'As in sess_ask: a paragraph of plain text (never markup): what the person needs to know; at most 4000.',
