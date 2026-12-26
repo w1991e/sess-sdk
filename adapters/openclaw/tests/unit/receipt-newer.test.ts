@@ -62,7 +62,7 @@ const [sdkMajor, sdkMinor] = installedSdk.split('.').map(Number) as [number, num
 /** @sess.si/sdk 0.4.0 is the first SDK that reports a later receipt type as newer. */
 const sdkReadsNewer = sdkMajor > 0 || sdkMinor >= 4;
 
-const NEWER_LINE = `This receipt is newer than @sess.si/openclaw ${PLUGIN_VERSION}. Update @sess.si/openclaw to check it. No answer data was returned.`;
+const NEWER_LINE = `This receipt is newer than @sess.si/openclaw ${PLUGIN_VERSION}. A newer @sess.si/openclaw checks it. No answer data was returned.`;
 
 let sess: FakeSess;
 beforeEach(() => {
@@ -103,7 +103,7 @@ describe('a receipt newer than this plugin (RECEIPT_NEWER)', () => {
     expect(receiptNewerMessage()).toBe(NEWER_LINE);
     const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     expect(NEWER_LINE).toContain(
-      `newer than @sess.si/openclaw ${manifest.version}. Update @sess.si/openclaw`,
+      `newer than @sess.si/openclaw ${manifest.version}. A newer @sess.si/openclaw checks it.`,
     );
     expect(ERROR_CLASSES.RECEIPT_NEWER).toBe('configuration');
   });
