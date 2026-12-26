@@ -724,7 +724,7 @@ export async function waitLink(link: string | URL, options: WaitLinkOptions): Pr
   const budget = deadline(waitMs, options.signal);
   const expires = performance.now() + waitMs;
   const ended = () =>
-    new SessError('wait_ended', 'The wait ended before the link moved on. No answer was sent.', {
+    new SessError('wait_ended', 'The wait ended before the link moved on. This wait sent no answer.', {
       code: 'WAIT_TIMEOUT',
       revision,
     });
@@ -766,7 +766,7 @@ export async function waitLink(link: string | URL, options: WaitLinkOptions): Pr
     }
   } catch (error) {
     if (options.signal?.aborted)
-      throw new SessError('aborted', 'The wait was aborted. No answer was sent.', { revision });
+      throw new SessError('aborted', 'The wait was aborted. This wait sent no answer.', { revision });
     if (budget.signal.aborted || performance.now() >= expires) throw ended();
     throw error;
   } finally {

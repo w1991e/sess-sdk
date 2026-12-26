@@ -337,7 +337,7 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
       code: 'START_CARD',
       outcome: 'not_sent',
       message:
-        'This address starts an agent and holds no question. Start it with startLink. No answer or start was sent.',
+        'This address starts an agent and holds no question. Start it with startLink. This call sent no answer or start.',
     });
     expect(s.starts()).toBe(0);
     expect(await grantFiles()).toEqual([]);
@@ -474,7 +474,12 @@ describe('AL-21 startLink', () => {
         { surface_revision: 3, action_id: 'start', data: {} },
         { fetch: s.fetch, dir, grantFile: result.grantFile },
       ),
-    ).rejects.toMatchObject({ code: 'START_CARD', outcome: 'not_sent' });
+    ).rejects.toMatchObject({
+      code: 'START_CARD',
+      outcome: 'not_sent',
+      // The start was sent and accepted by the earlier call: the message speaks of this one.
+      message: expect.stringMatching(/ This call sent no answer or start\.$/),
+    });
     expect(s.starts()).toBe(1);
   });
 });

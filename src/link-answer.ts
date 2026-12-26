@@ -1092,10 +1092,13 @@ export async function answer(
 // startLink: a connected agent's address
 // ------------------------------------------------------------------------------------------------
 
-/** `answer` at a connected agent's Start card: its start is `startLink`'s. No answer or start was sent. */
+/**
+ * `answer` at a connected agent's Start card: its start is `startLink`'s. Thrown after the read, or on
+ * a saved start's grant file, so it speaks of this call alone: that start may have been accepted.
+ */
 const startCard = () =>
   configuration(
-    'This address starts an agent and holds no question. Start it with startLink. No answer or start was sent.',
+    'This address starts an agent and holds no question. Start it with startLink. This call sent no answer or start.',
     {
       code: 'START_CARD',
     },
