@@ -2,7 +2,16 @@
 // EVIDENCE_DELETED for good. Each is a known refusal, returned as itself: never an unknown outcome,
 // never unavailability, never an invitation to repeat, and with no answer data. Fake host, real SDK.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { API_KEY, API_KEY_ENV, FakeSess, call, conversation, fixtures, registerPlugin } from './harness.js';
+import {
+  API_KEY,
+  API_KEY_ENV,
+  FakeSess,
+  call,
+  conversation,
+  fixtures,
+  recordRow,
+  registerPlugin,
+} from './harness.js';
 
 let sess: FakeSess;
 beforeEach(() => {
@@ -50,7 +59,8 @@ async function started() {
       response_event_id: eventId,
       ...(operation === 'publish' ? { interaction: fixtures('round-2.json') } : {}),
     });
-  return { read, change, wait: () => call(host, 'sess_response', conv, { handle, revision: 1 }) };
+  const wait = () => call(host, 'sess_response', conv, { handle, revision: 1 });
+  return { host, handle: handle as string, eventId, read, change, wait };
 }
 const message = async (promise: Promise<unknown>): Promise<string> => {
   try {
@@ -166,7 +176,7 @@ describe('a publish or complete Sess refuses because of a receipt', () => {
   // Changed expectation: after a deletion the read-back blocks, as the direct refusal does. It was
   // kept pending, for a call that could never settle it.
   it.each(CASES)('a completion’s read-back %s %s: pending, or blocked for good', async (status, code) => {
-    const { read, change } = await started();
+    const { host, handle, eventId, read, change } = await started();
     await read();
     let completed = false;
     sess.intercept = (method, path) => {
@@ -183,7 +193,24 @@ describe('a publish or complete Sess refuses because of a receipt', () => {
           : ''
       }`,
     );
+    // The saved request is kept either way: with the active record, or with the archived one.
+    const request = sess.requests.find((r) => isChange('complete', r.method, r.path))!;
+    const key = `i:${handle}`;
+    const record = recordRow(host, handle);
+    expect(record.pending).toMatchObject({
+      operation: 'complete',
+      fromRevision: 1,
+      responseEventId: eventId,
+      idempotencyKey: request.headers['idempotency-key'],
+    });
+    expect([host.store.rows.has(key), host.archive.rows.has(key)]).toEqual(
+      code === 'EVIDENCE_DELETED' ? [false, true] : [true, false],
+    );
     if (code === 'EVIDENCE_DELETED') {
+      expect(record).toMatchObject({
+        state: 'blocked',
+        blockedReason: 'complete_readback_refused_EVIDENCE_DELETED',
+      });
       const sent = sess.requests.length;
       expect(await message(change('complete'))).toMatch(/^RECOVERY_BLOCKED: /);
       expect(await message(read())).toMatch(/^RECOVERY_BLOCKED: /);
