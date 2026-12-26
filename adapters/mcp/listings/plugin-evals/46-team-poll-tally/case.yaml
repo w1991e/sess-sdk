@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 46-team-poll-tally
-description: Finding earlier work in a new conversation (prompt signed), prompt 46. Passes when ask-a-group loads in at least 2 of 3 runs. What a grader cannot see is that in a fresh conversation the skill lists with sess_response recent, asks which group question when there are several, and reads only the one chosen.
+description: Finding earlier work in a new conversation (prompt signed), prompt 46. Passes when ask-a-group loads in at least 2 of 3 runs. What a grader cannot see is that in a fresh conversation the skill lists with sess_response recent, reads a group question with its handle and revision, and says how many have answered only after that read.
 tags: [loads, ask-a-group]
 runs: 3
 execution:

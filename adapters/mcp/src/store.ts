@@ -929,7 +929,7 @@ export class ProfileHandleStore implements HandleStore {
     if (active >= MAX_ACTIVE_RECORDS)
       throw new AdapterError(
         'STATE_STORE_FULL',
-        `At most ${MAX_ACTIVE_RECORDS} unfinished exchanges are kept per profile. Complete or resolve one first.`,
+        `At most ${MAX_ACTIVE_RECORDS} unfinished exchanges are kept per profile. A new one can start once one of them is completed or resolved.`,
       );
   }
 

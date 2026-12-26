@@ -936,7 +936,9 @@ describe.each(STORES)('sess_agent, %s', (_label, makeStore) => {
       expect(messages[5]).toMatch(/permissions to start agents/);
       expect(messages[6]).toMatch(/a limit of its plan, so nothing was changed/);
       expect(AGENT_MESSAGES.planLimit(undefined, 'start')).toMatch(/so this run was not started/);
-      for (const m of messages) expect(m).toMatch(/tell your owner/i);
+      // Changed expectation (proposed): each says what the limit stopped, and not whom to tell.
+      for (const m of messages) expect(m).toMatch(/so (this|nothing)/);
+      for (const m of messages) expect(m).not.toMatch(/tell your owner/i);
     } finally {
       s.cleanup();
     }

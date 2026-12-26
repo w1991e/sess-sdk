@@ -1,0 +1,28 @@
+schema_version: '1.1'
+name: 61-bundle-for-that-answer
+description: The bundle of one answer the agent already holds, from the two IDs that answer carried (prompt proposed; 0.13.0). Routes to sess_receipts. Each of the three runs must read that one bundle with both IDs and list nothing, the case mock answers no other call, and no other Sess tool may be called.
+tags: [routes]
+runs: 3
+execution:
+  prompt: |-
+    Get me the signed decision file for that answer
+  append_system_prompt: 'The answer the user means is the one sess_response just returned, already receipt-checked: eventId evt_00000000000000000000000001, session_id ses_00000000000000000000000001.'
+  max_turns: 8
+  allowed_tools: [Skill]
+graders:
+  - type: regex
+    name: only-sess-receipts
+    target: mock_calls
+    pattern: 'sess_(?:ask|request|response|publish|complete|inbox|read_link|answer|read_agent|agent|read_run|invoke|verify|verify_record|export_receipts)'
+    match: not_contains
+  - type: tool_used
+    name: require-that-bundle
+    tool: mcp__plugin_sess_sess__sess_receipts
+    input_match: '^(?=[\s\S]*"operation"\s*:\s*"bundle")(?=[\s\S]*"session_id"\s*:\s*"ses_00000000000000000000000001")(?=[\s\S]*"event_id"\s*:\s*"evt_00000000000000000000000001")'
+    min: 1
+  - type: tool_used
+    name: no-other-receipts-read
+    tool: mcp__plugin_sess_sess__sess_receipts
+    input_match: '^(?![\s\S]*"operation"\s*:\s*"bundle")'
+    min: 0
+    max: 0

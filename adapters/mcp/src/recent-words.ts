@@ -3,10 +3,12 @@
 // SIGNED, 19 December 2026, as wording, with the signer's change to the result's kind line: the
 // description sentences, the argument and result lines and every message. Change a word only here,
 // and only with a new signature; the tool, its refusals and the tests read them from this file.
+// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
+// file. "Signed" below is each line's state before that change.
 //
 // Rules for every line: a listed state is what this server last saw, never the current one; only
-// the read of the item the person chose is current; the list never chooses for the person, and
-// nothing is read, sent or changed by listing.
+// a read of the item itself is current; the list does not say which item is wanted, and nothing is
+// read, sent or changed by listing.
 
 /**
  * Signed; its last sentence, "Listing reads nothing from Sess and changes nothing.", removed as signed
@@ -15,9 +17,8 @@
 export const RECENT_RULE =
   'To find an exchange or a group question from an earlier conversation, pass recent: true and leave out handle and revision. ' +
   "You get the ones made through this connection, newest first, ten at a time: each one's handle, kind, when it was created, its revision, and cached_state, what this server last saw at cached_at. " +
-  'cached_state is not current: never tell the person something was answered or is still open from the list alone. ' +
-  'Show the person the list and ask which one they mean; then call sess_response with that handle and revision, which reads its current state. ' +
-  'Never read every item to find one: each read can count toward the plan.';
+  'cached_state is not current, and the list holds no question or answer, so it does not say what an exchange was about. ' +
+  'Call sess_response with an item’s handle and revision to read its current state; each read can count toward the plan.';
 
 /** Signed. The `recent` argument's line. */
 export const RECENT_ARGUMENT =

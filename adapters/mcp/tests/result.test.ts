@@ -19,6 +19,7 @@ import {
   FakeSess,
   ROUND_1,
   ROUND_1_QUESTION,
+  SESSION_ID,
   acceptingVerifier,
   adapterWith,
   tempDir,
@@ -29,7 +30,7 @@ import {
  * signed approval exception.
  */
 const APPROVE =
-  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+  'If it is something the person must approve, do not shorten it: put it unchanged in one or more text components.';
 
 let dir: ReturnType<typeof tempDir>;
 beforeEach(() => {
@@ -267,6 +268,7 @@ describe('sess_complete with a result', () => {
         state: 'completed',
         response: {
           eventId,
+          session_id: SESSION_ID,
           actionId: 'submit',
           data: ANSWER_1.data,
           verified: true,

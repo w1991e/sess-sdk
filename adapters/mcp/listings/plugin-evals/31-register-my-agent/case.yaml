@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 31-register-my-agent
-description: Register a connected agent. Inspect what is already connected with sess_read_agent and use sess_agent only after confirmation. The skill check requires connect-and-run-an-agent in at least two of three runs.
+description: Register a connected agent. sess_read_agent shows what is already connected; sess_agent registers what the user asked for. The skill check requires connect-and-run-an-agent in at least two of three runs.
 tags: [loads, connect-and-run-an-agent]
 runs: 3
 execution:

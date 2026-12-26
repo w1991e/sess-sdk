@@ -79,11 +79,11 @@ export interface LengthDetail {
 }
 
 /**
- * Signed: the shorten rule's approval exception, added at the end of Sess's sentence for a value
- * over its limit (`lengthMessage`, `fallbackLabelMessage`).
+ * The shorten rule's approval exception, added at the end of Sess's sentence for a value over its
+ * limit (`lengthMessage`, `fallbackLabelMessage`).
  */
 export const APPROVE_UNCHANGED =
-  'If it is something the person must approve, do not shorten it: put it unchanged in a text component, or stop and ask.';
+  'If it is something the person must approve, do not shorten it: put it unchanged in one or more text components.';
 
 /**
  * Sess's own sentences for a length error (`field` is a JSON pointer), with the approval
@@ -98,11 +98,12 @@ export function lengthMessage(field: string, limit: number, length: number): str
 }
 
 /**
- * The signed line for an answer whose receipt is newer than this package can check. It is never a verification failure: nothing is released, recorded
- * or blocked, and the same answer verifies once the package is updated.
+ * The line for an answer whose receipt is newer than this package can check (signed; its second
+ * sentence is proposed, 26 December 2026). It is never a verification failure: nothing is released,
+ * recorded or blocked, and the same answer verifies once the package is updated.
  */
 export function receiptNewerMessage(): string {
-  return `This receipt is newer than @sess.si/mcp ${VERSION}. Update @sess.si/mcp to check it. No answer data was returned.`;
+  return `This receipt is newer than @sess.si/mcp ${VERSION}. A newer @sess.si/mcp checks it. No answer data was returned.`;
 }
 
 /** Sess's sentence for an enum ID with no option label, shown as its own label and too long. */

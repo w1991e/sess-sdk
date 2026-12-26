@@ -283,7 +283,8 @@ describe('create bookkeeping', () => {
         const error = await failure(adapter.request(parseRequestArgs({ interaction: ROUND_1 })));
         expect(error.code).toBe('CREATED_NOT_SAVED');
         expect(error.retryable).toBe(false);
-        expect(error.message).toContain('Do not call sess_request again');
+        // Changed expectation (proposed): what another call does, as a fact.
+        expect(error.message).toContain('Another sess_request would create a second form.');
       } finally {
         chmodSync(handles(), 0o700);
       }
@@ -319,7 +320,7 @@ describe('unknown create outcome bookkeeping', () => {
       }
       expect(error.code).toBe('CREATE_OUTCOME_UNKNOWN');
       expect(error.retryable).toBe(false);
-      expect(error.message).toContain('Do not call sess_request again');
+      expect(error.message).toContain('another sess_request can create a second one');
       const [name] = readdirSync(handles()).filter((n) => n.endsWith('.json'));
       const saved = JSON.parse(readFileSync(join(handles(), name!), 'utf8'));
       expect(saved.state).toBe('create_intent');
@@ -420,27 +421,27 @@ describe('an own exchange Sess answers not found', () => {
   // The lines, written out: a local server acts through its key, a hosted connector through the
   // person's connection.
   const READ = {
-    key: 'This key cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
-    connection:
-      'This connection cannot read that exchange. Nothing was changed. Tell your owner; do not repeat the call unless they ask.',
+    // Changed expectation (proposed), here and below: each line says what happened, no longer whom to tell.
+    key: 'This key cannot read that exchange. Nothing was changed.',
+    connection: 'This connection cannot read that exchange. Nothing was changed.',
   };
   // One line for every change Sess answers not found, first send or repeat.
   const CHANGE = {
-    key: 'This key cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+    key: 'This key cannot change that exchange now. An attempt to change it may already have gone through.',
     connection:
-      'This connection cannot change that exchange now. An attempt to change it may already have gone through. Tell your owner; do not repeat the call unless they ask.',
+      'This connection cannot change that exchange now. An attempt to change it may already have gone through.',
   };
   const READBACK = {
-    key: 'Sess accepted the completion, but this key cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
-    connection:
-      'Sess accepted the completion, but this connection cannot read that exchange now. Tell your owner; do not repeat the call unless they ask.',
+    key: 'Sess accepted the completion, but this key cannot read that exchange now.',
+    connection: 'Sess accepted the completion, but this connection cannot read that exchange now.',
   };
   const unavailableLine = (code?: string) =>
     `Sess could not be reached or returned an error${code ? ` (${code})` : ''}. Nothing was changed locally; the same call can be repeated.`;
   const unknownLine = (operation: string) =>
     `The ${operation} outcome is not confirmed. Repeat the same call to reconcile it with the saved request.`;
+  // Changed expectation (proposed): what the server does from here, with no turn to the owner.
   const rejectedLine = (operation: string, reason: string) =>
-    `Sess rejected the ${operation} (${reason}). The exchange is blocked for owner review.`;
+    `Sess rejected the ${operation} (${reason}). The exchange is blocked: this server releases no answer from it and sends nothing more for it.`;
   const sessionPath = `/v1/sessions/${SESSION_ID}`;
 
   it('the exported lines are the words written out here', () => {

@@ -17,7 +17,7 @@ import { ANSWER_1, FakeSess, ROUND_1, clientFor, env, tempDir } from './helpers.
  * or a revision envelope above `sess_revision: 2`. The rule: a newer receipt releases no verified
  * data and is never reported as a verification failure.
  */
-const NEWER_LINE = `This receipt is newer than @sess.si/mcp ${VERSION}. Update @sess.si/mcp to check it. No answer data was returned.`;
+const NEWER_LINE = `This receipt is newer than @sess.si/mcp ${VERSION}. A newer @sess.si/mcp checks it. No answer data was returned.`;
 
 /** Exactly what @sess.si/sdk 0.4.0 throws (src/receipts/json.ts, newerReceiptError). */
 function sdkNewer(): SessError {
@@ -103,7 +103,7 @@ describe('a receipt newer than this package (RECEIPT_NEWER)', () => {
   it('the message is the signed line with this package and version', () => {
     expect(receiptNewerMessage()).toBe(NEWER_LINE);
     const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'));
-    expect(NEWER_LINE).toContain(`newer than @sess.si/mcp ${manifest.version}. Update @sess.si/mcp`);
+    expect(NEWER_LINE).toContain(`newer than @sess.si/mcp ${manifest.version}. A newer @sess.si/mcp`);
   });
 
   it('the shared core classifies the SDK’s receipt_newer as newer, never as a genuine failure', () => {

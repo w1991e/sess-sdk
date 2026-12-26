@@ -137,7 +137,7 @@ export default definePluginEntry({
   id: PLUGIN_ID,
   name: 'Sess',
   description:
-    'Agents request structured human decisions through hosted Sess interfaces and receive verified answers.',
+    'Agents request structured human decisions through hosted Sess interfaces and receive receipt-checked answers.',
   configSchema: buildJsonPluginConfigSchema(CONFIG_JSON_SCHEMA as never),
   register(api) {
     let opened: HostStores | undefined;

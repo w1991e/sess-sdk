@@ -266,11 +266,13 @@ describe('One word: exchange', () => {
     expect(read('adapters/mcp/src/close-words.ts')).toContain(
       "COMPLETE_TITLE = 'Finish an exchange or close a group'",
     );
+    // Changed expectation (signed 25 December 2026): "a receipt-checked answer" (was "a verified answer").
     expect(read('adapters/mcp/src/tools.ts')).toContain(
-      'Replace the form with the next step after a verified answer, keeping the same private link.',
+      'Replace the form with the next step after a receipt-checked answer, keeping the same private link.',
     );
+    // Changed expectation (proposed): what gives room, in place of what to do first.
     expect(read('adapters/mcp/src/store.ts')).toContain(
-      'unfinished exchanges are kept per profile. Complete or resolve one first.',
+      'unfinished exchanges are kept per profile. A new one can start once one of them is completed or resolved.',
     );
     expect(read('adapters/mcp/src/store.ts')).toContain("'Unknown exchange handle.'");
     expect(read('adapters/mcp/src/store.ts')).toContain(

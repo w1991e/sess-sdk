@@ -1,4 +1,4 @@
-With a handle and revision: no answer yet. The form is still open: tell the person, and call sess_response again once they say they have submitted it.
+With a handle and revision: No answer yet: the form is still open and takes an answer until it expires; sess_response reads it later, while Sess keeps it, with the same handle and revision. This server cannot wake you when the answer comes. A second sess_request or sess_ask makes a second exchange and leaves the first open.
 
 {"interaction":{"handle":"sh_EvalMockHandle00000000","revision":1,"state":"waiting"}}
 
@@ -8,7 +8,7 @@ With check_names:
 
 With inbox:
 
-{"inbox":{"id":"tgt_00000000000000000000000002","name":"chemistry-4b","address":"https://sess.example/a/chemistry-4b","title":"What should we go over on Friday?","status":"active","started":2,"createdAt":"2026-12-13T12:00:00.000Z"},"view":"unread","answers":[{"status":"completed","startedAt":"2026-12-13T13:00:00.000Z","completedAt":"2026-12-13T13:01:00.000Z","response":{"eventId":"evt_00000000000000000000000001","actionId":"submit","data":{"topic":"Balancing redox equations"},"verified":true,"actorAssurance":"link_holder","readAt":null}},{"status":"completed","startedAt":"2026-12-13T14:00:00.000Z","completedAt":"2026-12-13T14:02:00.000Z","response":{"eventId":"evt_00000000000000000000000002","actionId":"submit","data":{"topic":"Molar mass","student":"Ana"},"verified":true,"actorAssurance":"link_holder","readAt":null}}],"next_cursor":null}
+{"inbox":{"id":"tgt_00000000000000000000000002","name":"chemistry-4b","address":"https://sess.example/a/chemistry-4b","title":"What should we go over on Friday?","status":"active","started":2,"createdAt":"2026-12-13T12:00:00.000Z"},"view":"unread","answers":[{"status":"completed","startedAt":"2026-12-13T13:00:00.000Z","completedAt":"2026-12-13T13:01:00.000Z","response":{"eventId":"evt_00000000000000000000000001","session_id":"ses_00000000000000000000000001","actionId":"submit","data":{"topic":"Balancing redox equations"},"verified":true,"actorAssurance":"link_holder","readAt":null}},{"status":"completed","startedAt":"2026-12-13T14:00:00.000Z","completedAt":"2026-12-13T14:02:00.000Z","response":{"eventId":"evt_00000000000000000000000002","session_id":"ses_00000000000000000000000002","actionId":"submit","data":{"topic":"Molar mass","student":"Ana"},"verified":true,"actorAssurance":"link_holder","readAt":null}}],"next_cursor":null}
 
 With list_inboxes:
 

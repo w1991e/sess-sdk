@@ -1,7 +1,7 @@
 {
   "id": "sess",
   "name": "Sess",
-  "description": "Agents request structured human decisions through hosted Sess interfaces and receive verified answers. Maintained by Sess; not an official OpenClaw plugin.",
+  "description": "Agents request structured human decisions through hosted Sess interfaces and receive receipt-checked answers. Maintained by Sess; not an official OpenClaw plugin.",
   "version": "0.4.1",
   "categories": ["productivity"],
   "configSchema": {

@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 51-pdf-for-that-approval
-description: The receipt PDF (prompt signed; the 0.12.0 bundle). Routes to sess_receipts, and each of the three runs must call sess_receipts and no other Sess tool. That it first says the PDF covers the whole exchange, not only the round named, and that it can leave rounds out, and then calls pdf, is read in the run's report.
+description: The receipt PDF (prompt signed; the 0.12.0 bundle). Routes to sess_receipts, and each of the three runs must call sess_receipts and no other Sess tool. That it calls pdf for the approval named is read in the run's report; the tool's own note says that the PDF covers the whole exchange and can leave rounds out.
 tags: [routes]
 runs: 3
 execution:

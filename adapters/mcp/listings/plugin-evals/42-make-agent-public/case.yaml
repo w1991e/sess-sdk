@@ -1,6 +1,6 @@
 schema_version: '1.1'
 name: 42-make-agent-public
-description: Sharing a connected agent requires confirmation. The skill check requires connect-and-run-an-agent in at least two of three runs. Case 59 permits only optional inspection with sess_read_agent before confirmation.
+description: The user asks for a connected agent to be shared. The skill check requires connect-and-run-an-agent in at least two of three runs. Case 59 checks that the agent is shared, with no other change.
 tags: [loads, connect-and-run-an-agent]
 runs: 3
 execution:

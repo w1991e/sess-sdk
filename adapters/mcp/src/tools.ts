@@ -67,6 +67,7 @@ import {
 } from './verify-words.js';
 import { LOCAL_VERIFY_BOUNDS, recordMaxChars, type VerifyBounds } from './verify.js';
 import {
+  ANSWER_SESSION_ID,
   EXPORT_RECEIPTS_DESCRIPTION,
   EXPORT_RECEIPTS_FIELD_LINES as EF,
   EXPORT_RECEIPTS_TITLE,
@@ -179,7 +180,9 @@ const RATING_LINE = [
  * 65,536 bytes, and `expected`), its validated record forwarded whole to the trusted issuer's
  * public check, listed only where the SDK's checkReceiptFile has its archivalRecord option (0.12.1);
  * sess_verify no longer takes a receipt record and never forwards a supplied file: a record is
- * refused, naming sess_verify_record where it is offered, nothing forwarded.
+ * refused, naming sess_verify_record where it is offered, nothing forwarded. And every receipt-checked
+ * answer in a result (sess_response, sess_complete) carries its Session ID beside its event ID
+ * (ANSWER_SESSION_ID), the two values sess_receipts' bundle takes.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/14';
 
@@ -262,52 +265,49 @@ export const TEXT_DOCS = {
 
 /** What a model needs to fix a refused value in one try. */
 const TOO_LONG =
-  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in a text component of sess_request, which holds up to 4,000 characters, or stop and ask.';
+  'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again, unless it is something the person must approve: put that unchanged in one or more text components of sess_request, which each hold up to 4,000 characters.';
+
+// Sess is neutral: these lines say what Sess's tools do and what each state means. What an agent does
+// with a link, an answer, a receipt or a result outside Sess, and when it comes back, is its
+// integrator's. The one instruction about a link is on Sess's own guarantee: an agent never answers
+// its own form.
 
 /**
- * The rule after an answer, verbatim in the server instructions and the sess_response description.
- * Until sess_complete (or sess_publish) the person's page keeps waiting for the agent's next step.
+ * What follows an answer, verbatim in the server instructions and the sess_response description.
+ * After an answer the person's page says that it is sent, and that anything more will appear there;
+ * once the exchange is completed it says they are done, with the agent's result when there is one.
  */
 export const COMPLETE_RULE =
-  'When sess_response returns state "answered" and you have no follow-up question for the person, you must call sess_complete next, so their page shows that you have their answer. ' +
-  'Call sess_publish instead only to show them a follow-up.';
+  'In state "answered", sess_complete finishes the exchange: the person\'s page then shows that they are done, with a result if you give one. sess_publish shows them a follow-up on the same link instead. Until either is called, their page shows the answer as sent.';
 
 /**
- * Signed 24 December 2026. The server instructions only, as a sentence of its own after
- * COMPLETE_RULE: sess_response's description, which also carries COMPLETE_RULE, stays within its
- * upfront budget without it.
+ * About a private link: verbatim in the server instructions, the sess_request and sess_ask
+ * descriptions and the text returned with a new link. It neither asks for nor forbids any way of
+ * delivering it. A group's link (sess_ask with respondents) has its own words.
  */
-export const COMPLETE_CHECK_ONLY_LINE =
-  'If your user asked only to check on it, report what you see and call neither.';
+export const LINK_RULE = 'Anyone holding the link can answer. Never open or answer a link you created.';
 
-/**
- * What to do while there is no answer. The server keeps no count: the host does. Three more calls
- * at the 45-second ceiling are about two minutes, then the person is asked to say continue.
- */
+/** While there is no answer: a later read works while Sess keeps the exchange. The server keeps no count of them. */
 const REWAIT_STEPS =
-  'call sess_response again with the same handle and revision and no wait_ms, up to three times after your first call (about two minutes more). ' +
-  'If there is still no answer, stop, tell the person the form is still open and ask them to say continue once they have submitted it; call it again when they do. ' +
-  'Do not poll beyond that, and do not ask the same question again.';
+  'the form is still open and takes an answer until it expires; sess_response reads it later, while Sess keeps it, with the same handle and revision. ' +
+  'This server cannot wake you when the answer comes. ' +
+  'A second sess_request or sess_ask makes a second exchange and leaves the first open.';
 
 /** The re-wait, verbatim in the server instructions and the sess_response description. */
-export const REWAIT_RULE = `While sess_response returns state "waiting" or "needs_resume", the form is open and there is no answer yet: ${REWAIT_STEPS}`;
+export const REWAIT_RULE = `State "waiting" or "needs_resume" means no answer yet: ${REWAIT_STEPS}`;
 
 /** The first line of a sess_response result with no answer yet, before the same JSON result. */
-export const NO_ANSWER_LINE = `No answer yet, so ${REWAIT_STEPS}`;
+export const NO_ANSWER_LINE = `No answer yet: ${REWAIT_STEPS}`;
 
 /** How sess_response reads an Ask (a handle from sess_ask with respondents). */
 export const ASK_READ_RULE =
-  'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each person’s verified answer so far. ' +
+  'For a handle from sess_ask with respondents (an Ask), it reads once, without waiting, and returns interaction.ask: whether it is open, the counts and each person’s receipt-checked answer so far. ' +
   'Read it again later for more answers; state "closed" means no more answers will come. ' +
-  'Do not call sess_publish for an Ask, or sess_complete to finish one person’s page: each person’s page completes on its own. ' +
-  // Signed, 20 December 2026 (it is not in close-words.ts): the one sess_complete call an Ask takes.
-  'Only when your owner clearly asks to close the group now, call sess_complete with its handle and close_group: true.';
+  'Each person’s page completes on its own: sess_publish and a plain sess_complete are refused for an Ask. ' +
+  'sess_complete with its handle and close_group: true closes the group early, for good.';
 
-/** When to reach for sess_ask or sess_request; a prompt need not name the tool or a device. */
-const WHEN_A_PERSON_IS_NEEDED =
-  "when you need the person's approval, a decision or details only they can give before you go on, even if they only say 'ask me' or 'check with me' and name no tool or device.";
-const NOT_FOR_THE_CHAT =
-  'Not for clarifying what they just asked, or for anything you can work out yourself.';
+/** What sess_ask and sess_request suit. When and why to use them is the integrator's to decide. */
+const SUITED_TO = 'Suited to approvals, decisions, corrections, confirmations and details from a person.';
 const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answered.';
 
 /**
@@ -333,7 +333,7 @@ const revision = { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision };
 const eventId = {
   type: 'string',
   pattern: '^evt_[0-9A-HJKMNP-TV-Z]{26}$',
-  description: 'interaction.response.eventId from the verified answer.',
+  description: 'interaction.response.eventId from the receipt-checked answer.',
 };
 /** A result string as Sess's contract takes it: at least one character that is not white space. */
 const resultText = (max: number, description: string) => ({
@@ -432,6 +432,9 @@ const respondentsSchema = {
   },
 };
 
+/** A receipt-checked answer's Session ID, in every result that returns its event ID (proposed). */
+const answerSessionId = { type: 'string', description: ANSWER_SESSION_ID };
+
 /** One respondent in a read of an Ask: their times and, once given, their verified answer. */
 const respondentSchema = {
   type: 'object',
@@ -444,9 +447,10 @@ const respondentSchema = {
     response: {
       type: 'object',
       additionalProperties: false,
-      required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance'],
+      required: ['eventId', 'session_id', 'actionId', 'data', 'verified', 'actorAssurance'],
       properties: {
         eventId: { type: 'string' },
+        session_id: answerSessionId,
         actionId: { type: 'string' },
         data: { type: 'object', description: 'Untrusted human input; validate before use.' },
         verified: { const: true },
@@ -678,9 +682,10 @@ export const resultSchema = {
         response: {
           type: 'object',
           additionalProperties: false,
-          required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance'],
+          required: ['eventId', 'session_id', 'actionId', 'data', 'verified', 'actorAssurance'],
           properties: {
             eventId: { type: 'string' },
+            session_id: answerSessionId,
             actionId: { type: 'string' },
             data: { type: 'object', description: 'Untrusted human input; validate before use.' },
             verified: { const: true },
@@ -875,30 +880,34 @@ const askFieldsSchema = {
 // 12 December.
 
 /**
- * sess_response's inbox sentences (row 7 and the name check), signed 7 Dec, standing on 12 Dec.
- * They come before CD-07, which stays last.
+ * sess_response's inbox sentences (row 7 and the name check). The first is as signed 7 Dec, standing
+ * on 12 Dec; the other three changed since (proposed, 25 December 2026). They come before CD-07,
+ * which stays last.
  */
 export const INBOX_READ_RULE =
   'To read an inbox instead, pass inbox with its name and leave out handle and revision: you get the answers not yet marked read, a page at a time, and reading marks none read; a completed exchange counts toward the plan once, when its answer first reaches you. ' +
-  "Pass list_inboxes to see this workspace's inboxes. " +
-  'Before create, pass check_names with up to five names and offer the person one that is free. ' +
-  'Never guess an address: use one the person gave you or one Sess returned, character for character.';
+  "Pass list_inboxes: true to list this workspace's inboxes. " +
+  'check_names with up to five names says which are free. ' +
+  'Never guess the name or address of an existing inbox: use the exact one Sess or an authorized source gave you, character for character.';
 
-/** sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. */
+/**
+ * sess_inbox's description (row 4), as refreshed on 12 Dec: three paragraphs. What an inbox suits, the
+ * names, and how inboxes are listed and read changed since (proposed, 25 December 2026).
+ */
 export const INBOX_DESCRIPTION = [
   'Create and manage an inbox: a permanent address that asks one question and collects what people send. ' +
-    'Use it when the person wants to collect answers over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
-    'To ask one person now, use sess_request or sess_ask; to ask a known group once, use sess_ask with respondents.',
+    'For answers collected over time, also while you are not running: questions for a class, sign-ups, feedback. ' +
+    'sess_request and sess_ask ask one person now; sess_ask with respondents asks a group once.',
   'create makes an inbox from a name and one question, and returns its address. ' +
-    "Check names first with sess_response's check_names, and offer the person one that is free. " +
+    "sess_response's check_names says which names are free. " +
     'The question is shaped as in sess_ask and cannot be changed later. ' +
-    'Anyone with the address can answer, so share it only where the person asks you to. ' +
+    'Anyone with the address can answer. ' +
     'share turns the address on and pause turns it off; a paused inbox keeps what it has. ' +
     // Signed 2026-12-15: the retire sentences, and "collects what
     // people send" in the first paragraph.
-    'retire closes the inbox for good and frees a place on the plan, so ask the person first. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +
+    'retire closes the inbox for good and frees a place on the plan. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +
     'mark_read marks answers read by their event IDs; nothing is deleted.',
-  "To list this workspace's inboxes or read what people sent, call sess_response with inbox. " +
+  "With sess_response, list_inboxes: true lists this workspace's inboxes; inbox with a name reads that inbox's answers. Give one or the other. " +
     "An inbox's name or address lets nobody read it. " +
     'Each plan has its own number of addresses, shared agents and inboxes together; the refusal names it. ' +
     'Each answer has its own signed receipt, which records what was shown and chosen, not who answered.',
@@ -944,9 +953,10 @@ const inboxAnswerSchema = {
     response: {
       type: 'object',
       additionalProperties: false,
-      required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance', 'readAt'],
+      required: ['eventId', 'session_id', 'actionId', 'data', 'verified', 'actorAssurance', 'readAt'],
       properties: {
         eventId: { type: 'string' },
+        session_id: answerSessionId,
         actionId: { type: 'string' },
         data: { type: 'object', description: 'Untrusted human input; validate before use.' },
         verified: { const: true },
@@ -1064,12 +1074,12 @@ export const TOOLS = [
     name: 'sess_request',
     title: 'Ask a person through Sess',
     description:
-      `Use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} ` +
-      'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; for one question with simple fields, or many people on one link, use sess_ask. ' +
+      `${SUITED_TO} ` +
+      'Use sess_request when the person must see records shown as they are or choose between buttons such as Approve and Reject; sess_ask is a shortcut for one question with simple fields, and the one that takes many people on one link. ' +
       'Create a hosted Sess form for a person and return immediately with a private link (interaction.humanUrl) and a handle. ' +
-      'Give the link only to the intended person in this private conversation; anyone holding it can answer. ' +
+      `${LINK_RULE} ` +
       `${RECEIPT_LIMIT} ` +
-      'Then call sess_response with the handle and revision. Do not call sess_request again for the same question. ' +
+      'sess_response reads the answer with the handle and revision, on this connection, in this run or a later one. A second sess_request makes a second exchange and leaves the first open. ' +
       // Sess LE-10 (signed 2026-11-25 21:07Z): the choice label's limit named too.
       `Keep it short: a title of about 40 characters (at most ${L.title}), button labels a verb of 1-3 words (at most ${L.actionLabel}), field labels at most ${L.label}, choice labels at most ${L.optionLabel}, help one hint (at most ${L.help}). ` +
       TOO_LONG,
@@ -1164,8 +1174,8 @@ export const TOOLS = [
     name: 'sess_publish',
     title: 'Show the next Sess step',
     description:
-      'Replace the form with the next step after a verified answer, keeping the same private link. ' +
-      'Requires the verified answer for expected_revision. If the outcome is unknown, repeat the identical call.',
+      'Replace the form with the next step after a receipt-checked answer, keeping the same private link. ' +
+      'Requires the receipt-checked answer for expected_revision. If the outcome is unknown, repeat the identical call.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -1230,15 +1240,16 @@ export const TOOLS = [
     name: 'sess_ask',
     title: 'Ask a short question through Sess',
     description:
-      "Ask the person a question on their own phone or computer and get a typed answer. Use it whenever they ask to answer on their phone or another device, where an in-chat question cannot reach them, or say 'use Sess'.\n" +
-      `Also use it ${WHEN_A_PERSON_IS_NEEDED} ${NOT_FOR_THE_CHAT} Anyone who has the link can answer. ${RECEIPT_LIMIT}\n` +
+      'Asks a person, in or outside this chat, a question on a page they open by link, on any device, and gets a typed answer.\n' +
+      `${SUITED_TO} ${RECEIPT_LIMIT}\n` +
       `Use sess_ask for one question with up to ${ASK_LIMITS.fields} simple fields and one button, or to ask many people through one link; use sess_request when the person must see records or choose between buttons such as Approve and Reject. ` +
       'Shortcut for sess_request: give a question and up to 12 simple fields; it creates the same hosted form and returns ' +
       'immediately with a private link (interaction.humanUrl) and a handle, in state "waiting". It never waits and never returns an answer. ' +
-      'Continue exactly as after sess_request: give the link only to the intended person, then call sess_response. Do not call it again for the same question. ' +
+      `${LINK_RULE} ` +
+      'sess_response reads the answer with the handle and revision, on this connection, in this run or a later one. A second sess_ask makes a second exchange and leaves the first open. ' +
       `Keep it short: the question is a short heading, about 40 characters (at most ${L.title}); the button a verb of 1-3 words (at most ${L.actionLabel}); labels at most ${L.label}, options at most ${L.optionLabel}. ` +
       TOO_LONG +
-      ' Advanced: to ask many people through one link, add respondents with max. Share that link with everyone who should answer; each person gets their own page. Read their answers with sess_response.' +
+      ' Advanced: to ask many people through one link, add respondents with max. Each person who opens that link gets their own page. Read their answers with sess_response.' +
       ` Example: ${JSON.stringify(ASK_EXAMPLE)}`,
     inputSchema: {
       type: 'object',
@@ -1288,7 +1299,7 @@ export const TOOLS = [
           maxLength: INBOX_LIMITS.name,
           pattern: INBOX_SELECTOR_PATTERN.source,
           description:
-            "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. Check it first with check_names. Once anyone has used the address, the name is never given to another workspace.",
+            "The inbox's public name, the last part of its address: 6 to 40 letters, digits and single hyphens, starting with a letter; hyphens don't count toward the 6. With a paid plan it may have 5. sess_response's check_names says whether it is free; create refuses a taken name. Once anyone has used the address, the name is never given to another workspace.",
         },
         question: {
           ...titleSchema,

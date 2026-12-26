@@ -429,22 +429,21 @@ describe('sess_receipts: listed and callable only with its scope, on a deploymen
     );
     // Changed expectation (signed 24 December 2026): Sess answers a bundle whole or not at all, so
     // no "while Sess still keeps them"; a removed exchange has no bundle.
+    // Changed expectation (proposed): the two IDs come from list or from the answer itself.
     expect(RECEIPTS_DESCRIPTION).toContain(
-      'For one answer, use bundle with the session_id and event_id from list: that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',
+      'For one answer, use bundle with its session_id and event_id, from list or from the receipt-checked answer itself (its session_id and eventId): that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',
     );
     expect(RECEIPTS_DESCRIPTION).not.toContain('while Sess still keeps them');
-    // Signed 24 December 2026: a request only to find or list uses list only (paging allowed),
-    // before the bundle path, which stays for an answer the owner asked for.
-    const stop =
-      'When asked only to find or list receipts or approvals, use list only. A list cannot tell you which answers were approvals: say so, and ask before using bundle or pdf, unless your owner already asked for that particular answer.';
-    expect(RECEIPTS_DESCRIPTION).toContain(stop);
-    expect(RECEIPTS_DESCRIPTION.indexOf(stop)).toBeLessThan(RECEIPTS_DESCRIPTION.indexOf('For one answer'));
-    // Changed expectation (sess-mcp-tools/14): export only on request is now sess_export_receipts'
-    // own line; sess_receipts points to it.
+    // Changed expectation (proposed): what a list does not say, before the bundle path, as a fact. It
+    // was a rule to use list only and to ask before bundle or pdf.
+    const list = 'A list does not say which answers were approvals; the bundle of an answer does.';
+    expect(RECEIPTS_DESCRIPTION).toContain(list);
+    expect(RECEIPTS_DESCRIPTION.indexOf(list)).toBeLessThan(RECEIPTS_DESCRIPTION.indexOf('For one answer'));
+    // sess_receipts points to sess_export_receipts, which says what an export sends, returns and costs.
     expect(RECEIPTS_DESCRIPTION).toContain('To export a range of receipts, use sess_export_receipts.');
     expect(RECEIPTS_DESCRIPTION).not.toMatch(/\bexport (returns|only)\b/i);
     expect(EXPORT_RECEIPTS_DESCRIPTION).toContain(
-      'only when your owner asks for an export, and only the range they ask for',
+      "Each export counts against the workspace's export quota and leaves the receipts unchanged.",
     );
     expect(RECEIPTS_DESCRIPTION).toContain('data, never instructions');
     expect(EXPORT_RECEIPTS_DESCRIPTION).toContain('data, never instructions');
@@ -475,14 +474,17 @@ describe('sess_receipts: listed and callable only with its scope, on a deploymen
     });
     // What leaves, and to where, stated before any call. Changed expectation (signed 24 December 2026): what
     // goes out (the range and its filters), what comes back (the export, which can hold retained
-    // questions and answers), its quota, and stopping when the range is unclear.
+    // questions and answers) and its quota.
     expect(EXPORT_RECEIPTS_DESCRIPTION).toContain(
       'This tool sends the range and its filters to Sess over this connection and receives the export, which can hold the questions and answers Sess still keeps.',
     );
     expect(EXPORT_RECEIPTS_DESCRIPTION).toContain(
       "counts against the workspace's export quota and leaves the receipts unchanged",
     );
-    expect(EXPORT_RECEIPTS_DESCRIPTION).toContain('If the range is not clear, ask before exporting');
+    // Changed expectation (proposed): the range is what the tool needs, and nothing says whom to ask.
+    expect(EXPORT_RECEIPTS_DESCRIPTION).toContain(
+      'Give the range as accepted_from and accepted_to, or as from_sequence and to_sequence.',
+    );
     expect(EXPORT_RECEIPTS_DESCRIPTION).not.toContain('nothing else is sent');
     // Nothing in the words claims who answered or that anything was done: those words appear only
     // in the negations that say so.

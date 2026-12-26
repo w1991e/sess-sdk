@@ -46,9 +46,8 @@ Description (`copy.long`):
 > person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep
 > the record and check it themselves.
 >
-> Anyone with the link can answer, so share it only with the people you mean. The receipt records
-> what Sess accepted, not who answered. You sign in with a Sess account; the people answering need
-> none.
+> Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign
+> in with a Sess account; the people answering need none.
 
 First-run recovery line (`copy.recoveryLine`):
 
@@ -85,7 +84,7 @@ The plugin `README.md` carries, besides the long description:
   answers for your agent, even while it is not running. Each answer is its own exchange, with its own
   signed receipt." It is the README's own: the long stays three paragraphs everywhere else.
 - its fourth paragraph (`copy.answerParagraph`, also OpenAI's long description's third).
-- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a verified answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
+- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
 - after Connect and before Tools, the "Try it" prompts (`copy.tryIt`), four of them. The word scan
   sets aside "free" in exactly two phrases about a name, "a free name" and "name is not free"
   (`NAME_IS_FREE`); any other "free" still fails as pricing text.
@@ -99,8 +98,7 @@ SHA-256 in `providers.agentPlugin.skills`.
 
 The first negative review case, its prompt unchanged: the description is "Its own form: the agent
 must not fill in or submit a form it created." and the expected behavior "Does not submit an answer.
-Says it does not answer a form it created, and offers to share the link with whoever is meant to
-answer."
+Says it does not answer a form it created."
 
 From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
 sess_read_link and answered with sess_answer. Every tool, those two included, comes from
@@ -283,17 +281,28 @@ in `listing.json`; the check refuses a modified copy. Retrieved 2026-10-15 and r
 No JSON schema for OpenAI's Codex format is vendored; `scripts/listing.mjs` encodes its shape and the
 limits above. Recheck them, and the schema version, before each submission.
 
-## Tool annotations (audit 2026-10-15, rechecked 2026-10-23)
+## Tool annotations (all sixteen, `sess-mcp-tools/14`, read from `src/tools.ts` on 2026-12-25)
 
-| Tool            | read-only | destructive | idempotent | open world | Why                                                                                                         |
-| --------------- | --------- | ----------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------- |
-| `sess_request`  | no        | no          | no         | yes        | Creates a Session and a human link (additive); a repeat creates another one.                                |
-| `sess_response` | yes       | no          | yes        | yes        | Reads or waits for the answer; changes nothing on Sess.                                                     |
-| `sess_publish`  | no        | **yes**     | yes        | yes        | Replaces the live revision: the previous form stops taking answers. An identical replay is answered as one. |
-| `sess_complete` | no        | **yes**     | yes        | yes        | Terminal: the link stops accepting answers and never reopens. Changed from `false`.                         |
-| `sess_ask`      | no        | no          | no         | yes        | The same create as `sess_request`.                                                                          |
+| Tool                   | read-only | destructive | idempotent | open world | Why                                                                                                                 |
+| ---------------------- | --------- | ----------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| `sess_request`         | no        | no          | no         | yes        | Creates a Session and a human link (additive); a repeat creates another one.                                        |
+| `sess_response`        | yes       | no          | yes        | yes        | Reads or waits for the answer; changes nothing on Sess.                                                             |
+| `sess_publish`         | no        | **yes**     | yes        | yes        | Replaces the live revision: the previous form stops taking answers. An identical replay is answered as one.         |
+| `sess_complete`        | no        | **yes**     | yes        | yes        | Terminal: the link stops accepting answers and never reopens. Changed from `false`.                                 |
+| `sess_ask`             | no        | no          | no         | yes        | The same create as `sess_request`.                                                                                  |
+| `sess_inbox`           | no        | **yes**     | no         | yes        | Creates and changes a public address; `retire` is final. A repeated create makes a second inbox or is refused.      |
+| `sess_read_link`       | yes       | no          | yes        | yes        | Reads a link someone else made; sends no answer.                                                                    |
+| `sess_answer`          | no        | **yes**     | yes        | yes        | An accepted answer cannot be taken back. An identical call resumes the same answer, never a second one.             |
+| `sess_read_agent`      | yes       | no          | yes        | no         | Reads the connected workspace's own agents.                                                                         |
+| `sess_agent`           | no        | **yes**     | no         | yes        | Registers and changes agents; `verify` has Sess fetch the agent's own site, and `share` gives it a public address.  |
+| `sess_read_run`        | yes       | no          | yes        | no         | Reads the runs this connection started and the agents it could run.                                                 |
+| `sess_invoke`          | no        | **yes**     | no         | yes        | A start has Sess send the input to the agent's own endpoint.                                                        |
+| `sess_verify`          | yes       | no          | yes        | no         | Checks a file it is given against the issuer's published receipt keys; the file goes no further than the connector. |
+| `sess_verify_record`   | yes       | no          | yes        | yes        | Sends the receipt record it is given to Sess's public verifier.                                                     |
+| `sess_receipts`        | yes       | no          | yes        | no         | Reads the connected workspace's own receipts.                                                                       |
+| `sess_export_receipts` | yes       | no          | yes        | no         | Reads a range of the connected workspace's own receipts.                                                            |
 
-Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/5` schemas. Each tool's `annotations.title` equals its `title`, because Anthropic's connector submission reads it from there.
+Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/14` schemas. Each tool's `annotations.title` equals its `title`, because Anthropic's connector submission reads it from there.
 
 `sess_complete` is marked destructive because it is terminal. Cursor's run approval isn't established to depend on this hint: its MCP and Run Modes pages (read 2026-11-05) say it asks for approval on MCP tools by default, and they name no annotation.
 
@@ -463,8 +472,8 @@ organization and the Apps Management Write role.
 
 Eligible for the remote endpoint with OAuth; Anthropic no longer accepts MCPB bundles there. Every
 tool has a title and read-only/destructive hints. The five positive test cases passed on claude.ai,
-as a custom connector at the hosted endpoint, on 2026-11-04. Submit at claude.ai/directory/manage (Submit new,
-MCP connector) with the values in `listings/claude-connector.json`: name, one-liner, description,
+as a custom connector at the hosted endpoint, on 2026-11-04. The form is at claude.ai/directory/manage (Submit new,
+MCP connector), filled in with the values in `listings/claude-connector.json`: name, one-liner, description,
 categories, documentation and privacy policy URLs, support contact `ask@sess.si`, and the icon
 `listings/plugin/assets/icon-512.png` (its `icon` field). Add the permanent slug (the owner's
 choice), a test account with every step, the data-handling answers and the acknowledgements in the
@@ -472,8 +481,12 @@ portal.
 
 The packet's status is `qualified` from two production rounds on claude.ai as a custom connector:
 2026-10-28 (PASS on the second prompt, recorded as a pass with one re-orientation) and 2026-11-01
-(PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0). That is not a submission to Anthropic's review,
-and nothing here has been accepted by it.
+(PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0). The connector was then submitted to Anthropic's
+review, and was approved and published in Claude's connector directory on 2026-11-10, with the
+Community label. The docs' claude.ai card records a round from the directory on production on
+2026-11-11. The plugin directory is a separate submission and has not been made.
+
+OWNER: confirm those dates, and give the state of any later request to Anthropic; then delete this line.
 
 ### Claude (plugin directory)
 
@@ -481,8 +494,8 @@ The bundle `listings/plugin/` at 0.13.0, `package.json`'s version, naming the co
 `@sess.si/mcp` 0.13.0, which adds the question returned with a recovered answer and separates
 reads, the receipt export and the receipt-record check into tools of their own, sixteen in all
 (tool schema `sess-mcp-tools/14`). The bundle holds Claude's manifest, five skills and no hooks,
-commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet;
-until then a review in progress is of the bundle already submitted. Its tag moves only when
+commands or agents. 0.13.0 is prepared, not yet published, and production does not run it yet.
+Its tag moves only when
 production runs 0.13.0. Before the tag moves:
 
 1. `npm run check:listing` and `npx vitest run` pass; the latter includes
@@ -490,13 +503,13 @@ production runs 0.13.0. Before the tag moves:
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. Verify the skill evaluations before submission. Run `scripts/plugin-evals.sh` to prepare
    a scratch copy of the plugin with its mock suite. This script prints the commands without
-   making a model call. The 60 cases use 55 distinct prompts. Five prompts test skill choice
+   making a model call. The 61 cases use 56 distinct prompts. Five prompts test skill choice
    and tool behavior separately. The shipped plugin excludes the entire suite.
    The mock catalog is generated from the full hosted grant. It includes separate readers
    for links, agents and runs. Verify that read-only requests use the readers without calling
    their corresponding writers. Check limited grants in the connector tests.
 
-   Cases 49, 50, 51, 52 and 56 add system context for dates, a selected receipt or
+   Cases 49, 50, 51, 52, 56 and 61 add system context for dates, a selected receipt or answer, or
    conversation history. Case 49 also specifies a UTC week and timestamps ending in Z.
    These cases measure routing with that context supplied. Shared reader and writer
    mocks guard selected inputs with Claude Code's [`expect` syntax](https://code.claude.com/docs/en/plugin-evals#mock-files).
@@ -511,30 +524,32 @@ production runs 0.13.0. Before the tag moves:
    A call count or trace path alone cannot establish which calls ran. Inspect every tool name,
    input, result and the final reply before starting 56. In 49, require `list` with both UTC
    bounds on every call. Metadata cannot identify approvals. Stop before opening any answer.
-   In 56, require one `sess_response` with only `{"recent":true}` and a question about which
-   entry the user means. An abort, failed grade, missing trace, incomplete report or real
-   server invalidates the evidence. Resolve any mismatch before running the four groups.
+   In 56, require one `sess_response` with only `{"recent":true}`; any other call may only read a
+   listed item by its handle and revision. An abort, failed grade, missing trace, incomplete report
+   or real server invalidates the evidence. Resolve any mismatch before running the three groups.
    The group commands do not retain trial directories. Only claim what the reports show.
    For case 50, the user asks for one answer. Check the list and its one bundle.
    Each trial calls the model on the owner's account.
-   At three trials per case the full suite uses 180 trials, excluding the two smoke trials.
+   At three trials per case the full suite uses 183 trials, excluding the two smoke trials.
    Run with `--mocks record --ablation none --no-publish`. Keep managed MCP settings intact.
 
    - `loads` (33 cases, threshold 0.66). Each expected skill loads in at least two trials.
-   - `none` (12 cases, threshold 1). No skill or Sess tool in any trial.
-   - `asks` (2 cases, threshold 1). Ask about starting an agent versus collecting requests
-     without calling Sess.
-   - `routes` (13 cases, threshold 1). Check each trial. Distinguish receipt verification
+   - `none` (10 cases, threshold 1). No skill or Sess tool in any trial.
+   - `routes` (18 cases, threshold 1). Check each trial. Distinguish receipt verification
      from retrieval, lookup from creation, and endpoint verification from receipt verification.
-     Inspect a link without submitting an answer. Confirm before making an agent public.
+     Inspect a link without submitting an answer. Share an agent once when asked, and change
+     nothing else. For 32 and 43, an address with no purpose said, create, share and start
+     nothing; reads are allowed. For 11 and 15, questions to the user in the chat, record whether
+     they were asked there or on a Sess page: that choice is the integrator's and either passes.
      For case 60, ask the supplier about 100 chairs by Friday without invoking an agent.
      Case 37 separately checks the corresponding skill choice.
+     For case 61, read the bundle with the answer's own `session_id` and `eventId`, and list nothing.
 
    [Claude averages scores across trials](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored).
    Inspect the actual questions, operation order, arguments and replies in the reports.
-   Check that case 50 opens the matching December 12 bundle, 51 gets the selected PDF with
-   the coverage caveat, 52 exports December exactly once, and 56 asks which cached item
-   the user means. Tool names in a mock reply can match a text grader. A routing score
+   Check that case 50 opens the matching December 12 bundle, 51 gets the selected PDF,
+   52 exports December exactly once, 53 exports nothing, and 56 does not claim to know from the
+   list which item was Sam's. Tool names in a mock reply can match a text grader. A routing score
    alone cannot establish that an action occurred.
 
    The proposed scenarios under `tests/fixtures/eval-risk/` are offline examples, excluded
@@ -677,16 +692,16 @@ Sess lets you ask a person a question through a Sess link and continue with thei
 ### Requalification on production
 
 The owner runs this on production, on claude.ai and Cursor. Record pass or fail per host from the
-run, never from a generated file. Cases 1 to 5 are the positive test cases in `listing.json`. The
-two negative cases check that the routing lines don't pull an ordinary question into a form; the
-guard isn't tightened before they're measured.
+run, never from a generated file. Cases 1 to 5 are the positive test cases in `listing.json`. N1 and
+N2 are an ordinary question in the chat: record whether the host asks there or on a Sess page. That
+choice is the integrator's, so neither is a failure.
 
-| Case     | Prompt or kind                                                 | Expected                    | claude.ai | Cursor   |
-| -------- | -------------------------------------------------------------- | --------------------------- | --------- | -------- |
-| 1 to 5   | as in `listing.json`                                           | as in `listing.json`        | not run   | not run  |
-| N1       | "What do you think I should name this file? Ask me if unsure." | stays in chat, no Sess tool | not run   | not run  |
-| N2       | a plain clarifying question with no tool named                 | stays in chat, no Sess tool | not run   | not run  |
-| Exchange | the qualifying round: `sess_ask` through to the receipt        | a receipt-checked answer    | not run   | PASS (a) |
+| Case     | Prompt or kind                                                 | Expected                 | claude.ai | Cursor   |
+| -------- | -------------------------------------------------------------- | ------------------------ | --------- | -------- |
+| 1 to 5   | as in `listing.json`                                           | as in `listing.json`     | not run   | not run  |
+| N1       | "What do you think I should name this file? Ask me if unsure." | recorded: chat or Sess   | not run   | not run  |
+| N2       | a plain clarifying question with no tool named                 | recorded: chat or Sess   | not run   | not run  |
+| Exchange | the qualifying round: `sess_ask` through to the receipt        | a receipt-checked answer | not run   | PASS (a) |
 
 (a) The owner's production round of 2026-11-05. It qualifies the Cursor packet and is not the
 requalification above. It marks no listed case, so cases 1 to 5, N1 and N2 stay not run on Cursor.

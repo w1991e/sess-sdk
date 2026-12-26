@@ -90,9 +90,13 @@ it.each([
   [50, 'sess_receipts', 'operation', ['list', 'bundle']],
   [51, 'sess_receipts', 'operation', ['status', 'pdf']],
   [53, 'sess_receipts', 'operation', ['list', 'status']],
+  // The answer's own two IDs reach its bundle: a list has no reply here.
+  [61, 'sess_receipts', 'operation', ['bundle']],
   [57, 'sess_read_agent', 'action', ['list', 'status']],
   [57, 'sess_agent', 'action', ['verify']],
   [59, 'sess_read_agent', 'action', ['list', 'status']],
+  // Changed expectation: the user asked for the share, so case 59 has a reply for it.
+  [59, 'sess_agent', 'action', ['share']],
 ] as const)(
   'case %i restricts every call and returns a fixture for each allowed operation',
   (id, tool, key, allowed) => {
@@ -103,11 +107,12 @@ it.each([
       const reply = JSON.parse(readFileSync(join(dir, 'fixtures', op + '.json'), 'utf8'));
       if (tool === 'sess_read_agent' || tool === 'sess_agent') {
         const agent = op === 'list' ? reply.agents[0] : reply.agent;
-        expect(agent).toMatchObject({ name: 'weekly-report', shared: false });
+        expect(agent).toMatchObject({ name: 'weekly-report', shared: op === 'share' });
         const input = op === 'list' ? { action: op } : { action: op, agent: agent.id };
         if (tool === 'sess_agent') {
           expect(guard.agent).toBe(agent.id);
-          expect(agent.verification.status).toBe('verified');
+          expect(agent.verified).toBe(true);
+          if (op === 'verify') expect(agent.verification.status).toBe('verified');
           expect(() => parseAgentArgs(input)).not.toThrow();
           expect(() => parseReadAgentArgs(input)).toThrow();
         } else {
@@ -118,6 +123,11 @@ it.each([
         expect(reply.operation).toBe(op);
         if (id === 50 && op === 'list') expect(reply.records[0].accepted_at).toMatch(/^2026-12-12T/);
         if (id === 51 && op === 'status') expect(guard.event_id).toBe(reply.record.event_id);
+        if (id === 61) {
+          const { session_id, event_id } = guard as { session_id: string; event_id: string };
+          expect(() => parseReceiptsArgs({ operation: op, session_id, event_id })).not.toThrow();
+          expect(reply.file.name).toContain(event_id);
+        }
       }
     }
   },
@@ -155,11 +165,23 @@ it('keeps shared reader and writer guards aligned with their own action sets', (
   });
 });
 
-it('binds the ambiguous lookup to recent entries and the inspection to the supplied link', () => {
-  const recent = mock(56, 'sess_response');
-  expect(recent.guard).toEqual({ recent: true });
-  const entries = JSON.parse(recent.body).recent;
-  expect(new Set(entries.map((x: { handle: string }) => x.handle)).size).toBe(2);
+/** A case's mock without a guard, one that answers more than one call shape: its JSON replies. */
+const unguarded = (dir: string, tool: string) =>
+  readFileSync(join(dir, tool + '.md'), 'utf8')
+    .split('\n')
+    .filter((line) => line.startsWith('{'));
+const isUnguarded = (dir: string, tool: string) =>
+  !readFileSync(join(dir, tool + '.md'), 'utf8').startsWith('---\n');
+
+it('answers the ambiguous lookup with two entries and a read of either, and binds the inspection to the supplied link', () => {
+  // Changed expectation (proposed): a read of a listed item is allowed, so the mock answers it too and
+  // has no guard; the case's graders hold that no other sess_response call is made.
+  const [list, ...reads] = unguarded(join(suite, '56-sams-form-no-request/mocks/sess'), 'sess_response').map(
+    (line) => JSON.parse(line),
+  );
+  const handles = list.recent.map((x: { handle: string }) => x.handle);
+  expect(new Set(handles).size).toBe(2);
+  expect(reads.map((r) => r.interaction.handle)).toEqual(handles);
   const { guard: link, body } = mock(58, 'sess_read_link');
   expect(link).toEqual({ link: 'https://sess.example/n/boiler-visit' });
   expect(() => parseReadLinkArgs(link)).not.toThrow();
@@ -197,6 +219,13 @@ it('validates every shared and case-specific reply against the tool that will re
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
       const tool = file.slice(0, -3);
       const schema = tools.find((t) => t.name === tool)!.outputSchema;
+      if (isUnguarded(dir, tool)) {
+        const replies = unguarded(dir, tool);
+        expect(replies.length, name).toBeGreaterThan(1);
+        for (const reply of replies)
+          expect(ajv.validate(schema, JSON.parse(reply)), name + ' ' + ajv.errorsText()).toBe(true);
+        continue;
+      }
       const { guard, body } = mock(Number(name.slice(0, 2)), tool);
       const selector = /^\{\{file:fixtures\/\{input\.(\w+)\}\.json\}\}$/.exec(body)?.[1];
       const outputs = selector
