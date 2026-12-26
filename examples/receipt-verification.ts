@@ -3,7 +3,7 @@ import { verifyDecisionBundle, verifyDecisionReceipt, type ReceiptKeySet } from 
 
 /**
  * Exports one accepted answer's decision bundle with the client's API key, then checks it with
- * keys you trust. Share the bundle only when it verifies, and only with those you mean to show it.
+ * keys you trust. Anyone with the bundle can read the decision and verify it.
  */
 export async function exportVerifiedBundle(
   sess: Sess,

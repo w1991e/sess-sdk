@@ -13,6 +13,8 @@
   (`INVALID_GRANT_FILE`) and an agent's address whose read is no Start card end "No answer or start
   was sent.", and a link that is no Start card given to `startLink` (`START_CARD_EXPECTED`) ends "No
   answer was sent." The comments on the three functions agree. No code, outcome or condition changed.
+- Three refusals of a link that takes no answer here (`LINK_PAGE_ONLY`, `LINK_NOT_ACTIVE` and the
+  command's line for a link it cannot answer) no longer say to give the link to your owner.
 
 ## 0.12.1 — 2026-12-25
 

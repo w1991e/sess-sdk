@@ -205,7 +205,7 @@ const LINK_ERROR =
   'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, with nothing after it.';
 const PUBLIC_LINK_ERROR =
   'The link must be a Sess link: https, a host, then /n/ or /s/ and its code, or /a/ and an inbox’s name, with nothing after it.';
-const PAGE_ONLY = 'This link is answered on its page, not here. Give it to your owner.';
+const PAGE_ONLY = 'This link is answered on its page, not here.';
 /** `/n/` and the 22-character code, or `/s/` and the 43-character one (Sess ids.ts). */
 const LINK_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
 /**

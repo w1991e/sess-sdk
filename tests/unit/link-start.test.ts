@@ -241,6 +241,19 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     expect(await grantFiles()).toEqual([]);
   });
 
+  it('startLink at an address that takes no answer now is refused, and starts nothing', async () => {
+    const s = connectedSess({ card: { version: 1, state: 'waiting', surface_revision: 1 } });
+    await expect(
+      startLink(ADDRESS, { surface_revision: 1 }, { fetch: s.fetch, dir, maxRetries: 0 }),
+    ).rejects.toMatchObject({
+      code: 'LINK_NOT_ACTIVE',
+      outcome: 'not_sent',
+      message: 'The link takes no answer now.',
+    });
+    expect(s.starts()).toBe(0);
+    expect(await grantFiles()).toEqual([]);
+  });
+
   it('answer() answers the lookalike inbox as an inbox (its answer is sent, never refused as a Start card)', async () => {
     const posts: Record<string, unknown>[] = [];
     const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {

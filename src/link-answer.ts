@@ -1009,15 +1009,11 @@ export async function answer(
   if (stored === undefined) {
     const { data: read } = await readLink(run.link, run.options);
     if (read.state !== 'active' || read.interaction === undefined)
-      throw new SessError(
-        'api',
-        'The link takes no answer now. Read it again later, or give it to your owner.',
-        {
-          code: 'LINK_NOT_ACTIVE',
-          reason: read.state,
-          outcome: 'not_sent',
-        },
-      );
+      throw new SessError('api', 'The link takes no answer now.', {
+        code: 'LINK_NOT_ACTIVE',
+        reason: read.state,
+        outcome: 'not_sent',
+      });
     if (read.surface_revision !== revision)
       throw new SessError(
         'api',
@@ -1208,15 +1204,11 @@ export async function startLink(
     // The read: only a Start card at the revision decided on is started, and only then is a grant made.
     const { data: read } = await readLink(run.link, run.options);
     if (read.state !== 'active' || read.interaction === undefined)
-      throw new SessError(
-        'api',
-        'The link takes no answer now. Read it again later, or give it to your owner.',
-        {
-          code: 'LINK_NOT_ACTIVE',
-          reason: read.state,
-          outcome: 'not_sent',
-        },
-      );
+      throw new SessError('api', 'The link takes no answer now.', {
+        code: 'LINK_NOT_ACTIVE',
+        reason: read.state,
+        outcome: 'not_sent',
+      });
     // Only Sess's `address_kind` makes a read a Start card: without it (an inbox, or a Sess that
     // does not say) nothing is started, whatever the read looks like.
     if (read.address_kind === 'agent' && !isStartCard(read)) throw unclearAgentCard();

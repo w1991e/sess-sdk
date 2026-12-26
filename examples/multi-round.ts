@@ -258,9 +258,10 @@ export function assertCurrentStep(state: Checkpoint, answer: WaitResult): void {
 }
 
 /**
- * Three rounds on one Session. The caller holds an exclusive durable worker lease,
- * keeps credential identity stable across uncertain retries, and privately protects
- * its checkpoint path. This example does no external business side effects.
+ * Three rounds on one Session. The caller holds an exclusive durable worker lease
+ * and keeps credential identity stable across uncertain retries. The checkpoint holds the
+ * person's link; anyone who holds it can answer. This example does no external business
+ * side effects.
  */
 export async function runMultiRound(
   sess: Sess,

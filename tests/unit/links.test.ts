@@ -184,6 +184,7 @@ describe('readLink', () => {
     const e = await refusedWith(readLink(LINK, { fetch }));
     expect(e.kind).toBe('api');
     expect(e.code).toBe('LINK_PAGE_ONLY');
+    expect(e.message).toBe('This link is answered on its page, not here.');
     expectNoLink(e);
   });
 
