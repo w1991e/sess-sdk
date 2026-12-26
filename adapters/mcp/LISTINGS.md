@@ -77,13 +77,35 @@ description, unchanged, with its last sentence, "With your permission, your agen
 answer Sess links it receives." (`providers.claudeConnector.descriptionAddition`), as its own last
 paragraph.
 
-The plugin `README.md` carries, besides the long description:
+The plugin `README.md`, for Claude and for Cursor, and OpenAI's long description carry four more
+paragraphs, between the long's second and third. The long stays three paragraphs everywhere else.
 
-- its third paragraph (`copy.inboxParagraph`), between the long's second and third paragraphs:
-  "Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the
-  answers for your agent, even while it is not running. Each answer is its own exchange, with its own
-  signed receipt." It is the README's own: the long stays three paragraphs everywhere else.
-- its fourth paragraph (`copy.answerParagraph`, also OpenAI's long description's third).
+- the third paragraph (`copy.inboxParagraph`):
+
+  > Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the
+  > answers for your agent, even while it is not running. Each answer is its own exchange, with
+  > its own signed receipt.
+
+- the fourth (`copy.answerParagraph`), its last sentence signed 26 December 2026:
+
+  > Your agent can also read and answer Sess links someone gives it: a link sent to you, a link
+  > shared with a group, or an inbox's address. It answers only with your permission, and its Sess
+  > connection refuses a link it has on record as its own.
+
+- the fifth (`copy.agentsParagraph`), signed 26 December 2026:
+
+  > With your permission, your agent can connect an agent you run yourself at your own HTTPS
+  > endpoint. While its site is verified, your agent can start it from your chat with typed input
+  > and read what those runs return. Your agent can also put an agent that needs no input at a
+  > public address, where anyone who has the address can start it.
+
+- the sixth (`copy.receiptsParagraph`), signed 26 December 2026:
+
+  > Your agent can check a Sess receipt you give it. With your permission, it can also read and
+  > export the signed receipts in your workspace, with the questions and answers Sess still keeps.
+
+The plugin `README.md` also carries:
+
 - just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
 - after Connect and before Tools, the "Try it" prompts (`copy.tryIt`), four of them. The word scan
   sets aside "free" in exactly two phrases about a name, "a free name" and "name is not free"

@@ -258,8 +258,9 @@ describe('the plugin skills', () => {
       ).toBe(true);
     // And it names no other skill; besides skills, the tools' own words and one review case. A word
     // added unsigned must be named there (and in PROPOSED, for a skill) before this passes again.
+    // Changed expectation (signed 26 December 2026): copy.long's first sentence on who can answer is
+    // signed, so 'copy.long' has left the list.
     expect(items.map((item) => item.split(':')[0])).toEqual([
-      'copy.long',
       'src/tools.ts',
       'src/server.ts',
       'src/errors.ts',
