@@ -63,7 +63,7 @@ You can also load `SESS_API_KEY` from your secret manager. Never pass it as an a
 
 The program prints the human URL **before** it starts waiting. That URL is a bearer link: anyone
 who holds it can respond. To try the program, open it yourself and answer. A raw link in
-diagnostic logs gives the same key to whoever can read those logs.
+diagnostic logs lets whoever can read those logs answer too.
 
 Optional environment (not needed for the ordinary path):
 

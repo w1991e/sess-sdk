@@ -216,7 +216,7 @@ export interface AskRespondentsHandle<T> {
   readonly askId: string;
   /**
    * The one link for everyone who answers. Each person gets their own page. Anyone who holds it can
-   * answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
+   * answer. A raw link in diagnostic logs lets whoever can read those logs answer too.
    */
   readonly link: string;
   readonly max: number;
@@ -263,7 +263,7 @@ export interface AskAnswerOptions<T = unknown> {
 export interface AskHandle<T> {
   /**
    * Private bearer link for the person: anyone who holds it can answer. A raw link in diagnostic
-   * logs gives the same key to whoever can read those logs.
+   * logs lets whoever can read those logs answer too.
    */
   readonly link: string;
   readonly sessionId: string;

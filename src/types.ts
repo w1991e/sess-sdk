@@ -286,7 +286,7 @@ export interface CreateAskResponse {
   revision: number;
   /**
    * The one link for everyone who answers. Returned once. Anyone who holds it can answer. A raw link
-   * in diagnostic logs gives the same key to whoever can read those logs.
+   * in diagnostic logs lets whoever can read those logs answer too.
    */
   human_url: string;
   /** The Ask's deadline (ISO 8601): from it no one new may start. */

@@ -710,7 +710,7 @@ const WAIT_MAX_INTERVAL_MS = 30_000;
  * Waits on a link after an answer by reading `GET LINK/status` now and then, with growing pauses
  * and jitter, honouring a 429's Retry-After. Returns when the sender asks again (`active` at a
  * later revision) or the exchange is `completed`. An unknown, expired or closed link ends it with
- * the API's 404; the deadline with `wait_ended` code `WAIT_TIMEOUT`. A wait sends nothing.
+ * the API's 404; the deadline with `wait_ended` code `WAIT_TIMEOUT`. It sends no answer.
  */
 export async function waitLink(link: string | URL, options: WaitLinkOptions): Promise<LinkStatus> {
   if (typeof options !== 'object' || options === null)

@@ -44,7 +44,7 @@ if (approved) console.log(`Refund of ${amount.toFixed(2)} approved.`);
 
 `sess.ask()` checks the question locally, creates the Session once and returns its Sess link
 before anything waits. The link is a bearer capability: anyone who holds it can answer.
-A raw link in diagnostic logs gives the same key to whoever can read those logs. `answer()` waits
+A raw link in diagnostic logs lets whoever can read those logs answer too. `answer()` waits
 for the person (ten minutes by default), verifies the signed receipt against the exact question,
 checks that the answer is still the current step, completes the Session and returns
 the values typed from your fields. Completion closes the Session: the link no longer accepts answers.
@@ -266,7 +266,7 @@ const created = await sess.sessions.create({
 });
 
 // created.data.human_url is the link the person answers on. Anyone who holds this link can answer.
-// A raw link in diagnostic logs gives the same key to whoever reads them.
+// A raw link in diagnostic logs lets whoever can read those logs answer too.
 const answer = await sess.sessions.waitForResponse(created.data.id, {
   revision: created.data.revision,
 });
@@ -342,7 +342,7 @@ It suits a screen away from the person's phone: a desktop chat window, a dashboa
 Sess never shows or sends the code. `printQr` prints nothing without a TTY, in CI (`CI` set), in
 production (`NODE_ENV=production`), with `--no-qr` or with `{ qr: false }`, and draws without colour under
 `NO_COLOR`. The code is the private link in another form: anyone who scans it can answer,
-and in diagnostic logs it gives the same key to whoever can read those logs.
+and in diagnostic logs it lets whoever can read those logs answer too.
 
 ## Runtime and imports
 
