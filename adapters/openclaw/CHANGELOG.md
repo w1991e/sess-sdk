@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - Sess's refusal because a receipt is restricted or was deleted is now that refusal,
   `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not retryable. A read was `UNAVAILABLE`, and a publish
