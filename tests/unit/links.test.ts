@@ -457,5 +457,19 @@ describe('linkStatus and waitLink', () => {
     );
     const e = await refusedWith(waitLink(LINK, { fetch, revision: 1, intervalMs: 1000, waitMs: 1200 }));
     expect([e.kind, e.code]).toEqual(['wait_ended', 'WAIT_TIMEOUT']);
+    // The wait read the link's status, so the message speaks of the answer alone.
+    expect(e.message).toBe('The wait ended before the link moved on. No answer was sent.');
+  });
+
+  it('aborted after a status read, it says that no answer was sent', async () => {
+    const stop = new AbortController();
+    const { fetch, calls } = mockFetch(json({ state: 'waiting', revision: 1 }));
+    const waiting = refusedWith(
+      waitLink(LINK, { fetch, revision: 1, intervalMs: 1000, waitMs: 8000, signal: stop.signal }),
+    );
+    setTimeout(() => stop.abort(), 200);
+    const e = await waiting;
+    expect(calls).toHaveLength(1);
+    expect([e.kind, e.message]).toEqual(['aborted', 'The wait was aborted. No answer was sent.']);
   });
 });

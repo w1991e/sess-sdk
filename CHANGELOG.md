@@ -4,8 +4,15 @@
 
 - The README and the comments on a link's fields say what the link permits: anyone who holds it can
   answer, and a raw link in diagnostic logs lets whoever can read those logs answer too. They
-  no longer say where to send it. `waitLink`'s comment says that a wait sends no answer (it said
-  "nothing"). Behavior is unchanged.
+  no longer say where to send it.
+- Six error messages that `waitLink`, `answer` and `startLink` can give after a read of the link now end
+  "No answer was sent." or "No answer or start was sent." They ended "Nothing was sent.", which
+  could be read as saying that Sess was never asked; the read itself is a request. They are: a wait
+  that ended (`WAIT_TIMEOUT`) or was aborted, a grant file that cannot be written
+  (`INVALID_GRANT_FILE`), an address that starts an agent given to `answer` (`START_CARD`), an
+  agent's address whose read is no Start card, and a link that is no Start card given to `startLink`
+  (`START_CARD_EXPECTED`). The comments on the three functions say the same. No code, outcome or
+  condition changed.
 
 ## 0.12.1 — 2026-12-25
 

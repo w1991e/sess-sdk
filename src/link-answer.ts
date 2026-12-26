@@ -397,7 +397,7 @@ async function createGrant(run: Run, question: string): Promise<StoredGrant> {
     const other = await loadGrant(run);
     if (other !== undefined) return other;
   }
-  throw configuration('The grant file cannot be written. Nothing was sent.', {
+  throw configuration('The grant file cannot be written. No answer or start was sent.', {
     code: 'INVALID_GRANT_FILE',
   });
 }
@@ -911,10 +911,11 @@ export async function checkKeptAnswer(
  * sends the answer, fetches the file, checks that it is this answer's, saves it, and returns only
  * once it is saved. Answer only with your user's say. Errors are `SessError`s:
  * - `configuration`: bad input, an unusable grant file (`GRANT_MISMATCH`: that grant file
- *   belongs to another answer or link), or an unusable `out` (`OUT_EXISTS`, `INVALID_OUT`); this call sent nothing.
+ *   belongs to another answer or link), or an unusable `out` (`OUT_EXISTS`, `INVALID_OUT`);
+ *   this call sent no answer.
  * - `api` `LINK_NOT_ACTIVE` (with `reason`, the link's state), `SESSION_REVISION_CONFLICT` (with
  *   `revision`, the current one) or `ACTION_NOT_FOUND`, with `outcome` `not_sent`: found on the
- *   read, so nothing was sent. Read the link again.
+ *   read, so no answer was sent. Read the link again.
  * - `api` with Sess's own code: Sess refused the answer (see `answerLink`), and no earlier send of it
  *   was accepted. Its grant is removed, so a corrected answer can be sent.
  * - `unknown_outcome`: whether the answer was accepted is not known, and no verified file shows
@@ -999,7 +1000,7 @@ export async function answer(
     }
     throw stored?.accepted !== undefined ? notWritten('out_exists') : outExists();
   }
-  // Once accepted nothing is sent, and a path that fails leaves the answer accepted.
+  // Once accepted no new answer is sent, and a path that fails leaves the answer accepted.
   if (stored?.accepted === undefined) await checkWritable(run);
 
   // Then the read: a link that takes no answer now, has moved past the revision decided on, or has
@@ -1091,10 +1092,10 @@ export async function answer(
 // startLink: a connected agent's address
 // ------------------------------------------------------------------------------------------------
 
-/** `answer` at a connected agent's Start card: its start is `startLink`'s. Nothing was sent. */
+/** `answer` at a connected agent's Start card: its start is `startLink`'s. No answer or start was sent. */
 const startCard = () =>
   configuration(
-    'This address starts an agent and holds no question. Start it with startLink. Nothing was sent.',
+    'This address starts an agent and holds no question. Start it with startLink. No answer or start was sent.',
     {
       code: 'START_CARD',
     },
@@ -1102,9 +1103,13 @@ const startCard = () =>
 
 /** An agent's address whose read is not a Start card this version knows: nothing is answered or started. */
 const unclearAgentCard = () =>
-  new SessError('protocol', 'This agent’s address did not read as a Start card. Nothing was sent.', {
-    outcome: 'not_sent',
-  });
+  new SessError(
+    'protocol',
+    'This agent’s address did not read as a Start card. No answer or start was sent.',
+    {
+      outcome: 'not_sent',
+    },
+  );
 
 /** What a start decides: the Start card's revision, as it was read. */
 export interface StartInput {
@@ -1142,15 +1147,15 @@ export interface StartResult {
  * with no question: one action, `start`, and no fields; see `isStartCard`). Start only with your
  * user's say: it starts their agent's run, which may act.
  *
- * Like `answer`: the read first (nothing is sent to a link that is no Start card at this revision);
- * the start's grant, a fresh Keep secret per start, saved owner-only before anything is sent; then
+ * Like `answer`: the read first (no start is sent to a link that is no Start card at this revision);
+ * the start's grant, a fresh Keep secret per start, saved owner-only before the start is sent; then
  * `start` with empty `data` and the grant's commitment. Sess admits one run per commitment and
  * returns its ID and private credential (`run`). A start whose outcome is not known is resolved
  * only by calling again with the same grant file in place: it sends the identical body, which Sess
  * answers with the same run (or the API's refusal), never a second start; a new commitment is never
  * made to recover one. A start has no signed file: nothing is kept.
  *
- * Errors are `SessError`s, as `answer`'s: `configuration` (nothing sent; `START_CARD_EXPECTED`
+ * Errors are `SessError`s, as `answer`'s: `configuration` (no start is sent; `START_CARD_EXPECTED`
  * when the read is no Start card), `api` with Sess's code (refused, and no earlier send of it was
  * accepted: its grant is removed), `unknown_outcome` (call again with the same grant file), and
  * code `RUN_NOT_RECOVERED`: the start was accepted earlier and its run could not be got back now
@@ -1214,7 +1219,7 @@ export async function startLink(
     if (read.address_kind === 'agent' && !isStartCard(read)) throw unclearAgentCard();
     if (!isStartCard(read))
       throw configuration(
-        'This link is not an agent’s Start card. Answer it with answer. Nothing was sent.',
+        'This link is not an agent’s Start card. Answer it with answer. No answer was sent.',
         {
           code: 'START_CARD_EXPECTED',
         },

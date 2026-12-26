@@ -390,6 +390,7 @@ describe('answer', () => {
     const s = sess();
     const e = await failure(run(s, { grantFile: join(dir, 'occupied', 'grant.json') }));
     expect(facts(e)).toEqual(['configuration', 'INVALID_GRANT_FILE', 'not_sent']);
+    expect(e.message).toBe('The grant file cannot be written. No answer or start was sent.');
     expect(s.asked()).not.toContain('answer');
   });
 
