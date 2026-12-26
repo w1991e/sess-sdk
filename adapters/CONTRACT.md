@@ -161,7 +161,9 @@ observation reports a conflict.
   `EVIDENCE_DELETED`, matched by status and code) → not retryable, returned under their own codes, no
   state change, no block, and no answer data, a locally saved answer included. A read that only adds
   to an answer (its question) is one of these reads: refused so, the answer is withheld too. Where
-  the adapter already recorded `completed`, the result stays `completed` without the answer.
+  the adapter already recorded `completed`, the result stays `completed` without the answer. The MCP
+  connector refuses a whole read of a group or an inbox when Sess refuses one of its answers for
+  checking: it relies on Sess leaving the affected submissions out of that read before it answers.
 - While a publish or complete is pending, `response` returns a conflict saying that the request is
   saved and unconfirmed and that only the same call can settle it.
 
