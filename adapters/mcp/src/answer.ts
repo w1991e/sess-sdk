@@ -1,7 +1,7 @@
 // sess_answer: reading a Sess link the agent was given, and answering it with a saved intent,
 // resolved as below.
 //
-// Call 1, `{ link }`, reads: it sends nothing, makes no secret, and records the read it served for
+// Call 1, `{ link }`, reads: it sends no answer, makes no secret, and records the read it served for
 // this authority and link. Call 2, `{ link, revision, action, data }`, answers: under one lock per
 // authority, link and revision it finds or durably saves the one intent, then sends, resumes or
 // resolves it. Three facts are held apart and never merged: the answer was acknowledged; the file
@@ -489,7 +489,7 @@ function unknownOf(intent: AnswerIntentRecord): AdapterError {
   return new AdapterError('OUTCOME_UNKNOWN', intent.agent === true ? C.startUnknown : M.unknown, true);
 }
 
-/** A read that failed: nothing was sent, nothing recorded. */
+/** A read that failed: no answer was sent, nothing recorded. The request itself may have reached Sess. */
 function readFailure(error: unknown): AdapterError {
   if (error instanceof SessError) {
     if (error.code === 'LINK_PAGE_ONLY') return new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
@@ -866,7 +866,7 @@ export class LinkAnswering {
     }
   }
 
-  /** Call 1: reads the link, records the read for this authority and link, and sends nothing. */
+  /** Call 1: reads the link, records the read for this authority and link, and sends no answer. */
   async read(
     raw: string,
     signal?: AbortSignal,

@@ -116,6 +116,30 @@ function asSessError(error: unknown): SessError | undefined {
   return error instanceof SessError ? error : undefined;
 }
 
+type EvidenceCode = 'EVIDENCE_RESTRICTED' | 'EVIDENCE_DELETED';
+/**
+ * Exactly Sess's two evidence refusals: a receipt is restricted (409) or was deleted (410). Matched
+ * by status and code, whatever the SDK's `outcome`, which is `unknown` for a publish or a complete.
+ */
+function evidenceCode(error: unknown): EvidenceCode | undefined {
+  const e = asSessError(error);
+  if (e?.kind !== 'api') return undefined;
+  if (e.status === 409 && e.code === 'EVIDENCE_RESTRICTED') return e.code;
+  if (e.status === 410 && e.code === 'EVIDENCE_DELETED') return e.code;
+  return undefined;
+}
+const EVIDENCE_CAUSE: Readonly<Record<EvidenceCode, string>> = {
+  EVIDENCE_RESTRICTED: 'a receipt is restricted',
+  EVIDENCE_DELETED: 'a receipt was deleted',
+};
+const EVIDENCE_UNTIL: Readonly<Record<EvidenceCode, string>> = {
+  EVIDENCE_RESTRICTED: 'Only Sess can end the restriction; it refuses this until then.',
+  EVIDENCE_DELETED: 'The refusal is permanent.',
+};
+/** The conflict of any other call while a publish or complete is saved and not confirmed. */
+const PENDING_LINE =
+  'A publish or complete of this exchange is pending: it is saved and not confirmed here. Only that same call can settle it. This call sent no request and returned no answer.';
+
 /** The fixed text of a plan refusal; Sess's own message (owner wording and a URL) is never relayed. */
 const PLAN_LIMIT_MESSAGE =
   'Sess did not create the Session: the workspace has reached a limit of its plan. Nothing was created.';
@@ -158,10 +182,16 @@ function sessLength(error: SessError | undefined): LengthDetail | undefined {
 /**
  * SDK errors during a read, wait or verification that change no state (contract "Response
  * outcomes"): api/transport/timeout/unknown_outcome are retryable; protocol and configuration are
- * not. Local cancellation is handled by the caller.
+ * not, nor are Sess's two evidence refusals. Local cancellation is handled by the caller.
  */
 function sdkReadFailure(error: unknown, what: string): never {
   if (error instanceof SessAdapterError) throw error;
+  const evidence = evidenceCode(error);
+  if (evidence)
+    fail(
+      evidence,
+      `Sess refused this read: ${EVIDENCE_CAUSE[evidence]}. No answer was returned and nothing was changed. ${EVIDENCE_UNTIL[evidence]}`,
+    );
   const kind = asSessError(error)?.kind;
   if (kind === 'configuration')
     fail('CONFIGURATION', `The Sess client rejected its configuration while ${what}; nothing was changed.`);
@@ -223,7 +253,7 @@ async function verificationFailure(
 /** A repeated delivery of the same host call reports the stored state; the URL only while live. */
 function priorOutcome(deps: InvocationDeps, prior: RecoveryRecord): ToolOutcome {
   if (prior.state === 'publish_pending' || prior.state === 'complete_pending')
-    fail('STATE_CONFLICT', 'A publish or complete is pending; repeat that same call to reconcile it first.');
+    fail('STATE_CONFLICT', PENDING_LINE);
   deps.lease.assertCurrent();
   if (prior.state === 'completed')
     return {
@@ -380,7 +410,7 @@ async function findResponse(
 export async function sessResponse(deps: InvocationDeps, args: ResponseArgs): Promise<ToolOutcome> {
   let record = await owned(deps, args.handle);
   if (record.state === 'publish_pending' || record.state === 'complete_pending')
-    fail('STATE_CONFLICT', 'A publish or complete is pending; repeat that same call to reconcile it first.');
+    fail('STATE_CONFLICT', PENDING_LINE);
   if (args.revision !== record.revision)
     fail('STATE_CONFLICT', `Revision ${args.revision} is not this exchange's current revision.`);
   if (record.state === 'completed')
@@ -580,6 +610,8 @@ async function prepareMutation(
 async function dispatchMutation(
   deps: InvocationDeps,
   record: RecoveryRecord,
+  /** The saved request was already pending when this call began. */
+  earlier: boolean,
 ): Promise<{ data: { revision: number; status?: string } }> {
   const p = record.pending as PendingMutation;
   const sessionId = record.sessionId as string;
@@ -594,6 +626,25 @@ async function dispatchMutation(
       : await deps.client.sess.sessions.complete(sessionId, identity);
   } catch (error) {
     const sessError = asSessError(error);
+    // A known refusal of this attempt, never an unknown outcome. While a receipt is restricted the
+    // saved request is kept, so the same call can go through once the restriction is lifted. After a
+    // deletion it never can: the exchange is blocked.
+    const evidence = evidenceCode(error);
+    if (evidence) {
+      const attempt =
+        earlier || sessError?.attempts !== 1
+          ? 'This attempt changed nothing; it does not show whether an earlier attempt went through.'
+          : 'This attempt changed nothing.';
+      if (evidence === 'EVIDENCE_DELETED') await block(deps, record, `${p.operation}_refused_${evidence}`);
+      fail(
+        evidence,
+        `Sess refused the ${p.operation}: ${EVIDENCE_CAUSE[evidence]}. ${attempt} ${EVIDENCE_UNTIL[evidence]} ${
+          evidence === 'EVIDENCE_DELETED'
+            ? BLOCKED_LINE
+            : 'The saved request is as it was before this attempt.'
+        }`,
+      );
+    }
     if (
       sessError?.outcome === 'rejected' &&
       p.operation === 'complete' &&
@@ -608,7 +659,16 @@ async function dispatchMutation(
             deps.lease.signal ? { signal: deps.lease.signal } : {},
           )
         ).data;
-      } catch {
+      } catch (readError) {
+        const refused = evidenceCode(readError);
+        // While a receipt is restricted the same call settles it once the restriction is lifted.
+        // After a deletion no call can: the exchange is blocked, as when Sess refuses the completion.
+        if (refused === 'EVIDENCE_DELETED') await block(deps, record, `complete_readback_refused_${refused}`);
+        if (refused)
+          fail(
+            refused,
+            `Sess reports the exchange completed, but refused to read it back: ${EVIDENCE_CAUSE[refused]}. The completion is not confirmed here, and its saved request is kept. ${EVIDENCE_UNTIL[refused]}${refused === 'EVIDENCE_DELETED' ? ` ${BLOCKED_LINE}` : ''}`,
+          );
         fail(
           'MUTATION_OUTCOME_UNKNOWN',
           'The complete outcome is not confirmed. Repeat the same call to reconcile it.',
@@ -696,7 +756,7 @@ export async function sessPublish(deps: InvocationDeps, args: PublishArgs): Prom
     },
   );
   const pending = prepared as RecoveryRecord;
-  const result = await dispatchMutation(deps, pending);
+  const result = await dispatchMutation(deps, pending, record.state === 'publish_pending');
   if (result.data.revision !== args.expected_revision + 1) {
     await block(deps, pending, 'publish_unexpected_revision');
     fail('RECOVERY_BLOCKED', `Sess confirmed an unexpected revision. ${BLOCKED_LINE}`);
@@ -737,7 +797,7 @@ export async function sessComplete(deps: InvocationDeps, args: CompleteArgs): Pr
   const pending = alreadyCompleted ? prepared.alreadyCompleted : prepared;
   const result = alreadyCompleted
     ? { data: { revision: args.expected_revision, status: 'completed' } }
-    : await dispatchMutation(deps, pending);
+    : await dispatchMutation(deps, pending, record.state === 'complete_pending');
   if (result.data.status !== 'completed' || result.data.revision !== args.expected_revision) {
     await block(deps, pending, 'complete_unexpected_state');
     fail('RECOVERY_BLOCKED', `Sess did not confirm the intended completion. ${BLOCKED_LINE}`);

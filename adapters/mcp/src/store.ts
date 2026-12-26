@@ -408,13 +408,16 @@ export function checkBinding(value: unknown): void {
   } else if (!str(b.profile) || !str(b.origin) || !str(b.credentialGeneration, GENERATION)) corrupt();
 }
 
-/** Version-checked decode of a persisted record before any network dispatch. */
+/**
+ * Version-checked decode of a persisted record: before any network dispatch, and again when a record
+ * is loaded after one. So neither refusal says whether anything was sent.
+ */
 export function decodeRecord(raw: unknown, expectedHandle: string): HandleRecord {
   const r = obj(raw);
   if (r.schema !== RECORD_SCHEMA)
     throw new AdapterError(
       'STATE_STORE_ERROR',
-      'A saved exchange record uses an unsupported format version. It was left unchanged and nothing was sent.',
+      'A saved exchange record uses an unsupported format version. It was left unchanged for manual inspection.',
     );
   if (r.handle !== expectedHandle || !str(r.handle, HANDLE_PATTERN)) corrupt();
   checkBinding(r.binding);

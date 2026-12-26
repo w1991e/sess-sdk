@@ -1714,7 +1714,7 @@ export function answerScenarios(
         // The spelling was only read here, never answered, and its read request did leave: the line says
         // only what is known (the audit after the review of 16 December).
         expect(refused.message).toBe(
-          'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept and no answer was sent. Use the address exactly as you first used it.',
+          'This address, as spelled here, does not match what this connection already holds for it, so this read was not kept. This call sent no answer. Use the address exactly as you first used it.',
         );
         expect(await effects(h, card)).toEqual({ ...before, asked: before.asked + 1 });
         const home = linkDigest(TEST_ORIGIN, new URL(card.href).pathname);
@@ -1807,7 +1807,7 @@ export function answerScenarios(
         expect([refused.code, refused.retryable]).toEqual(['NOT_ANSWERABLE', false]);
         // No answer was saved while A was in progress: the line may not say so.
         expect(refused.message).toBe(
-          'An answer to this link was saved on this connection, so this read was not kept and no answer was sent. Read the link again to see where it stands; it is not answered twice.',
+          'An answer to this link was saved on this connection, so this read was not kept. This call sent no answer. Read the link again to see where it stands; it is not answered twice.',
         );
       }),
     );
@@ -1833,7 +1833,7 @@ export function answerScenarios(
         const refused = await failure(engine(crossing, link).read(link.href));
         expect([refused.code, refused.retryable]).toEqual(['OUTCOME_UNKNOWN', true]);
         expect(refused.message).toBe(
-          'Other reads of this link were saved while this one was in progress, so it was not kept. No answer was sent; the same call can be repeated.',
+          'Other reads of this link were saved while this one was in progress, so it was not kept. This call sent no answer; the same call can be repeated.',
         );
       }),
     );

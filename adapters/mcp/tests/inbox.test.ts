@@ -1319,6 +1319,59 @@ describe('sess_response with the inbox selector: one answer Sess will not show f
     }
   });
 
+  it('one answer refused because a receipt is restricted or was deleted: that refusal, not retryable, nothing released or changed; a later read releases it', async () => {
+    for (const [status, code, cause] of [
+      [409, 'EVIDENCE_RESTRICTED', 'a receipt is restricted'],
+      [410, 'EVIDENCE_DELETED', 'a receipt was deleted'],
+    ] as const)
+      for (const where of ['retrieve', 'verify'] as const) {
+        const label = `${code} ${where}`;
+        dir.cleanup();
+        dir = tempDir();
+        const inboxes = new FakeInboxes();
+        inboxes.answer(1, { topic: 'Moles' });
+        const refused = new SessError('api', 'x', { code, status, operation: 'sessions.retrieve' });
+        const { mcp } = await connect(failingOnce(inboxes, ses(1), where, refused));
+        const result = await call(mcp, 'sess_response', { inbox: NAME });
+        expect(errorOf(result), label).toEqual({
+          code,
+          message: `Sess refused to give one answer for checking: ${cause}. No answers were returned and nothing was changed.`,
+          retryable: false,
+        });
+        expect(result.structuredContent, label).toBeUndefined();
+        expect(result.content[0]!.text, label).not.toContain('Moles');
+        const later = await call(mcp, 'sess_response', { inbox: NAME });
+        expect(later.structuredContent.answers, label).toHaveLength(1);
+      }
+  });
+
+  it('the inbox’s own read refused with either code: that refusal, not retryable', async () => {
+    for (const [status, code, line] of [
+      [
+        409,
+        'EVIDENCE_RESTRICTED',
+        'Sess refused this read: a receipt is restricted. No answer was returned and nothing was changed. Only Sess can end the restriction; it refuses this read until then.',
+      ],
+      [
+        410,
+        'EVIDENCE_DELETED',
+        'Sess refused this read: a receipt was deleted. No answer was returned and nothing was changed. The refusal is permanent.',
+      ],
+    ] as const) {
+      const inboxes = new FakeInboxes();
+      inboxes.failure = {
+        op: 'retrieve',
+        error: new SessError('api', 'x', { code, status, operation: 'inboxes.retrieve' }),
+      };
+      const { mcp } = await connect(clientOver(inboxes));
+      expect(errorOf(await call(mcp, 'sess_response', { inbox: NAME }))).toEqual({
+        code,
+        message: line,
+        retryable: false,
+      });
+    }
+  });
+
   it('every other failure of that read keeps its earlier answer', async () => {
     for (const [name, error, code] of [
       [

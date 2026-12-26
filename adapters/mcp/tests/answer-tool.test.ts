@@ -418,7 +418,12 @@ describe('sess_answer words and wiring', () => {
       'This is not a Sess link this server can answer. Nothing was sent.',
     );
     expect(words.acceptedSummary('approve', 2, 'pending')).toBe(
-      'Sess accepted the answer "approve" to revision 2. Its signed file is not here yet: repeat the identical call on this connection to fetch it.',
+      'Sess accepted the answer "approve" to revision 2. Its signed file is unavailable and may never arrive. An identical repeat on this connection checks for it without a second answer.',
+    );
+    // Changed expectation (proposed): the pending line promises no file, and the description names
+    // the fourth place a file can be, too_large.
+    expect(ANSWER_DESCRIPTION).toContain(
+      'whether its signed file was saved, returned, pending or too large to return (too_large).',
     );
     // Whether Sess accepted it and where its signed file is, and nothing on who may hold the file.
     expect(words.acceptedSummary('approve', 2, 'returned')).toBe(
@@ -428,8 +433,9 @@ describe('sess_answer words and wiring', () => {
     expect(words.ANSWER_MESSAGES.stale).toBe(
       'The answer was not accepted, because the question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first.',
     );
+    // Changed expectation: a connected agent's run may have been read on the same call.
     expect(words.ANSWER_MESSAGES.staleRead).toBe(
-      'The question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first. Nothing was sent.',
+      'The question changed after you read it. The new revision is a new question, decided afresh under the same rules: read it first. This call sent no answer.',
     );
     // Refuses a word that is in neither list, and a list that names a word that is not there.
     const exported = Object.keys(words)
@@ -462,6 +468,7 @@ describe('sess_answer words and wiring', () => {
       'STORE_FULL_MESSAGES',
       'AGENT_RESULT_NOTES',
       'startedSummary',
+      'exchangeSummary',
       'CONNECTED_MESSAGES',
       'fileTooLargeSummary',
     ]);
@@ -469,12 +476,11 @@ describe('sess_answer words and wiring', () => {
       readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
     ).copy.proposed.items;
     expect(proposed.some((item) => item.startsWith('src/answer-words.ts: '))).toBe(true);
-    expect([...words.WORDS.signed].slice(-9)).toEqual([
+    expect([...words.WORDS.signed].slice(-8)).toEqual([
       'PUBLIC_LINK_NOTE',
       'AGENT_RESULT_LINE',
       'UNSIGNED_FIELD_LINES',
       'CONNECTED_START_NOTE',
-      'exchangeSummary',
       'FINAL_RESULT_LINE',
       'READ_LINK_TOOL_NAME',
       'READ_LINK_TITLE',
@@ -503,15 +509,17 @@ describe('sess_answer words and wiring', () => {
       // 2026 and moved, word for word, to STORE_FULL_MESSAGES.
     ]);
     expect(Object.keys(words.STORE_FULL_MESSAGES)).toEqual(['answerRecordsFull', 'answerRecordsCeiling']);
+    // Changed expectation: three lines said "nothing was sent" where a request may have gone to Sess
+    // on the same call (the read itself, or a connected agent's run read before the answer).
     expect(words.PROPOSED_MESSAGES).toEqual({
       notFoundRefused: 'Sess refused the answer: this link is unavailable.',
       notAnswerableRefused:
         'Sess refused the answer: this link takes no answer here now. Read it again to see where it stands.',
-      unreachable: 'Sess could not be reached. Nothing was sent; the same call can be repeated.',
+      unreachable: 'Sess could not be reached. No answer was sent; the same call can be repeated.',
       readUnreachable: 'Sess could not be reached. Nothing was read; the same call can be repeated.',
-      readProtocol: 'Sess returned a read this client cannot accept. Nothing was sent.',
+      readProtocol: 'Sess returned a read this client cannot accept. This call sent no answer.',
       storeInconsistent:
-        'A saved answer record is unreadable or inconsistent. It was left unchanged and nothing was sent.',
+        'A saved answer record is unreadable or inconsistent. It was left unchanged and this call sent no answer.',
     });
     // Changed expectation: the signer's shorter form, which promises no follow-up. Changed again
     // (the read/write split, PROPOSED): the read is sess_read_link's; only the tool's name changes.
@@ -528,6 +536,33 @@ describe('sess_answer words and wiring', () => {
       words.ANSWER_MESSAGES.rateLimited(3),
     ])
       expect(line).not.toMatch(/nothing was sent/i);
+    // Nor where a request may have gone first: the read that failed, or a connected agent's run read
+    // before the answer was looked at or sent. Each speaks of this call alone: an earlier call's
+    // answer may have been sent, and accepted.
+    for (const line of [
+      words.ANSWER_MESSAGES.notFound,
+      words.ANSWER_MESSAGES.notAnswerable,
+      words.PROPOSED_MESSAGES.readProtocol,
+      words.exchangeSummary('pending'),
+      words.exchangeSummary('finished', true),
+      words.CONNECTED_MESSAGES.notAskedYet,
+      words.CONNECTED_MESSAGES.runEnded('finished'),
+      words.ANSWER_MESSAGES.noRead,
+      words.ANSWER_MESSAGES.staleRead,
+      words.ANSWER_MESSAGES.noSuchAction,
+      words.ANSWER_MESSAGES.fieldsMismatch('/data/x'),
+      words.ANSWER_MESSAGES.notConfigured,
+    ])
+      expect(line).toMatch(/ This call sent no answer\.$/);
+    for (const line of [
+      words.ANSWER_MESSAGES.notSaved,
+      words.PROPOSED_MESSAGES.unreachable,
+      words.ANSWER_MESSAGES.busy,
+      words.PROPOSED_MESSAGES.storeInconsistent,
+    ]) {
+      expect(line).toMatch(/no answer was sent|this call sent no answer/i);
+      expect(line).not.toMatch(/nothing (more )?was sent/i);
+    }
   });
 
   it('a missing permission points nowhere else: no other route, no request to make', () => {

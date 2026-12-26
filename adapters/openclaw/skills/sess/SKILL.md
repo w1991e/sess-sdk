@@ -12,12 +12,12 @@ The four Sess tools are optional tools: they are available where this host allow
    `heading`/`text`/`record` components, typed `field` components and 1-5 `actions`. Field
    schemas are limited to string (optional enum), number/integer (bounds), boolean, or an array
    of string enum IDs. No HTML, scripts or styles. Do not shorten or alter what the person must
-   approve; fix validation errors instead.
+   approve: it goes unchanged in one or more `text` components.
    Keep the wording around it short: a title of about 40 characters (at most 60), a question or
    a task; button labels a verb of 1-3 words (at most 16); field labels at most 40; help one hint
    (at most 120). Put long content in a `text` component or an editable field. A value over its
-   limit is refused with `INVALID_ARGUMENTS` naming the field, the limit, its length and the fix:
-   shorten that wording and call again.
+   limit is refused with `INVALID_ARGUMENTS` naming the field, the limit, its length and the fix,
+   and nothing is truncated.
 2. The returned `humanUrl` is the link the person answers on. Anyone with the link can answer as
    its holder, and what they enter is hosted by Sess.
 3. `sess_response` (`handle`, `revision`) reads the answer, or waits a bounded time for it. A host
@@ -45,4 +45,7 @@ Rules:
 - `CREATE_OUTCOME_UNKNOWN`: a Session may exist. The plugin does not create it again, and a new
   `sess_request` could make a second one.
 - `RECOVERY_BLOCKED`: the plugin did not go on with that exchange.
+- An `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED` error is Sess's refusal because a receipt is
+  restricted or was deleted, and carries no answer. Only Sess can end a restriction; it refuses the
+  call until then. A deletion is permanent.
 - Sess cannot wake you when an answer comes. A later turn in the same conversation can read it.

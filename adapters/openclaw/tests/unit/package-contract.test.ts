@@ -75,9 +75,12 @@ describe('the words an agent reads', () => {
       'Anyone with the link can answer as its holder',
     ])
       expect(skill).toContain(rule);
+    // The limit's refusal as a fact, with no order to shorten and call again, and the approval rule.
     expect(descriptions[0]).toContain(
-      'unless it is something the person must approve: put that unchanged in one or more text components.',
+      'nothing is truncated. What the person must approve goes unchanged in one or more text components.',
     );
+    for (const text of [skill, ...descriptions, ...sources])
+      expect(text).not.toMatch(/shorten that (value|wording) and call again/i);
   });
 });
 

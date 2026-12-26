@@ -6,7 +6,7 @@ An OpenClaw agent asks a person for a structured decision. Sess hosts the form b
 link, the person answers on any device, and the agent receives the answer only after the SDK has
 verified its signed receipt for that exact revision.
 
-> **Status:** `0.4.1` is the current release, on the npm dist-tag `latest`. `next` stays at `0.1.0-rc.5`. It depends on `@sess.si/sdk@0.10.0`. Qualified host: OpenClaw 2026.10.3 (Node 24.16 or later). OpenClaw 2026.10.7 (Node 24.22.1 or later) ran the agent-turn round trip on the preview on 27 October; production qualification follows. See [compatibility.json](compatibility.json) for exactly what was tested.
+> **Status:** `0.5.0` is the current release, on the npm dist-tag `latest`. `next` stays at `0.1.0-rc.5`. It depends on `@sess.si/sdk@0.12.1`. Qualified host: OpenClaw 2026.10.3 (Node 24.16 or later). OpenClaw 2026.10.7 (Node 24.22.1 or later) ran the agent-turn round trip on the preview on 27 October; production qualification follows. See [compatibility.json](compatibility.json) for exactly what was tested.
 
 ## Prerequisites
 
@@ -19,7 +19,7 @@ verified its signed receipt for that exact revision.
 ## Install and enable
 
 ```bash
-openclaw plugins install npm:@sess.si/openclaw@0.4.1 --no-enable
+openclaw plugins install npm:@sess.si/openclaw@0.5.0 --no-enable
 openclaw sess setup          # preview only: prints exactly what would change
 openclaw sess setup --yes    # apply the previewed change
 openclaw sess doctor
@@ -116,8 +116,8 @@ so I can edit it, approve it or stop."_
 
 1. `sess_request` returns a handle, revision 1 and a private `humanUrl` **immediately**. The form
    shows your message and the drafted reply in a field you can edit, with approve and stop. The
-   agent gives you the link in its reply. If your host shows that reply only after the turn ends,
-   answer first and then ask the agent to continue.
+   agent has the link as soon as the call returns; a host may show a reply only after the turn ends.
+   The answer can come before or after that.
 2. `sess_response` reads, or waits up to the configured budget for, your answer to that revision.
    Once you have approved (with or without edits) or stopped, it returns `answered` with
    `verified: true` and `actorAssurance: "link_holder"`. The agent continues only on that verified
@@ -129,8 +129,9 @@ that Sess exchange. For illustration only, a synthetic sample: the message _"Hi!
 Thursday's call to Friday at 10?"_ and the draft _"Friday at 10 works for me. I'll send an updated
 invite."_
 
-If the wait ends first the result is `needs_resume`: the form stays open. Answer it, then ask the
-agent to continue the same Sess exchange. The agent is not woken up automatically.
+If the wait ends first the result is `needs_resume`: the form takes an answer until its link
+expires. `sess_response` reads the answer in the same turn or a later one of the same conversation,
+with the same handle and revision. The agent is not woken up automatically.
 
 ## What you can rely on
 
@@ -165,6 +166,8 @@ one class of the shared adapter contract:
 | `CREATED_NOT_SAVED`        | `created_not_saved`   | A Session was created but not saved; a new request makes a second one  |
 | `MUTATION_OUTCOME_UNKNOWN` | `outcome_unknown`     | Retryable: repeat the same call to replay the saved request            |
 | `MUTATION_REJECTED`        | `mutation_rejected`   | Sess rejected the saved publish/complete; the exchange is blocked      |
+| `EVIDENCE_RESTRICTED`      | `evidence_refused`    | Refused while a receipt is restricted; a saved publish/complete stays  |
+| `EVIDENCE_DELETED`         | `evidence_refused`    | Refused for good: a receipt was deleted; a publish/complete blocks     |
 | `VERIFICATION_FAILED`      | `verification_failed` | The answer failed receipt verification; the exchange is blocked        |
 | `RECOVERY_BLOCKED`         | `blocked`             | Blocked, or its origin or key changed; nothing is released or sent     |
 | `UNAVAILABLE`              | `unavailable`         | Retryable: Sess or receipt keys unreachable; nothing changed           |
@@ -189,7 +192,8 @@ its limit fails with `INVALID_ARGUMENTS`, and the error also carries `field` (a 
 as `/interaction/title`; for a record key it ends with that key), `limit` and `length`. Its
 message is Sess's own: "The title can be at most 60 characters. Keep it to a short heading, about
 40." for the title, otherwise "{field} is {length} characters; the limit is {limit}. Shorten it to
-at most {limit} characters." A Sess length refusal on create (`CREATE_REJECTED`) carries the same
+at most {limit} characters." It then adds: "What the person must approve goes unchanged in one or
+more text components." A Sess length refusal on create (`CREATE_REJECTED`) carries the same
 fields when the SDK reports them.
 
 `AUTHORITY_REVOKED` from `sess_request` after its Session was created and saved means: redeliver
@@ -236,10 +240,10 @@ and a redelivered terminal call still reports its terminal result.
   tombstones and are never deleted). `prune --apply` compacts their payload only.
 - Uninstall/reinstall effects on stored exchanges are not qualified.
 - A receipt signed with a key the SDK cannot find (`UNKNOWN_KEY_ID`) fails closed and needs
-  operator review. Since `@sess.si/sdk` 0.12.1, which this plugin depends on from the release after
-  0.4.1, a key published inside the SDK's key-refresh cooldown is found: the check waits for the
-  rest of the cooldown, refreshes the key set once and verifies again. In 0.4.1 and earlier a valid
-  answer can block there.
+  operator review. Since `@sess.si/sdk` 0.12.1, which this plugin depends on since 0.5.0, a key
+  published inside the SDK's key-refresh cooldown is found: the check waits for the rest of the
+  cooldown, refreshes the key set once and verifies again. In 0.4.1 and earlier a valid answer can
+  block there.
 
 ## Not included
 

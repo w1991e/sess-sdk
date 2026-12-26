@@ -26,7 +26,7 @@ These steps use `sess_read_link` and `sess_answer`, on the Sess connection your 
 2. Whether to answer is decided by the four rules.
 3. `sess_answer` on the same connection, with the same `link`, the `revision` you read, one `action` ID and the typed `data`, sends one answer.
 4. `STALE_REVISION`: the answer was not accepted, because the question changed after you read it; the new revision is a new question, decided afresh under the same rules. `OUTCOME_UNKNOWN`: it is not known whether Sess accepted the answer. Repeat only the identical call on the same connection: it checks first and never sends a second answer. Reading the link again does not show it. `ANSWER_CONFLICT`: a different answer to the same revision is refused.
-5. `answer.file.status` says where the signed file is, apart from whether the answer was accepted. `saved`: the connector saved it. `returned`: the file is in the result. `pending`: the answer is accepted and its file is not here yet; the identical call fetches it once it is available. An accepted answer does not mean that its file will come.
+5. `answer.file.status` says where the signed file is, apart from whether the answer was accepted. `saved`: the connector saved it. `returned`: the file is in the result. `pending`: the answer is accepted and its file is not here; the identical call asks for it again. `too_large`: the answer is accepted and its file is larger than this connection returns; repeating the call does not change that. An accepted answer does not mean that its file will come.
 
 ## Follow-ups
 

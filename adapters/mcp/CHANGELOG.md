@@ -44,15 +44,17 @@ release depends on `@sess.si/sdk` 0.12.1.
   record rows are left out. It is read from Sess on that call, never from a saved copy, and is at
   most 32 KiB of JSON.
 - When the question cannot be returned, `question` is `null` and `question_unavailable` says why:
-  `not_available`, `unreadable_now`, `not_representable`, `not_verified` or `too_large`. A
-  question that cannot be read never fails the call.
+  `not_available`, `unreadable_now`, `not_representable`, `not_verified`, `restricted`, `deleted` or
+  `too_large`. A question that cannot be read never fails the call, except when Sess refuses it
+  because a receipt is restricted or was deleted (below).
 - `sess_response` on a completed exchange, and a repeated `sess_complete`, now return the answer
   again (`interaction.response`) when Sess still returns it and its receipt checks again. The state
   is always `completed`, and these calls never fail because of this read. When the answer is not
   returned, `response_unavailable` says why: `not_available` (Sess did not return the exchange or
-  no longer lists the answer), `unreadable_now`, `not_representable`, or `not_verified` (the answer
+  no longer lists the answer), `unreadable_now`, `not_representable`, `not_verified` (the answer
   Sess returned differs from the one the exchange completed with, or its receipt did not pass the
-  check again or could not be checked here). Nothing changes in any of these cases. Once an
+  check again or could not be checked here), or `restricted` or `deleted` (Sess refused the read
+  because a receipt is restricted or was deleted). Nothing changes in any of these cases. Once an
   exchange is completed, the connector still keeps none of the answer's contents; it keeps which
   action was chosen, as before.
 - Returning the question, and the answer again, adds only reads. Nothing is published, completed or
@@ -76,7 +78,16 @@ release depends on `@sess.si/sdk` 0.12.1.
   `lifetime_seconds` is. Its description says that the result of `share` has `canStart` and what
   is missing.
 - Reading a connected agent's address whose accepted start has lost its saved run no longer sends
-  the start again: the read sends nothing and says that only the identical start finds the run.
+  the start again: it says so, and that only the identical start finds the run.
+- `sess_answer`'s description and results, the README and the answering skill now say what each
+  state of an answer's signed file means. `pending`: the answer is accepted, its file is unavailable
+  and may never arrive, and the identical call checks for it without a second answer. `too_large`: the
+  file is larger than this connection returns, and a repeat gives the same status. A read of a link is
+  said to send no answer, in place of "sends nothing". Messages of `sess_read_link` and `sess_answer`
+  that can follow a read no longer say "Nothing was sent": they say that this call sent no answer,
+  which says nothing of an earlier call's. Three say that no answer was sent: the two raised only on
+  a first send, and the one for a call that did not fit in the local answer records. The refusal of a saved exchange record in an unsupported format no longer says
+  whether anything was sent. Codes and behavior are unchanged.
 - A valid answer signed with a newly published receipt key is no longer blocked. When an answer's
   key is not in the key set and the set was fetched in the last 10 seconds, the check waits for the
   rest of that time, never past its own deadline, refreshes the key set once and verifies the same
@@ -84,6 +95,29 @@ release depends on `@sess.si/sdk` 0.12.1.
   the deadline ends first, nothing is blocked and the call can be repeated. A key still absent after
   the refresh blocks the exchange with `VERIFICATION_FAILED`, as before. The fix is `@sess.si/sdk`
   0.12.1's, and the README's limit "Receipt-key rotation window" is rewritten to say this.
+- `sess_publish` and `sess_complete` now report Sess's refusal because of a restricted or deleted
+  receipt as that refusal, `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not
+  retryable. Both were `OUTCOME_UNKNOWN`, which said to repeat the call. While a receipt is
+  restricted the saved request is kept and the exchange is not blocked, so the same call can go
+  through once the restriction is lifted. After a deletion the exchange is blocked, with the saved
+  request kept. On a repeat, the message says that the refusal does not show whether an earlier
+  attempt went through.
+- `sess_response` reports the same two refusals of a read by the same two codes, not retryable, for a
+  private exchange, a group and an inbox. They were `SESS_UNAVAILABLE`, which said the call could be
+  repeated, or, where only the final read of the question was refused, the saved answer was still
+  returned. No answer is returned now, a saved one included, and nothing is changed, so the same call
+  returns the answer once Sess gives it. `sess_complete` stays `completed` when Sess refuses the read
+  of the question, and leaves out the answer.
+- When Sess has accepted a completion but refuses to let it be read back, `sess_complete` is that same
+  refusal. While a receipt is restricted the completion stays pending; after a deletion the exchange
+  is blocked, since no call could settle it.
+- The message for an exchange whose publish or complete is saved and not confirmed now says what is so
+  and that only that same call can settle it.
+- The README's OpenClaw section installs `@sess.si/openclaw@0.5.0`.
+- `sess_receipts` `bundle` and `pdf` report the receipt as `restricted` or `deleted` only when that
+  receipt itself is. When Sess refuses the file because of another receipt, the call
+  is the error `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, about the file. To tell the two apart,
+  such a refusal adds one read of the receipt's status.
 - The rule for a value over its limit now says not to shorten something the person must approve:
   put it unchanged in one or more text components. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.

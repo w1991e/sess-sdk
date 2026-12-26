@@ -65,6 +65,11 @@ export const ADAPTER_ERROR_CODES = [
   // sess_receipts (sess-mcp-tools/10).
   /** Sess refused the read: the workspace is switched off. */
   'WORKSPACE_SUSPENDED',
+  // sess_publish, sess_complete, and sess_receipts' files: Sess's own codes for a known refusal.
+  /** A receipt of the exchange is restricted. The refusal lasts while the restriction does. */
+  'EVIDENCE_RESTRICTED',
+  /** A receipt of the exchange was deleted. The refusal is permanent. */
+  'EVIDENCE_DELETED',
 ] as const;
 export type AdapterErrorCode = (typeof ADAPTER_ERROR_CODES)[number];
 
