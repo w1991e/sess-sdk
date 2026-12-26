@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2 — unreleased
+
+- The README and the comments on a link's fields say what the link permits: anyone who holds it can
+  answer, and a raw link in diagnostic logs gives the same key to whoever can read those logs. They
+  no longer say where to send it. Behavior is unchanged.
+
 ## 0.12.1 — 2026-12-25
 
 - `checkReceiptFile` checks a receipt record against its contract before anything is sent. A
