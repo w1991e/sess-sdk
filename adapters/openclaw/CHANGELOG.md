@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Sess's refusal because a receipt is restricted or was deleted is now that refusal,
+  `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not retryable. A read was `UNAVAILABLE`, and a publish
+  or complete was `MUTATION_OUTCOME_UNKNOWN`; both said the call could be repeated. A refused read
+  returns no answer and changes nothing. While a receipt is restricted, a saved publish or complete is
+  kept, so the same call can go through once the restriction is lifted. After a deletion it cannot,
+  and the exchange is blocked.
+- The message for an exchange whose publish or complete is saved and not confirmed now says what is so
+  and that only that same call can settle it.
+
 ## 0.4.1
 
 - Depends on `@sess.si/sdk` 0.10.0 (was 0.9.0), resolved from the registry. It verifies the

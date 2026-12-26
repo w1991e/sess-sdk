@@ -46,5 +46,8 @@ Rules:
 - A `MUTATION_OUTCOME_UNKNOWN` error means: repeat the same call unchanged to reconcile it.
   `CREATE_OUTCOME_UNKNOWN` or `RECOVERY_BLOCKED` mean: stop and tell the operator; never start a
   replacement exchange on your own.
+- An `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED` error is Sess's refusal because a receipt is
+  restricted or was deleted, and carries no answer. A restriction can be lifted; Sess refuses the
+  call until then. A deletion is permanent.
 - You cannot be woken up later by Sess. If your turn ends before an answer arrives, the person
   continues by asking you to resume the same exchange.

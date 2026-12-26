@@ -20,6 +20,8 @@ export type AdapterErrorCode =
   | 'CREATED_NOT_SAVED'
   | 'MUTATION_OUTCOME_UNKNOWN'
   | 'MUTATION_REJECTED'
+  | 'EVIDENCE_RESTRICTED'
+  | 'EVIDENCE_DELETED'
   | 'VERIFICATION_FAILED'
   | 'RECEIPT_NEWER'
   | 'CANCELLED'
@@ -36,6 +38,7 @@ export type ErrorClass =
   | 'created_not_saved'
   | 'outcome_unknown'
   | 'mutation_rejected'
+  | 'evidence_refused'
   | 'verification_failed'
   | 'blocked'
   | 'unavailable'
@@ -53,6 +56,9 @@ export const ERROR_CLASSES: Readonly<Record<AdapterErrorCode, ErrorClass>> = Obj
   CREATED_NOT_SAVED: 'created_not_saved',
   MUTATION_OUTCOME_UNKNOWN: 'outcome_unknown',
   MUTATION_REJECTED: 'mutation_rejected',
+  // Sess's own refusals because a receipt is restricted (while it lasts) or was deleted (for good).
+  EVIDENCE_RESTRICTED: 'evidence_refused',
+  EVIDENCE_DELETED: 'evidence_refused',
   VERIFICATION_FAILED: 'verification_failed',
   RECOVERY_BLOCKED: 'blocked',
   UNAVAILABLE: 'unavailable',

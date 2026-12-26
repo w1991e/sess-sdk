@@ -165,6 +165,8 @@ one class of the shared adapter contract:
 | `CREATED_NOT_SAVED`        | `created_not_saved`   | A Session was created but not saved locally; do not repeat the request |
 | `MUTATION_OUTCOME_UNKNOWN` | `outcome_unknown`     | Retryable: repeat the same call to replay the saved request            |
 | `MUTATION_REJECTED`        | `mutation_rejected`   | Sess rejected the saved publish/complete; the exchange is blocked      |
+| `EVIDENCE_RESTRICTED`      | `evidence_refused`    | Refused while a receipt is restricted; a saved publish/complete stays  |
+| `EVIDENCE_DELETED`         | `evidence_refused`    | Refused for good: a receipt was deleted; a publish/complete blocks     |
 | `VERIFICATION_FAILED`      | `verification_failed` | The answer failed receipt verification; the exchange is blocked        |
 | `RECOVERY_BLOCKED`         | `blocked`             | Needs explicit operator resolution                                     |
 | `UNAVAILABLE`              | `unavailable`         | Retryable: Sess or receipt keys unreachable; nothing changed           |
