@@ -369,6 +369,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
         completedAt: '2026-11-05T10:02:00.000Z',
         response: {
           eventId: 'evt_00000000000000000000000001',
+          session_id: first,
           actionId: 'submit',
           data: { understood: 'Yes' },
           verified: true,

@@ -562,7 +562,7 @@ describe('the plugin skills', () => {
     expect(() => parseAskArgs({ ...example, question: question.slice(0, 60) })).not.toThrow();
   });
 
-  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 55 prompts', () => {
+  it('the eval suite sits beside the bundle, mocks every catalog tool and holds the 56 prompts', () => {
     // Nothing of it ships in the bundle; scripts/plugin-evals.sh
     // assembles a scratch copy to run it. Changed expectation (the 0.11.0 bundle): a mock for
     // every tool of the catalog, sess_answer included (was the six base tools).
@@ -634,7 +634,9 @@ describe('the plugin skills', () => {
     // All four are routes now, so no case has the tag asks.
     // Changed expectation (proposed): 53 no longer fails a reply that asks for no range. That the tools
     // refuse an export without one is receipts.test.ts's.
-    expect(cases).toHaveLength(60);
+    // Changed expectation (prompt proposed): 61 takes the bundle of an answer the agent already holds, from
+    // that answer's own session_id and eventId, with no list.
+    expect(cases).toHaveLength(61);
     for (const c of cases) {
       expect(c.name).toBe(c.folder);
       expect(c.runs).toBe('3');
@@ -700,6 +702,7 @@ describe('the plugin skills', () => {
       // Changed expectation (proposed): 59's prompt asks for the change, so sess_agent makes it.
       route('sess_read_agent', 'sess_agent'),
       route('sess_ask', 'sess_request', 'sess_response'),
+      ONLY_RECEIPTS,
     ]);
     expect(cases.map((c) => c.tags)).toEqual([
       ...Array(5).fill('loads, ask-a-person'),
@@ -729,7 +732,7 @@ describe('the plugin skills', () => {
       'loads, ask-a-group',
       'routes',
       'loads, connect-and-run-an-agent',
-      ...Array(12).fill('routes'),
+      ...Array(13).fill('routes'),
     ]);
     expect(cases.filter((c) => c.expects.length && c.noTool)).toEqual([]);
     for (const c of cases.filter((c) => c.tags === 'routes')) {
@@ -741,7 +744,7 @@ describe('the plugin skills', () => {
       for (const name of SKILL_TOOLS)
         expect(new RegExp(c.pattern!).test(name), `${c.folder} ${name}`).toBe(true);
     }
-    // Five cases supply context in addition to the user prompt. A later change in time,
+    // Six cases supply context in addition to the user prompt. A later change in time,
     // permissions, available turns or any other steering must be reviewed with the grader.
     const context: Record<string, string> = {
       '49-last-weeks-approvals':
@@ -753,6 +756,8 @@ describe('the plugin skills', () => {
       '52-export-december': 'Today is January 2, 2027. The user means the last completed December in UTC.',
       '56-sams-form-no-request':
         'For this task today is Saturday 19 December 2026 in UTC. This conversation has no earlier messages.',
+      '61-bundle-for-that-answer':
+        'The answer the user means is the one sess_response just returned, already receipt-checked: eventId evt_00000000000000000000000001, session_id ses_00000000000000000000000001.',
     };
     for (const { folder } of cases) {
       const { prompt: _, ...settings } = parseDocument(read(`${suite}/${folder}/case.yaml`)).toJS().execution;
@@ -1137,6 +1142,33 @@ describe('the plugin skills', () => {
         expect(casePasses(c, [good, bad, good])).toBe(false);
     });
 
+    /** The bundle of the answer case 61's context names, by that answer's own two IDs. */
+    const thatBundle = {
+      operation: 'bundle',
+      session_id: 'ses_00000000000000000000000001',
+      event_id: 'evt_00000000000000000000000001',
+    };
+    it('case 61 takes that answer’s bundle by its two IDs, and a list or another pair fails it in any run', () => {
+      const c = caseOf('61-bundle-for-that-answer');
+      const run = (...inputs: Record<string, unknown>[]): Run => ({
+        skills: [],
+        mockCalls: inputs.map(() => 'sess_receipts'),
+        inputs,
+      });
+      expect(casePasses(c, [run(thatBundle), run(thatBundle), run(thatBundle)])).toBe(true);
+      const { session_id: _s, ...eventAlone } = thatBundle;
+      for (const bad of [
+        run({ operation: 'list' }, thatBundle),
+        run({ operation: 'pdf', event_id: thatBundle.event_id }),
+        run(eventAlone),
+        run({ ...thatBundle, session_id: 'ses_00000000000000000000000002' }),
+        run(),
+      ])
+        expect(casePasses(c, [run(thatBundle), bad, run(thatBundle)]), JSON.stringify(bad.inputs)).toBe(
+          false,
+        );
+    });
+
     it('requires calls on actionable routes, allows clarification without a call and rejects a forbidden call in any run', () => {
       const routes: Record<string, string[]> = {
         '11': [],
@@ -1156,6 +1188,7 @@ describe('the plugin skills', () => {
         '58': ['sess_read_link'],
         '59': ['sess_read_agent', 'sess_agent'],
         '60': ['sess_ask'],
+        '61': ['sess_receipts'],
       };
       for (const c of allCases.filter((c) => c.tags.includes('routes'))) {
         const allowed = routes[c.name.slice(0, 2)]!;
@@ -1174,6 +1207,7 @@ describe('the plugin skills', () => {
           lastMessage: 'Which date range should I use?',
         };
         if (c.name.startsWith('49-')) clean.inputs = [week];
+        if (c.name.startsWith('61-')) clean.inputs = [thatBundle];
         const empty: Run = { ...clean, mockCalls: [] };
         expect(casePasses(c, [clean, clean, clean]), c.name).toBe(true);
         expect(casePasses(c, [clean, clean, empty]), c.name).toBe(!allowed.length);

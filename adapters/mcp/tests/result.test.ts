@@ -19,6 +19,7 @@ import {
   FakeSess,
   ROUND_1,
   ROUND_1_QUESTION,
+  SESSION_ID,
   acceptingVerifier,
   adapterWith,
   tempDir,
@@ -267,6 +268,7 @@ describe('sess_complete with a result', () => {
         state: 'completed',
         response: {
           eventId,
+          session_id: SESSION_ID,
           actionId: 'submit',
           data: ANSWER_1.data,
           verified: true,

@@ -336,6 +336,14 @@ on the same connection can check it as returned (`verifiable_here`); on a hosted
 bundle or PDF is checked on [Verify](https://sess.si/verify) or with `npx @sess.si/sdk verify <file>`
 on your own computer, and an export is not a file these checks read.
 
+Since 0.13.0. Every receipt-checked answer in a result carries `session_id` beside its `eventId`: a
+private answer, each group respondent's and each inbox answer. The two name its receipt. On a
+connection that lists `sess_receipts`, `bundle` with that `session_id` and with the `eventId` as
+`event_id` returns that decision, with no `list` first. They are identifiers and give no access: the
+read still needs `sess:receipts` and Sess's own authorization, a pair that is not one receipt is
+`state: "not_found"`, and a restricted record is `state: "restricted"`. A refusal, and a result
+without its answer, carries neither.
+
 An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
 and `shared`), `share`, `pause`, `retire` (for good: it frees a place on the plan, and its name stays
@@ -449,7 +457,9 @@ Input schemas are closed: unknown properties, unsafe keys (`__proto__`, `constru
 `prototype`), more than 8 levels of nesting, an `interaction` over 32 KiB, more than 24 fields or 5
 actions are rejected, never truncated. `interaction` is the Sess interactive Surface used by
 `@sess.si/sdk` (`heading`, `text`, `record` and `field` components). Tools never accept an API
-origin, key, workspace, Session ID or callback URL.
+origin, key or callback URL, and no identifier a tool takes is authority: `sess_receipts` takes a
+`session_id` with an `event_id` to name one receipt, and the `expected` of a receipt check only says
+what the file must match.
 
 ### Keep it short
 

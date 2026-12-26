@@ -12,6 +12,7 @@
           "state": "answered",
           "response": {
             "eventId": "evt_00000000000000000000000001",
+            "session_id": "ses_00000000000000000000000001",
             "actionId": "submit",
             "data": { "activity": "museum", "hours": 3 },
             "verified": true,

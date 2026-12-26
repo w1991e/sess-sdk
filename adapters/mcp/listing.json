@@ -27,7 +27,7 @@
         "src/recent-words.ts: RECENT_RULE's last two sentences",
         "src/answer-words.ts: rule 4's first sentence, both descriptions' changed sentences, the summaries, the refusal of the connection's own link, and the refusals that said to ask, tell or stop (the exports WORDS lists as unsigned)",
         "src/agent-words.ts: sess_agent's and sess_invoke's changed sentences, the grant and description lines, the run note, what another start could be, the share refusal at the plan's limit, and the refusals that said to ask or tell",
-        "src/receipt-words.ts: sess_receipts' and sess_export_receipts' changed sentences, the export note and the refusals that said to tell",
+        "src/receipt-words.ts: sess_receipts' and sess_export_receipts' changed sentences, the export note and the refusals that said to tell; and an answer's Session ID (ANSWER_SESSION_ID) and where sess_receipts' two ID arguments come from",
         "src/verify-words.ts: sess_verify's first sentence (\"you are given\"), and sess_verify_record's first sentence and its sentences on authority and on a refusal, the note on a receipt newer than the tool checks, and where a file too large for the tool can be checked",
         "src/operations.ts: the refusals that said to tell the owner or the user, or not to call again; what a blocked exchange is (EXCHANGE_BLOCKED_LINE) and an unconfirmed create; what a repeated inbox change does; a retired inbox's name; and an SDK that is too old for inboxes",
         "listings/plugin/skills/ask-a-person/SKILL.md: its changed sentences, its description included",

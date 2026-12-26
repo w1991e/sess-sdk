@@ -28,13 +28,18 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * sess_verify (22e3cfc2…, hosted 01645e41…), sess_receipts (e4e04fcf…), sess_export_receipts
  * (e82e74a9…). Renewed again for one line of words (signed 25 Dec): response_event_id's description in
  * sess_publish (was 99e24246…) and sess_complete (was 35e3577a…), "the receipt-checked answer".
+ * Renewed a third time for a schema change (proposed words): a receipt-checked answer's `session_id`
+ * beside its `eventId`, in the output schemas of sess_request (was c9c87237…), sess_response
+ * (9053845d…), sess_publish (d080d3b8…), sess_complete (d756e297…) and sess_ask (8e2fd6fe…), which
+ * declare an answer; and sess_receipts' two ID arguments' lines (8792c90e…), which name where the two
+ * come from. before14 takes exactly those out, so every pin of /13 and before holds unchanged.
  */
 const PINS_14: Readonly<Record<string, string>> = {
-  sess_request: 'c9c8723785b546113284da92b1028cbba014bb3a18c1a29f2e28f21abf68e713',
-  sess_response: '9053845dfae37b4840c48270fc5dad75eb837179a16103171c7de5cbc4970893',
-  sess_publish: 'd080d3b8214e52b4ca8977ab88fbe47a19b25b175d814d13b0f9cba42c1125e3',
-  sess_complete: 'd756e2978d287bc63d00a7ad9e24b34a51fa1365133703b4fb1c66cd81d30933',
-  sess_ask: '8e2fd6fe2ea4ba789827498ee76e54746a9026492ad123edc81017f4e2a9303b',
+  sess_request: '3edb255bacd409e1cdd391ad80a1c354ab01806c9d5391b9cd5229b4936ac2ce',
+  sess_response: '8c4827aecfe8cf52ccc0c30d2b42e3557bbab8472d99a4f5cfb512bbabc4977d',
+  sess_publish: '605ac0223b6e60bd4f2d76ffa919fb459289fab3e2cbfbd58217fe268ed95331',
+  sess_complete: '24b1a772726ac196b290e5947244d3c3796b46a445c2d7d5c0fbbcc85628c2dd',
+  sess_ask: '52bff031769aa7965ab51f4e13d64a2c4a1dc23a75922a0e6afede72e0fe6530',
   sess_inbox: '2aa32e1b3926e29829cf7fee347160dd28e0e24388ca15371dfc7e8956c5446b',
   sess_read_link: 'e8a0558bb5a204f5c1f1f6e605dde9250522bb3112576f2bcdd4ae7b6031b82e',
   sess_answer: 'aa86575d1f55c279124dd40b7cd278476c72e3fc300655ba5537fd8f7e9e3779',
@@ -44,7 +49,7 @@ const PINS_14: Readonly<Record<string, string>> = {
   sess_invoke: '93ca760823e020e7d773f4b107a0d48bb041202cb0c482a55f166cee1fb8934a',
   sess_verify: '576a2b26e081acbbeddcfbe887d49c7112f6c2ea98c5ca37cf5a9782940cf260',
   sess_verify_record: '9ed99a61ac0d6f678224db69153f487cd28bf2336850cae513a741e47251909e',
-  sess_receipts: '8792c90ea7e24b895d38d11719823eccc309abce74fa530c871ee5c34e498eca',
+  sess_receipts: '5edb9b8af860dd787d205a9ffb3d4330093445a1eab5315a6524cc747e867d8f',
   sess_export_receipts: '4a02549d029de9156fb3c2ddf93b134a906dc6150745a8b253c93e14e89cfe39',
   hosted_verify: 'f156c936645d7203fe4e91bb3caad829ef4d44f32481ae703327ac264b55c4d0',
   hosted_verify_record: '02575938a5439a818ab083e1fcf163822bb6a040d421753082b2e27903f23d95',
@@ -713,7 +718,8 @@ describe('MCP server', () => {
             handle: { ...properties.handle, description: 'Opaque handle from sess_request.' },
           },
         },
-        outputSchema: resultSchema,
+        // Taken from the source, so an answer's Session ID (added at /14) is left out here too.
+        outputSchema: withoutAnswerSessionId(resultSchema),
       } as T;
     };
     // sess_response's `recent` selector (in the unreleased sess-mcp-tools/10): its argument, the
@@ -840,12 +846,29 @@ describe('MCP server', () => {
     // Also at /14, a hint and no schema: these are no longer marked open-world. The mark is put back
     // first, so their earlier pins hold and nothing else of them changed.
     const NOT_OPEN_AT_14 = ['sess_read_agent', 'sess_read_run', 'sess_verify', 'sess_receipts'];
+    // Also at /14: a receipt-checked answer's Session ID beside its event ID, in the output schema of
+    // every tool that declares such an answer. It is taken out of exactly those (an object with both
+    // `eventId` and `session_id`), so their earlier pins hold and nothing else of them changed.
+    const withoutAnswerSessionId = (schema: unknown): unknown => {
+      if (Array.isArray(schema)) return schema.map(withoutAnswerSessionId);
+      if (typeof schema !== 'object' || schema === null) return schema;
+      const s = Object.fromEntries(
+        Object.entries(schema).map(([key, value]) => [key, withoutAnswerSessionId(value)]),
+      ) as Record<string, any>;
+      if (!s.properties?.eventId || !s.properties.session_id) return s;
+      const { session_id: _s, ...properties } = s.properties;
+      return { ...s, required: s.required.filter((key: string) => key !== 'session_id'), properties };
+    };
     const before14 = <T extends object>(name: string, listed: T): T => {
-      const now14 = listed as Record<string, any>;
+      const listedNow = listed as Record<string, any>;
+      const now14 = {
+        ...listedNow,
+        ...(listedNow.outputSchema ? { outputSchema: withoutAnswerSessionId(listedNow.outputSchema) } : {}),
+      } as Record<string, any>;
       const tool = (
         NOT_OPEN_AT_14.includes(name)
           ? { ...now14, annotations: { ...now14.annotations, openWorldHint: true } }
-          : listed
+          : now14
       ) as T;
       const current = tool as Record<string, any>;
       const p = current.inputSchema.properties;
@@ -903,8 +926,15 @@ describe('MCP server', () => {
               description:
                 'What to read: list, status, bundle (one decision), pdf (the whole exchange) or export (a range). Nothing changes.',
             },
-            event_id: p.event_id,
-            session_id: p.session_id,
+            // Where the two IDs come from: only list, before an answer carried its Session ID.
+            event_id: {
+              ...p.event_id,
+              description: "With status, bundle or pdf: the receipt's event ID (evt_…), as list returned it.",
+            },
+            session_id: {
+              ...p.session_id,
+              description: "With bundle: the receipt's session ID (ses_…), as list returned it.",
+            },
             custody: { ...p.custody, description: either(p.custody.description) },
             target_id: { ...p.target_id, description: either(p.target_id.description) },
             accepted_from: { ...p.accepted_from, description: either(p.accepted_from.description) },
@@ -1405,8 +1435,9 @@ describe('MCP server', () => {
       // Renewed for the paragraph on a request only to find or list (signed 24 December 2026);
       // was 7d5ef2dec0efaf43…, then 5ce747d78f48d567… (its proposed form). Renewed again for the
       // bundle sentence (signed 24 December 2026: a bundle comes whole or not at all); was
-      // 9b7291528b373c0a….
-      sess_receipts: '55abdf2ef1cc6bff07a0035d506b4f5be64dbd3908e43e3ce840fe0906654d59',
+      // 9b7291528b373c0a…. Renewed again (proposed): the bundle's two IDs come from list or from the
+      // receipt-checked answer itself; was 55abdf2ef1cc6bff….
+      sess_receipts: 'dddd50042ff7d425f86e877428733390fc4c5f2ba1a24cdb1b2f998b8df11e35',
       sess_export_receipts: '10ef6ba5ca3260944b5900c0f70e49540fb582c76b3f93d50e1e2cbae7d451cf',
     };
     const descriptions = Object.fromEntries(

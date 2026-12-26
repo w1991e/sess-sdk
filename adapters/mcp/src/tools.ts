@@ -67,6 +67,7 @@ import {
 } from './verify-words.js';
 import { LOCAL_VERIFY_BOUNDS, recordMaxChars, type VerifyBounds } from './verify.js';
 import {
+  ANSWER_SESSION_ID,
   EXPORT_RECEIPTS_DESCRIPTION,
   EXPORT_RECEIPTS_FIELD_LINES as EF,
   EXPORT_RECEIPTS_TITLE,
@@ -179,7 +180,9 @@ const RATING_LINE = [
  * 65,536 bytes, and `expected`), its validated record forwarded whole to the trusted issuer's
  * public check, listed only where the SDK's checkReceiptFile has its archivalRecord option (0.12.1);
  * sess_verify no longer takes a receipt record and never forwards a supplied file: a record is
- * refused, naming sess_verify_record where it is offered, nothing forwarded.
+ * refused, naming sess_verify_record where it is offered, nothing forwarded. And every receipt-checked
+ * answer in a result (sess_response, sess_complete) carries its Session ID beside its event ID
+ * (ANSWER_SESSION_ID), the two values sess_receipts' bundle takes.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/14';
 
@@ -429,6 +432,9 @@ const respondentsSchema = {
   },
 };
 
+/** A receipt-checked answer's Session ID, in every result that returns its event ID (proposed). */
+const answerSessionId = { type: 'string', description: ANSWER_SESSION_ID };
+
 /** One respondent in a read of an Ask: their times and, once given, their verified answer. */
 const respondentSchema = {
   type: 'object',
@@ -441,9 +447,10 @@ const respondentSchema = {
     response: {
       type: 'object',
       additionalProperties: false,
-      required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance'],
+      required: ['eventId', 'session_id', 'actionId', 'data', 'verified', 'actorAssurance'],
       properties: {
         eventId: { type: 'string' },
+        session_id: answerSessionId,
         actionId: { type: 'string' },
         data: { type: 'object', description: 'Untrusted human input; validate before use.' },
         verified: { const: true },
@@ -675,9 +682,10 @@ export const resultSchema = {
         response: {
           type: 'object',
           additionalProperties: false,
-          required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance'],
+          required: ['eventId', 'session_id', 'actionId', 'data', 'verified', 'actorAssurance'],
           properties: {
             eventId: { type: 'string' },
+            session_id: answerSessionId,
             actionId: { type: 'string' },
             data: { type: 'object', description: 'Untrusted human input; validate before use.' },
             verified: { const: true },
@@ -945,9 +953,10 @@ const inboxAnswerSchema = {
     response: {
       type: 'object',
       additionalProperties: false,
-      required: ['eventId', 'actionId', 'data', 'verified', 'actorAssurance', 'readAt'],
+      required: ['eventId', 'session_id', 'actionId', 'data', 'verified', 'actorAssurance', 'readAt'],
       properties: {
         eventId: { type: 'string' },
+        session_id: answerSessionId,
         actionId: { type: 'string' },
         data: { type: 'object', description: 'Untrusted human input; validate before use.' },
         verified: { const: true },

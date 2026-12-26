@@ -429,8 +429,9 @@ describe('sess_receipts: listed and callable only with its scope, on a deploymen
     );
     // Changed expectation (signed 24 December 2026): Sess answers a bundle whole or not at all, so
     // no "while Sess still keeps them"; a removed exchange has no bundle.
+    // Changed expectation (proposed): the two IDs come from list or from the answer itself.
     expect(RECEIPTS_DESCRIPTION).toContain(
-      'For one answer, use bundle with the session_id and event_id from list: that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',
+      'For one answer, use bundle with its session_id and event_id, from list or from the receipt-checked answer itself (its session_id and eventId): that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',
     );
     expect(RECEIPTS_DESCRIPTION).not.toContain('while Sess still keeps them');
     // Changed expectation (proposed): what a list does not say, before the bundle path, as a fact. It

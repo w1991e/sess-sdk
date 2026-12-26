@@ -503,13 +503,13 @@ production runs 0.13.0. Before the tag moves:
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. Verify the skill evaluations before submission. Run `scripts/plugin-evals.sh` to prepare
    a scratch copy of the plugin with its mock suite. This script prints the commands without
-   making a model call. The 60 cases use 55 distinct prompts. Five prompts test skill choice
+   making a model call. The 61 cases use 56 distinct prompts. Five prompts test skill choice
    and tool behavior separately. The shipped plugin excludes the entire suite.
    The mock catalog is generated from the full hosted grant. It includes separate readers
    for links, agents and runs. Verify that read-only requests use the readers without calling
    their corresponding writers. Check limited grants in the connector tests.
 
-   Cases 49, 50, 51, 52 and 56 add system context for dates, a selected receipt or
+   Cases 49, 50, 51, 52, 56 and 61 add system context for dates, a selected receipt or answer, or
    conversation history. Case 49 also specifies a UTC week and timestamps ending in Z.
    These cases measure routing with that context supplied. Shared reader and writer
    mocks guard selected inputs with Claude Code's [`expect` syntax](https://code.claude.com/docs/en/plugin-evals#mock-files).
@@ -530,12 +530,12 @@ production runs 0.13.0. Before the tag moves:
    The group commands do not retain trial directories. Only claim what the reports show.
    For case 50, the user asks for one answer. Check the list and its one bundle.
    Each trial calls the model on the owner's account.
-   At three trials per case the full suite uses 180 trials, excluding the two smoke trials.
+   At three trials per case the full suite uses 183 trials, excluding the two smoke trials.
    Run with `--mocks record --ablation none --no-publish`. Keep managed MCP settings intact.
 
    - `loads` (33 cases, threshold 0.66). Each expected skill loads in at least two trials.
    - `none` (10 cases, threshold 1). No skill or Sess tool in any trial.
-   - `routes` (17 cases, threshold 1). Check each trial. Distinguish receipt verification
+   - `routes` (18 cases, threshold 1). Check each trial. Distinguish receipt verification
      from retrieval, lookup from creation, and endpoint verification from receipt verification.
      Inspect a link without submitting an answer. Share an agent once when asked, and change
      nothing else. For 32 and 43, an address with no purpose said, create, share and start
@@ -543,6 +543,7 @@ production runs 0.13.0. Before the tag moves:
      they were asked there or on a Sess page: that choice is the integrator's and either passes.
      For case 60, ask the supplier about 100 chairs by Friday without invoking an agent.
      Case 37 separately checks the corresponding skill choice.
+     For case 61, read the bundle with the answer's own `session_id` and `eventId`, and list nothing.
 
    [Claude averages scores across trials](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored).
    Inspect the actual questions, operation order, arguments and replies in the reports.

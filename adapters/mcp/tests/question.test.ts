@@ -33,6 +33,7 @@ import {
   ROUND_1,
   ROUND_1_QUESTION,
   ROUND_2,
+  SESSION_ID,
   acceptingVerifier,
   adapterWith,
   clientFor,
@@ -52,6 +53,7 @@ const validComplete = ajv.compile(completeResultSchema);
 
 const RESPONSE = (eventId: string) => ({
   eventId,
+  session_id: SESSION_ID,
   actionId: 'submit',
   data: ANSWER_1.data,
   verified: true,

@@ -57,6 +57,10 @@ release depends on `@sess.si/sdk` 0.12.1.
   action was chosen, as before.
 - Returning the question, and the answer again, adds only reads. Nothing is published, completed or
   answered again.
+- Every receipt-checked answer in a result now carries `session_id` beside its `eventId`: a private
+  answer (`sess_response`, `sess_complete`), each group respondent's and each inbox answer. With the
+  two, `sess_receipts` `bundle` returns that decision without a `list` first. They are identifiers
+  only: the read needs the same permission as before, and no request is added.
 - `sess_agent` now refuses, before anything is sent, these values in a `register`, `update` or
   `share`, which Sess would refuse: no origins, the same origin twice or more than 8; a grant
   lifetime under 60 or over 86,400 seconds; more than 100 runs at once or 100,000 a day; a

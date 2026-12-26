@@ -90,6 +90,8 @@ it.each([
   [50, 'sess_receipts', 'operation', ['list', 'bundle']],
   [51, 'sess_receipts', 'operation', ['status', 'pdf']],
   [53, 'sess_receipts', 'operation', ['list', 'status']],
+  // The answer's own two IDs reach its bundle: a list has no reply here.
+  [61, 'sess_receipts', 'operation', ['bundle']],
   [57, 'sess_read_agent', 'action', ['list', 'status']],
   [57, 'sess_agent', 'action', ['verify']],
   [59, 'sess_read_agent', 'action', ['list', 'status']],
@@ -121,6 +123,11 @@ it.each([
         expect(reply.operation).toBe(op);
         if (id === 50 && op === 'list') expect(reply.records[0].accepted_at).toMatch(/^2026-12-12T/);
         if (id === 51 && op === 'status') expect(guard.event_id).toBe(reply.record.event_id);
+        if (id === 61) {
+          const { session_id, event_id } = guard as { session_id: string; event_id: string };
+          expect(() => parseReceiptsArgs({ operation: op, session_id, event_id })).not.toThrow();
+          expect(reply.file.name).toContain(event_id);
+        }
       }
     }
   },

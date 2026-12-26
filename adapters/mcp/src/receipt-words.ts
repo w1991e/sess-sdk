@@ -40,8 +40,9 @@ export const RECEIPTS_DESCRIPTION = [
     'status tells whether one receipt is available, restricted or deleted, and holds no decision.',
   'A list does not say which answers were approvals; the bundle of an answer does.',
   // Signed 24 December 2026 (was "…with its receipt and, while Sess still keeps them, its question
-  // and answer."): Sess answers a bundle whole or not at all.
-  'For one answer, use bundle with the session_id and event_id from list: that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',
+  // and answer."): Sess answers a bundle whole or not at all. Where the two IDs can come from is
+  // proposed (26 December 2026; it named list only).
+  'For one answer, use bundle with its session_id and event_id, from list or from the receipt-checked answer itself (its session_id and eventId): that one decision, with its receipt, its question and its answer. There is no bundle once Sess has removed the exchange.',
   'pdf returns the receipt PDF of the whole exchange the receipt belongs to: the rounds of that exchange Sess can still include, not only the one you name. Rounds restricted or deleted are left out, so a PDF can be partial; whether it covers every round is a separate check (sess_verify reports it).',
   // Signed 24 December 2026 (replaces the earlier export paragraph).
   'To export a range of receipts, use sess_export_receipts.',
@@ -53,12 +54,22 @@ export const RECEIPTS_DESCRIPTION = [
     'Never ask for an API key: this tool uses this connection only.',
 ].join('\n\n');
 
-/** Signed. The lines of the arguments. */
+/**
+ * Proposed (26 December 2026). The Session ID beside the event ID of a receipt-checked answer, in every
+ * result that returns one: what it is and what takes it. An identifier only: the bundle still needs
+ * the connection's receipts permission and Sess's own authorization.
+ */
+export const ANSWER_SESSION_ID =
+  "This answer's Session ID (ses_…). Together with eventId it names one receipt: where this connection may read receipts, sess_receipts takes the two for its bundle. It gives no access by itself.";
+
+/** The lines of the arguments. Signed, except where the two IDs come from (proposed, 26 December 2026). */
 export const RECEIPTS_FIELD_LINES = {
   operation:
     'What to read: list, status, bundle (one decision) or pdf (the whole exchange). Nothing changes.',
-  eventId: "With status, bundle or pdf: the receipt's event ID (evt_…), as list returned it.",
-  sessionId: "With bundle: the receipt's session ID (ses_…), as list returned it.",
+  eventId:
+    "With status, bundle or pdf: the receipt's event ID (evt_…), from list or a receipt-checked answer's eventId.",
+  sessionId:
+    "With bundle: the same receipt's session ID (ses_…), from list or a receipt-checked answer's session_id.",
   custody: 'With list: archival (the default), or exception for receipts Sess keeps unverified.',
   targetId: "With list: only this agent's receipts (tgt_…).",
   acceptedFrom: 'With list: accepted at or after this UTC time, e.g. 2026-12-01T00:00:00Z.',

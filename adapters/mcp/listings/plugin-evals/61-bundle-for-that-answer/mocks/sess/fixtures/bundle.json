@@ -1,0 +1,15 @@
+{
+  "operation": "bundle",
+  "state": "ok",
+  "note": "Synthetic file for this evaluation.",
+  "coverage": "one_decision",
+  "file": {
+    "name": "sess-decision-evt_00000000000000000000000001.json",
+    "media_type": "application/json",
+    "encoding": "utf8",
+    "bytes": 114,
+    "sha256": "389e7fdd264a2064f7a9a6ad5421c9c26ed17f7ce15a7a87f86bd3a061a418cf",
+    "content": "{\"type\":\"sess.decision-bundle\",\"version\":1,\"decision\":{\"action\":\"submit\",\"data\":{\"answer\":\"Delivery on Friday.\"}}}",
+    "verifiable_here": true
+  }
+}

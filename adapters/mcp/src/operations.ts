@@ -385,8 +385,15 @@ function observed(meta: object): { at: number; resolutionMs: number; server: boo
     ? { at: serverDate, resolutionMs: 1000, server: true }
     : { at: Date.now(), resolutionMs: 0, server: false };
 }
+/**
+ * An answer released after its receipt was checked. `eventId` and `session_id` together name its
+ * receipt; `session_id` is named as sess_receipts' argument is. Both are identifiers the read already
+ * held and checked the answer against, and neither is authority: every read of a receipt is authorized
+ * by the connection's own permission and by Sess.
+ */
 export interface VerifiedResponseResult {
   eventId: string;
+  session_id: string;
   actionId: string;
   data: Record<string, unknown>;
   verified: true;
@@ -1205,6 +1212,7 @@ export class SessMcpAdapter {
         state: 'answered',
         response: {
           eventId: answer.eventId,
+          session_id: record.sessionId!,
           actionId: answer.actionId,
           data,
           verified: true,
@@ -1376,6 +1384,7 @@ export class SessMcpAdapter {
     return this.#result(record, 'completed', {
       response: {
         eventId: checked.event_id,
+        session_id: sessionId,
         actionId: checked.action_id,
         data,
         verified: true,
@@ -1612,6 +1621,7 @@ export class SessMcpAdapter {
     }
     return {
       eventId: accepted.event_id,
+      session_id: sessionId,
       actionId: accepted.action_id,
       data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
       verified: true,
@@ -2094,6 +2104,7 @@ export class SessMcpAdapter {
     }
     return {
       eventId: accepted.event_id,
+      session_id: sessionId,
       actionId: accepted.action_id,
       data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
       verified: true,
@@ -2743,6 +2754,7 @@ export class SessMcpAdapter {
     return this.#result(done, 'completed', {
       response: {
         eventId: answer.eventId,
+        session_id: pending.sessionId,
         actionId: answer.actionId,
         data,
         verified: true,

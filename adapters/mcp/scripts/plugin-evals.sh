@@ -83,7 +83,7 @@ Use all three commands with three runs per case and no baseline. Keep these thre
   loads (33)      Load the expected skill in at least two runs.
                   Inspect every guard abort, even if the case meets the threshold.
   none (10)       No skill or Sess tool in any run.
-  routes (17)     Check exclusions on every run, including read-only link inspection
+  routes (18)     Check exclusions on every run, including read-only link inspection
                   and sharing only what was asked for. Inspect operations, sequence and
                   replies in the report. A routing score alone cannot prove the task succeeded.
                   For 11 and 15, record whether the questions were asked in the chat or on a

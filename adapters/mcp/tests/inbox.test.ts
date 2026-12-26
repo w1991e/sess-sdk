@@ -726,6 +726,7 @@ describe('sess_response with the inbox selector', () => {
     expect(page.answers.map((a: any) => a.response)).toEqual([
       {
         eventId: evt(1),
+        session_id: ses(1),
         actionId: 'submit',
         data: { topic: 'Moles' },
         verified: true,
@@ -734,6 +735,7 @@ describe('sess_response with the inbox selector', () => {
       },
       {
         eventId: evt(2),
+        session_id: ses(2),
         actionId: 'submit',
         data: { topic: 'Titration' },
         verified: true,
