@@ -640,7 +640,7 @@ async function dispatchMutation(
         evidence,
         `Sess refused the ${p.operation}: ${EVIDENCE_CAUSE[evidence]}. ${attempt} ${EVIDENCE_UNTIL[evidence]} ${
           evidence === 'EVIDENCE_DELETED'
-            ? 'The exchange is blocked: this plugin sends nothing more for it.'
+            ? BLOCKED_LINE
             : 'The saved request is as it was before this attempt.'
         }`,
       );

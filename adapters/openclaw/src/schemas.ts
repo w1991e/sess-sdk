@@ -157,7 +157,7 @@ export const INTERACTION_SCHEMA = {
   type: 'object',
   description:
     'A Sess interactive Surface: plain-text components, typed fields and 1-5 actions. No HTML, scripts or styles. ' +
-    'Keep it short: a person reads it on a phone. A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. Shorten that value and call again.',
+    'Keep it short: a person reads it on a phone. A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. What the person must approve goes unchanged in one or more text components.',
   examples: [
     {
       mode: 'interactive',

@@ -10,6 +10,12 @@
   and the exchange is blocked.
 - The message for an exchange whose publish or complete is saved and not confirmed now says what is so
   and that only that same call can settle it.
+- Depends on `@sess.si/sdk` 0.12.1 (was 0.10.0). The SDK's changelog lists what changed since 0.10.0.
+- The tools' descriptions and messages, the `sess` skill and the README say what the plugin does and
+  what a link permits, and no longer whom to give a link to, whom to tell, or when to stop. A blocked
+  exchange's messages say that the plugin releases no answer from it and sends nothing more for it. A
+  repeated publish or complete is said never to be applied twice. Tool names, inputs and results are
+  unchanged.
 
 ## 0.4.1
 

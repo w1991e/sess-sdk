@@ -118,7 +118,7 @@ describe('a publish or complete Sess refuses because of a receipt', () => {
       sess.intercept = (method, path) =>
         isChange(operation, method, path) ? refusal(410, 'EVIDENCE_DELETED') : undefined;
       expect(await message(change(operation))).toBe(
-        `EVIDENCE_DELETED: Sess refused the ${operation}: a receipt was deleted. This attempt changed nothing. The refusal is permanent. The exchange is blocked: this plugin sends nothing more for it.`,
+        `EVIDENCE_DELETED: Sess refused the ${operation}: a receipt was deleted. This attempt changed nothing. The refusal is permanent. The exchange is blocked: this plugin releases no answer from it and sends nothing more for it.`,
       );
       const sent = sess.requests.length;
       expect(await message(change(operation))).toMatch(/^RECOVERY_BLOCKED: /);

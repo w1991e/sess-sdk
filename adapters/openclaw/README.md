@@ -116,8 +116,8 @@ so I can edit it, approve it or stop."_
 
 1. `sess_request` returns a handle, revision 1 and a private `humanUrl` **immediately**. The form
    shows your message and the drafted reply in a field you can edit, with approve and stop. The
-   agent gives you the link in its reply. If your host shows that reply only after the turn ends,
-   answer first and then ask the agent to continue.
+   agent has the link as soon as the call returns; a host may show a reply only after the turn ends.
+   The answer can come before or after that.
 2. `sess_response` reads, or waits up to the configured budget for, your answer to that revision.
    Once you have approved (with or without edits) or stopped, it returns `answered` with
    `verified: true` and `actorAssurance: "link_holder"`. The agent continues only on that verified
@@ -129,8 +129,9 @@ that Sess exchange. For illustration only, a synthetic sample: the message _"Hi!
 Thursday's call to Friday at 10?"_ and the draft _"Friday at 10 works for me. I'll send an updated
 invite."_
 
-If the wait ends first the result is `needs_resume`: the form stays open. Answer it, then ask the
-agent to continue the same Sess exchange. The agent is not woken up automatically.
+If the wait ends first the result is `needs_resume`: the form takes an answer until its link
+expires. `sess_response` reads the answer in the same turn or a later one of the same conversation,
+with the same handle and revision. The agent is not woken up automatically.
 
 ## What you can rely on
 
