@@ -16,6 +16,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // Holds every result an official client receives in any test to its tool's exact schema.
+    setupFiles: ['tests/exact-results.ts'],
     testTimeout: 20000,
     hookTimeout: 20000,
     restoreMocks: true,

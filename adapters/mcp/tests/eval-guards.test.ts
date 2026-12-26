@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { Ajv, type AnySchema } from 'ajv';
+import { Ajv } from 'ajv';
 import { expect, it } from 'vitest';
 import { parseDocument } from 'yaml';
 import { parseAgentArgs, parseReadAgentArgs } from '../src/agents.js';
+import { EXACT_RESULT_SCHEMAS } from '../src/tools.js';
 import { parseReadLinkArgs } from '../src/validate.js';
 import { parseExportArgs, parseReceiptsArgs } from '../src/receipts.js';
 import { parseVerifyArgs, parseVerifyRecordArgs, ReceiptVerifier } from '../src/verify.js';
@@ -200,11 +201,14 @@ it.each([47, 55])('case %i checks exactly the supplied receipt and returns its d
 });
 
 it('validates every shared and case-specific reply against the tool that will return it', () => {
+  // Changed expectation: against each tool's exact result schema. The saved catalog's is the declared
+  // one, open to what a later release adds, so it would admit a reply this release never gives.
   const { tools } = JSON.parse(readFileSync(join(suite, 'mocks/sess/_tools.json'), 'utf8')) as {
-    tools: { name: string; outputSchema: AnySchema }[];
+    tools: { name: string }[];
   };
   const ajv = new Ajv({ strict: false });
-  for (const { name, outputSchema } of tools) {
+  for (const { name } of tools) {
+    const outputSchema = EXACT_RESULT_SCHEMAS[name]!;
     const body = readFileSync(join(suite, 'mocks/sess', name + '.md'), 'utf8');
     const outputs = body.split('\n').filter((line) => line.startsWith('{'));
     expect(outputs.length, name).toBeGreaterThan(0);
@@ -218,7 +222,7 @@ it('validates every shared and case-specific reply against the tool that will re
     if (!existsSync(dir)) continue;
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
       const tool = file.slice(0, -3);
-      const schema = tools.find((t) => t.name === tool)!.outputSchema;
+      const schema = EXACT_RESULT_SCHEMAS[tool]!;
       if (isUnguarded(dir, tool)) {
         const replies = unguarded(dir, tool);
         expect(replies.length, name).toBeGreaterThan(1);

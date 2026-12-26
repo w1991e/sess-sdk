@@ -4,7 +4,7 @@ import { SessError } from '@sess.si/sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdapterError } from '../src/errors.js';
 import { SessMcpAdapter } from '../src/operations.js';
-import { TOOLS } from '../src/tools.js';
+import { TOOLS, responseResultSchema } from '../src/tools.js';
 import { parseAskArgs, parseRequestArgs } from '../src/validate.js';
 import {
   ANSWER_1,
@@ -48,8 +48,10 @@ describe('expires_in in the tool schemas', () => {
     }
     expect((tool('sess_request').inputSchema as any).required).toEqual(['interaction']);
     expect((tool('sess_ask').inputSchema as any).required).toEqual(['question', 'fields']);
-    const states = (tool('sess_response').outputSchema as any).properties.interaction.properties.state.enum;
-    expect(states).toContain('expired');
+    // Changed expectation: the values are in the exact schema; the declared one names them in words.
+    expect(responseResultSchema.properties.interaction.properties.state.enum).toContain('expired');
+    const { state } = (tool('sess_response').outputSchema as any).properties.interaction.properties;
+    expect(state.description).toContain('"expired"');
   });
 
   it('parses 30 and above; refuses 29, fractions, strings and null as INVALID_ARGUMENTS', () => {

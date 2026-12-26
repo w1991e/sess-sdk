@@ -4,6 +4,7 @@ import { Ajv, type AnySchema } from 'ajv';
 import { expect, it } from 'vitest';
 import { parseAgentArgs, parseInvokeArgs, parseReadAgentArgs, parseReadRunArgs } from '../src/agents.js';
 import { CONNECTED_START_NOTE } from '../src/answer-words.js';
+import { EXACT_RESULT_SCHEMAS } from '../src/tools.js';
 import {
   parseAnswerArgs,
   parseAskArgs,
@@ -78,6 +79,8 @@ it.each([...Object.keys(checks), 'completion', 'inbox', 'private-run', 'private-
       } else {
         expect(error).toBeUndefined();
         expect(ajv.validate(outputSchema, result), ajv.errorsText()).toBe(true);
+        // The saved catalog's result schemas are open; the exact ones hold what this release returns.
+        expect(ajv.validate(EXACT_RESULT_SCHEMAS[tool]!, result), ajv.errorsText()).toBe(true);
       }
     }
   },

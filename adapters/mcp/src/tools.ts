@@ -182,7 +182,9 @@ const RATING_LINE = [
  * sess_verify no longer takes a receipt record and never forwards a supplied file: a record is
  * refused, naming sess_verify_record where it is offered, nothing forwarded. And every receipt-checked
  * answer in a result (sess_response, sess_complete) carries its Session ID beside its event ID
- * (ANSWER_SESSION_ID), the two values sess_receipts' bundle takes.
+ * (ANSWER_SESSION_ID), the two values sess_receipts' bundle takes. And every tool's result is
+ * declared open (openResult), so that a client holding this list accepts a later release's results;
+ * what a result carries is unchanged, and stays held to EXACT_RESULT_SCHEMAS. No input schema is.
  */
 export const TOOL_SCHEMA_VERSION = 'sess-mcp-tools/14';
 
@@ -431,6 +433,61 @@ const respondentsSchema = {
     },
   },
 };
+
+/** A result schema as a tool declares it: read by clients, never what this package checks itself by. */
+export interface OpenResultSchema {
+  readonly type: 'object';
+  readonly properties: Readonly<Record<string, object>>;
+  readonly required?: readonly string[];
+  readonly anyOf?: { required: string[] }[];
+}
+
+/**
+ * What a tool declares of its result, from the exact schema of what this release returns
+ * (EXACT_RESULT_SCHEMAS). A client may keep a tool list after the server has moved on, and the
+ * official client library refuses a result its list does not admit; so nothing a later release may
+ * add is refused here. A field it does not know is admitted (no `additionalProperties: false`), a
+ * list of values becomes their type, with the values named in the description, and no length or count
+ * has an upper limit. Types, required fields, patterns and fixed statements (`const`) stay.
+ *
+ * A read's `start` is not a list of values but a note (LINK_START): it is declared as a text with its
+ * own description, so that the notes' words stand only where they are returned.
+ *
+ * It never applies to an input schema, and it is not the shape this package may produce: that is the
+ * exact schema's, which the tests hold every result to (tests/exact-results.ts).
+ */
+export function openResult(exact: { readonly type: string }): OpenResultSchema {
+  return opened(exact) as OpenResultSchema;
+}
+const CLOSING_KEYWORDS = ['enum', 'maxLength', 'maxItems'];
+/** A read's `start`, exactly: one of the two notes of this release, as src/answer.ts returns them. */
+const LINK_START = { type: 'string', enum: [PUBLIC_LINK_NOTE, CONNECTED_START_NOTE] };
+const LINK_START_LINE = 'A note on what answering this link starts. Its words can change between releases.';
+function opened(schema: object): object {
+  if (schema === LINK_START) return { type: 'string', description: LINK_START_LINE };
+  const s = schema as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  if (Array.isArray(s.enum)) {
+    const named = s.enum.filter((value) => value !== null) as string[];
+    out.type = named.length < s.enum.length ? ['string', 'null'] : 'string';
+    // A description that already names every value stands as it is; otherwise the values follow it.
+    const said = typeof s.description === 'string' ? s.description : '';
+    const words = said.split(/[^a-z0-9_]+/);
+    if (!named.every((value) => words.includes(value)))
+      out.description = `${said ? `${said} ` : ''}Values in this release: ${named.map((value) => JSON.stringify(value)).join(', ')}.`;
+  }
+  for (const [key, value] of Object.entries(s)) {
+    if (key in out || CLOSING_KEYWORDS.includes(key)) continue;
+    if (key === 'additionalProperties' && value === false) continue;
+    out[key] =
+      key === 'properties'
+        ? Object.fromEntries(Object.entries(value as object).map(([name, field]) => [name, opened(field)]))
+        : key === 'items' || key === 'additionalProperties'
+          ? opened(value as object)
+          : value;
+  }
+  return out;
+}
 
 /** A receipt-checked answer's Session ID, in every result that returns its event ID (proposed). */
 const answerSessionId = { type: 'string', description: ANSWER_SESSION_ID };
@@ -710,7 +767,8 @@ const askSchema = {
     status: { enum: ['open', 'closed'] },
     closedBy: {
       enum: ['max', 'owner', 'deadline', null],
-      description: 'Which closed it: max (its last place was started), owner or deadline.',
+      description:
+        'Which closed it: max (its last place was started), owner or deadline; null while it is open. These are the values in this release.',
     },
     counts: {
       type: 'object',
@@ -926,7 +984,7 @@ const inboxSchema = {
     status: {
       enum: ['active', 'paused', 'retired'],
       description:
-        'active: the address admits visitors. paused: it admits nobody and keeps what it has. retired: closed for good.',
+        'active: the address admits visitors. paused: it admits nobody and keeps what it has. retired: closed for good. These are the values in this release.',
     },
     started: {
       type: 'integer',
@@ -1089,7 +1147,7 @@ export const TOOLS = [
       required: ['interaction'],
       properties: { interaction: interactionSchema, expires_in: expiresIn },
     },
-    outputSchema: resultSchema,
+    outputSchema: openResult(resultSchema),
     annotations: {
       title: 'Ask a person through Sess',
       readOnlyHint: false,
@@ -1158,7 +1216,7 @@ export const TOOLS = [
         recent: { const: true, description: RECENT_ARGUMENT },
       },
     },
-    outputSchema: responseResultSchema,
+    outputSchema: openResult(responseResultSchema),
     annotations: {
       title: 'Read Sess answers and inboxes',
       readOnlyHint: true,
@@ -1187,7 +1245,7 @@ export const TOOLS = [
         interaction: interactionSchema,
       },
     },
-    outputSchema: resultSchema,
+    outputSchema: openResult(resultSchema),
     annotations: {
       title: 'Show the next Sess step',
       readOnlyHint: false,
@@ -1222,7 +1280,7 @@ export const TOOLS = [
         close_group: { const: true, description: CG.close_group },
       },
     },
-    outputSchema: completeResultSchema,
+    outputSchema: openResult(completeResultSchema),
     // Destructive in the MCP sense: completion is a terminal, non-additive change. The person's link
     // stops accepting answers and the interaction never reopens. Closing a group early ends the
     // exchanges started but not answered and never reopens it. Nothing is deleted on SESS.
@@ -1265,7 +1323,7 @@ export const TOOLS = [
         respondents: respondentsSchema,
       },
     },
-    outputSchema: askResultSchema,
+    outputSchema: openResult(askResultSchema),
     annotations: {
       title: 'Ask a short question through Sess',
       readOnlyHint: false,
@@ -1333,7 +1391,7 @@ export const TOOLS = [
         },
       },
     },
-    outputSchema: inboxResultSchema,
+    outputSchema: openResult(inboxResultSchema),
     // Mutating, and retire is terminal (destructive in the MCP sense); a repeated create makes a
     // second inbox or is refused, so the tool as a whole is not idempotent.
     annotations: {
@@ -1388,7 +1446,7 @@ export const answerResultSchema = {
         // As signed: of Sess's help, `what` alone.
         help: { type: 'object', additionalProperties: false, properties: { what: { type: 'string' } } },
         note: { type: 'string' },
-        start: { type: 'string', enum: [PUBLIC_LINK_NOTE, CONNECTED_START_NOTE] },
+        start: LINK_START,
         reminder: { type: 'string' },
         // A completed private link's read only, and always there: never in an answer or its file.
         agent_result: {
@@ -1538,7 +1596,7 @@ export const ANSWER_TOOL = {
       },
     },
   },
-  outputSchema: answerResultSchema,
+  outputSchema: openResult(answerResultSchema),
   // Mutating and irreversible once accepted (one answer a revision); an identical call resumes
   // the same intent and never sends a second answer.
   annotations: {
@@ -1575,7 +1633,7 @@ export const READ_LINK_TOOL = {
       },
     },
   },
-  outputSchema: answerResultSchema,
+  outputSchema: openResult(answerResultSchema),
   // It sends no answer and changes nothing of the user's: it keeps only its own record of the read
   // (and a ready run's question link), which later calls are checked against.
   annotations: {
@@ -1883,7 +1941,7 @@ export const AGENT_TOOL = {
       ask_again: { type: 'boolean', description: AF.askAgain },
     },
   },
-  outputSchema: agentResultSchema,
+  outputSchema: openResult(agentResultSchema),
   // Writes only (sess_read_agent reads): register and verify are safe to repeat; update makes a new
   // version and unshare takes an address down (destructive), so the tool as a whole is neither.
   annotations: {
@@ -1913,7 +1971,7 @@ export const INVOKE_TOOL = {
       input: { type: 'object', description: AF.input },
     },
   },
-  outputSchema: invokeResultSchema,
+  outputSchema: openResult(invokeResultSchema),
   // allow_start replaces this connection's earlier permission, and cancel and revoke_start stop
   // things (destructive); a start with a new start_id is a new run, so the tool is not idempotent.
   annotations: {
@@ -1957,7 +2015,7 @@ export const READ_AGENT_TOOL = {
       agent: agentIdSchema,
     },
   },
-  outputSchema: agentResultSchema,
+  outputSchema: openResult(agentResultSchema),
   // It reads only, and keeps nothing.
   annotations: { title: READ_AGENT_TITLE, ...readerHints },
   _meta: meta,
@@ -1980,7 +2038,7 @@ export const READ_RUN_TOOL = {
       start_id: { type: 'string', pattern: START_ID_PATTERN.source, description: RF2.readStartId },
     },
   },
-  outputSchema: invokeResultSchema,
+  outputSchema: openResult(invokeResultSchema),
   // It sends nothing to an agent and changes nothing of the user's: it keeps only its own record
   // of what Sess last said of a run it started (and drops an ended run's credential).
   annotations: { title: READ_RUN_TITLE, ...readerHints },
@@ -2121,7 +2179,7 @@ export function verifyTool(bounds: VerifyBounds) {
         },
       },
     },
-    outputSchema: verifyResultSchema,
+    outputSchema: openResult(verifyResultSchema),
     // It reads only what it is given and changes nothing. It may fetch the issuer's public keys and
     // their history; it never sends the file (sess-mcp-tools/14).
     annotations: {
@@ -2171,7 +2229,7 @@ export function verifyRecordTool(bounds: VerifyBounds) {
         },
       },
     },
-    outputSchema: verifyResultSchema,
+    outputSchema: openResult(verifyResultSchema),
     // It changes nothing anywhere: Sess's public check answers whether the record is genuine and
     // keeps nothing for the caller. Open: it sends the whole supplied record, which can hold a
     // question and an answer, to that public check, and the description says so before any call.
@@ -2230,7 +2288,7 @@ export const receiptsResultSchema = {
     state: {
       enum: ['ok', 'not_found', 'restricted', 'deleted', 'pdf_unavailable', 'too_large'],
       description:
-        'ok: as asked. not_found, restricted, deleted and pdf_unavailable: the receipt is in that state, as Sess said. too_large: the file was not returned.',
+        'ok: as asked. not_found, restricted, deleted and pdf_unavailable: the receipt is in that state, as Sess said. too_large: the file was not returned. These are the values in this release.',
     },
     note: { type: 'string' },
     coverage: {
@@ -2313,7 +2371,7 @@ export const RECEIPTS_TOOL = {
       cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,400}$', description: RF.cursor },
     },
   },
-  outputSchema: receiptsResultSchema,
+  outputSchema: openResult(receiptsResultSchema),
   // Every operation reads; nothing changes at Sess.
   annotations: {
     title: RECEIPTS_TITLE,
@@ -2351,7 +2409,7 @@ export const EXPORT_RECEIPTS_TOOL = {
       cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,400}$', description: EF.cursor },
     },
   },
-  outputSchema: receiptsResultSchema,
+  outputSchema: openResult(receiptsResultSchema),
   // Nothing changes at Sess (an export counts toward the workspace's exports only), so read-only as
   // the hints define it. It returns records with the questions and answers Sess keeps, in bulk.
   annotations: {
@@ -2418,6 +2476,32 @@ export const TOOL_CATALOG: readonly CatalogEntry[] = [
   // The export, its own tool: listed and allowed with the same scope as sess_receipts.
   { tool: EXPORT_RECEIPTS_TOOL, scopes: [INTERACT_SCOPE, RECEIPTS_SCOPE], listedWith: RECEIPTS_SCOPE },
 ];
+
+/**
+ * Exactly what each tool of this release returns, by tool name: every object closed, every value
+ * listed. A tool declares it opened (openResult). The tests hold every result, and every reply in the
+ * plugin evals, to these; sess_read_link's and sess_answer's is also a boundary on what a read of
+ * someone else's link may tell (no door, no other link, of Sess's help `what` alone), which src/answer.ts
+ * keeps by building the result field by field.
+ */
+export const EXACT_RESULT_SCHEMAS: Readonly<Record<string, { readonly type: string }>> = {
+  sess_request: resultSchema,
+  sess_response: responseResultSchema,
+  sess_publish: resultSchema,
+  sess_complete: completeResultSchema,
+  sess_ask: askResultSchema,
+  sess_inbox: inboxResultSchema,
+  sess_read_link: answerResultSchema,
+  sess_answer: answerResultSchema,
+  sess_read_agent: agentResultSchema,
+  sess_agent: agentResultSchema,
+  sess_read_run: invokeResultSchema,
+  sess_invoke: invokeResultSchema,
+  sess_verify: verifyResultSchema,
+  sess_verify_record: verifyResultSchema,
+  sess_receipts: receiptsResultSchema,
+  sess_export_receipts: receiptsResultSchema,
+};
 
 /**
  * What a connection may list beyond the five tools every connection has (sess_request,

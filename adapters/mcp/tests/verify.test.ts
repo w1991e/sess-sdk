@@ -21,6 +21,7 @@ import {
   VERIFY_TOOL,
   listedTools,
   verifyRecordTool,
+  verifyResultSchema,
   verifyTool,
 } from '../src/tools.js';
 import {
@@ -453,8 +454,8 @@ describe.each(FILE_SDKS)('a decision bundle%s', (_label, sdk, option) => {
     onlyKeys(sent);
     // Changed expectation (key history): the history, then the published keys, one GET each.
     expect(sent.map((s) => s.url)).toEqual([historyUrl(), keysUrl()]);
-    // The result validates against the tool's own output schema's required members.
-    for (const k of VERIFY_TOOL.outputSchema.properties.verification.required) expect(v).toHaveProperty(k);
+    // The result has every member the tool's exact result schema requires.
+    for (const k of verifyResultSchema.properties.verification.required) expect(v).toHaveProperty(k);
     expect(Object.keys(result)).toEqual(['verification']);
   });
 

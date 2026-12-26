@@ -31,7 +31,7 @@ export const CURSOR_ARGUMENT =
 /** Signed. The result's lines. */
 export const RECENT_RESULT = Object.freeze({
   list: 'Exchanges and group questions made through this connection, newest first. Metadata only: no link, question or answer.',
-  kind: 'exchange: one private link. group_ask: one link many can answer.',
+  kind: 'exchange: one private link. group_ask: one link many can answer. These are the values in this release.',
   createdAt: 'When it was created (UTC).',
   revision: 'The revision to pass to sess_response with this handle.',
   cachedState:

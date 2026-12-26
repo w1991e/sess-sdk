@@ -6,6 +6,8 @@ package-lock.json
 # Verbatim copies of the Sess specifications, checked by digest (scripts/check-spec.mjs).
 docs/spec/*.md
 adapters/mcp/listings/schemas
+# A published release's result schemas, recorded on one line (adapters/mcp/tests/held-tool-list.test.ts).
+adapters/mcp/tests/fixtures/results-*.json
 # The generated skill files, each byte for byte what sess.si serves (scripts/check-skill.mjs).
 skills/
 # Copies of the Sess runtime receipt PDF extractor and its crafted-PDF builder, checked by digest
