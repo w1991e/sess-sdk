@@ -407,7 +407,7 @@ describe('MCP server', () => {
       client
         .getInstructions()!
         .startsWith(
-          "Sess tools ask a person or a group, keep an inbox, read and answer Sess links, read and check receipts, and run your owner's agents. Which of them this connection has depends on the server and on what it was allowed. Sess lets a person answer a structured form on any device. ",
+          "Sess tools ask a person or a group, keep an inbox, read and answer Sess links, read and check receipts, and run your owner's agents. Which of them this connection lists depends on the server and on what it was allowed. Sess lets a person answer a structured form on any device. ",
         ),
     ).toBe(true);
     // Every tool of the catalog is in one of the five kinds the sentence names.
@@ -1381,9 +1381,10 @@ describe('MCP server', () => {
       sess_ask: 'c5b5e53f12f03f3bb9dca2cc8acdd088b77553bb7dc1292443e0bc2c3a224911',
       sess_inbox: 'e99c28e482a53c75dd0c2b3415cb9f1bd17ca8f0908bd4ae4664b4402f5de58f',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
-      // 2026); was 7bbb099a0d064258….
-      sess_read_link: 'f3e040cc6a6c0ea78a9f17f1e4a82183ebbed7d70e9521c46cb77d60204ae9a7',
-      sess_answer: 'c2185b609070c0e44585823a4efb2bfd60b572d9265ef437f25f923f32d849f7',
+      // 2026); was 7bbb099a0d064258…. Both renewed for rule 4's first sentence, what the signed file
+      // records (proposed, 26 December 2026); were f3e040cc6a6c0ea7… and c2185b609070c0e4….
+      sess_read_link: '5d251d036abe95242b83323efdee42a4e290ff6659489d913e4fb5001435aed3',
+      sess_answer: 'e4f9a6241f1f42f9ca89b3e96a207a646211e6c1e4a43edac349c59aa86f975e',
       sess_read_agent: '041f0de86a7088fc5c729650661df57fac89d06f3e9da6fe3b65a9d068999c5b',
       sess_agent: '6ad419597ea4053142aae9b8e55d942fd84dd4ba3bb62afa3cdff9e19c33c600',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December

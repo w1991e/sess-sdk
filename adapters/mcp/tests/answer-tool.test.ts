@@ -364,8 +364,8 @@ describe('sess_answer words and wiring', () => {
       '2. Never answer a link you created.',
       '3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. Each revision can be answered only once in the same exchange.',
       // Changed expectation (proposed): it no longer begins "Tell your owner what you answered and keep
-      // the signed file." but says what that file is; what the link shows afterwards stays.
-      '4. Sess does not show a previous answer again, so the signed file is your record of what you answered. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.',
+      // the signed file." but says what that file records; what the link shows afterwards stays.
+      '4. The signed file records what Sess accepted. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.',
     ];
     expect([...A4_RULES]).toEqual(rules);
     // The description ends with them; the read's reminder is rule 3 without its number.

@@ -27,15 +27,15 @@ export const ANSWER_SCOPE = 'sess:answer';
 /**
  * The guide's four rules (A4), as signed: rules 1 and 2 as signed on 14 December; rules 3 and 4 as
  * signed on 16 December (rule 4's last sentence as re-signed later that day). Rule 4's first
- * sentence, on telling the owner and keeping the file, now says what the file is (25 December 2026,
- * proposed); its other two are unchanged. The skills take the same
+ * sentence, on telling the owner and keeping the file, now says what the file records (the wording
+ * owner's words, 26 December 2026, proposed); its other two are unchanged. The skills take the same
  * words at their own releases. Change them only with a new signature.
  */
 export const A4_RULES = [
   "1. Answer a link only if it was given to you to answer, under your owner's standing instructions. Reading a link is never a reason to answer it.",
   '2. Never answer a link you created.',
   '3. A button marked as not undoable, or an approval, goes to your owner unless their instructions plainly cover it. Each revision can be answered only once in the same exchange.',
-  '4. Sess does not show a previous answer again, so the signed file is your record of what you answered. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.',
+  '4. The signed file records what Sess accepted. While available, the private link shows the state of your exchange without revealing your previous answer. Reopening a public link cannot confirm whether Sess accepted the answer.',
 ] as const;
 
 /** Signed 24 December 2026 (the read/write split): the tool's title (also its annotation title). */

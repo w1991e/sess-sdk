@@ -560,7 +560,7 @@ copy of `adapters/shared/core.ts`): a key-set fetch failure or refresh cooldown 
 `SESS_UNAVAILABLE`; a missing trusted workspace (`VERIFICATION_CONTEXT_MISSING`) is
 `NOT_CONFIGURED` naming `SESS_EXPECTED_WORKSPACE_ID`. A receipt newer than this package can check
 (the SDK's `receipt_newer`, `RECEIPT_NEWER`: a later receipt type or revision envelope) is
-`RECEIPT_NEWER`: "This receipt is newer than @sess.si/mcp <version>. A newer @sess.si/mcp can check
+`RECEIPT_NEWER`: "This receipt is newer than @sess.si/mcp <version>. A newer @sess.si/mcp checks
 it. No answer data was returned." It is not a verification failure and never blocks; once the
 package is updated, the same `sess_response` releases the answer. None of these records anything,
 releases answer data or changes state. Every other verification failure blocks. Other SDK errors while reading, waiting or verifying
@@ -617,7 +617,7 @@ or an inbox, an answer whose check Sess answers not found makes the read a retry
   body; anything else is refused without a request. A deterministic rejection (for example a
   conflict or validation error) moves the record to `blocked` (since 0.12.0,
   except Sess's not found, which never blocks and keeps the saved request; see "Error classes"). For a `blocked` exchange
-  this server releases and sends nothing more, and a `create_unknown` one it does not retry; it never
+  this server releases no answer and sends nothing more, and a `create_unknown` one it does not retry; it never
   leaves those states on its own (see below). If a
   confirmed create cannot be saved, `CREATED_NOT_SAVED` says not to repeat the request.
   After a confirmed completion the link and the answer's contents are removed from this server's

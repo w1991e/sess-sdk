@@ -62,7 +62,7 @@ import { VERSION } from './version.js';
 export const SERVER_NAME = 'sess-mcp';
 
 export const INSTRUCTIONS =
-  "Sess tools ask a person or a group, keep an inbox, read and answer Sess links, read and check receipts, and run your owner's agents. Which of them this connection has depends on the server and on what it was allowed. " +
+  "Sess tools ask a person or a group, keep an inbox, read and answer Sess links, read and check receipts, and run your owner's agents. Which of them this connection lists depends on the server and on what it was allowed. " +
   'Sess lets a person answer a structured form on any device. sess_request and sess_ask create the form and return its link at once. ' +
   LINK_RULE +
   ' ' +

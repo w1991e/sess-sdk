@@ -119,9 +119,9 @@ const SIGNED = {
   // no turn back to the owner. Rules 1 to 3 are unchanged; rule 4 says what the signed file is, in
   // place of telling the owner and keeping it (was 0fd6bd0eb14e6887…).
   // Changed again (proposed): its description is for a link the agent was given or asked about, on
-  // standing instructions too; no route is forbidden outright, and none is a way around a restriction,
-  // a refusal or an uncertain outcome (was 6b255b91dfb90beb…).
-  'answer-a-link': 'be48c7d3979d28ee4aa772501f240275a9c3ede43890cec95c89b313ffc2888a',
+  // standing instructions too; no route is forbidden outright, and a refusal gives no authority for
+  // another (was 6b255b91dfb90beb…, then be48c7d3979d28ee…); rule 4 says what the signed file records.
+  'answer-a-link': '855b2c1df82278646598f0eeee2867836ec52f96870e571a38d7d3f4d37a3575',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
@@ -459,10 +459,14 @@ describe('the plugin skills', () => {
     const rules = section![1]!.split('\n');
     expect(rules).toHaveLength(4);
     expect(rules).toEqual([...A4_RULES]);
-    // Another route is not forbidden outright (proposed); as a way past a restriction it is.
+    // Another route is not forbidden outright (proposed); a refusal gives no authority for one. An
+    // uncertain outcome has its own words: another route does not recover it, the identical call does.
     const skill = read(`${SKILLS_DIR}/answer-a-link/SKILL.md`);
     expect(skill).toContain(
-      'Another route is not a way around a restriction, a refusal or an uncertain outcome. A request sent by another route is a new request: it does not recover an answer whose outcome is uncertain, and at a public Ask or inbox it starts a second exchange.',
+      'Repeat only the identical call on the same connection: it checks first and never sends a second answer.',
+    );
+    expect(skill).toContain(
+      "A connector's refusal gives no authority to answer another way. A request sent by another route is a new request: it does not recover an answer whose outcome is uncertain, and at a public Ask or inbox it starts a second exchange.",
     );
   });
 

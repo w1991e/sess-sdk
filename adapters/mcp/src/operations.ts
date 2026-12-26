@@ -782,19 +782,21 @@ export const INBOX_RECEIPT_CHECK_DEFERRED_LINE =
 export const ANSWER_NOT_CONFIGURED_LINE =
   'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
 /**
- * What a blocked exchange is, for every refusal that blocks one or finds one blocked (proposed, 26
- * December 2026): each later sess_response, sess_publish and sess_complete on it is refused with no
+ * What a blocked exchange is, for every refusal that blocks one or finds one blocked (the wording
+ * owner's words, proposed, 26 December 2026): each later sess_response, sess_publish and sess_complete on it is refused with no
  * answer data and before any request. An exchange blocked because its link expired is not this case:
  * it reads as `expired`.
  */
-export const EXCHANGE_BLOCKED_LINE =
-  'The exchange is blocked: this server releases and sends nothing more for it.';
+const BLOCKED_MEANS = 'this server releases no answer from it and sends nothing more for it.';
+export const EXCHANGE_BLOCKED_LINE = `The exchange is blocked: ${BLOCKED_MEANS}`;
+/** The same for an exchange found blocked, with the saved reason's code (proposed, 26 December 2026). */
+export const exchangeBlocked = (reason: string) => `This exchange is blocked (${reason}): ${BLOCKED_MEANS}`;
 /**
  * One person's answer whose Sess receipt did not verify. No answer data is released and the handle is
  * blocked; whether Sess accepted it is not known here, so the line says it was not released. Signed
  * 17 December 2026; its last sentence is proposed (26 December 2026).
  */
-export const ANSWER_RECEIPT_REFUSED_LINE = `An answer arrived but its Sess receipt did not verify. It was not released. ${EXCHANGE_BLOCKED_LINE}`;
+export const ANSWER_RECEIPT_REFUSED_LINE = `An answer arrived but its Sess receipt did not verify. It was not released, and the exchange is blocked: ${BLOCKED_MEANS}`;
 /** Answers verified and released per sess_response inbox read: each costs a few reads of Sess. */
 export const INBOX_PAGE = 10;
 
@@ -2306,10 +2308,7 @@ export class SessMcpAdapter {
           if (revision !== record.revision) throw this.#revisionMismatch(record);
           return this.#result(record, 'expired');
         }
-        throw new AdapterError(
-          'RECOVERY_BLOCKED',
-          `${EXCHANGE_BLOCKED_LINE} Reason: ${record.blockedReason ?? 'unknown'}.`,
-        );
+        throw new AdapterError('RECOVERY_BLOCKED', exchangeBlocked(record.blockedReason ?? 'unknown'));
       case 'completed':
         if (revision !== record.revision) throw this.#revisionMismatch(record);
         return this.#result(record, 'completed');
@@ -2488,7 +2487,7 @@ export class SessMcpAdapter {
     }
     this.#options.diagnostics('blocked', { reason: safe });
     if (!raise) return undefined as never;
-    throw new AdapterError('RECOVERY_BLOCKED', `${EXCHANGE_BLOCKED_LINE} Reason: ${safe}.`);
+    throw new AdapterError('RECOVERY_BLOCKED', exchangeBlocked(safe));
   }
 
   /** Shared publish/complete preparation: require the matching verified answer, persist the exact intent. */

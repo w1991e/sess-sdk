@@ -166,7 +166,7 @@ export const VERIFY_NOTES = {
   roundsNotEstablished:
     'The file has no closing receipt, so whether it holds every answer of the exchange is not known.',
   roundsMismatch: 'The closing receipt does not cover exactly the answers in this file.',
-  newer: 'It is newer than this version of the tool checks. A newer @sess.si/mcp can check it.',
+  newer: 'It is newer than this version of the tool checks. A newer @sess.si/mcp checks it.',
   // Signed 24 December 2026: a receipt record the SDK refused before forwarding it; in the
   // refusals' words, true on a local server and on a hosted connection.
   recordMalformed:
@@ -174,7 +174,7 @@ export const VERIFY_NOTES = {
   recordTooLarge:
     'This receipt record is larger than a receipt record can be, so nothing was forwarded to the verifier.',
   tooLargeForTool:
-    'It cannot be checked in this chat. Verify (https://sess.si/verify) can check a saved file, and so can `npx @sess.si/sdk verify <file>` on a computer.',
+    'It cannot be checked in this chat. It can be checked on Verify (https://sess.si/verify), or with `npx @sess.si/sdk verify <file>` on a computer that has the file.',
 } as const;
 
 /** Signed. The refusal of a file over this server's size. */

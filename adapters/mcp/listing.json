@@ -261,7 +261,7 @@
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "be48c7d3979d28ee4aa772501f240275a9c3ede43890cec95c89b313ffc2888a",
+            "sha256": "855b2c1df82278646598f0eeee2867836ec52f96870e571a38d7d3f4d37a3575",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],

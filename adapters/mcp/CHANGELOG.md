@@ -84,11 +84,11 @@ release depends on `@sess.si/sdk` 0.12.1.
   put it unchanged in one or more text components. It is in the server instructions,
   `sess_request`'s and `sess_ask`'s descriptions and the refusal's message.
 - The server instructions now begin by saying what Sess's tools do, and that which of them a
-  connection has depends on the server and on what it was allowed.
-- The refusals for a blocked exchange now say what the connector does: it releases and sends nothing
-  more for that exchange. The one for an exchange never confirmed as created says that the connector
-  does not retry it. When an inbox changed but its address could not be saved, the error says what a
-  repeat would do. Codes and conditions are unchanged.
+  connection lists depends on the server and on what it was allowed.
+- The refusals for a blocked exchange now say what the connector does: it releases no answer
+  from that exchange and sends nothing more for it. The one for an exchange never confirmed as
+  created says that the connector does not retry it. When an inbox changed but its address could not
+  be saved, the error says what a repeat would do. Codes and conditions are unchanged.
 - `sess_ask`'s description no longer tells the agent to prefer it over the host's own question
   widget, nor to use it whenever the person says "use Sess": it says what the tool does. The
   descriptions of `sess_ask`, `sess_request` and `sess_inbox`, and the plugin skills' own, say what
@@ -115,7 +115,7 @@ release depends on `@sess.si/sdk` 0.12.1.
   longer say who may be given a link, how often to read before stopping or that `sess_complete` must
   come next, nor when to stop or whom to ask or tell. `sess_verify_record` is for a record there is
   authority to send to Sess's public verifier; standing authority is enough. The fourth rule on
-  answering says what the signed file is, in place of telling the owner and keeping it; the first
+  answering says what the signed file records, in place of telling the owner and keeping it; the first
   three are unchanged. While a form is open, `sess_response` reads it later, while Sess keeps it, with
   the same handle and revision. After `sess_complete` the person's page shows that they are done;
   until then it shows the answer as sent, where the words said it keeps waiting. No tool, input,

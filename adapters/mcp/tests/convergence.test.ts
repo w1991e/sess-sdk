@@ -48,7 +48,7 @@ const NOT_CONFIGURED_SIGNED =
   'The answer cannot be verified because no trusted workspace is known. This Sess runtime does not return Sess-Workspace-Id; set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.';
 /** Changed expectation (proposed): what the server does from here, with no turn to the owner. */
 const RECEIPT_REFUSED =
-  'An answer arrived but its Sess receipt did not verify. It was not released. The exchange is blocked: this server releases and sends nothing more for it.';
+  'An answer arrived but its Sess receipt did not verify. It was not released, and the exchange is blocked: this server releases no answer from it and sends nothing more for it.';
 
 describe('vendored shared core (adapters/CONTRACT.md, Convergence)', () => {
   it('src/internal/shared.ts is byte-identical to adapters/shared/core.ts', () => {
@@ -116,7 +116,7 @@ describe('verification configuration errors', () => {
     const again = await failure(adapter.response({ handle: interaction.handle, revision: 1, waitMs: 0 }));
     expect(again.code).toBe('RECOVERY_BLOCKED');
     expect(again.message).toBe(
-      `The exchange is blocked: this server releases and sends nothing more for it. Reason: ${saved.blockedReason}.`,
+      `This exchange is blocked (${saved.blockedReason}): this server releases no answer from it and sends nothing more for it.`,
     );
     const complete = await failure(
       adapter.complete({

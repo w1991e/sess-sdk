@@ -272,7 +272,7 @@ describe('One word: exchange', () => {
     );
     // Changed expectation (proposed): what gives room, in place of what to do first.
     expect(read('adapters/mcp/src/store.ts')).toContain(
-      'unfinished exchanges are kept per profile. There is room when one is completed.',
+      'unfinished exchanges are kept per profile. A new one can start once one of them is completed or resolved.',
     );
     expect(read('adapters/mcp/src/store.ts')).toContain("'Unknown exchange handle.'");
     expect(read('adapters/mcp/src/store.ts')).toContain(
