@@ -15,6 +15,8 @@
   answer was sent." The comments on the three functions agree. No code, outcome or condition changed.
 - Three refusals of a link that takes no answer here (`LINK_PAGE_ONLY`, `LINK_NOT_ACTIVE` and the
   command's line for a link it cannot answer) no longer say to give the link to your owner.
+- The comment on `sessions.exportDecisionBundle` says which key a bundle holds: the public key its
+  receipt names, if it is in Sess's published key set.
 
 ## 0.12.1 — 2026-12-25
 
