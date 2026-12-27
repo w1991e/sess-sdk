@@ -1423,10 +1423,11 @@ describe('the plugin skills', () => {
     const original = read(person);
     const with_ = (text: string) => (path: string) =>
       path === person ? Buffer.from(text, 'utf8') : readBytes(path);
-    // One changed word: the signature no longer holds.
-    expect(
-      checkSkillFiles(listing, SKILL_TOOLS, with_(original.replace('Ask a person', 'Ask someone'))),
-    ).toEqual([
+    // One changed line: the signature no longer holds. Whatever the heading says, so that this control
+    // does not hold the skill to its present words.
+    const reworded = original.replace(/^# .+$/m, '# Another heading');
+    expect(reworded).not.toBe(original);
+    expect(checkSkillFiles(listing, SKILL_TOOLS, with_(reworded))).toEqual([
       `${person} does not match its signed SHA-256; the skills are committed byte for byte as signed`,
     ]);
     expect(checkSkillFiles(listing, SKILL_TOOLS, (p) => (p === person ? undefined : readBytes(p)))).toEqual([

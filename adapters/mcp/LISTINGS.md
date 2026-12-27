@@ -16,8 +16,8 @@ The 0.13.1 short label, shared one-liner and `sess_request` title were approved 
 All 24 remaining entries were approved as written at 20:51 UTC, including provider copy, keywords,
 prompts, all five pinned skills and the connector's instructions, tool descriptions and messages.
 Three additional receipt sentences were approved that day for connections without verification.
-The full catalog retains its signed receipt text. `copy.proposed.items` is empty.
-This approval covers wording only.
+The full catalog retains its signed receipt text. Words changed after that approval and not yet
+approved are named in `copy.proposed.items`. This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries
