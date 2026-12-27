@@ -1,6 +1,7 @@
 // A real HTTP 429 on an answer or a start, end to end: the hosted tools, the installed SDK and its own
-// transport, and a local HTTP server as Sess. Nothing on the way is faked, because the package's fake
-// links throw a refusal ready made, which the SDK does not do for a link's 429.
+// transport, and a local HTTP server as Sess. The package's fake links are not used, because they throw
+// a refusal ready made, which the SDK does not do for a link's 429; a case that replaces anything else
+// on the way (the answer lock, the SDK's request events) says so itself.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import * as sdk from '@sess.si/sdk';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -178,7 +179,13 @@ describe('the wait in words', () => {
 
   it.each([
     [undefined, 'a little'],
+    [Number.NaN, 'a little'],
+    [Number.POSITIVE_INFINITY, 'a little'],
+    [-5, 'a little'],
     [0, 'a little'],
+    [0.4, 'a little'],
+    [1.5, '2 seconds'],
+    [119.5, '2 minutes'],
     [1, '1 second'],
     [5, '5 seconds'],
     [60, '60 seconds'],

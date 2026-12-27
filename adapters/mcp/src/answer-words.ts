@@ -135,13 +135,15 @@ export function acceptedSummary(
 }
 
 /**
- * A wait of `seconds` in words, signed 27 December 2026: seconds under 120, then whole minutes to
- * 119, then hours and minutes. Rounded up, so it is never shorter than the wait Sess gave.
+ * A wait in words, signed 27 December 2026: seconds under 120, then whole minutes to 119, then hours
+ * and minutes. Rounded up, so it is never shorter than the wait Sess gave. No number, one below 1 or
+ * one that is not finite has no wait to state.
  */
-function waitWords(seconds: number | undefined): string {
-  if (seconds === undefined || seconds < 1) return 'a little';
+function waitWords(given: number | undefined): string {
+  if (given === undefined || !Number.isFinite(given) || given < 1) return 'a little';
   const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-  if (seconds < 120) return count(Math.ceil(seconds), 'second');
+  const seconds = Math.ceil(given);
+  if (seconds < 120) return count(seconds, 'second');
   const minutes = Math.ceil(seconds / 60);
   if (minutes < 120) return count(minutes, 'minute');
   const hours = count(Math.floor(minutes / 60), 'hour');
