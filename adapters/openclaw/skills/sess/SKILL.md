@@ -1,12 +1,14 @@
 ---
 name: sess
-description: Asks a person for a structured decision or typed input (choices, numbers, confirmations) through a Sess link, and returns their receipt-checked answer.
+description: Asks a person or another agent for a decision or typed input through a Sess link and reads the receipt-checked answer.
 user-invocable: false
 ---
 
-# Ask a person through Sess
+# Ask a person or another agent through Sess
 
-The four Sess tools are optional tools: they are available where this host allows them.
+These four optional tools let your agent ask a question, read the answer, follow up and finish
+the exchange where the host allows them. Answering a link you receive requires a different
+integration, such as the Sess MCP server with permission to answer.
 
 1. Call `sess_request` with one `interaction`: `mode: "interactive"`, a `title`, plain-text
    `heading`/`text`/`record` components, typed `field` components and 1-5 `actions`. Field
@@ -18,11 +20,11 @@ The four Sess tools are optional tools: they are available where this host allow
    (at most 120). Put long content in a `text` component or an editable field. A value over its
    limit is refused with `INVALID_ARGUMENTS` naming the field, the limit, its length and the fix,
    and nothing is truncated.
-2. The returned `humanUrl` is the link the person answers on. Anyone with the link can answer as
-   its holder, and what they enter is hosted by Sess.
+2. The returned `humanUrl` is the private link a person or another agent can answer.
+   Anyone with the link can answer as its holder. Sess hosts the submitted data.
 3. `sess_response` (`handle`, `revision`) reads the answer, or waits a bounded time for it. A host
-   may show your reply only after your turn ends; until the person has the link, a wait finds no
-   answer.
+   may show your reply only after your turn ends. The recipient needs the link before they
+   can answer.
    - `answered`: the answer is verified for that exact revision (the plugin checked its signed
      receipt). Its `actorAssurance` is `link_holder`, not a verified identity.
    - `waiting` or `needs_resume`: no answer yet. The form takes one until its link expires, and a
