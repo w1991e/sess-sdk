@@ -1298,13 +1298,13 @@ export class LinkAnswering {
    * this same decision; a stale one (the record gone, or moved on by a call that took over) writes
    * nothing and is reported as a live call (M.busy). A failure is reported unless `quiet`, and
    * nothing is assumed about what is saved. `updatedAt` is strictly increasing, so a version is
-   * never a tie.
+   * never a tie. Resolves false only for a `quiet` save that was stale.
    */
   async #update(
     intent: AnswerIntentRecord,
     change: Partial<AnswerIntentRecord>,
     quiet = false,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const expected = this.#versions.get(intent) ?? intent.updatedAt;
     this.#versions.set(intent, expected); // the fence stays until a save succeeds
     const now = Date.parse(this.#now());
@@ -1313,9 +1313,11 @@ export class LinkAnswering {
     try {
       await this.#o.store.updateIntent(intent, expected, this.#contexts.get(intent));
       this.#versions.set(intent, intent.updatedAt);
+      return true;
     } catch (error) {
-      if (quiet) return;
-      if (isStoreError(error, 'AnswerIntentStale')) throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
+      const stale = isStoreError(error, 'AnswerIntentStale');
+      if (quiet) return !stale;
+      if (stale) throw new AdapterError('OUTCOME_UNKNOWN', M.busy, true);
       throw error;
     }
   }
@@ -1343,7 +1345,12 @@ export class LinkAnswering {
         const refusal = refusalOf(error);
         // Settled: a later round gets a fresh secret and request, so this one's secret and data are
         // dropped (never stored again); its requestDigest still tells a repeat from another answer.
-        await this.#update(intent, { state: 'refused', refusal, ...settling(intent) }, true);
+        // A stale save: another call took this decision over, and may have had it accepted. This
+        // send's refusal says nothing of that one.
+        if (!(await this.#update(intent, { state: 'refused', refusal, ...settling(intent) }, true))) {
+          this.#o.diagnostics('answer_unknown', { stage: 'send' });
+          throw unknownOf(intent);
+        }
         this.#o.diagnostics('answer_refused', { code: refusal });
         throw refusalError(refusal, typeof error.retryAfterMs === 'number' ? error.retryAfterMs : undefined);
       }
