@@ -2,9 +2,13 @@
 
 Sess for OpenClaw, maintained by Sess. It is not an official OpenClaw plugin.
 
-An OpenClaw agent asks a person for a structured decision. Sess hosts the form behind a private
-link, the person answers on any device, and the agent receives the answer only after the SDK has
-verified its signed receipt for that exact revision.
+An OpenClaw agent asks a person or another agent for a structured decision. Sess hosts the form
+behind a private link, a person can answer on any device, and the agent receives the answer only
+after the SDK has verified its signed receipt for that exact revision.
+
+This plugin asks and reads the answers. It does not answer links, keep inboxes or start agents; the
+[Sess MCP server](https://docs.sess.si/add-to-your-agent/) and the
+[SDK](https://github.com/w1991e/sess-sdk) do.
 
 > **Status:** `0.5.0` is the current release, on the npm dist-tag `latest`. `next` stays at `0.1.0-rc.5`. It depends on `@sess.si/sdk@0.12.1`. Qualified host: OpenClaw 2026.10.3 (Node 24.16 or later). OpenClaw 2026.10.7 (Node 24.22.1 or later) ran the agent-turn round trip on the preview on 27 October; production qualification follows. See [compatibility.json](compatibility.json) for exactly what was tested.
 

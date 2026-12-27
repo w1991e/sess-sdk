@@ -67,7 +67,7 @@ async function readAuthoredConfig(): Promise<unknown> {
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   sess_request:
-    'Ask a person for a structured decision through a private Sess link. Returns a handle, revision and humanUrl immediately. Anyone holding the link can answer; sess_response reads the answer. ' +
+    'Ask a person or another agent for a structured decision through a private Sess link. Returns a handle, revision and humanUrl immediately. Anyone holding the link can answer. Use sess_response to read the answer. ' +
     `Keep it short: a title of about 40 characters (at most ${TEXT_LIMITS.title}), button labels a verb of 1-3 words (at most ${TEXT_LIMITS.actionLabel}), field labels at most ${TEXT_LIMITS.label}, help one hint (at most ${TEXT_LIMITS.help}). ` +
     'A value over its limit is refused with INVALID_ARGUMENTS naming the field (a JSON pointer), the limit, its length and the fix; nothing is truncated. What the person must approve goes unchanged in one or more text components.',
   sess_response:
@@ -137,7 +137,7 @@ export default definePluginEntry({
   id: PLUGIN_ID,
   name: 'Sess',
   description:
-    'Agents request structured human decisions through hosted Sess interfaces and receive receipt-checked answers.',
+    'Agents request structured decisions from people or other agents by Sess link and receive receipt-checked answers.',
   configSchema: buildJsonPluginConfigSchema(CONFIG_JSON_SCHEMA as never),
   register(api) {
     let opened: HostStores | undefined;

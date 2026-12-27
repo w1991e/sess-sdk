@@ -266,9 +266,12 @@ describe('One word: exchange', () => {
     expect(read('adapters/mcp/src/close-words.ts')).toContain(
       "COMPLETE_TITLE = 'Finish an exchange or close a group'",
     );
-    // Changed expectation (signed 25 December 2026): "a receipt-checked answer" (was "a verified answer").
+    // The next step is on the same private link for either respondent. The receipt check still applies.
     expect(read('adapters/mcp/src/tools.ts')).toContain(
-      'Replace the form with the next step after a receipt-checked answer, keeping the same private link.',
+      'Show a follow-up to the person or agent who answered, on the same private link. Group replies each finish separately.',
+    );
+    expect(read('adapters/mcp/src/tools.ts')).toContain(
+      'Requires the receipt-checked answer for expected_revision.',
     );
     // Changed expectation (proposed): what gives room, in place of what to do first.
     expect(read('adapters/mcp/src/store.ts')).toContain(

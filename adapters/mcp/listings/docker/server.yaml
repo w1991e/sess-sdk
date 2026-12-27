@@ -13,10 +13,13 @@ meta:
     - mcp
     - feedback
     - surveys
+    - agents
+    - answer
+    - links
     - remote
 about:
   title: Sess
-  description: Let your agent ask people for answers and approvals by link, with signed receipts.
+  description: Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
   icon: https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png
 remote:
   transport_type: streamable-http

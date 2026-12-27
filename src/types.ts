@@ -337,8 +337,8 @@ export interface AskResponse extends AskCloseResponse {
   next_cursor: string | null;
 }
 
-// The inbox: a permanent address that asks one question and keeps
-// what people send until it is read. Aliases of the reviewed contract's schemas.
+// The inbox: a permanent address that asks one question and collects
+// answers. Aliases of the reviewed contract's schemas.
 
 /** `POST /v1/inboxes`: the inbox's public name and its one immutable question. */
 export type CreateInboxRequest = Schemas['InboxCreateRequest'];
@@ -346,7 +346,7 @@ export type CreateInboxRequest = Schemas['InboxCreateRequest'];
 export type Inbox = Schemas['InboxResponse'];
 /** `GET /v1/inboxes`: one page of this workspace's inboxes. */
 export type InboxList = Schemas['InboxListResponse'];
-/** `GET /v1/inboxes/{id}/submissions`: one page of the answers people sent, not yet verified. */
+/** `GET /v1/inboxes/{id}/submissions`: one page of the answers sent to it, not yet verified. */
 export type InboxAnswers = Schemas['InboxSubmissionsResponse'];
 /** One answer of a page: its Session, its times and the accepted answer (null once purged). */
 export type InboxAnswer = InboxAnswers['submissions'][number];

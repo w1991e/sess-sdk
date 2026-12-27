@@ -10,7 +10,8 @@
 //
 // To record a published release: from the published npm package (compatibility.json has its integrity),
 // its dist/tools.js TOOL_CATALOG as one JSON object on one line in fixtures/results-<version>.json, each
-// tool's name with { inputSchema, outputSchema }, every `description` left out; and its digest in
+// tool's name with { inputSchema, outputSchema }. Omit string-valued `description` annotations only.
+// Keep schemas for fields named `description` (e.g. properties.description). Put its digest in
 // RECORDED below. (0.12.1's, from before the promise, has each tool's outputSchema alone.)
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -46,6 +47,7 @@ type Json = Record<string, any>;
 const FIXTURES = join(import.meta.dirname, 'fixtures');
 /** Every recorded list, by version: the SHA-256 of its JSON. */
 const RECORDED: Readonly<Record<string, string>> = {
+  '0.13.0': 'e8b678d605b78b85eaa2bd9426cfad6f74f5c3744c9f8e4d6ceebf898260c4d7',
   '0.12.1': 'c13cddcf4b2c61f319172fabf3556b7605ccee600e08e638eac68d14c9c73ed7',
 };
 const recordOf = (version: string) =>

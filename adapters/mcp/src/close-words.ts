@@ -6,8 +6,7 @@
 // private exchange's sentences of the description are the signed ones, unchanged. Change a word
 // only here, and only with a new signature; the tool, its refusals and the tests read them from
 // this file.
-// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
-// file. "Signed" and "unchanged", here and below, are each line's state before that change.
+// SIGNED, 27 December 2026 at 20:51 UTC: the 0.13.1 opening for private exchanges.
 //
 // Two rules for every line: closing a group keeps every accepted answer and reads none of them;
 // and "Nothing was sent" only where no request left the connector.
@@ -19,9 +18,9 @@
  */
 export const COMPLETE_TITLE = 'Finish an exchange or close a group';
 
-/** sess_complete's description: the signed private sentences, then the signed group paragraph. */
+/** Signed 27 December 2026. Clarify who may answer while retaining the page outcome. */
 export const COMPLETE_PRIVATE_DESCRIPTION =
-  'Finishes an answered exchange: the person’s page then shows that they are done, with a result if you give one; until then it shows the answer as sent. ' +
+  'Finishes a private exchange after a person or agent answers. The page then shows that the exchange is complete, with a result if you give one; until then it shows the answer as sent. ' +
   'It closes the page to new answers and does not delete what was given. ' +
   'A finished page cannot be changed afterwards. ' +
   // Signed 25 December 2026.

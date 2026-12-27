@@ -14,10 +14,10 @@
 // UNSIGNED_MESSAGES and UNSIGNED_FIELD_LINES (both still named for how they came),
 // CONNECTED_START_NOTE, RUN_LINES, FINAL_RESULT_LINE, startedSummary, exchangeSummary,
 // CONNECTED_MESSAGES and fileTooLargeSummary.
-// CHANGED, 25 December 2026, not signed yet: the lines here no longer say what an agent does outside
-// Sess (whom it tells, when it stops, where it keeps a file). WORDS lists the changed exports as
-// unsigned, and listing.json's copy.proposed.items names them. "Signed" below is each line's state
-// before that change.
+// CHANGED, 25 December 2026, signed 26–27 December: the lines here no longer say what an agent does outside
+// Sess (whom it tells, when it stops, where it keeps a file).
+// SIGNED, 27 December 2026 at 20:51 UTC: shared-agent Start cards in both descriptions and CONNECTED_START_NOTE,
+// and the pending line shared by startedSummary and exchangeSummary.
 //
 // One rule for every message, by what its ending claims. "Nothing was sent." only where no request
 // left the connector. "This call sent no answer." where a request may have (a link's read, or a
@@ -70,7 +70,8 @@ export const ANSWER_DESCRIPTION = [
   // the third's four places a signed file can be.
   "Answers a Sess link you were given, when your owner's instructions allow. Read it first with sess_read_link; never a link you created.",
   'Only an active question takes an answer. Call with the link, the revision you read, one action ID and the typed data, on the connection you read it on. If the question changed (STALE_REVISION), the answer was not accepted: read it again, and decide the new question afresh under the same rules. For an unknown outcome, only the identical call on this connection reconciles the saved request. For a pending file, the same call checks again without a second answer.',
-  'The result says whether the answer was accepted and, separately, whether its signed file was saved, returned, pending or too large to return (too_large).',
+  'For an answer, the result says whether it was accepted and, separately, whether its signed file was saved, returned, pending or too large to return (too_large).',
+  'To start a shared agent, the server’s link.start must identify an agent’s Start card and your owner’s direct or standing instructions must authorize that start. An action named start alone is insufficient. Pass action "start" and data {} with the link and revision you read on this connection. Read the same address with sess_read_link for the run’s status, any question or result.',
   QUOTED_AS_DATA,
   A4_RULES.join('\n'),
 ].join('\n\n');
@@ -83,6 +84,7 @@ export const READ_LINK_DESCRIPTION = [
   'Reads a Sess link you were given. It sends no answer and starts nothing. This server keeps its own record of the read, for this connection.',
   "Never open a link you created. It returns the link's state and revision and, while the question is active, the question with its actions and fields.",
   'To answer, use sess_answer on this same connection with the revision you read, and only when the rules below allow.',
+  'At a shared agent’s address, reading the Start card never starts a run. Use sess_answer to start it only if the server’s link.start identifies an agent’s Start card and your owner’s direct or standing instructions authorize that start. Read the same address for the run’s status, any question or result.',
   QUOTED_AS_DATA,
   A4_RULES.join('\n'),
 ].join('\n\n');
@@ -322,16 +324,16 @@ export const UNSIGNED_FIELD_LINES = {
 } as const;
 
 /**
- * Signed: the read's note at a connected agent's address, whose
+ * Signed 27 December 2026: the read's note at a connected agent's address, whose
  * Start card holds no question. Its answer (the start action, empty data) starts the agent's run.
  */
 export const CONNECTED_START_NOTE =
-  "This address starts an agent; it has no question yet. Start it only if your owner's instructions allow. Answering it with the start action and empty data starts the agent, which writes the first question. Then call sess_read_link with this same address to read it: this server reads your run, and never starts the agent twice.";
+  'This is a shared agent’s Start card. Reading it starts nothing. Only if your owner’s direct or standing instructions authorize this start, pass action "start" and data {} to sess_answer with the link and revision you read on this connection. Read this same address with sess_read_link for the run’s status, any question or result.';
 
-/** Signed: what a run's state means, in the result of a start and of a read. */
+/** Signed. The pending line in both summaries was signed 27 December 2026. */
 const RUN_LINES = {
   pending:
-    'The agent has not asked anything yet: call sess_read_link with this same address later to read its first question.',
+    'The agent has not asked anything yet. Read this same address later with sess_read_link for the run’s status, any question or result.',
   ready: 'The agent has asked its first question: call sess_read_link with this same address to read it.',
   finished: 'The agent finished without asking anything.',
   failed: 'The run failed before the agent asked anything more.',
@@ -426,22 +428,13 @@ export const WORDS = {
     'PUBLIC_LINK_NOTE',
     'AGENT_RESULT_LINE',
     'UNSIGNED_FIELD_LINES',
-    'CONNECTED_START_NOTE',
     'FINAL_RESULT_LINE',
     // Signed 24 December 2026 as proposed (the read/write split), with its edits to signed exports.
     'READ_LINK_TOOL_NAME',
     'READ_LINK_TITLE',
     'READ_LINK_FIELD_LINES',
-  ],
-  /**
-   * An export with a word added or changed unsigned is named here, whole, until it is signed. These
-   * hold a sentence changed on 25 December 2026; the rest of each is as signed (of A4_RULES, rules 1
-   * to 3 and rule 4's last two sentences).
-   */
-  unsigned: [
+    // Signed 26–27 December 2026. These historical names stay even where they say UNSIGNED.
     'A4_RULES',
-    'ANSWER_DESCRIPTION',
-    'READ_LINK_DESCRIPTION',
     'READ_LINK_MESSAGES',
     'acceptedSummary',
     'ANSWER_MESSAGES',
@@ -449,9 +442,15 @@ export const WORDS = {
     'UNSIGNED_MESSAGES',
     'STORE_FULL_MESSAGES',
     'AGENT_RESULT_NOTES',
-    'startedSummary',
-    'exchangeSummary',
     'CONNECTED_MESSAGES',
     'fileTooLargeSummary',
+    // Signed 27 December 2026 at 20:51 UTC, as proposed for 0.13.1.
+    'CONNECTED_START_NOTE',
+    'ANSWER_DESCRIPTION',
+    'READ_LINK_DESCRIPTION',
+    'startedSummary',
+    'exchangeSummary',
   ],
+  /** An export with even one changed sentence stays here until its words are signed. */
+  unsigned: [],
 } as const;

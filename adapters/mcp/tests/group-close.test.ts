@@ -128,10 +128,10 @@ describe('sess_complete close_group: the tool as a host reads it', () => {
       `${COMPLETE_PRIVATE_DESCRIPTION} ${COMPLETE_QUESTION_LINE}\n\n${CLOSE_GROUP_DESCRIPTION}`,
     );
     expect(COMPLETE_DESCRIPTION).toBe(`${COMPLETE_PRIVATE_DESCRIPTION}\n\n${CLOSE_GROUP_DESCRIPTION}`);
-    // Changed expectation (proposed): what the call does (was "Required once you are done…"), and that
+    // Signed 27 December 2026. What the call does (was "Required once you are done…"), and that
     // a close cannot be undone in place of who has to ask for it.
     expect(tool.description).toMatch(
-      /^Finishes an answered exchange: the person’s page then shows that they are done,/,
+      /^Finishes a private exchange after a person or agent answers\. The page then shows that the exchange is complete,/,
     );
     expect(tool.description).toContain('It cannot be undone: no one new can start');
     // Changed expectation (the signed wording of 19 December 2026): was "people who started but

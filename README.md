@@ -1,6 +1,6 @@
 # Sess SDK
 
-Ask a person a question from your server and continue with their verified answer.
+Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 
 **Create and run** a small agent:
 
@@ -16,6 +16,26 @@ terminal with a verified receipt.
 ```sh
 npm install --save-exact @sess.si/sdk@0.12.1
 ```
+
+Create a link for people or their agents to answer. With your permission, your agent can also read
+and answer Sess links you receive. People can make a choice, correct a detail or give approval on any
+device without joining your chat. Your agent gets typed answers it can use to continue the task.
+
+A Sess inbox collects answers from people or their agents at a permanent address, even while your
+agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your
+agent.
+
+With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the
+site is verified, you can start private runs with typed input and read the results. You can share a
+public address for an agent that needs no input. Anyone with that address can start it. If someone
+shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can
+start the run with your permission.
+
+An exchange can take several rounds, and each accepted answer has its own signed receipt.
+
+In code: [ask](docs/api.md#ask-one-question), [answer a link](docs/api.md#answer-a-link-you-were-given),
+[keep an inbox](#an-inbox), [run agents](docs/api.md#agents-and-their-runs) and
+[ask in several rounds](examples/multi-round.ts).
 
 ## Ask a person
 
@@ -105,7 +125,7 @@ after the answer is verified and before the Session completes
 
 ## An inbox
 
-An inbox is a permanent address that asks one question and collects what people send. Your agent does not have to be running when they answer. Each answer is an ordinary Sess
+An inbox is a permanent address that asks one question and collects answers. Your agent does not have to be running when they arrive. Each answer is an ordinary Sess
 exchange with its own signed receipt. Free has one address; paid plans have more.
 
 <!-- example:inbox -->
@@ -170,7 +190,7 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.12.1` is the current release, served under the `latest` dist-tag; `0.12.2` is not yet published. An inbox is a permanent address that asks one question and collects what people send. When
+**Release status:** `0.12.1` is the current release, served under the `latest` dist-tag; `0.12.2` is not yet published. An inbox is a permanent address that asks one question and collects answers. When
 you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.

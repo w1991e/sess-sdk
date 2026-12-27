@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.1
+
+- The tool list explains how to ask people or their agents by link, read replies and answer links
+  with permission. `sess_request` now appears as “Create a Sess form”. Both creation tools return a
+  link immediately. Read answers with `sess_response`.
+- The link tools distinguish reading a shared agent’s address from starting it. A run can finish
+  without asking a question. Agent management tools mention `sess_invoke` only when it is available.
+- If receipt verification is unavailable, the receipt tools explain how to check files elsewhere.
+- Listings and all five bundled skills distinguish answering a received link, starting someone
+  else’s shared agent, running your own agent privately and collecting replies in an inbox.
+  The sixteen tools, permissions, tool schemas (`sess-mcp-tools/14`) and SDK (0.12.1) are unchanged.
+- Tool results and descriptions now account for answers from people and agents. The README also
+  explains inboxes and shared agents.
+
 ## 0.13.0
 
 Sixteen tools (were eleven). Tool schemas are `sess-mcp-tools/14` (was `sess-mcp-tools/10`). This

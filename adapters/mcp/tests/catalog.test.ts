@@ -284,6 +284,31 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
     [INVOKE_SCOPE, ['sess_read_run', 'sess_invoke']],
     [RECEIPTS_SCOPE, RECEIPT_TOOLS],
   ];
+  it('names only available tools in descriptions across all 128 grant and verification combinations', () => {
+    for (let mask = 0; mask < 128; mask++) {
+      const scopes = [SCOPE, ...OPTIONAL.filter((_, bit) => mask & (1 << bit)).map(([scope]) => scope)];
+      const verifying = Boolean(mask & 32);
+      const checkingRecords = Boolean(mask & 64);
+      const tools = hostedTools(scopes, { receipts: true, verifying, checkingRecords });
+      const names = new Set(tools.map((tool) => tool.name));
+      for (const tool of tools) {
+        const description = tool.description;
+        const references = description.match(/\bsess_[a-z_]+\b/g) ?? [];
+        for (const name of references) expect(names, tool.name + ' at ' + mask).toContain(name);
+        expect(description.length).toBeLessThanOrEqual(4096);
+        if (tool.name === 'sess_receipts') {
+          expect(description.includes('Whether a PDF covers every round is a separate check.')).toBe(
+            !verifying,
+          );
+          expect(description.includes('This connection cannot verify a bundle or PDF.')).toBe(!verifying);
+          expect(description).toContain('https://sess.si/verify');
+          expect(description).toContain('npx @sess.si/sdk verify');
+        }
+        if (tool.name === 'sess_export_receipts')
+          expect(description.includes('An export cannot be verified as a receipt.')).toBe(!verifying);
+      }
+    }
+  });
   const RESPONSE_FIELDS = ['handle', 'revision', 'wait_ms', 'cursor', 'recent'];
   const INBOX_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'];
   const DENIED_INBOX_CALLS: Record<string, unknown>[] = [
@@ -316,6 +341,16 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       const withInbox = scopes.includes(INBOX_SCOPE);
       expect(fields).toEqual([...RESPONSE_FIELDS, ...(withInbox ? INBOX_FIELDS : [])].sort());
       expect(response.description?.includes('list_inboxes')).toBe(withInbox);
+      // Check every combination, including agents without private starts and without inboxes.
+      if (scopes.includes(AGENTS_SCOPE)) {
+        for (const name of ['sess_read_agent', 'sess_agent']) {
+          const description = advertised.find((tool) => tool.name === name)!.description!;
+          expect(description.includes('sess_invoke'), name).toBe(scopes.includes(INVOKE_SCOPE));
+          expect(description.includes('sess_inbox'), name).toBe(name === 'sess_agent' && withInbox);
+          expect(description, name).not.toContain('\n\n\n');
+          expect(description, name).toContain('Never ask for an API key');
+        }
+      }
       for (const tool of hidden) {
         const result = await client.callTool({ name: tool, arguments: { not_an_argument: true } });
         expect(result.isError, tool).toBe(true);
@@ -429,8 +464,8 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
 // inboxes, checking names, marking read). Answering someone else's inbox address with
 // sess_read_link and sess_answer is an answer, not an inbox operation, and stays.
 describe('without sess:inboxes, nothing advertised names an inbox operation', () => {
-  // sess_agent's description keeps its signed contrast ("unlike an inbox, which collects requests to
-  // read later") and the plan's shared count of addresses: neither offers an inbox operation.
+  // sess_agent distinguishes a shared agent address from an inbox and explains the plan's
+  // shared count of addresses. Neither sentence offers an inbox operation.
   const INBOX_OPERATION =
     /sess_inbox|list_inboxes|check_names|mark_read|answers and inboxes|read an inbox|inbox's name|with inbox\b/i;
   const findings = (tools: readonly unknown[]): string[] => {

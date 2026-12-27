@@ -1,8 +1,8 @@
 {
   "name": "sess",
   "displayName": "Sess",
-  "version": "0.13.0",
-  "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",
+  "version": "0.13.1",
+  "description": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Ask for an approval, collect RSVPs or run a poll. Keep an inbox for replies even while your agent is offline. Check typed answers against signed receipts. Your agent can also inspect someone else’s shared Sess agent and start it with your permission. Available tools depend on your connection.",
   "author": { "name": "Sess", "url": "https://sess.si" },
   "homepage": "https://sess.si",
   "repository": "https://github.com/w1991e/sess-sdk",
@@ -18,7 +18,10 @@
     "rsvp",
     "inbox",
     "receipts",
-    "mcp"
+    "mcp",
+    "agents",
+    "answer",
+    "links"
   ],
   "icon": "./.claude-plugin/icon.png",
   "privacyPolicyUrl": "https://sess.si/privacy/",

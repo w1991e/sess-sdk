@@ -1,7 +1,7 @@
 {
   "name": "@sess.si/sdk",
   "version": "0.12.2",
-  "description": "Ask a person from your server and continue with their verified answer. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`. Sess API client with receipt and webhook verification.",
+  "description": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`. Sess API client with receipt and webhook verification.",
   "type": "module",
   "license": "Apache-2.0",
   "keywords": [
@@ -12,7 +12,10 @@
     "form",
     "receipt",
     "claude",
-    "openai"
+    "openai",
+    "agents",
+    "answer",
+    "links"
   ],
   "repository": {
     "type": "git",

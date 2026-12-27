@@ -320,10 +320,10 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
       ask: { id: ASK_ID, max: 3 },
     });
     const text = created.content[0]!.text;
-    // Changed expectation (proposed): the lines say what the link is, not whom to share it with.
+    // Changed expectation (signed 27 December): the lines say what the link is, not whom to share it with.
     expect(text.startsWith(`The group's link: ${asks.link}\n`)).toBe(true);
     expect(text).toContain(
-      'Each person who opens it gets their own page. sess_response reads their answers.',
+      'Each respondent answers in a separate exchange. sess_response reads their answers.',
     );
     expect(lines.join('')).not.toContain(asks.link);
   });
@@ -400,6 +400,8 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     let read = (await call(client, 'sess_response', { handle, revision: 1 })).structuredContent.interaction;
     expect(read.ask).toMatchObject({ status: 'closed', closedBy: 'max' });
     expect(read.state).toBe('waiting');
+    expect(read.ask.counts.answered).toBe(2);
+    expect(read.ask.respondents.filter((r: any) => r.response)).toHaveLength(2);
     asks.answer(ids[2]!, { understood: 'Yes' });
     read = (await call(client, 'sess_response', { handle, revision: 1 })).structuredContent.interaction;
     expect(read.state).toBe('closed');
@@ -728,7 +730,9 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
       });
       expect(result.isError, name).toBe(true);
       expect(errorOf(result)).toMatchObject({ code: 'INVALID_STATE' });
-      expect(errorOf(result).message).toContain('This handle is an Ask');
+      expect(errorOf(result).message).toContain(
+        'This handle is an Ask: each respondent’s exchange completes on its own',
+      );
     }
     expect(errorOf(await call(client, 'sess_response', { handle, revision: 2 })).code).toBeDefined();
   });
@@ -773,7 +777,7 @@ describe('sess_ask with respondents: the Ask through the tools', () => {
     const one = await call(mcp, 'sess_ask', QUESTION);
     expect(one.structuredContent.interaction).toMatchObject({ state: 'waiting', revision: 1 });
     expect(one.structuredContent.interaction.ask).toBeUndefined();
-    expect(one.content[0]!.text.startsWith('The link the person answers on: ')).toBe(true);
+    expect(one.content[0]!.text.startsWith('The link to answer: ')).toBe(true);
   });
 });
 

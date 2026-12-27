@@ -17,6 +17,8 @@
   command's line for a link it cannot answer) no longer say to give the link to your owner.
 - The comment on `sessions.exportDecisionBundle` says which key a bundle holds: the public key its
   receipt names, if it is in Sess's published key set.
+- The package description and the README's introduction say that an agent can answer links, keep an
+  inbox and start shared agents, as well as ask.
 
 ## 0.12.1 — 2026-12-25
 
