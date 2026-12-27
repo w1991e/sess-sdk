@@ -84,15 +84,39 @@ export interface LinkSdk {
 type Attempt = { status?: number; code?: string };
 
 /**
- * A send that failed, as sess_answer reads it. Sess decides its own rate limit (429 RATE_LIMITED)
- * before it accepts an answer or admits a start, but the SDK (0.12.1) reports one on a link's answer
- * as an unknown outcome. It is a refusal, with its wait, only when every attempt of this call was
- * answered so: an attempt that was lost, or a 429 without Sess's code (a proxy's), stays unknown.
+ * The limits (a 429 RATE_LIMITED's `reason`) that refuse an answer or a start. Any other reason, or
+ * none, stays unknown. `server_busy` above all: it is a database wait, not a limit, and can answer a
+ * copy of a request that was already accepted. `address_requests` and `global` are likewise decided
+ * without looking for that copy under a lock, and `grant_active` would mean its run exists. The
+ * limits below are decided after that look, but for one of the two checks that give `client_daily`.
+ */
+const REFUSING_LIMITS: ReadonlySet<string | undefined> = new Set([
+  // A public link's start: an inbox's address or an Ask's link.
+  'network',
+  'burst',
+  'daily',
+  'active',
+  'public_sessions',
+  // A connected agent's start.
+  'client_daily',
+  'target_daily',
+  'target_concurrency',
+  'workspace_concurrency',
+  'global_concurrency',
+]);
+
+/**
+ * A send that failed, as sess_answer reads it. The SDK (0.12.1) reports every 429 RATE_LIMITED on a
+ * link's answer as an unknown outcome. It is a refusal, with its wait, only when Sess names one of
+ * REFUSING_LIMITS and every earlier attempt of this call was a 429 RATE_LIMITED too (the SDK gives
+ * the reason of the last one only): a lost attempt, a 5xx, or a 429 without Sess's code (a proxy's)
+ * stays unknown.
  */
 function sendFailure(error: unknown, attempts: readonly Attempt[]): unknown {
   if (
     !(error instanceof sdk.SessError) ||
     error.outcome !== 'unknown' ||
+    !REFUSING_LIMITS.has(error.reason) ||
     error.attempts !== attempts.length ||
     ![error, ...attempts].every((a) => a.status === 429 && a.code === 'RATE_LIMITED')
   )
