@@ -68,4 +68,4 @@ To see the user's inboxes, call `sess_response` with `list_inboxes: true`. To re
 - Each answer you collect counts toward the user's plan's exchanges. Pausing stops new answers.
 - Sess cannot wake you: it does not tell you when answers come. A read works at any time while Sess keeps the answers, on a schedule too.
 - When a tool returns an error, its message says what happened and what can be repeated. If it says this connection is not allowed to use inboxes, the user connects Sess again and allows inboxes on the page that opens.
-- A value over its limit is refused, naming the field and the limit. Shorten that wording and call again.
+- A value over its limit is refused, naming the field and the limit: shorten that wording and call again, unless it is something people must approve: put that unchanged in `details`, which holds up to 4,000 characters.
