@@ -881,8 +881,9 @@ describe('listing.json artifacts', () => {
   // and the answer's each had its own. OpenAI's long description takes the inbox paragraph too (it was
   // the README's alone), so the answer's is its fourth (was its third); the answer's last sentence is
   // the one signed that day (was "It answers only when your instructions allow, and never a link it
-  // created."); and the agents and receipts paragraphs are new.
-  it('says what the bundle also does: the four extra paragraphs, in the README and OpenAI’s long description and nowhere else', () => {
+  // created."); and the agents and receipts paragraphs are new. Changed again (27 December 2026): the
+  // connector's own README carries the inbox and agents paragraphs too; the other two stay out of it.
+  it('says what the bundle also does: the four extra paragraphs, in the README and OpenAI’s long description, two of them in the connector’s README, and nowhere else', () => {
     const signed = [
       [
         'third',
@@ -924,10 +925,12 @@ describe('listing.json artifacts', () => {
     expect(check(i).errors).toEqual([]);
     for (const [ordinal, field, paragraph] of signed) {
       expect(i.listing.copy[field]).toBe(paragraph);
-      // The long stays three paragraphs everywhere else: no other generated file carries one of these,
-      // nor does the connector's own README.
+      // The long stays three paragraphs everywhere else: no other generated file carries one of these.
+      // The connector's own README carries the inbox's and the agents', and neither of the others.
       expect(i.listing.copy.long).not.toContain(paragraph);
-      expect(read('README.md')).not.toContain(paragraph);
+      expect(read('README.md').includes(paragraph), field).toBe(
+        field === 'inboxParagraph' || field === 'agentsParagraph',
+      );
       for (const [other, text] of files)
         if (![readmePath, cursorPath, openaiPath].includes(other))
           expect(text, other).not.toContain(paragraph);
@@ -1397,10 +1400,18 @@ describe('listing.json artifacts', () => {
     const opening = lines.slice(3, firstSection).filter((l) => l.trim() !== '');
     const firstScreen = opening.slice(0, 3).map((l) => l.split(' ')[0]);
     expect(firstScreen).toEqual(['**Install:**', '**Run:**', "**You'll"]);
-    // Below the first screen: the recovery line, then the three
-    // signed paragraphs of copy.long, then the host sections.
+    // Below the first screen: the recovery line, then the three signed paragraphs of copy.long, with
+    // the inbox and agents paragraphs between its second and third, then the host sections.
     const { copy } = inputs().listing;
-    expect(opening.slice(3)).toEqual([copy.recoveryLine, ...copy.long.split('\n\n')]);
+    const [first, second, third] = copy.long.split('\n\n');
+    expect(opening.slice(3)).toEqual([
+      copy.recoveryLine,
+      first,
+      second,
+      copy.inboxParagraph,
+      copy.agentsParagraph,
+      third,
+    ]);
     // Keep the docs prompt first. The second demonstrates inspection without submitting.
     const prompt = 'Ask me on my phone what time works for a call tomorrow, using Sess.';
     expect(inputs().listing.copy.defaultPrompts).toEqual([

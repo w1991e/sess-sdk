@@ -30,8 +30,8 @@ happened.
 The one-liner, the three-paragraph long description, the keywords and the first-run recovery line
 are generated into every one-line field, the plugin `README.md`, OpenAI's long description, Claude's
 description and the mcp.so draft, and written by hand in this adapter's `README.md` (first line,
-recovery line and the three paragraphs below the first screen) and `package.json` (`description`,
-`keywords`). The short label is "Agents ask and answer by link". The long description does not open
+recovery line and the three paragraphs below the first screen, with the inbox and agents paragraphs
+between the second and third) and `package.json` (`description`, `keywords`). The short label is "Agents ask and answer by link". The long description does not open
 with the one-liner, so the mcp.so draft writes the one-liner, then the long description.
 `npm run check:listing` fails if the README's first line, `package.json`'s description or any
 generated one-liner differs from `copy.oneLiner`, if the README lacks `copy.recoveryLine`, or if
@@ -89,7 +89,8 @@ description and appends its own paragraph (`providers.claudeConnector.descriptio
 > and read any result the agent reports. Available tools depend on your connection.
 
 The plugin `README.md`, for Claude and for Cursor, and OpenAI's long description carry four more
-paragraphs, between the long's second and third. The long stays three paragraphs everywhere else.
+paragraphs, between the long's second and third. This adapter's own `README.md` carries two of them
+there, the inbox's and the agents'. The long stays three paragraphs everywhere else.
 
 - the third paragraph (`copy.inboxParagraph`)
 
