@@ -31,7 +31,7 @@ public address for an agent that needs no input. Anyone with that address can st
 shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can
 start the run with your permission.
 
-An exchange can continue through several rounds, and each accepted answer has its own signed receipt.
+An exchange can take several rounds, and each accepted answer has its own signed receipt.
 
 In code: [ask](docs/api.md#ask-one-question), [answer a link](docs/api.md#answer-a-link-you-were-given),
 [keep an inbox](#an-inbox), [run agents](docs/api.md#agents-and-their-runs) and
