@@ -147,15 +147,10 @@ const SIGNED = {
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
  * Changed expectation (signed 20 December 2026): none (was all five).
  * The link handoff's two skills waited here until they were signed on 25 December 2026. Changed
- * again: all five, whose words no longer say what an agent does outside Sess.
+ * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
+ * 26 and 27 December 2026): none.
  */
-const PROPOSED: readonly string[] = [
-  'ask-a-person',
-  'ask-a-group',
-  'keep-an-inbox',
-  'answer-a-link',
-  'connect-and-run-an-agent',
-];
+const PROPOSED: readonly string[] = [];
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
@@ -260,26 +255,14 @@ describe('the plugin skills', () => {
         items.some((item) => item.startsWith(`${SKILLS_DIR}/${name}/SKILL.md`)),
         name,
       ).toBe(true);
-    // And it names no other skill; besides skills, the tools' own words and one review case. A word
-    // added unsigned must be named there (and in PROPOSED, for a skill) before this passes again.
-    expect(items.map((item) => item.split(':')[0])).toEqual([
-      'copy.long',
-      'src/tools.ts',
-      'src/server.ts',
-      'src/errors.ts',
-      'src/store.ts',
-      'src/close-words.ts',
-      'src/question-words.ts',
-      'src/recent-words.ts',
-      'src/answer-words.ts',
-      'src/answer-store.ts',
-      'src/agent-words.ts',
-      'src/receipt-words.ts',
-      'src/verify-words.ts',
-      'src/operations.ts',
-      ...PROPOSED.map((name) => `${SKILLS_DIR}/${name}/SKILL.md`),
-      "providers.agentPlugin.openai's first two negative review cases",
-    ]);
+    // And it names nothing else. A word added unsigned must be named there (and in PROPOSED, for a
+    // skill) before this passes again.
+    // Changed expectation (signed 26 and 27 December 2026): copy.long's first sentence on who can
+    // answer, the tools' own words, the five skills and the first two negative review cases are signed,
+    // so the list is empty (was twenty entries). Three other negative cases (signed 11 November 2026)
+    // take their place for OpenAI when they are placed; any word added to them is named there until it
+    // is signed.
+    expect(items).toEqual([]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')

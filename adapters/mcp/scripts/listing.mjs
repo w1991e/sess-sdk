@@ -293,7 +293,7 @@ function codexPluginJson({ listing, manifest, tools }) {
     interface: defined({
       displayName: listing.displayName,
       shortDescription: listing.copy.short,
-      longDescription: openaiLong(listing.copy),
+      longDescription: bundleParagraphs(listing.copy).join('\n\n'),
       developerName: listing.publisher.name,
       category: openai.category,
       capabilities: tools.map((t) => t.title),
@@ -466,20 +466,21 @@ const hintLine = (t) => {
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
 
-/**
- * The plugin README's opening paragraphs: the long's, with copy.inboxParagraph as the third and
- * copy.answerParagraph as the fourth (after the long's second). The inbox paragraph is the README's
- * own; the answer paragraph is also OpenAI's (openaiLong).
- */
-const readmeParagraphs = (copy) => {
-  const long = copy.long.split('\n\n');
-  return [...long.slice(0, 2), copy.inboxParagraph, copy.answerParagraph, ...long.slice(2)];
-};
+/** The paragraphs between the long's second and third, in order: ordinal and listing.json field. */
+const BUNDLE_PARAGRAPHS = [
+  ['third', 'inboxParagraph'],
+  ['fourth', 'answerParagraph'],
+  ['fifth', 'agentsParagraph'],
+  ['sixth', 'receiptsParagraph'],
+];
 
-/** OpenAI's longDescription: the long, with copy.answerParagraph after its second paragraph. */
-const openaiLong = (copy) => {
+/**
+ * What opens the plugin README and is OpenAI's whole longDescription: the long's paragraphs, with
+ * BUNDLE_PARAGRAPHS after its second. The long stays three paragraphs everywhere else.
+ */
+const bundleParagraphs = (copy) => {
   const long = copy.long.split('\n\n');
-  return [...long.slice(0, 2), copy.answerParagraph, ...long.slice(2)].join('\n\n');
+  return [...long.slice(0, 2), ...BUNDLE_PARAGRAPHS.map(([, field]) => copy[field]), ...long.slice(2)];
 };
 
 function pluginReadme({ listing, tools }) {
@@ -488,9 +489,8 @@ function pluginReadme({ listing, tools }) {
   return [
     `# ${listing.displayName}`,
     '',
-    // The long's paragraphs, with the inbox's as the README's third, then what the plugin runs as
-    // its own paragraph just before Connect.
-    ...readmeParagraphs(listing.copy).flatMap((p) => [p, '']),
+    // The opening paragraphs, then what the plugin runs as its own paragraph just before Connect.
+    ...bundleParagraphs(listing.copy).flatMap((p) => [p, '']),
     listing.copy.runsLine,
     '',
     '## Connect',
@@ -1623,13 +1623,13 @@ export function validate(inputs, files, schemaTexts) {
     errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
   markedServer('Claude', claudeManifest, 'claudePlugin');
   // The plugin README says what the plugin runs, as its own paragraph after the long and just before
-  // Connect. Changed expectation: the long's paragraphs, with the inbox's as the
-  // README's third, then runsLine (was the long, whole, then runsLine).
+  // Connect.
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
-  const opening =
-    typeof listing.copy.inboxParagraph === 'string' && listing.copy.inboxParagraph
-      ? readmeParagraphs(listing.copy).join('\n\n')
-      : undefined;
+  const opening = BUNDLE_PARAGRAPHS.every(
+    ([, field]) => typeof listing.copy[field] === 'string' && listing.copy[field],
+  )
+    ? bundleParagraphs(listing.copy).join('\n\n')
+    : undefined;
   if (
     typeof listing.copy.runsLine !== 'string' ||
     !listing.copy.runsLine ||
@@ -1641,20 +1641,22 @@ export function validate(inputs, files, schemaTexts) {
     errors.push(
       `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after the long, just before Connect`,
     );
-  if (
-    typeof listing.copy.inboxParagraph !== 'string' ||
-    pluginReadmeText.split('\n## ')[0].split('\n\n')[3] !== listing.copy.inboxParagraph
-  )
-    errors.push(`${PLUGIN_DIR}/README.md's third paragraph must be listing.json's inboxParagraph`);
-  // What the bundle also does: answering, in the README and OpenAI's long description alike.
-  if (
-    typeof listing.copy.answerParagraph !== 'string' ||
-    pluginReadmeText.split('\n## ')[0].split('\n\n')[4] !== listing.copy.answerParagraph ||
-    plugin.interface?.longDescription?.split('\n\n')[2] !== listing.copy.answerParagraph
-  )
-    errors.push(
-      `${PLUGIN_DIR}/README.md's fourth paragraph and OpenAI's longDescription's third must be listing.json's answerParagraph`,
-    );
+  // What the bundle also does: an inbox, answering, agents and receipts, each at its place in the
+  // README (after its heading) and in OpenAI's long description alike.
+  const readmeOpening = pluginReadmeText.split('\n## ')[0].split('\n\n').slice(1);
+  const openaiOpening = plugin.interface?.longDescription?.split('\n\n') ?? [];
+  for (const [index, [ordinal, field]] of BUNDLE_PARAGRAPHS.entries()) {
+    const paragraph = listing.copy[field];
+    if (
+      typeof paragraph !== 'string' ||
+      !paragraph ||
+      readmeOpening[index + 2] !== paragraph ||
+      openaiOpening[index + 2] !== paragraph
+    )
+      errors.push(
+        `the ${ordinal} paragraph of ${PLUGIN_DIR}/README.md and of OpenAI's longDescription must be listing.json's ${field}`,
+      );
+  }
   // How to use it: listing.json's signed prompts, after Connect and before Tools. Each names Sess (a
   // plain "Ask me…" is answered by the host's own question panel).
   const tryIt = listing.copy.tryIt;

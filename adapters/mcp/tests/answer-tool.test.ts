@@ -475,7 +475,10 @@ describe('sess_answer words and wiring', () => {
     const proposed: string[] = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
     ).copy.proposed.items;
-    expect(proposed.some((item) => item.startsWith('src/answer-words.ts: '))).toBe(true);
+    // Changed expectation (signed 26 and 27 December 2026): this file's changed words are signed, so the
+    // list no longer names it (was named there). WORDS.unsigned above is part of the 0.13.0 package and
+    // keeps its marks until the package next changes.
+    expect(proposed.filter((item) => item.startsWith('src/answer-words.ts'))).toEqual([]);
     expect([...words.WORDS.signed].slice(-8)).toEqual([
       'PUBLIC_LINK_NOTE',
       'AGENT_RESULT_LINE',
