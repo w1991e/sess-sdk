@@ -1194,7 +1194,7 @@ export const TOOLS = [
           type: 'string',
           pattern: INBOX_SELECTOR_PATTERN.source,
           description:
-            "An inbox's name, to read what people sent to it. Use it instead of handle and revision.",
+            "An inbox's name, to read the answers sent to it. Use it instead of handle and revision.",
         },
         list_inboxes: {
           const: true,

@@ -460,7 +460,7 @@
           "inbox": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An inbox's name, to read what people sent to it. Use it instead of handle and revision."
+            "description": "An inbox's name, to read the answers sent to it. Use it instead of handle and revision."
           },
           "list_inboxes": {
             "const": true,

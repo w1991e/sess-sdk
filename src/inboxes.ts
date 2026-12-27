@@ -66,7 +66,7 @@ export interface InboxListOptions extends RequestOptions {
   /** Inboxes per page, 1–100 (default 100). */
   limit?: number;
 }
-/** One page of what people sent to an inbox. */
+/** One page of the answers sent to an inbox. */
 export interface InboxReadOptions extends RequestOptions {
   /** `unacknowledged`, the default: the answers not yet marked read. `all`: every answer still held. */
   view?: 'unacknowledged' | 'all';
@@ -88,7 +88,7 @@ export interface WithMeta {
 /** `sess.inbox`: create an inbox by calling it, and manage and read one with its methods. */
 export interface InboxResource {
   /**
-   * Creates an inbox: a permanent address that asks one question and collects what people send.
+   * Creates an inbox: a permanent address that asks one question and collects answers.
    * Returns the inbox with its address.
    */
   <const F extends readonly AskField[]>(
@@ -105,7 +105,7 @@ export interface InboxResource {
   retrieve(inbox: string, options: RequestOptions & WithMeta): Promise<ApiResult<Inbox>>;
   retrieve(inbox: string, options?: RequestOptions): Promise<Inbox>;
   /**
-   * Reads what people sent to an inbox, a page at a time. Reading consumes nothing: an answer comes
+   * Reads the answers sent to an inbox, a page at a time. Reading consumes nothing: an answer comes
    * back until you mark it read, and after that with `view: 'all'`.
    *
    * It does not check receipts: verify each answer with sess.receipts.verifyResponse before you use it.
