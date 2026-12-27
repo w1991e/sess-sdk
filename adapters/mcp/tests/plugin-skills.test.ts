@@ -255,16 +255,13 @@ describe('the plugin skills', () => {
         items.some((item) => item.startsWith(`${SKILLS_DIR}/${name}/SKILL.md`)),
         name,
       ).toBe(true);
-    // And it names no other skill; besides skills, one review case. A word added unsigned must be named
-    // there (and in PROPOSED, for a skill) before this passes again.
-    // Changed expectation (signed 26 December 2026): copy.long's first sentence on who can answer is
-    // signed, so 'copy.long' has left the list. Changed again (signed 26 and 27 December 2026): the
-    // tools' own words, the five skills and the second negative review case are signed too, so of
-    // twenty entries one is left, the first negative review case's.
-    expect(items).toEqual([
-      ...PROPOSED.map((name) => `${SKILLS_DIR}/${name}/SKILL.md`),
-      "providers.agentPlugin.openai's first negative review case: its expected behavior",
-    ]);
+    // And it names nothing else. A word added unsigned must be named there (and in PROPOSED, for a
+    // skill) before this passes again.
+    // Changed expectation (signed 26 and 27 December 2026): copy.long's first sentence on who can
+    // answer, the tools' own words, the five skills and the first two negative review cases are signed,
+    // so the list is empty (was twenty entries). Other negative cases placed for OpenAI in their stead
+    // are new words: they are named there until they are signed.
+    expect(items).toEqual([]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')

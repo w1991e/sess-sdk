@@ -439,11 +439,10 @@ describe('listing.json artifacts', () => {
     // Changed expectation (the link handoff): its listing sentences were signed on 25 December 2026.
     // Changed again (the words that said what an agent does outside Sess are gone): every changed
     // place is proposed, each named (plugin-skills.test.ts holds the list). Changed again (signed 26 and
-    // 27 December 2026): all but one review case is signed.
-    const items = inputs().listing.copy.proposed.items as string[];
-    expect(items.length).toBeGreaterThan(0);
-    for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
-    expect(text.match(/PROPOSED/g) ?? []).toHaveLength(items.length);
+    // 27 December 2026): every one is signed, so the list is empty and no blocker is about unsigned words
+    // (was at least one item, each its own blocker); the case below holds that an item still is one.
+    expect(inputs().listing.copy.proposed.items).toEqual([]);
+    expect(text).not.toMatch(/PROPOSED/);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
