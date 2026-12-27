@@ -438,7 +438,8 @@ describe('listing.json artifacts', () => {
     // empty again and nothing of it is a blocker.
     // Changed expectation (the link handoff): its listing sentences were signed on 25 December 2026.
     // Changed again (the words that said what an agent does outside Sess are gone): every changed
-    // place is proposed, each named (plugin-skills.test.ts holds the list).
+    // place is proposed, each named (plugin-skills.test.ts holds the list). Changed again (signed 26 and
+    // 27 December 2026): all but one review case is signed.
     const items = inputs().listing.copy.proposed.items as string[];
     expect(items.length).toBeGreaterThan(0);
     for (const item of items) expect(blockers).toContain(`all: PROPOSED words await sign-off: ${item}`);
