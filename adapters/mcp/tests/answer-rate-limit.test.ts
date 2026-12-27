@@ -4,8 +4,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ANSWER_MESSAGES, ANSWER_SCOPE, CONNECTED_MESSAGES } from '../src/answer-words.js';
-import type { AnswerIntentRecord } from '../src/answer-store.js';
+import { sdkLinkOperations } from '../src/answer-sdk.js';
+import { ProfileAnswerStore, answerKey, linkDigest, type AnswerIntentRecord } from '../src/answer-store.js';
+import { LinkAnswering } from '../src/answer.js';
+import type { AdapterConfig } from '../src/config.js';
 import { MemoryAnswerBackend } from './answer-fakes.js';
+import { tempDir } from './helpers.js';
 import { PRINCIPALS, SCOPE, legacyV1Client, startHttp } from './http-helpers.js';
 
 const TOKEN = 'mcp-token-alice';
@@ -31,9 +35,16 @@ const refuse =
     });
     response.end(error ? JSON.stringify({ error }) : '<h1>Too many requests</h1>');
   };
-const limited = (retryAfter?: number, reason = 'network') =>
-  refuse(429, { code: 'RATE_LIMITED', reason, message: 'x', request_id: 'req_x' }, retryAfter);
+/** Sess's 429, with its reason; `null`: a body that names none. */
+const limited = (retryAfter?: number, reason: string | null = 'network') =>
+  refuse(
+    429,
+    { code: 'RATE_LIMITED', ...(reason === null ? {} : { reason }), message: 'x', request_id: 'req_x' },
+    retryAfter,
+  );
+const failed = refuse(503, { code: 'SERVICE_UNAVAILABLE', message: 'x' });
 const lost: Reply = (response) => void response.socket?.destroy();
+const eventId = (post: string) => (JSON.parse(post) as { client_event_id: string }).client_event_id;
 
 let server: Server;
 let origin: string;
@@ -102,8 +113,11 @@ afterEach(async () => {
   posts = [];
 });
 
-/** A hosted connection that may answer links, over the installed SDK (no `createLinks`). */
-async function connection(door: Door) {
+/**
+ * A hosted connection that may answer links, over the installed SDK (no `createLinks`). `lockLost`:
+ * its answer lock holds nobody out, which is what a lock lost with its database connection amounts to.
+ */
+async function connection(door: Door, lockLost = false) {
   const backend = new MemoryAnswerBackend();
   const h = await startHttp({
     overrides: {
@@ -113,7 +127,10 @@ async function connection(door: Door) {
         const { sessCredential, ...rest } = PRINCIPALS[TOKEN]!;
         return { ...rest, scopes: [SCOPE, ANSWER_SCOPE], credential: () => sessCredential };
       },
-      answerStore: (binding) => backend.view(binding),
+      answerStore: (binding) => ({
+        ...backend.view(binding),
+        ...(lockLost ? { withAnswerLock: (_key, _waitMs, fn) => fn() } : {}),
+      }),
     },
   });
   closers.push(() => h.close());
@@ -167,8 +184,67 @@ describe('a real 429 on an answer or a start', () => {
       expect((accepted.answer ?? accepted.start).outcome).toBe('accepted');
       expect(posts).toHaveLength(2);
       expect(c.stored().state).toBe('accepted');
+      // A new decision, with its own event ID, accepted once: its repeat sends no answer.
+      expect(eventId(posts[1]!)).not.toBe(eventId(posts[0]!));
+      expect((accepted.answer ?? accepted.start).client_event_id).toBe(eventId(posts[1]!));
+      const again = await c.answer();
+      expect((again.answer ?? again.start).client_event_id).toBe(eventId(posts[1]!));
+      expect(posts).toHaveLength(2);
     },
   );
+
+  it.each([
+    ['inbox', ['network', 'burst', 'daily', 'active', 'public_sessions']],
+    ['ask', ['network', 'burst']],
+    [
+      'agent',
+      ['client_daily', 'target_daily', 'target_concurrency', 'workspace_concurrency', 'global_concurrency'],
+    ],
+  ] as [Door, string[]][])('every limit of the %s door that refuses is a refusal', async (door, reasons) => {
+    for (const reason of reasons) {
+      const c = await connection(door);
+      await c.read();
+      replies = [limited(60, reason)];
+      expect((await c.answer()).error, reason).toMatchObject(pause(60));
+      expect(c.stored(), reason).toMatchObject({ state: 'refused', refusal: 'RATE_LIMITED' });
+    }
+  });
+
+  it.each(['server_busy', 'address_requests', 'global', 'grant_active', 'a_later_reason', null])(
+    'a 429 RATE_LIMITED whose reason is %s stays unknown',
+    async (reason) => {
+      for (const door of ['private', 'inbox', 'agent'] as const) {
+        const c = await connection(door);
+        await c.read();
+        replies = [limited(60, reason)];
+        expect((await c.answer()).error).toMatchObject(unknown(door));
+        expect(c.stored().state).toBe('unknown');
+      }
+    },
+  );
+
+  it('server_busy on every attempt stays unknown, and the identical call settles it', async () => {
+    const c = await connection('inbox');
+    await c.read();
+    replies = [limited(1, 'server_busy'), limited(1, 'server_busy'), limited(1, 'server_busy')];
+    expect((await c.answer()).error).toMatchObject(unknown('inbox'));
+    expect(posts).toHaveLength(3);
+    expect(c.stored().state).toBe('unknown');
+    expect((await c.answer()).answer.outcome).toBe('accepted');
+    expect(new Set(posts).size).toBe(1);
+  });
+
+  it('the last attempt’s reason decides: a limit after server_busy refuses, server_busy after a limit does not', async () => {
+    const refused = await connection('inbox');
+    await refused.read();
+    // The limit is decided after Sess looked for an accepted copy of this same answer.
+    replies = [limited(1, 'server_busy'), limited(86_399)];
+    expect((await refused.answer()).error).toMatchObject(pause(86_399));
+    const open = await connection('inbox');
+    await open.read();
+    replies = [limited(), limited(60, 'server_busy')];
+    expect((await open.answer()).error).toMatchObject(unknown('inbox'));
+  });
 
   it('with no Retry-After, the SDK’s own resends all refused are one refusal, with no number', async () => {
     const c = await connection('inbox');
@@ -188,19 +264,60 @@ describe('a real 429 on an answer or a start', () => {
     expect(posts).toHaveLength(2);
   });
 
-  it('a lost first attempt then a 429 stays unknown: the lost one may have been accepted', async () => {
-    const c = await connection('inbox');
-    await c.read();
-    replies = [lost, limited(86_399)];
-    expect((await c.answer()).error).toMatchObject(unknown('inbox'));
-    expect(posts).toHaveLength(2);
-    expect(c.stored().state).toBe('unknown');
-    // So does the identical call's exact resend, refused in its turn: it proves nothing of the first.
-    replies = [limited(86_399)];
-    expect((await c.answer()).error).toMatchObject(unknown('inbox'));
-    expect(c.stored().state).toBe('unknown');
-    expect(new Set(posts).size).toBe(1);
+  it.each([
+    ['a lost attempt, then a 429', [lost, limited(86_399)]],
+    ['a 429, then lost attempts', [limited(), lost, lost]],
+    ['a lost attempt between two 429s', [limited(), lost, limited(86_399)]],
+    ['a 503, then a 429', [failed, limited(86_399)]],
+    ['a 429, then 503s', [limited(), failed, failed]],
+  ])('%s: unknown, and so is the identical call’s resend at a 429', async (_name, answers) => {
+    for (const door of ['inbox', 'private'] as const) {
+      const c = await connection(door);
+      await c.read();
+      posts = [];
+      replies = [...answers];
+      expect((await c.answer()).error).toMatchObject(unknown(door));
+      expect(posts).toHaveLength(answers.length);
+      expect(c.stored().state).toBe('unknown');
+      // The exact resend, refused in its turn, proves nothing of the attempts before it.
+      replies = [limited(86_399)];
+      expect((await c.answer()).error).toMatchObject(unknown(door));
+      expect(posts).toHaveLength(answers.length + 1);
+      expect(c.stored().state).toBe('unknown');
+      expect(new Set(posts).size).toBe(1);
+    }
   });
+
+  it.each([
+    ['429', limited(86_399)],
+    ['409', refuse(409, { code: 'SESSION_REVISION_CONFLICT', message: 'x' })],
+  ])(
+    'a call that lost its lock to one that was accepted reports unknown at its own %s, never a refusal',
+    async (_status, refusal) => {
+      const c = await connection('inbox', true);
+      await c.read();
+      let arrived!: () => void;
+      const held = new Promise<void>((resolve) => (arrived = resolve));
+      let answerFirst!: () => void;
+      replies = [
+        (response) => {
+          answerFirst = () => refusal(response);
+          arrived();
+        },
+      ];
+      const first = c.answer();
+      await held;
+      const second = await c.answer(); // takes the decision over: the same request, accepted
+      expect(second.answer.outcome).toBe('accepted');
+      answerFirst();
+      expect((await first).error).toMatchObject(unknown('inbox'));
+      expect(c.stored().state).toBe('accepted');
+      expect(new Set(posts).size).toBe(1);
+      // What it is told to do, the identical call, finds the accepted answer and sends nothing.
+      expect((await c.answer()).answer.client_event_id).toBe(second.answer.client_event_id);
+      expect(posts).toHaveLength(2);
+    },
+  );
 
   it.each([
     ['a proxy’s page', () => refuse(429, undefined, 86_399)],
@@ -216,5 +333,52 @@ describe('a real 429 on an answer or a start', () => {
       expect(posts).toHaveLength(1);
       expect(c.stored().state).toBe('unknown');
     }
+  });
+});
+
+describe('a real 429 with the local store', () => {
+  async function local() {
+    const dir = tempDir();
+    closers.push(async () => dir.cleanup());
+    const binding = { profile: 'default', origin, credentialGeneration: `cg1_${'x'.repeat(22)}` };
+    const store = await ProfileAnswerStore.open(dir.path, 'default', binding);
+    const engine = new LinkAnswering({
+      store,
+      links: sdkLinkOperations({ allowInsecureLocalhost: true } as AdapterConfig)!,
+      apiOrigin: origin,
+      allowInsecureLocalhost: true,
+      diagnostics: () => {},
+    });
+    const { path, action, revision } = DOORS.inbox;
+    const link = `${origin}${path}`;
+    await engine.read(link);
+    return {
+      answer: (signal?: AbortSignal) =>
+        engine.answer({ link, revision, action, data: {} }, signal).catch((error: unknown) => error),
+      stored: () => store.loadIntent(answerKey(binding, linkDigest(origin, path), revision)),
+    };
+  }
+
+  it('Sess’s limit is a refusal with its wait, stored as one', async () => {
+    const c = await local();
+    replies = [limited(86_399)];
+    expect(await c.answer()).toMatchObject(pause(86_399));
+    expect(await c.stored()).toMatchObject({ state: 'refused', refusal: 'RATE_LIMITED' });
+  });
+
+  it('a call cancelled while the SDK waits out a 429 stays unknown', async () => {
+    const c = await local();
+    const cancel = new AbortController();
+    replies = [
+      (response) => {
+        response.on('finish', () => setTimeout(() => cancel.abort(), 200));
+        limited(10)(response);
+      },
+    ];
+    const began = performance.now();
+    expect(await c.answer(cancel.signal)).toMatchObject(unknown('inbox'));
+    expect(performance.now() - began).toBeLessThan(5_000);
+    expect(posts).toHaveLength(1);
+    expect((await c.stored())?.state).toBe('unknown');
   });
 });
