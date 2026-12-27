@@ -51,6 +51,8 @@ let server: Server;
 let origin: string;
 /** The next POSTs' answers, in order. */
 let replies: Reply[] = [];
+/** The next read's answer, instead of the card. */
+let nextRead: Reply | undefined;
 /** Every answer body that reached the server. */
 let posts: string[] = [];
 const closers: (() => Promise<unknown>)[] = [];
@@ -67,6 +69,7 @@ function serve(request: IncomingMessage, response: ServerResponse, body: string)
   const door = (Object.keys(DOORS) as Door[]).find((d) => DOORS[d].path === path);
   if (door === undefined) return refuse(404, { code: 'NOT_FOUND', message: 'x' })(response); // Keep
   const { action, revision } = DOORS[door];
+  if (request.method === 'GET' && nextRead) return nextRead(response);
   if (request.method === 'GET')
     return json(
       response,
@@ -111,6 +114,7 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 afterEach(async () => {
   while (closers.length) await closers.pop()!();
   replies = [];
+  nextRead = undefined;
   posts = [];
 });
 
@@ -164,6 +168,55 @@ const unknown = (door: Door) => ({
   code: 'OUTCOME_UNKNOWN',
   retryable: true,
   message: door === 'agent' ? CONNECTED_MESSAGES.startUnknown : ANSWER_MESSAGES.unknown,
+});
+
+describe('the wait in words', () => {
+  const words = (seconds?: number) =>
+    /^Sess asked for a pause\. Wait (.+), then read the link again before answering\.$/.exec(
+      ANSWER_MESSAGES.rateLimited(seconds),
+    )?.[1];
+
+  it.each([
+    [undefined, 'a little'],
+    [0, 'a little'],
+    [1, '1 second'],
+    [5, '5 seconds'],
+    [60, '60 seconds'],
+    [119, '119 seconds'],
+    [120, '2 minutes'],
+    [121, '3 minutes'],
+    [3600, '60 minutes'],
+    [7140, '119 minutes'],
+    [7141, '2 hours'],
+    [7260, '2 hours 1 minute'],
+    [86_399, '24 hours'],
+    [86_400, '24 hours'],
+  ] as [number | undefined, string][])('%s seconds reads "Wait %s"', (seconds, expected) => {
+    expect(words(seconds)).toBe(expected);
+  });
+
+  it('is never shorter than the wait Sess gave, nor a minute longer', () => {
+    const size: Record<string, number> = { second: 1, minute: 60, hour: 3600 };
+    const wrong: string[] = [];
+    for (let seconds = 1; seconds <= 90_000; seconds++) {
+      let said = 0;
+      for (const [, n, unit] of words(seconds)!.matchAll(/(\d+) (second|minute|hour)/g))
+        said += Number(n) * size[unit!]!;
+      if (said < seconds || said - seconds >= 60) wrong.push(`${seconds}: ${words(seconds)}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('is what a read and an answer say at a day’s 429', async () => {
+    const message = 'Sess asked for a pause. Wait 24 hours, then read the link again before answering.';
+    const c = await connection('inbox');
+    nextRead = limited(86_399);
+    expect((await c.read()).error).toMatchObject({ code: 'RATE_LIMITED', retryable: true, message });
+    nextRead = undefined;
+    await c.read();
+    replies = [limited(86_399)];
+    expect((await c.answer()).error).toMatchObject({ code: 'RATE_LIMITED', retryable: true, message });
+  });
 });
 
 describe('a real 429 on an answer or a start', () => {

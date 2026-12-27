@@ -134,12 +134,26 @@ export function acceptedSummary(
   return `Sess accepted the answer "${action}" to revision ${revision}. ${kept}`;
 }
 
+/**
+ * A wait of `seconds` in words, signed 27 December 2026: seconds under 120, then whole minutes to
+ * 119, then hours and minutes. Rounded up, so it is never shorter than the wait Sess gave.
+ */
+function waitWords(seconds: number | undefined): string {
+  if (seconds === undefined || seconds < 1) return 'a little';
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+  if (seconds < 120) return count(Math.ceil(seconds), 'second');
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 120) return count(minutes, 'minute');
+  const hours = count(Math.floor(minutes / 60), 'hour');
+  return minutes % 60 === 0 ? hours : `${hours} ${count(minutes % 60, 'minute')}`;
+}
+
 /** Each refusal's message (codes behind them, in the error's `code`). WORDS says what is signed. */
 export const ANSWER_MESSAGES = {
   ownLink:
     "This link is this connection's own: it created it, or it has read or managed the inbox it opens. Sess does not read or answer it through this connection. Nothing was read or sent.",
   ownLinksFull: (max: number) =>
-    `This server can remember at most ${max} links it created, so that it never answers its own, and it is full. Nothing was created or changed. The record is in the server's local state folder.`,
+    `This server can remember at most ${max} links and addresses of its own, so that it can refuse them, and it is full. Nothing was created or changed. The record is in the server's local state folder.`,
   notSessLink: 'This is not a Sess link this server can answer. Nothing was sent.',
   // Signed 24 December 2026 (the split).
   noRead: 'Read the link first with sess_read_link. This call sent no answer.',
@@ -151,9 +165,7 @@ export const ANSWER_MESSAGES = {
     'This link takes no answer here now: it is waiting for its sender, it is finished, or it takes answers only on its page. This call sent no answer.',
   notFound: 'This link is unavailable. This call sent no answer.',
   rateLimited: (seconds: number | undefined) =>
-    seconds === undefined
-      ? 'Sess asked for a pause. Wait a little, then read the link again before answering.'
-      : `Sess asked for a pause. Wait ${seconds} seconds, then read the link again before answering.`,
+    `Sess asked for a pause. Wait ${waitWords(seconds)}, then read the link again before answering.`,
   noSuchAction:
     'The question has no such action. Choose one of the actions the read returned. This call sent no answer.',
   fieldsMismatch: (field: string) =>
