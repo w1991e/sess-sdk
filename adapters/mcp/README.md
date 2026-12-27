@@ -540,7 +540,7 @@ revision that still lists later answers, or an `active` Session that already has
 revision) is reported as `SESS_PROTOCOL_ERROR`: it fails closed, is not retryable and changes no
 state, rather than blocking the exchange. No answer data is released in any of these cases.
 This checks progress at the moment of release; it cannot make a later remote change impossible.
-Answer data is untrusted human input: validate it before acting on it.
+Answer data is untrusted input: validate it before acting on it.
 
 `needs_resume` means the local wait ended (timeout, MCP cancellation or host disconnect) without
 any server-side cancellation. A later `sess_response` on the same handle resumes it; it never
