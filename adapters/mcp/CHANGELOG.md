@@ -179,6 +179,28 @@ release depends on `@sess.si/sdk` 0.12.1.
   Sess shares the agent but the address cannot be saved, the call is `STATE_STORE_ERROR` and says so.
   Whenever the address cannot be saved, also after such an ending, it is refused only once a repeated
   `share` saves it.
+- When the first send of an answer or a start ends with Sess's 429 `RATE_LIMITED` and its `reason` is
+  one of nine limits, `sess_answer` now returns `RATE_LIMITED`, retryable, with the wait when Sess
+  gives one. The nine are `network`, `burst`, `daily`, `active` and `public_sessions`, which Sess gives
+  for a start at a public link (an inbox's address or an Ask's link), and `target_daily`,
+  `target_concurrency`, `workspace_concurrency` and `global_concurrency`, which it gives for a start at
+  a connected agent's address. Two more things must hold: every earlier attempt of the call, each
+  reported by the SDK, was a 429 `RATE_LIMITED` too, and the connector's record of the answer was not
+  taken over or removed meanwhile. The answer or start was not accepted, and the connector takes the
+  next one only after a new read of the link. It was `OUTCOME_UNKNOWN`, which said to repeat the
+  identical call. Every other send that ends with a 429 `RATE_LIMITED` is still `OUTCOME_UNKNOWN`: one
+  with another `reason` or none (`server_busy`, `address_requests`, `client_daily`, `global` and
+  `grant_active` among them), one in which an earlier attempt was lost or was not a 429
+  `RATE_LIMITED`, one whose record was taken over or removed, and the repeat of a call whose outcome
+  was unknown. So is a send that ends with a 429 that carries no code of Sess's.
+- The wait in the `RATE_LIMITED` message of `sess_read_link` and `sess_answer` is now given in
+  minutes from 120 seconds, and in hours and minutes from 120 minutes, rounded up to the minute, so a
+  day's wait reads `Wait 24 hours`. Under 120 seconds it reads as before, except that one second reads
+  `1 second` and a wait of zero reads `Wait a little`, as when Sess gives none.
+- Words only: the README says that `sess_read_link` and `sess_answer` refuse a link this server has
+  on record as its own, where it said that `sess_answer` never answers a link this server created. The
+  local server's `STATE_STORE_FULL` message for its own links says that it remembers its links and
+  addresses so that it can refuse them, where it said so that it never answers its own.
 - From this release on the result schemas are open: a later release can add a field or a value, or
   allow a longer text or list, and a client that holds this release's tool list still accepts the
   result.
