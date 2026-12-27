@@ -259,8 +259,9 @@ describe('the plugin skills', () => {
     // skill) before this passes again.
     // Changed expectation (signed 26 and 27 December 2026): copy.long's first sentence on who can
     // answer, the tools' own words, the five skills and the first two negative review cases are signed,
-    // so the list is empty (was twenty entries). Other negative cases placed for OpenAI in their stead
-    // are new words: they are named there until they are signed.
+    // so the list is empty (was twenty entries). Three other negative cases (signed 11 November 2026)
+    // take their place for OpenAI when they are placed; any word added to them is named there until it
+    // is signed.
     expect(items).toEqual([]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
