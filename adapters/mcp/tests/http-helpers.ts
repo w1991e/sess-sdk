@@ -241,7 +241,7 @@ export async function rpcBody(response: Response): Promise<any> {
 
 /**
  * Calls a tool and returns its parsed adapter result or error envelope. A created form's text starts
- * with the proposed share lines for its own link, and a result with no answer yet with the re-wait
+ * with the signed share lines for its own link, and a result with no answer yet with the re-wait
  * line; they are checked and stripped before parsing.
  */
 export function toolPayload(result: {

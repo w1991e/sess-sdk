@@ -27,7 +27,7 @@ import {
   parseResponseQuery,
 } from '../src/validate.js';
 
-// The bundle's skills, each pinned by SHA-256. PROPOSED lists pins awaiting wording approval.
+// The bundle's signed skills, each pinned by SHA-256.
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
 const readBytes = (path: string) =>
@@ -36,7 +36,7 @@ const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 // 24 Dec: the four revised skills include the read-only stops, inbox permission and explicit tool names.
 // The answer-a-link bytes are unchanged.
-// Changed expectation (0.13.1, proposed): all five describe the routes for people and agents.
+// Changed expectation (0.13.1, signed 27 December 2026): all five describe the routes for people and agents.
 // A received shared address belongs to answer-a-link, a private run to connect-and-run-an-agent.
 const SIGNED = {
   // Changed expectation (2026-12-14): one rule
@@ -152,15 +152,10 @@ const SIGNED = {
  * Changed expectation (signed 20 December 2026): none (was all five).
  * The link handoff's two skills waited here until they were signed on 25 December 2026. Changed
  * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
- * 26 and 27 December 2026): none. Changed again (0.13.1, proposed): all five.
+ * 26 and 27 December 2026): none. The founder signed all five revised 0.13.1 skills at 20:51 UTC
+ * on 27 December 2026.
  */
-const PROPOSED: readonly string[] = [
-  'ask-a-person',
-  'ask-a-group',
-  'keep-an-inbox',
-  'answer-a-link',
-  'connect-and-run-an-agent',
-];
+const PROPOSED: readonly string[] = [];
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
@@ -265,33 +260,8 @@ describe('the plugin skills', () => {
         items.some((item) => item.startsWith(`${SKILLS_DIR}/${name}/SKILL.md`)),
         name,
       ).toBe(true);
-    // The new wording is pinned for review. Keep every unsigned surface explicit.
-    expect(items).toEqual([
-      'copy.long',
-      'copy.keywords',
-      'providers.cursorPlugin.keywords',
-      'providers.claudePlugin.keywords',
-      'providers.docker.tags',
-      'copy.inboxParagraph',
-      'copy.answerParagraph',
-      'copy.agentsParagraph',
-      'copy.tryIt',
-      'copy.defaultPrompts',
-      'copy.releaseNotes',
-      'providers.claudeConnector.descriptionAddition',
-      'providers.claudePlugin.description',
-      'listings/plugin/skills/ask-a-person/SKILL.md',
-      'listings/plugin/skills/ask-a-group/SKILL.md',
-      'listings/plugin/skills/keep-an-inbox/SKILL.md',
-      'listings/plugin/skills/answer-a-link/SKILL.md',
-      'listings/plugin/skills/connect-and-run-an-agent/SKILL.md',
-      'src/server.ts (introductory instructions and link handoff)',
-      'src/tools.ts (guidance for forms, questions, group replies and inboxes)',
-      'src/answer-words.ts (shared starts, reading and answering)',
-      'src/close-words.ts (finishing a private exchange)',
-      'src/operations.ts (group follow-up refusal)',
-      'src/agent-words.ts (private and shared starts by permission)',
-    ]);
+    // All 24 remaining entries were signed as written on 27 December 2026 at 20:51 UTC.
+    expect(items).toEqual([]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')
@@ -371,7 +341,7 @@ describe('the plugin skills', () => {
     // ask-a-person grew from 502 to 639 characters with the two supplier-routing sentences.
     // Changed expectation (proposed): each says what it suits, "For a poll, a vote…", and no longer when
     // to use it, when not to, or that the user need not name Sess (were 639, 557, 678, 276 and 491).
-    // 0.13.1 (proposed): all five now name the roles that can use the link or address.
+    // 0.13.1 (signed): all five now name the roles that can use the link or address.
     expect(lengths).toEqual({
       'ask-a-person': 460,
       'ask-a-group': 518,
@@ -540,7 +510,7 @@ describe('the plugin skills', () => {
       'listings/openai-plugin/.codex-plugin/plugin.json',
     ])
       expect(JSON.parse(read(manifest)).version, manifest).toBe(version);
-    // The 0.13.1 draft keeps all three manifests on the connector version checked here.
+    // The 0.13.1 bundle keeps all three manifests on the connector version checked here.
     expect(version).toBe('0.13.1');
     const found = Object.keys(SIGNED).flatMap((name) =>
       examples(read(`${SKILLS_DIR}/${name}/SKILL.md`)).map((e) => ({ name, ...e })),

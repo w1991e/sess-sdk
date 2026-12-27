@@ -391,6 +391,12 @@ describe('sess_answer words and wiring', () => {
       expect(description).toContain(words.QUOTED_AS_DATA);
     }
     expect(ANSWER_DESCRIPTION).toContain('An action named start alone is insufficient.');
+    // Signed 27 December 2026. Pin the two pending summaries alongside the descriptions in
+    // server.test.ts and the literal Start note in the supplier-link fixture.
+    const pending =
+      'The agent has not asked anything yet. Read this same address later with sess_read_link for the run’s status, any question or result.';
+    expect(words.startedSummary('pending')).toBe('Sess accepted the start. ' + pending);
+    expect(words.exchangeSummary('pending')).toBe(pending + ' This call sent no answer.');
     for (const text of [words.CONNECTED_START_NOTE, ANSWER_DESCRIPTION]) {
       expect(text).toContain('action "start" and data {}');
       expect(text).toContain('link and revision you read on this connection');
@@ -478,20 +484,14 @@ describe('sess_answer words and wiring', () => {
     // signature, so they are unsigned until signed; nothing else is.
     // Changed expectation (signed 24 December 2026 as proposed): sess_read_link's words follow the
     // earlier signed ones, and nothing is unsigned.
-    // The prior proposals were signed 26–27 December. The shared-agent Start card, the two
-    // descriptions and the pending run guidance are new proposals.
-    expect([...words.WORDS.unsigned]).toEqual([
-      'CONNECTED_START_NOTE',
-      'ANSWER_DESCRIPTION',
-      'READ_LINK_DESCRIPTION',
-      'startedSummary',
-      'exchangeSummary',
-    ]);
+    // Signed as written 27 December 2026 at 20:51 UTC. The five 0.13.1 exports follow the
+    // earlier signed words. This signature changed no text.
+    expect([...words.WORDS.unsigned]).toEqual([]);
     const proposed: string[] = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
     ).copy.proposed.items;
-    expect(proposed.filter((item) => item.startsWith('src/answer-words.ts'))).toHaveLength(1);
-    expect([...words.WORDS.signed].slice(-17)).toEqual([
+    expect(proposed.filter((item) => item.startsWith('src/answer-words.ts'))).toEqual([]);
+    expect([...words.WORDS.signed].slice(-22)).toEqual([
       'PUBLIC_LINK_NOTE',
       'AGENT_RESULT_LINE',
       'UNSIGNED_FIELD_LINES',
@@ -509,6 +509,11 @@ describe('sess_answer words and wiring', () => {
       'AGENT_RESULT_NOTES',
       'CONNECTED_MESSAGES',
       'fileTooLargeSummary',
+      'CONNECTED_START_NOTE',
+      'ANSWER_DESCRIPTION',
+      'READ_LINK_DESCRIPTION',
+      'startedSummary',
+      'exchangeSummary',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.

@@ -155,7 +155,7 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const descriptionOf = (name: string) => tools.find((t) => t.name === name)!.description;
     expect(descriptionOf('sess_response')).toContain(rule);
-    // Proposed 27 December 2026. Group reads count respondent exchanges. The old text took 4,044.
+    // Signed 27 December 2026. Group reads count respondent exchanges. The old text took 4,044.
     expect(descriptionOf('sess_response')).toContain('each respondent’s receipt-checked answer so far');
     expect(descriptionOf('sess_response')).toHaveLength(4063);
     expect(descriptionOf('sess_publish')).toContain(
@@ -182,7 +182,7 @@ describe('MCP server', () => {
     const { tools } = await client.listTools();
     const description = tools.find((t) => t.name === 'sess_ask')!.description!;
     const [first, suited, ...rest] = description.split('\n');
-    // Changed expectation (proposed): what the tool does and suits, in place of when to use it and when
+    // Signed 27 December 2026. What the tool does and suits, in place of when to use it and when
     // not to ("whenever they … say 'use Sess'", "Not for clarifying what they just asked…"). The
     // integrator decides when and why, and a request to check a receipt is no request for a question.
     expect(first).toBe(
@@ -231,7 +231,7 @@ describe('MCP server', () => {
     expect(descriptionOf('sess_inbox')).toContain("sess_response's check_names says which names are free.");
   });
 
-  // Proposed 27 December 2026. Keep the shortcut, group link and choice of buttons distinct.
+  // Signed 27 December 2026. Keep the shortcut, group link and choice of buttons distinct.
   const ASK_CHOICE =
     'Use sess_ask for one question with up to 12 simple fields and one button, or to ask a group through one link. Use sess_request to show records or offer a choice of buttons such as Approve and Reject.';
   const REQUEST_CHOICE =
@@ -245,7 +245,7 @@ describe('MCP server', () => {
     expect(request.split(REQUEST_CHOICE)).toHaveLength(2);
     expect(ask).not.toContain(REQUEST_CHOICE);
     expect(request).not.toContain(ASK_CHOICE);
-    // The "12" in the proposed words is the sess_ask field cap.
+    // The "12" in the signed words is the sess_ask field cap.
     expect(ASK_LIMITS.fields).toBe(12);
     const askTool = TOOLS.find((t) => t.name === 'sess_ask')!;
     expect((askTool.inputSchema.properties as any).fields.maxItems).toBe(12);
@@ -267,7 +267,7 @@ describe('MCP server', () => {
           REQUEST_CHOICE,
       ),
     ).toBe(true);
-    // Changed expectation (proposed): the link line says who can answer, and no more of delivery.
+    // Changed expectation (signed 27 December): the link line says who can answer, and no more of delivery.
     expect(description).toContain(' Anyone holding the link can answer. ');
     expect(description).toContain(' A receipt records what was shown and chosen, not who answered.');
   });
@@ -449,7 +449,7 @@ describe('MCP server', () => {
   const UNBOUNDED =
     /poll (until|forever|repeatedly|indefinitely)|keep (calling|polling)|without limit|as many times|poll in a loop/i;
 
-  // Changed expectation (proposed): what Sess's tools do, all sixteen, then why one may be missing here, as
+  // Signed 27 December 2026. What Sess's tools do, all sixteen, then why one may be missing here, as
   // a fact, in place of a check to make first.
   it('opens the server instructions with what the tools do and what decides which of them this connection has', async () => {
     const { client } = await connect(new FakeSess());
@@ -1460,7 +1460,7 @@ describe('MCP server', () => {
     // signed text.
     // The catalog contains every permission. catalog.test.ts checks how descriptions vary
     // with permissions. Hosted verification also depends on the server's request body bound.
-    // Proposed 27 December 2026: sess_request, sess_ask, sess_response and sess_inbox name agent
+    // Signed 27 December 2026: sess_request, sess_ask, sess_response and sess_inbox name agent
     // respondents. sess_publish and sess_complete explain follow-ups and closure for either kind
     // of respondent. sess_response also distinguishes group and private waits. sess_read_link and
     // sess_answer distinguish reads from authorized shared starts. sess_agent, sess_read_run and
@@ -1596,7 +1596,7 @@ describe('MCP server', () => {
   });
 
   it.each(['sess_request', 'sess_ask'] as const)(
-    '%s result text begins with the proposed share lines for its own link, then the same JSON result (F15)',
+    '%s result text begins with the signed share lines for its own link, then the same JSON result (F15)',
     async (tool) => {
       const fake = new FakeSess();
       const { client, lines } = await connect(fake);
@@ -1609,7 +1609,7 @@ describe('MCP server', () => {
       });
       expect(result.isError).toBeFalsy();
       const text = (result.content as any)[0].text as string;
-      // Changed expectation (proposed): the first line gives the link (it said to show it now), and the
+      // Signed 27 December 2026. The first line gives the link (it said to show it now), and the
       // second says what the link permits and how the answer is read. Its words are held once, in
       // "says one thing of a private link everywhere".
       const head = shareLinkLines(fake.humanUrl);

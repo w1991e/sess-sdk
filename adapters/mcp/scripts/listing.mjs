@@ -390,7 +390,7 @@ function cursorPluginJson({ listing, manifest }) {
 
 // Claude Code's plugin manifest (.claude-plugin/plugin.json) for Anthropic's plugin directory, in the
 // same bundle and the same flat layout as Cursor's. Only listing.json's words: the display name and
-// Claude's own description and keywords (providers.claudePlugin, for this manifest only:
+// Claude's own signed description and keywords (providers.claudePlugin, for this manifest only:
 // every other file keeps the one-liner and the shared keywords, and checkOneSource holds both). It
 // declares its own server inline: the remote URL with the type providers.claudePlugin.serverType
 // (http; Anthropic's pre-submission checklist asks a remote server for http, sse or ws), with the
@@ -1129,12 +1129,12 @@ export function checkPackets(listing, text) {
 }
 
 /**
- * One source for the one-liner and shared keywords. The README's
+ * One source for the signed one-liner and shared keywords. The README's
  * first line and every generated one-liner equal copy.oneLiner; package.json's description (the npm
  * package page) is the one-liner followed by the signed receipt-check sentences that also end the
  * sess_response description; the README carries copy.recoveryLine; and package.json's keywords and
  * every provider keyword list in the generated files contain each of copy.keywords. Claude's plugin
- * manifest alone takes its own description and keywords (providers.claudePlugin): it must
+ * manifest alone takes its own signed description and keywords (providers.claudePlugin): it must
  * carry exactly them, and no other file may carry that description or the keywords Claude's list
  * adds. README.md and package.json are written by hand, so this compares them; it generates nothing.
  * @returns {string[]} errors
@@ -1160,7 +1160,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
   same(`${OPENAI_MANIFEST} description`, json(OPENAI_MANIFEST).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
-  // Claude's manifest has its own description and keywords, for that manifest only: no other
+  // Claude's manifest has its own signed description and keywords, for that manifest only: no other
   // file carries the description or the keywords Claude's list adds to the shared set.
   const claude = p.claudePlugin;
   const claudeManifest = json(claude.output);

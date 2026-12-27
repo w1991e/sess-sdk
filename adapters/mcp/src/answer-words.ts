@@ -16,7 +16,7 @@
 // CONNECTED_MESSAGES and fileTooLargeSummary.
 // CHANGED, 25 December 2026, signed 26–27 December: the lines here no longer say what an agent does outside
 // Sess (whom it tells, when it stops, where it keeps a file).
-// PROPOSED, 27 December 2026: shared-agent Start cards in the two descriptions and CONNECTED_START_NOTE,
+// SIGNED, 27 December 2026 at 20:51 UTC: shared-agent Start cards in both descriptions and CONNECTED_START_NOTE,
 // and the pending line shared by startedSummary and exchangeSummary.
 //
 // One rule for every message, by what its ending claims. "Nothing was sent." only where no request
@@ -324,13 +324,13 @@ export const UNSIGNED_FIELD_LINES = {
 } as const;
 
 /**
- * Proposed 27 December 2026: the read's note at a connected agent's address, whose
+ * Signed 27 December 2026: the read's note at a connected agent's address, whose
  * Start card holds no question. Its answer (the start action, empty data) starts the agent's run.
  */
 export const CONNECTED_START_NOTE =
   'This is a shared agent’s Start card. Reading it starts nothing. Only if your owner’s direct or standing instructions authorize this start, pass action "start" and data {} to sess_answer with the link and revision you read on this connection. Read this same address with sess_read_link for the run’s status, any question or result.';
 
-/** What a run's state means, in the result of a start and of a read. Only pending is proposed. */
+/** Signed. The pending line in both summaries was signed 27 December 2026. */
 const RUN_LINES = {
   pending:
     'The agent has not asked anything yet. Read this same address later with sess_read_link for the run’s status, any question or result.',
@@ -444,13 +444,13 @@ export const WORDS = {
     'AGENT_RESULT_NOTES',
     'CONNECTED_MESSAGES',
     'fileTooLargeSummary',
-  ],
-  /** An export with even one changed sentence stays here until its words are signed. */
-  unsigned: [
+    // Signed 27 December 2026 at 20:51 UTC, as proposed for 0.13.1.
     'CONNECTED_START_NOTE',
     'ANSWER_DESCRIPTION',
     'READ_LINK_DESCRIPTION',
     'startedSummary',
     'exchangeSummary',
   ],
+  /** An export with even one changed sentence stays here until its words are signed. */
+  unsigned: [],
 } as const;

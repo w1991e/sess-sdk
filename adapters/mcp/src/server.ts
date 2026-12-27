@@ -61,7 +61,7 @@ import { VERSION } from './version.js';
 
 export const SERVER_NAME = 'sess-mcp';
 
-// Proposed 27 December 2026. Distinguish roles, private waits and group reads here and in the link handoff.
+// Signed 27 December 2026. Distinguish roles, private waits and group reads here and in the link handoff.
 export const INSTRUCTIONS =
   "Sess tools ask people or their authorized agents, collect group replies, keep an inbox, read and answer Sess links, read and check receipts, and run your owner's agents privately. With permission, you can also start someone else's shared agent. Which tools this connection lists depends on the server and on what it was allowed. " +
   'People can answer a structured form on any device. sess_request and sess_ask create the form and return its link at once. ' +

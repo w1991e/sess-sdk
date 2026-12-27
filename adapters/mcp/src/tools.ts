@@ -311,7 +311,7 @@ export const ASK_READ_RULE =
   'sess_complete with its handle and close_group: true closes the group early, for good.';
 
 /** What sess_ask and sess_request suit. When and why to use them is the integrator's to decide. */
-// Request title signed 27 December 2026. Request, ask and group descriptions proposed.
+// Signed 27 December 2026. The request title, form, group, follow-up and private wait wording.
 const SUITED_TO =
   'Suited to approvals, decisions, corrections, confirmations and details from a person or their authorized agent.';
 const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answered.';
@@ -957,7 +957,7 @@ export const INBOX_READ_RULE =
  * names, and how inboxes are listed and read changed since (proposed, 25 December 2026).
  */
 export const INBOX_DESCRIPTION = [
-  // Proposed 27 December 2026. A standing address collects replies without starting an agent.
+  // Signed 27 December 2026. A standing address collects replies without starting an agent.
   'Create and manage a Sess inbox, a permanent address where people or their authorized agents answer a standing question. ' +
     'It collects replies over time without starting an agent, even while you are offline. Examples include class questions, sign-ups and feedback. ' +
     'For one exchange, sess_request or sess_ask creates a private link. For a group, sess_ask with respondents creates one shared link.',

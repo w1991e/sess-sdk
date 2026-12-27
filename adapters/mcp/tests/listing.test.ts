@@ -425,16 +425,10 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The published copy remains approved. Each revised surface needs its own sign-off.
-    // plugin-skills.test.ts pins the full set of proposed locations.
-    expect(text).not.toMatch(/listing copy is PROPOSED/);
-    const pending: string[] = inputs().listing.copy.proposed.items;
-    expect(blockers.filter((line) => line.startsWith('all: PROPOSED words'))).toEqual(
-      pending.map((item) => 'all: PROPOSED words await sign-off: ' + item),
-    );
-    const approved = inputs();
-    approved.listing.copy.proposed.items = [];
-    expect(check(approved).blockers.join('\n')).not.toMatch(/PROPOSED/);
+    // The founder signed the remaining 0.13.1 wording on 27 December 2026 at 20:51 UTC.
+    // Exercise both kinds of blocker below with synthetic changes only.
+    expect(inputs().listing.copy.proposed.items).toEqual([]);
+    expect(text).not.toMatch(/PROPOSED/);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
@@ -626,7 +620,7 @@ describe('listing.json artifacts', () => {
       'mcp',
       'feedback',
       'surveys',
-      // Proposed 27 December 2026. Surface agents and answering received links in search.
+      // Signed 27 December 2026. Surface agents and answering received links in search.
       'agents',
       'answer',
       'links',
@@ -1001,7 +995,7 @@ describe('listing.json artifacts', () => {
     const path = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
     const files = generate(inputs());
     // Keep the submission as captured. The current manifest uses the 27 December one-liner
-    // and adds three proposed keywords to the earlier set. The public plugin repository
+    // and adds three signed keywords to the earlier set. The public plugin repository
     // takes the new version only after that version is on npm (an owner action).
     const version = inputs().manifest.version;
     const current = submitted

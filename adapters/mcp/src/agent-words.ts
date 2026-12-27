@@ -4,8 +4,8 @@
 // AGENT_MESSAGES. The two titles (TITLES), approved subject to accuracy, were confirmed by name on
 // 20 December 2026 and are signed too. Change a word only here, and only with a new signature; the
 // tools, their refusals and the tests read them from this file.
-// CHANGED since, not signed yet: the sentences listing.json's copy.proposed.items names for this
-// file. "Signed" below is each line's state before that change.
+// SIGNED, 27 December 2026 at 20:51 UTC: the 0.13.1 descriptions, including the variants
+// for connections without permission to run agents privately or manage inboxes.
 //
 // One rule for every message: "Nothing was sent" only where no request left the connector, and an
 // outcome Sess did not confirm is never reported as a success or as a refusal.
@@ -38,7 +38,7 @@ export const READ_RUN_TITLE = 'See runnable agents and read your runs';
 /** Signed. sess_read_agent's description: sess_agent's reads, moved. */
 export const READ_AGENT_DESCRIPTION = readAgentDescription(true);
 
-/** Proposed 27 December 2026. Name other tools only where they are listed. */
+/** Signed 27 December 2026. Name other tools only where they are listed. */
 export function readAgentDescription(invoking: boolean): string {
   return [
     "Reads the agents in this workspace and changes nothing: an agent is your owner's own service at an HTTPS endpoint that Sess can start with typed input.",
@@ -49,7 +49,7 @@ export function readAgentDescription(invoking: boolean): string {
   ].join('\n\n');
 }
 
-/** Proposed 27 December 2026. Distinguish private runs from starts at shared addresses. */
+/** Signed 27 December 2026. Distinguish private runs from starts at shared addresses. */
 export const READ_RUN_DESCRIPTION = [
   'Reads which agents this connection can run privately and the private runs it started with sess_invoke. It starts and cancels nothing. This server updates its own record of a run when it reads one.',
   'list shows the agents this connection could run and whether each is ready. run reads a run by its start_id. A run Sess could not confirm reaching the agent may still have reached it.',
@@ -87,10 +87,10 @@ export const READER_MESSAGES = {
 export const AGENT_INBOX_POINTER =
   'To collect requests for someone to read later, use an inbox (sess_inbox).';
 
-/** Proposed 27 December 2026. Sharing is for agents that can start without input. */
+/** Signed 27 December 2026. Sharing is for agents that can start without input. */
 export const AGENT_DESCRIPTION = agentDescription(true, true);
 
-/** Proposed 27 December 2026. Name other tools only where they are listed. */
+/** Signed 27 December 2026. Name other tools only where they are listed. */
 export function agentDescription(invoking: boolean, inboxes: boolean): string {
   return [
     "Registers and manages the agents in this workspace: an agent is your owner's own service at an HTTPS endpoint that Sess can start with typed input.",
@@ -107,7 +107,7 @@ export function agentDescription(invoking: boolean, inboxes: boolean): string {
     .join('\n\n');
 }
 
-/** Proposed 27 December 2026. A public start cannot recover a private run. */
+/** Signed 27 December 2026. A public start cannot recover a private run. */
 export const INVOKE_DESCRIPTION = [
   "Starts this workspace's agents privately. To see which it could run, or read a run, use sess_read_run.",
   'allow_start lets this connection start one agent for a while (at most a day); revoke_start ends that at once.',
