@@ -256,7 +256,7 @@ describe('sess_agent: register, update and share within Sess’s contract', () =
   it('sess_agent’s description says that the result of share gives readiness and what is missing', () => {
     // Changed expectation (proposed): the result's fact stays; whom to tell is gone.
     expect(AGENT_TOOL.description).toContain(
-      'unlike an inbox, which collects requests to read later. The result says whether it can start there yet (canStart) and what is missing. unshare takes it down at once.',
+      'For an agent that needs no input to start, share makes its address public. Anyone with that address can start a run. An inbox collects requests to read later without starting a run. The result says whether it can start there yet (canStart) and what is missing. unshare takes it down at once.',
     );
   });
 });

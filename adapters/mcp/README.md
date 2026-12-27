@@ -1,6 +1,6 @@
 # Sess MCP server (`@sess.si/mcp`)
 
-Let your agent ask people for answers and approvals by link, with signed receipts.
+Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 
 **Install:** add `https://mcp.sess.si/mcp` to your agent as an MCP server, and sign in to Sess when it asks.
 
@@ -10,9 +10,9 @@ Let your agent ask people for answers and approvals by link, with signed receipt
 
 Open the link and answer. If your agent has stopped waiting, go back to the chat and say "continue".
 
-Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.
+Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.
 
-Ask one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.
+Ask one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.
 
 Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
 
@@ -30,7 +30,7 @@ Or run it on your machine. Put your Sess API key in `SESS_API_KEY` (from your Se
 keys), run this, then start Claude Code from that same terminal. Never paste the key into a chat.
 
 ```sh
-claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.13.0
+claude mcp add --scope local sess -- npx -y @sess.si/mcp@0.13.1
 ```
 
 ## claude.ai
@@ -109,7 +109,7 @@ keys), then use this entry instead. Never paste the key into a chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.13.0"],
+      "args": ["-y", "@sess.si/mcp@0.13.1"],
       "env": { "SESS_API_KEY": "${env:SESS_API_KEY}" }
     }
   }
@@ -122,7 +122,7 @@ Put your Sess API key in `SESS_API_KEY` (from your Sess account, under API keys)
 your terminal:
 
 ```sh
-agy mcp add sess npx -y @sess.si/mcp@0.13.0
+agy mcp add sess npx -y @sess.si/mcp@0.13.1
 ```
 
 Antigravity asks before it uses a Sess tool, usually once or twice the first time. Choose Allow,
@@ -183,7 +183,7 @@ chat.
   "mcpServers": {
     "sess": {
       "command": "npx",
-      "args": ["-y", "@sess.si/mcp@0.13.0"],
+      "args": ["-y", "@sess.si/mcp@0.13.1"],
       "env": { "SESS_API_KEY": "your Sess API key" }
     }
   }
@@ -202,7 +202,7 @@ https://mcp.sess.si/mcp
 Or add this as a local MCP server in your agent:
 
 ```sh
-npx -y @sess.si/mcp@0.13.0
+npx -y @sess.si/mcp@0.13.1
 ```
 
 Your agent asks before it starts the server. The server reads your Sess API key from the
@@ -349,7 +349,8 @@ deleted, the server reads the named receipt's own status once. `state` is `restr
 `deleted` only when that receipt itself is; otherwise the call is the error `EVIDENCE_RESTRICTED` or
 `EVIDENCE_DELETED`, which speaks of the file only.
 
-An inbox is a permanent address that asks one question and collects what people send. `sess_inbox`
+An inbox collects answers from people or their agents at a permanent address. A reply does not start a run.
+`sess_inbox`
 takes `action` and `name`: `create` (with `question`, `fields`, optional `details`, `submit_label`
 and `shared`), `share`, `pause`, `retire` (for good: it frees a place on the plan, and its name stays
 taken, so a new inbox needs another available name) or `mark_read` (with `event_ids`, 1 to
@@ -431,14 +432,15 @@ to a fixed horizon. While the link is lapsed (past that time but still extendabl
 reports `waiting`. It reports `expired` once the link has closed for good with no answer: it is
 final, and nothing was completed. An answer accepted before the end is still returned as `answered`.
 
-Advanced: `respondents: { max }` on `sess_ask` asks many people through one link (a Sess Ask):
+Advanced: `respondents: { max }` on `sess_ask` asks a group through one link (a Sess Ask).
+People or their agents can answer. On the web,
 each person who opens it gets their own page. A respondent is
 one start, not one person: one person can start more than once. The cap is exact: it is checked
 at each start, so it cannot be overshot. `respondents` also takes `name` (a required "Your name" field), `expires_in` (the one
 deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; each person's page
 completes when their answer is accepted. The result carries `interaction.ask.id`. `sess_response`
 on that handle reads once, without waiting, and returns `interaction.ask`: whether it is open, the
-counts, and each person's receipt-checked answer so far. Its state is `waiting` while answers may still
+counts, and each respondent's receipt-checked answer so far. Its state is `waiting` while answers may still
 come and `closed` once none can. `sess_publish` refuses an Ask's handle, and so does
 `sess_complete` with a private completion's arguments.
 
@@ -518,9 +520,9 @@ with an SDK that reports it), the same three fields come back.
 Every result is `{ "interaction": { handle, revision, state, humanUrl?, response? } }`.
 `structuredContent` always carries it; parse that, not the text. The text is the same object as JSON,
 with two exceptions. A `sess_request` or `sess_ask` result begins with lines for the agent,
-`The link the person answers on: <humanUrl>`, then that anyone holding it can answer, that an agent
+`The link to answer: <humanUrl>`, then that anyone holding it can answer, that an agent
 never opens or answers a link it created, and that `sess_response` reads the answer (with
-`respondents`, `The group's link: <humanUrl>` and that each person gets their own page). A
+`respondents`, `The group's link: <humanUrl>` and that each respondent answers in a separate exchange). A
 `sess_response` result in state `waiting` or `needs_resume` begins with the re-wait line; each then
 has a blank line and the same JSON. `answered` is returned only after
 `client.receipts.verifyResponse` verified the receipt for that exact Session, revision, event and

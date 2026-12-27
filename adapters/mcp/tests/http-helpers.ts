@@ -241,7 +241,7 @@ export async function rpcBody(response: Response): Promise<any> {
 
 /**
  * Calls a tool and returns its parsed adapter result or error envelope. A created form's text starts
- * with the signed share lines for its own link, and a result with no answer yet with the re-wait
+ * with the proposed share lines for its own link, and a result with no answer yet with the re-wait
  * line; they are checked and stripped before parsing.
  */
 export function toolPayload(result: {
@@ -252,7 +252,7 @@ export function toolPayload(result: {
   const content = result.content as { type: string; text: string }[];
   const text = content[0]!.text;
   if (text.startsWith(`${NO_ANSWER_LINE}\n\n`)) return JSON.parse(text.slice(NO_ANSWER_LINE.length + 2));
-  if (!text.startsWith('The link the person answers on: ')) return JSON.parse(text);
+  if (!text.startsWith('The link to answer: ')) return JSON.parse(text);
   const link = (result.structuredContent as any)?.interaction?.humanUrl as string;
   const lines = `${shareLinkLines(link)}\n\n`;
   if (!text.startsWith(lines)) throw new Error('share lines do not name the result link');

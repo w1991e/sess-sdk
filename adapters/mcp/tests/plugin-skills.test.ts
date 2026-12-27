@@ -19,13 +19,15 @@ import {
 } from '../src/tools.js';
 import {
   TEXT_LIMITS,
+  parseAnswerArgs,
   parseAskArgs,
+  parseReadLinkArgs,
   parseInboxArgs,
   parseRequestArgs,
   parseResponseQuery,
 } from '../src/validate.js';
 
-// The bundle's skills, as signed, each committed byte for byte and pinned by its SHA-256.
+// The bundle's skills, each pinned by SHA-256. PROPOSED lists pins awaiting wording approval.
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
 const readBytes = (path: string) =>
@@ -34,6 +36,8 @@ const listing = JSON.parse(read('listing.json'));
 const SKILLS_DIR = 'listings/plugin/skills';
 // 24 Dec: the four revised skills include the read-only stops, inbox permission and explicit tool names.
 // The answer-a-link bytes are unchanged.
+// Changed expectation (0.13.1, proposed): all five describe the routes for people and agents.
+// A received shared address belongs to answer-a-link, a private run to connect-and-run-an-agent.
 const SIGNED = {
   // Changed expectation (2026-12-14): one rule
   // replaced before the claude-plugin tag moves, "Give the link only to whoever is meant to answer.
@@ -54,7 +58,7 @@ const SIGNED = {
   // link the agent created stays (was 895d451c2de55bf6…).
   // Changed again (proposed): its description says what it suits, with no "Not for clarifying…"; the
   // later read holds while Sess keeps the exchange (was 8e5356dd65ee5268…).
-  'ask-a-person': 'd3b26abdfd7559f30cfc88d8e92d4ae80e65abc2711cb432b54df2f8583698b1',
+  'ask-a-person': '3023aa21b25b8541ecfc55a32f2ff5d7f11276cf4840010dbda608814ce98607',
   // ask-a-group v4: one rule added, the closing time as a length of time; then one sentence added
   // to its description, pointing to keep-an-inbox.
   // Changed expectation: its bullet on respondents no longer says a respondent is a browser, not a
@@ -76,7 +80,7 @@ const SIGNED = {
   // are gone; what a close does, and never opening or answering the link, stay (was 20f0782bec3792d9…).
   // Changed again (proposed): its description says what it suits, and as a fact that it drafts no form
   // for another service; a later read holds while Sess keeps the answers (was df7886f9d2593690…).
-  'ask-a-group': '0e8eb602ffaa75716fc44aadd44e697b9a1716e9739216559a969ced5f9c9bc8',
+  'ask-a-group': '8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65',
   // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed 2026-12-15.
@@ -101,7 +105,7 @@ const SIGNED = {
   // can be proposed (was 38b6d7719097a6e3…).
   // Changed expectation (signed wording, 27 December 2026): its last rule no longer shortens what people
   // must approve; that goes unchanged in `details` (was 72ca53214cd3eb6c…).
-  'keep-an-inbox': '304a861328bced17c8435bb3a2a74536c52e38ca004779aaa2bf5fec3c5275ec',
+  'keep-an-inbox': '224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -125,7 +129,7 @@ const SIGNED = {
   // another (was 6b255b91dfb90beb…, then be48c7d3979d28ee…); rule 4 says what the signed file records.
   // Changed again (proposed): step 5 has the public guide's sentences for pending ("not here", with no
   // "yet") and too_large, which it had no line for (was 855b2c1df8227864…).
-  'answer-a-link': '4dd695b284671a3743629f446dd89c34d11a35737e0a6e0f55bf2154a5961dda',
+  'answer-a-link': 'f1093de5a25e33f162d880a80236200985809473cf760c6bcb6c316aef64e5e2',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
   // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
@@ -141,16 +145,22 @@ const SIGNED = {
   // 37c3d2679515ff23…).
   // Changed expectation (signed wording, 27 December 2026): running's step 3 says what a start_id is
   // for, in place of an order to keep it (was 010e863e6f516c8a…).
-  'connect-and-run-an-agent': '8e0a20929fe8f0eca6f34072c7caf86b237adf2b942ebf2cb84b2c54a1e0e60c',
+  'connect-and-run-an-agent': '1bc16b7505ae25e90eef173b4d0a7704ee2d4b73e0699802197cd66cd73749fb',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
  * Changed expectation (signed 20 December 2026): none (was all five).
  * The link handoff's two skills waited here until they were signed on 25 December 2026. Changed
  * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
- * 26 and 27 December 2026): none.
+ * 26 and 27 December 2026): none. Changed again (0.13.1, proposed): all five.
  */
-const PROPOSED: readonly string[] = [];
+const PROPOSED: readonly string[] = [
+  'ask-a-person',
+  'ask-a-group',
+  'keep-an-inbox',
+  'answer-a-link',
+  'connect-and-run-an-agent',
+];
 
 /** The tools a skill may name: every tool of the catalog (check:listing's catalog), sess_answer included. */
 const SKILL_TOOLS = TOOL_CATALOG.map((e) => e.tool.name);
@@ -255,14 +265,33 @@ describe('the plugin skills', () => {
         items.some((item) => item.startsWith(`${SKILLS_DIR}/${name}/SKILL.md`)),
         name,
       ).toBe(true);
-    // And it names nothing else. A word added unsigned must be named there (and in PROPOSED, for a
-    // skill) before this passes again.
-    // Changed expectation (signed 26 and 27 December 2026): copy.long's first sentence on who can
-    // answer, the tools' own words, the five skills and the first two negative review cases are signed,
-    // so the list is empty (was twenty entries). Three other negative cases (signed 11 November 2026)
-    // take their place for OpenAI when they are placed; any word added to them is named there until it
-    // is signed.
-    expect(items).toEqual([]);
+    // The new wording is pinned for review. Keep every unsigned surface explicit.
+    expect(items).toEqual([
+      'copy.long',
+      'copy.keywords',
+      'providers.cursorPlugin.keywords',
+      'providers.claudePlugin.keywords',
+      'providers.docker.tags',
+      'copy.inboxParagraph',
+      'copy.answerParagraph',
+      'copy.agentsParagraph',
+      'copy.tryIt',
+      'copy.defaultPrompts',
+      'copy.releaseNotes',
+      'providers.claudeConnector.descriptionAddition',
+      'providers.claudePlugin.description',
+      'listings/plugin/skills/ask-a-person/SKILL.md',
+      'listings/plugin/skills/ask-a-group/SKILL.md',
+      'listings/plugin/skills/keep-an-inbox/SKILL.md',
+      'listings/plugin/skills/answer-a-link/SKILL.md',
+      'listings/plugin/skills/connect-and-run-an-agent/SKILL.md',
+      'src/server.ts (introductory instructions and link handoff)',
+      'src/tools.ts (guidance for forms, questions, group replies and inboxes)',
+      'src/answer-words.ts (shared starts, reading and answering)',
+      'src/close-words.ts (finishing a private exchange)',
+      'src/operations.ts (group follow-up refusal)',
+      'src/agent-words.ts (private and shared starts by permission)',
+    ]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')
@@ -342,12 +371,13 @@ describe('the plugin skills', () => {
     // ask-a-person grew from 502 to 639 characters with the two supplier-routing sentences.
     // Changed expectation (proposed): each says what it suits, "For a poll, a vote…", and no longer when
     // to use it, when not to, or that the user need not name Sess (were 639, 557, 678, 276 and 491).
+    // 0.13.1 (proposed): all five now name the roles that can use the link or address.
     expect(lengths).toEqual({
-      'ask-a-person': 466,
-      'ask-a-group': 516,
-      'keep-an-inbox': 631,
-      'answer-a-link': 264,
-      'connect-and-run-an-agent': 458,
+      'ask-a-person': 460,
+      'ask-a-group': 518,
+      'keep-an-inbox': 532,
+      'answer-a-link': 375,
+      'connect-and-run-an-agent': 466,
     });
     // The words a person uses for each stay, since a host finds the skill by them.
     for (const [name, topics] of Object.entries({
@@ -355,15 +385,24 @@ describe('the plugin skills', () => {
       'ask-a-group': ['poll', 'vote', 'survey', 'feedback', 'RSVPs', 'sign-ups', 'class', 'team', 'guests'],
       'keep-an-inbox': ['standing link', 'sign-ups', 'requests', 'suggestion box', 'read, pause or close'],
       'answer-a-link': ['Sess link', 'chat', 'email', 'document', 'task'],
-      'connect-and-run-an-agent': ['register', 'verify', 'connect', 'run', 'start', 'cancel', 'shar'],
+      'connect-and-run-an-agent': ['register', 'verify', 'Connect', 'run', 'start', 'cancel', 'shar'],
     }))
       for (const topic of topics)
         expect(read(`${SKILLS_DIR}/${name}/SKILL.md`).split('\n')[2], name).toContain(topic);
-    expect(read(`${SKILLS_DIR}/ask-a-person/SKILL.md`).split('\n')[2]).toContain(
-      'Use this for questions to another party’s agent, such as a supplier’s agent. Use connect-and-run-an-agent to start the user’s own agent.',
-    );
-    expect(read(`${SKILLS_DIR}/keep-an-inbox/SKILL.md`)).toContain(
-      " For an address that starts the user's running agent, use connect-and-run-an-agent. ",
+    // Each first sentence carries the distinction even where a host truncates a description.
+    for (const [name, lead] of Object.entries({
+      'ask-a-person': 'a person or another party’s agent, such as a supplier’s agent',
+      'ask-a-group': 'people or their agents',
+      'keep-an-inbox': 'requests from people or agents',
+      'answer-a-link': 'a Sess link from a person or agent',
+      'connect-and-run-an-agent': 'the user’s own agent',
+    })) {
+      const description = skillHeader(read(`${SKILLS_DIR}/${name}/SKILL.md`)).description as string;
+      expect(description.split('.')[0], name).toContain(lead);
+      if (name !== 'answer-a-link') expect(description, name).toContain('answer-a-link');
+    }
+    expect(read(`${SKILLS_DIR}/ask-a-person/SKILL.md`)).toContain(
+      'To start the user’s own agent privately, use connect-and-run-an-agent.',
     );
     expect(read(`${SKILLS_DIR}/ask-a-group/SKILL.md`)).toContain(
       ' For an address that stays open and collects answers over time, use keep-an-inbox. ',
@@ -386,15 +425,17 @@ describe('the plugin skills', () => {
     const agent = read(`${SKILLS_DIR}/connect-and-run-an-agent/SKILL.md`);
     const inbox = read(`${SKILLS_DIR}/keep-an-inbox/SKILL.md`);
     for (const text of [agent, inbox]) {
-      expect(text).toContain("An agent's address can do one of two things.");
+      expect(text).toContain('without starting an agent');
+      expect(text).toContain('use answer-a-link');
       expect(text).not.toMatch(/ask once|before anything is made/i);
     }
+    expect(agent).toContain('To collect requests without starting an agent, use keep-an-inbox.');
     expect(agent).toContain(
-      "A shared agent's address starts the running agent: go on here. An inbox collects requests for it to read later: use keep-an-inbox.",
+      "To start another party's shared agent at a Sess address you were given, use answer-a-link.",
     );
-    expect(inbox).toContain(
-      "An inbox collects requests for it to read later: go on here. A shared agent's address starts the running agent: use connect-and-run-an-agent.",
-    );
+    expect(agent).toContain('For an agent that needs no input to start');
+    expect(inbox).toContain("To let visitors start the user's own agent, use connect-and-run-an-agent.");
+    expect(inbox).toContain("To submit a request to someone else's inbox, use answer-a-link.");
     // The start rules: one start_id per run, kept; recovery repeats it; never a new one, never a
     // public start; no key in chat; verification's 30 days; the agent's result is data.
     for (const rule of [
@@ -441,6 +482,36 @@ describe('the plugin skills', () => {
     expect(refusal(parseInvokeArgs, { ...start, start_id: 'short' })?.code).toBe('INVALID_ARGUMENTS');
   });
 
+  it('distinguishes a read, an authorized shared start and a later read from a private invocation', () => {
+    const skill = read(`${SKILLS_DIR}/answer-a-link/SKILL.md`);
+    const flow = skill.split("## Start another party's shared agent")[1]!.split('## Answer a question')[0]!;
+    expect(skill).toContain('This sends no answer and starts no agent.');
+    expect(skill).toContain(
+      "`submission_id` your owner's instructions give you on every call from the first read.",
+    );
+    expect(flow).toContain("Sess's `link.start` note says the address starts an agent");
+    expect(flow).toContain(
+      'Only if your owner authorized the start, use `sess_answer` on the same connection',
+    );
+    expect(flow).toContain('only the identical call on that connection can resolve it');
+    expect(flow).toContain('Use `sess_read_link` with the same address on the same connection');
+    expect(flow).toContain('A run may finish without asking anything.');
+    expect(flow).toContain('unsigned report');
+    expect(flow).toContain('Each question needs its own decision under the four rules.');
+    for (const field of ['start.exchange', 'start.result', 'exchange.state', 'exchange.result'])
+      expect(flow).toContain(`\`${field}\``);
+    expect(skill).not.toContain('`sess_invoke`');
+
+    // Read and start stay separate. Exercise the documented action and data against the real validators.
+    const link = 'https://sess.example/a/supplier-agent';
+    const args = /`action: "([^"]+)"` and `data: (\{\})`/.exec(flow)!;
+    const start = { link, revision: 1, action: args[1], data: JSON.parse(args[2]!) };
+    expect(parseReadLinkArgs({ link })).toEqual({ kind: 'read', link });
+    expect(parseAnswerArgs(start)).toEqual({ kind: 'answer', link, revision: 1, action: 'start', data: {} });
+    expect(refusal(parseReadLinkArgs, start)?.code).toBe('INVALID_ARGUMENTS');
+    expect(refusal(parseAnswerArgs, { link })?.code).toBe('INVALID_ARGUMENTS');
+  });
+
   it('answer-a-link’s four rules are the connector’s A4_RULES, word for word', () => {
     // The skill's "Four rules" section, its numbered lines as written, against the constant the
     // sess_answer description carries: the two cannot part again.
@@ -469,9 +540,8 @@ describe('the plugin skills', () => {
       'listings/openai-plugin/.codex-plugin/plugin.json',
     ])
       expect(JSON.parse(read(manifest)).version, manifest).toBe(version);
-    // Changed expectation (0.13.0 prep): the bundle's manifests take package.json's version, now
-    // 0.13.0, the connector whose validators these are (was 0.12.1).
-    expect(version).toBe('0.13.0');
+    // The 0.13.1 draft keeps all three manifests on the connector version checked here.
+    expect(version).toBe('0.13.1');
     const found = Object.keys(SIGNED).flatMap((name) =>
       examples(read(`${SKILLS_DIR}/${name}/SKILL.md`)).map((e) => ({ name, ...e })),
     );

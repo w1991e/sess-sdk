@@ -316,6 +316,16 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       const withInbox = scopes.includes(INBOX_SCOPE);
       expect(fields).toEqual([...RESPONSE_FIELDS, ...(withInbox ? INBOX_FIELDS : [])].sort());
       expect(response.description?.includes('list_inboxes')).toBe(withInbox);
+      // Check every combination, including agents without private starts and without inboxes.
+      if (scopes.includes(AGENTS_SCOPE)) {
+        for (const name of ['sess_read_agent', 'sess_agent']) {
+          const description = advertised.find((tool) => tool.name === name)!.description!;
+          expect(description.includes('sess_invoke'), name).toBe(scopes.includes(INVOKE_SCOPE));
+          expect(description.includes('sess_inbox'), name).toBe(name === 'sess_agent' && withInbox);
+          expect(description, name).not.toContain('\n\n\n');
+          expect(description, name).toContain('Never ask for an API key');
+        }
+      }
       for (const tool of hidden) {
         const result = await client.callTool({ name: tool, arguments: { not_an_argument: true } });
         expect(result.isError, tool).toBe(true);
@@ -429,8 +439,8 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
 // inboxes, checking names, marking read). Answering someone else's inbox address with
 // sess_read_link and sess_answer is an answer, not an inbox operation, and stays.
 describe('without sess:inboxes, nothing advertised names an inbox operation', () => {
-  // sess_agent's description keeps its signed contrast ("unlike an inbox, which collects requests to
-  // read later") and the plan's shared count of addresses: neither offers an inbox operation.
+  // sess_agent distinguishes a shared agent address from an inbox and explains the plan's
+  // shared count of addresses. Neither sentence offers an inbox operation.
   const INBOX_OPERATION =
     /sess_inbox|list_inboxes|check_names|mark_read|answers and inboxes|read an inbox|inbox's name|with inbox\b/i;
   const findings = (tools: readonly unknown[]): string[] => {

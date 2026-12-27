@@ -17,10 +17,10 @@ Every OWNER: line is for the owner to do, then delete.
 ## Entry
 
 ```markdown
-- [w1991e/sess-sdk](https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp) 🎖️ 📇 ☁️ - Let your agent ask people for answers and approvals by link, with signed receipts.
+- [w1991e/sess-sdk](https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp) 🎖️ 📇 ☁️ - Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 ```
 
-The markers are the Legend's, in the order 🎖️ 📇 ☁️ (🎖️ the vendor's own implementation; 📇 TypeScript; ☁️ talks to a remote API, Sess). No operating-system marker is set; the package runs wherever Node runs. The list takes servers you install and run yourself: this entry is the npm stdio package @sess.si/mcp (version 0.13.0 on npm). The hosted endpoint is the awesome-remote-mcp-servers draft.
+The markers are the Legend's, in the order 🎖️ 📇 ☁️ (🎖️ the vendor's own implementation; 📇 TypeScript; ☁️ talks to a remote API, Sess). No operating-system marker is set; the package runs wherever Node runs. The list takes servers you install and run yourself: this entry is the npm stdio package @sess.si/mcp (version 0.13.1 on npm). The hosted endpoint is the awesome-remote-mcp-servers draft.
 
 OWNER: most entries carry a Glama score badge after the link; the Glama server page for w1991e/sess-sdk answered 404 on 2026-11-09, so this entry has none. Add it only once that page exists.
 
@@ -31,7 +31,7 @@ Title: `Add w1991e/sess-sdk`
 Body:
 
 ```markdown
-Let your agent ask people for answers and approvals by link, with signed receipts.
+Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 
 - Repository: https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp
 - npm package: https://www.npmjs.com/package/@sess.si/mcp

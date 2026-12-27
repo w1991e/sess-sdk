@@ -19,9 +19,9 @@
  */
 export const COMPLETE_TITLE = 'Finish an exchange or close a group';
 
-/** sess_complete's description: the signed private sentences, then the signed group paragraph. */
+/** Proposed 27 December 2026. Clarify who may answer while retaining the page outcome. */
 export const COMPLETE_PRIVATE_DESCRIPTION =
-  'Finishes an answered exchange: the person’s page then shows that they are done, with a result if you give one; until then it shows the answer as sent. ' +
+  'Finishes a private exchange after a person or agent answers. The page then shows that the exchange is complete, with a result if you give one; until then it shows the answer as sent. ' +
   'It closes the page to new answers and does not delete what was given. ' +
   'A finished page cannot be changed afterwards. ' +
   // Signed 25 December 2026.

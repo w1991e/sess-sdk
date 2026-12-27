@@ -2603,7 +2603,7 @@ export class SessMcpAdapter {
       if (record.askId !== undefined)
         throw new AdapterError(
           'INVALID_STATE',
-          `This handle is an Ask: each person’s page completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.` +
+          `This handle is an Ask: each respondent’s exchange completes on its own, so there is nothing to ${operation}. Read their answers with sess_response. Nothing was sent.` +
             (operation === 'complete'
               ? ' To close the whole group early, for good, call sess_complete with this handle and close_group: true, and nothing else.'
               : ''),

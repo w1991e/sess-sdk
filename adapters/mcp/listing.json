@@ -6,29 +6,69 @@
   "registryName": "si.sess/sess",
   "copy": {
     "status": "approved",
-    "short": "Ask a person, get the answer",
-    "registry": "Let your agent ask people for answers and approvals by link, with signed receipts.",
-    "oneLiner": "Let your agent ask people for answers and approvals by link, with signed receipts.",
-    "long": "Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.\n\nAsk one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.\n\nAnyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.",
-    "keywords": ["human-in-the-loop", "forms", "approvals", "receipts", "mcp", "feedback", "surveys"],
+    "short": "Agents ask and answer by link",
+    "registry": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
+    "oneLiner": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
+    "long": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.\n\nAsk one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.\n\nAnyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.",
+    "keywords": [
+      "human-in-the-loop",
+      "forms",
+      "approvals",
+      "receipts",
+      "mcp",
+      "feedback",
+      "surveys",
+      "agents",
+      "answer",
+      "links"
+    ],
     "recoveryLine": "Open the link and answer. If your agent has stopped waiting, go back to the chat and say \"continue\".",
-    "inboxParagraph": "Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.",
-    "answerParagraph": "Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.",
-    "agentsParagraph": "With your permission, your agent can connect an agent you run yourself at your own HTTPS endpoint. While its site is verified, your agent can start it from your chat with typed input and read what those runs return. Your agent can also put an agent that needs no input at a public address, where anyone who has the address can start it.",
+    "inboxParagraph": "A Sess inbox collects answers from people or their agents at a permanent address, even while your agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your agent.",
+    "answerParagraph": "Your agent can read a private link, a group link or an inbox address you give it. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.",
+    "agentsParagraph": "With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the site is verified, you can start private runs with typed input and read the results. You can share a public address for an agent that needs no input. Anyone with that address can start it. If someone shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can start the run with your permission. Available tools depend on your connection.",
     "receiptsParagraph": "Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.",
     "proposed": {
       "note": "Words in the generated listings, or that the tools return, that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
-      "items": []
+      "items": [
+        "copy.long",
+        "copy.keywords",
+        "providers.cursorPlugin.keywords",
+        "providers.claudePlugin.keywords",
+        "providers.docker.tags",
+        "copy.inboxParagraph",
+        "copy.answerParagraph",
+        "copy.agentsParagraph",
+        "copy.tryIt",
+        "copy.defaultPrompts",
+        "copy.releaseNotes",
+        "providers.claudeConnector.descriptionAddition",
+        "providers.claudePlugin.description",
+        "listings/plugin/skills/ask-a-person/SKILL.md",
+        "listings/plugin/skills/ask-a-group/SKILL.md",
+        "listings/plugin/skills/keep-an-inbox/SKILL.md",
+        "listings/plugin/skills/answer-a-link/SKILL.md",
+        "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
+        "src/server.ts (introductory instructions and link handoff)",
+        "src/tools.ts (guidance for forms, questions, group replies and inboxes)",
+        "src/answer-words.ts (shared starts, reading and answering)",
+        "src/close-words.ts (finishing a private exchange)",
+        "src/operations.ts (group follow-up refusal)",
+        "src/agent-words.ts (private and shared starts by permission)"
+      ]
     },
     "runsLine": "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say.",
     "tryIt": [
       "Ask me on my phone what time works for a call tomorrow, using Sess.",
+      "Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything.",
       "Ask me through Sess to approve the title 'Q3 plan' before you write the summary.",
       "Use Sess to ask my team of eight which day works for the offsite. I'll ask you for the tally later.",
       "Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address."
     ],
-    "defaultPrompts": ["Ask me on my phone what time works for a call tomorrow, using Sess."],
-    "releaseNotes": "First release: ask a person through a Sess link and continue with their receipt-checked answer."
+    "defaultPrompts": [
+      "Ask me on my phone what time works for a call tomorrow, using Sess.",
+      "Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything."
+    ],
+    "releaseNotes": "Create questions for people or their agents, answer Sess links with permission and check signed receipts. Available tools depend on your connection."
   },
   "publisher": {
     "name": "Sess",
@@ -101,7 +141,7 @@
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
     "status": "unpublished",
-    "note": "@sess.si/mcp@0.13.0 (package.json's version) is prepared, not on npm: it is staged by the tag mcp-v0.13.0, on the published @sess.si/sdk 0.12.1. @sess.si/mcp 0.12.1 stays on latest until then: @sess.si/mcp@0.12.1 is on npm latest since 2026-12-21T18:23:54Z, from the tag mcp-v0.12.1 (release run 50866226157, whose readback verified the registry integrity, the latest dist-tag and provenance); it depends exactly on @sess.si/sdk 0.12.0. A registry read on 2026-12-21 read dist-tags latest 0.12.1, next 0.1.0-rc.4, and mcpName si.sess/sess. 0.12.0 (latest from 2026-12-20T20:21:25Z, release run 50674564775), 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. As read on 2026-12-22 from the Registry's public API, the MCP Registry entry si.sess/sess lists 0.11.1 as latest (published there on 2026-12-19), with no 0.12.1 entry (see providers.mcpRegistry.npmPackage.note); the entry takes 0.13.0 only when the owner submits server.json at that version, after the hosted server runs it and the listings are checked. Published is not host qualification.",
+    "note": "@sess.si/mcp@0.13.1 is prepared on @sess.si/sdk 0.12.1 and unpublished. npm latest is 0.13.0, published on 2026-12-27 at 19:28:08Z from mcp-v0.13.0 (release run 52159070687, registry readback and provenance verified). 0.12.1 (latest from 2026-12-21T18:23:54Z, release run 50866226157), 0.12.0 (latest from 2026-12-20T20:21:25Z, release run 50674564775), 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. As read on 2026-12-22 from the Registry's public API, the MCP Registry entry si.sess/sess lists 0.11.1 as latest (published there on 2026-12-19), with no 0.12.1 entry (see providers.mcpRegistry.npmPackage.note); the entry takes 0.13.1 only when the owner submits server.json at that version, after the hosted server runs it and the listings are checked. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {
@@ -183,10 +223,10 @@
       },
       "npmPackage": {
         "status": "listed",
-        "publishedVersion": "0.12.1",
+        "publishedVersion": "0.13.0",
         "publishedMcpName": "si.sess/sess",
-        "read": "2026-12-21",
-        "note": "Listed. As read on 2026-12-22 from the Registry's public API, the Registry lists si.sess/sess 0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Before it, the Registry's public API read back on 2026-12-13 at 15:06Z: si.sess/sess 0.9.0, status active, publishedAt 2026-12-09T21:24:18Z, isLatest true, packages [@sess.si/mcp 0.9.0]; 0.6.0 (2026-11-29T01:18:29Z), 0.3.0 (2026-11-10T23:09:20Z), 0.2.0 (2026-11-07T20:37:46Z), 0.1.1 (2026-11-06T02:49:36Z) and 0.1.0 (remote-only, 2026-11-05T00:33:45Z) stay active as prior versions, not latest. 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. publishedVersion and publishedMcpName are npm's readback on 2026-12-21: @sess.si/mcp@0.12.1, on latest since 2026-12-21T18:23:54Z, declares mcpName si.sess/sess."
+        "read": "2026-12-27",
+        "note": "Listed. As read on 2026-12-22 from the Registry's public API, the Registry lists si.sess/sess 0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Before it, the Registry's public API read back on 2026-12-13 at 15:06Z: si.sess/sess 0.9.0, status active, publishedAt 2026-12-09T21:24:18Z, isLatest true, packages [@sess.si/mcp 0.9.0]; 0.6.0 (2026-11-29T01:18:29Z), 0.3.0 (2026-11-10T23:09:20Z), 0.2.0 (2026-11-07T20:37:46Z), 0.1.1 (2026-11-06T02:49:36Z) and 0.1.0 (remote-only, 2026-11-05T00:33:45Z) stay active as prior versions, not latest. 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. publishedVersion and publishedMcpName are npm's readback on 2026-12-27. @sess.si/mcp@0.13.0, on latest since 2026-12-27T19:28:08Z, declares mcpName si.sess/sess."
       },
       "schema": {
         "id": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
@@ -215,45 +255,52 @@
       },
       "skills": {
         "published": {
-          "deployments": { "production": "https://sess.si", "preview": "https://preview.sess.si" },
+          "deployments": {
+            "production": "https://sess.si",
+            "preview": "https://preview.sess.si"
+          },
           "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess and answer-a-link-with-sess, and only production's bytes are copied (preview's ask-a-person-with-sess carries preview's origins). When another skill reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
         },
-        "note": "The bundle's skills, committed byte for byte, as signed: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_read_link and sess_answer, receives; connect-and-run-an-agent, for sess_read_agent, sess_agent, sess_read_run and sess_invoke, connects and starts the user's own agent. All five are signed but for the sentences copy.proposed.items names. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
+        "note": "The bundle's skills, pinned byte for byte: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_read_link and sess_answer, receives links and handles authorized starts at shared addresses; connect-and-run-an-agent, for sess_read_agent, sess_agent, sess_read_run and sess_invoke, connects and starts the user's own agent. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
           {
             "name": "ask-a-person",
             "path": "listings/plugin/skills/ask-a-person/SKILL.md",
-            "sha256": "d3b26abdfd7559f30cfc88d8e92d4ae80e65abc2711cb432b54df2f8583698b1",
+            "sha256": "3023aa21b25b8541ecfc55a32f2ff5d7f11276cf4840010dbda608814ce98607",
             "published": {
               "name": "ask-a-person-with-sess",
               "on": ["production", "preview"],
-              "copies": { "production": "skills/ask-a-person-with-sess/SKILL.md" }
+              "copies": {
+                "production": "skills/ask-a-person-with-sess/SKILL.md"
+              }
             }
           },
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "0e8eb602ffaa75716fc44aadd44e697b9a1716e9739216559a969ced5f9c9bc8"
+            "sha256": "8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65"
           },
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "304a861328bced17c8435bb3a2a74536c52e38ca004779aaa2bf5fec3c5275ec"
+            "sha256": "224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2"
           },
           {
             "name": "answer-a-link",
             "path": "listings/plugin/skills/answer-a-link/SKILL.md",
-            "sha256": "4dd695b284671a3743629f446dd89c34d11a35737e0a6e0f55bf2154a5961dda",
+            "sha256": "f1093de5a25e33f162d880a80236200985809473cf760c6bcb6c316aef64e5e2",
             "published": {
               "name": "answer-a-link-with-sess",
               "on": ["production", "preview"],
-              "copies": { "production": "skills/answer-a-link-with-sess/SKILL.md" }
+              "copies": {
+                "production": "skills/answer-a-link-with-sess/SKILL.md"
+              }
             }
           },
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "8e0a20929fe8f0eca6f34072c7caf86b237adf2b942ebf2cb84b2c54a1e0e60c"
+            "sha256": "1bc16b7505ae25e90eef173b4d0a7704ee2d4b73e0699802197cd66cd73749fb"
           }
         ]
       },
@@ -337,6 +384,9 @@
         "mcp",
         "feedback",
         "surveys",
+        "agents",
+        "answer",
+        "links",
         "ask"
       ],
       "bundleValue": "cursor-plugin",
@@ -351,7 +401,7 @@
       "mapping": 1,
       "output": "listings/plugin/.claude-plugin/plugin.json",
       "serverType": "http",
-      "description": "Ask one person or a group by link: approvals, sign-offs, forms, polls, surveys and RSVPs. Or keep an inbox that collects answers even while your agent is not running. Your agent gets typed answers checked against signed receipts. With your permission, your agent can also read and answer Sess links it receives.",
+      "description": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Ask for an approval, collect RSVPs or run a poll. Keep an inbox for replies even while your agent is offline. Check typed answers against signed receipts. Your agent can also inspect someone else’s shared Sess agent and start it with your permission. Available tools depend on your connection.",
       "keywords": [
         "human-in-the-loop",
         "approvals",
@@ -363,15 +413,18 @@
         "rsvp",
         "inbox",
         "receipts",
-        "mcp"
+        "mcp",
+        "agents",
+        "answer",
+        "links"
       ],
       "bundleValue": "claude-plugin",
-      "note": "Claude Code's plugin manifest for Anthropic's plugin directory, in the same bundle: displayName, its own signed description and keywords (above), this repository, the primary icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). OpenAI's .mcp.json names no type; Cursor's manifest keeps streamable-http. The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
+      "note": "Claude Code's plugin manifest for Anthropic's plugin directory, in the same bundle: displayName, its own description and keywords (above), this repository, the primary icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). OpenAI's .mcp.json names no type; Cursor's manifest keeps streamable-http. The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
     },
     "claudeConnector": {
       "mapping": 1,
       "output": "listings/claude-connector.json",
-      "descriptionAddition": "With your permission, your agent can also read and answer Sess links it receives.",
+      "descriptionAddition": "A Sess inbox collects replies even while your agent is offline. Your agent can inspect another agent’s shared Sess address without starting a run. With your permission, it can start the run and read any result the agent reports. Available tools depend on your connection.",
       "note": "Values for Anthropic's connector submission form; there is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact).",
       "source": "https://claude.com/docs/connectors/building/submission.md",
       "retrieved": "2026-10-23",
@@ -397,6 +450,9 @@
         "mcp",
         "feedback",
         "surveys",
+        "agents",
+        "answer",
+        "links",
         "remote"
       ],
       "oauth": {

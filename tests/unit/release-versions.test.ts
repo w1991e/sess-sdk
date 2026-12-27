@@ -1,6 +1,6 @@
 // The 0.12.0 release's versions (starting connected agents): the SDK 0.12.0 and @sess.si/mcp
 // 0.12.0, released on it (sess_agent and sess_invoke), followed by the patch 0.12.1 and now the
-// minor 0.13.0 on the SDK's patch 0.12.1; before them, the SDK 0.11.0 with
+// minor 0.13.0 and patch 0.13.1 on SDK 0.12.1; before them, the SDK 0.11.0 with
 // @sess.si/mcp 0.11.0 and its patch 0.11.1. @sess.si/create-agent (0.3.4) and the
 // openclaw adapter (0.5.0) are prepared beside mcp 0.13.0; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
@@ -206,11 +206,10 @@ describe('the 0.12.0 release versions', () => {
     expect(template).toBe(pin.version);
   });
 
-  // Changed expectation (the 0.12.1 registry transition): mcp 0.13.0, a minor, is released on the
-  // SDK 0.12.1 (its release entry's sessSdkVersion), which is the published pin; was 0.12.0.
-  it('@sess.si/mcp is 0.13.0, released on the SDK 0.12.1, and depends exactly on the published pin', () => {
+  // Changed expectation: the patch 0.13.1 keeps the published SDK pin and tool schema of 0.13.0.
+  it('@sess.si/mcp is 0.13.1, prepared on the SDK 0.12.1, and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
-    expect(mcp.version).toBe('0.13.0');
+    expect(mcp.version).toBe('0.13.1');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
     const server = json('adapters/mcp/server.json');
     expect([server.version, server.packages[0].version]).toEqual([mcp.version, mcp.version]);
@@ -219,7 +218,7 @@ describe('the 0.12.0 release versions', () => {
     const entry = [compatibility.release.prepared, compatibility.release.published].find(
       (e) => e?.version === mcp.version,
     );
-    // mcp 0.13.0 ships only on the SDK 0.12.1; its dependency is whatever the published pin is.
+    expect(entry.toolSchema).toBe('sess-mcp-tools/14');
     expect(entry.sessSdkVersion).toBe('0.12.1');
     expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(

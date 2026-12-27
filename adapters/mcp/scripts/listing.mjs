@@ -390,8 +390,8 @@ function cursorPluginJson({ listing, manifest }) {
 
 // Claude Code's plugin manifest (.claude-plugin/plugin.json) for Anthropic's plugin directory, in the
 // same bundle and the same flat layout as Cursor's. Only listing.json's words: the display name and
-// Claude's own signed description and keywords (providers.claudePlugin, for this manifest only:
-// every other file keeps the one-liner and the seven keywords, and checkOneSource holds both). It
+// Claude's own description and keywords (providers.claudePlugin, for this manifest only:
+// every other file keeps the one-liner and the shared keywords, and checkOneSource holds both). It
 // declares its own server inline: the remote URL with the type providers.claudePlugin.serverType
 // (http; Anthropic's pre-submission checklist asks a remote server for http, sse or ws), with the
 // connection marker's header. OpenAI's .mcp.json names no type and carries no header. skills/ is
@@ -631,7 +631,7 @@ function claudeConnector({ listing, tools }) {
       "Values for Anthropic's connector submission form, generated from listing.json. There is no published schema; listing.mjs checks the documented requirements. Generation is not submission.",
     name: listing.displayName,
     oneLiner: listing.copy.oneLiner,
-    // The shared long, then Claude's own signed sentence as its last paragraph
+    // The shared opening includes both link directions. Claude adds inbox and shared start guidance
     // (providers.claudeConnector.descriptionAddition), for this form only.
     description: [listing.copy.long, listing.providers.claudeConnector.descriptionAddition]
       .filter(Boolean)
@@ -1129,12 +1129,12 @@ export function checkPackets(listing, text) {
 }
 
 /**
- * One source for the signed one-liner and keywords. The README's
+ * One source for the one-liner and shared keywords. The README's
  * first line and every generated one-liner equal copy.oneLiner; package.json's description (the npm
  * package page) is the one-liner followed by the signed receipt-check sentences that also end the
  * sess_response description; the README carries copy.recoveryLine; and package.json's keywords and
  * every provider keyword list in the generated files contain each of copy.keywords. Claude's plugin
- * manifest alone takes its own signed description and keywords (providers.claudePlugin): it must
+ * manifest alone takes its own description and keywords (providers.claudePlugin): it must
  * carry exactly them, and no other file may carry that description or the keywords Claude's list
  * adds. README.md and package.json are written by hand, so this compares them; it generates nothing.
  * @returns {string[]} errors
@@ -1160,8 +1160,8 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   same(`${p.mcpRegistry.output} description`, json(p.mcpRegistry.output).description);
   same(`${OPENAI_MANIFEST} description`, json(OPENAI_MANIFEST).description);
   same(`${p.cursorPlugin.output} description`, json(p.cursorPlugin.output).description);
-  // Claude's manifest has its own signed description and keywords, for that manifest only: no other
-  // file carries the description or the keywords Claude's list adds to the seven.
+  // Claude's manifest has its own description and keywords, for that manifest only: no other
+  // file carries the description or the keywords Claude's list adds to the shared set.
   const claude = p.claudePlugin;
   const claudeManifest = json(claude.output);
   if (typeof claude.description !== 'string' || !claude.description)
@@ -1209,7 +1209,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   );
   for (const [where, list] of lists) {
     const missing = keywords.filter((k) => !(Array.isArray(list) && list.includes(k)));
-    if (missing.length) errors.push(`${where} is missing the signed keywords ${missing.join(', ')}`);
+    if (missing.length) errors.push(`${where} is missing the shared keywords ${missing.join(', ')}`);
     const borrowed = where.startsWith(claude.output)
       ? []
       : claudeOnly.filter((k) => Array.isArray(list) && list.includes(k));
@@ -1354,7 +1354,7 @@ function checkCodexFormat(plugin, mcp, { listing, manifest, packaged }) {
     if (value !== undefined && typeof value !== 'string')
       errors.push(`plugin.json ${field} must be a string`);
   // OpenAI's page gives keywords the number 25, read through a summary that does not say whether it
-  // counts the keywords or their characters. Both are held; the signed keywords meet both.
+  // counts the keywords or their characters. Both are held; the shared keywords meet both.
   if (
     !Array.isArray(plugin.keywords) ||
     plugin.keywords.length > 25 ||

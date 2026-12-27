@@ -382,6 +382,30 @@ describe('sess_answer words and wiring', () => {
       expect(ANSWER_DESCRIPTION).not.toContain(old);
   });
 
+  it('distinguishes reading a shared Start card from an authorized start and a possible follow-up', () => {
+    expect(words.READ_LINK_DESCRIPTION).toContain('reading the Start card never starts a run');
+    for (const description of [words.READ_LINK_DESCRIPTION, ANSWER_DESCRIPTION]) {
+      expect(description).toContain('server’s link.start');
+      expect(description).toContain('an agent’s Start card');
+      expect(description).toContain('your owner’s direct or standing instructions');
+      expect(description).toContain(words.QUOTED_AS_DATA);
+    }
+    expect(ANSWER_DESCRIPTION).toContain('An action named start alone is insufficient.');
+    for (const text of [words.CONNECTED_START_NOTE, ANSWER_DESCRIPTION]) {
+      expect(text).toContain('action "start" and data {}');
+      expect(text).toContain('link and revision you read on this connection');
+    }
+    for (const line of [
+      words.CONNECTED_START_NOTE,
+      words.startedSummary('pending'),
+      words.exchangeSummary('pending'),
+    ]) {
+      expect(line).toContain('sess_read_link');
+      expect(line).toContain('the run’s status, any question or result');
+      expect(line).not.toContain('first question');
+    }
+  });
+
   it('holds the signed words exactly, and lists every other word as unsigned', () => {
     // Signed 14 December 2026.
     expect(ANSWER_SCOPE).toBe('sess:answer');
@@ -454,12 +478,28 @@ describe('sess_answer words and wiring', () => {
     // signature, so they are unsigned until signed; nothing else is.
     // Changed expectation (signed 24 December 2026 as proposed): sess_read_link's words follow the
     // earlier signed ones, and nothing is unsigned.
-    // Changed expectation (proposed, 25 December 2026): every export with a sentence changed since its
-    // signature is unsigned until it is signed again, and listing.json names the file's changes.
+    // The prior proposals were signed 26–27 December. The shared-agent Start card, the two
+    // descriptions and the pending run guidance are new proposals.
     expect([...words.WORDS.unsigned]).toEqual([
-      'A4_RULES',
+      'CONNECTED_START_NOTE',
       'ANSWER_DESCRIPTION',
       'READ_LINK_DESCRIPTION',
+      'startedSummary',
+      'exchangeSummary',
+    ]);
+    const proposed: string[] = JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
+    ).copy.proposed.items;
+    expect(proposed.filter((item) => item.startsWith('src/answer-words.ts'))).toHaveLength(1);
+    expect([...words.WORDS.signed].slice(-17)).toEqual([
+      'PUBLIC_LINK_NOTE',
+      'AGENT_RESULT_LINE',
+      'UNSIGNED_FIELD_LINES',
+      'FINAL_RESULT_LINE',
+      'READ_LINK_TOOL_NAME',
+      'READ_LINK_TITLE',
+      'READ_LINK_FIELD_LINES',
+      'A4_RULES',
       'READ_LINK_MESSAGES',
       'acceptedSummary',
       'ANSWER_MESSAGES',
@@ -467,27 +507,8 @@ describe('sess_answer words and wiring', () => {
       'UNSIGNED_MESSAGES',
       'STORE_FULL_MESSAGES',
       'AGENT_RESULT_NOTES',
-      'startedSummary',
-      'exchangeSummary',
       'CONNECTED_MESSAGES',
       'fileTooLargeSummary',
-    ]);
-    const proposed: string[] = JSON.parse(
-      readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
-    ).copy.proposed.items;
-    // Changed expectation (signed 26 and 27 December 2026): this file's changed words are signed, so the
-    // list no longer names it (was named there). WORDS.unsigned above is part of the 0.13.0 package and
-    // keeps its marks until the package next changes.
-    expect(proposed.filter((item) => item.startsWith('src/answer-words.ts'))).toEqual([]);
-    expect([...words.WORDS.signed].slice(-8)).toEqual([
-      'PUBLIC_LINK_NOTE',
-      'AGENT_RESULT_LINE',
-      'UNSIGNED_FIELD_LINES',
-      'CONNECTED_START_NOTE',
-      'FINAL_RESULT_LINE',
-      'READ_LINK_TOOL_NAME',
-      'READ_LINK_TITLE',
-      'READ_LINK_FIELD_LINES',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.

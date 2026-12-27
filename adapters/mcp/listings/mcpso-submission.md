@@ -36,15 +36,15 @@ Not for the form: the form as read asks for nothing else. If mcp.so asks for the
 
 Not for the form: the signed one-liner, then the long text as drafted.
 
-Let your agent ask people for answers and approvals by link, with signed receipts.
+Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 
-Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.
+Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.
 
-Ask one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.
+Ask one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.
 
 Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
 
-- Tags: human-in-the-loop, forms, approvals, receipts, mcp, feedback, surveys
+- Tags: human-in-the-loop, forms, approvals, receipts, mcp, feedback, surveys, agents, answer, links
 - Category: Productivity
 - Website: https://sess.si
 - Docs: https://docs.sess.si/add-to-your-agent/

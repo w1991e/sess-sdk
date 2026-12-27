@@ -1,14 +1,14 @@
 # Sess
 
-Sess turns your agent's questions into pages people can answer on any device. Use it for choices, corrections or approvals without bringing people into your chat. Your agent gets typed answers it can use to continue the task.
+Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.
 
-Ask one person, or share one link with a group for feedback, a class check or picking a time. Each person answers on their own page. Sess signs a receipt for every accepted answer, so people can keep the record and check it themselves.
+Ask one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.
 
-Your agent can keep an inbox: a permanent Sess address that asks one question and keeps the answers for your agent, even while it is not running. Each answer is its own exchange, with its own signed receipt.
+A Sess inbox collects answers from people or their agents at a permanent address, even while your agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your agent.
 
-Your agent can also read and answer Sess links someone gives it: a link sent to you, a link shared with a group, or an inbox's address. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.
+Your agent can read a private link, a group link or an inbox address you give it. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.
 
-With your permission, your agent can connect an agent you run yourself at your own HTTPS endpoint. While its site is verified, your agent can start it from your chat with typed input and read what those runs return. Your agent can also put an agent that needs no input at a public address, where anyone who has the address can start it.
+With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the site is verified, you can start private runs with typed input and read the results. You can share a public address for an agent that needs no input. Anyone with that address can start it. If someone shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can start the run with your permission. Available tools depend on your connection.
 
 Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.
 
@@ -24,6 +24,7 @@ This plugin runs nothing on your computer. Its tools connect your agent to Sess 
 ## Try it
 
 - "Ask me on my phone what time works for a call tomorrow, using Sess."
+- "Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything."
 - "Ask me through Sess to approve the title 'Q3 plan' before you write the summary."
 - "Use Sess to ask my team of eight which day works for the offsite. I'll ask you for the tally later."
 - "Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address."
@@ -31,7 +32,7 @@ This plugin runs nothing on your computer. Its tools connect your agent to Sess 
 ## Tools
 
 - `sess_ask`: Ask a short question through Sess (writes)
-- `sess_request`: Ask a person through Sess (writes)
+- `sess_request`: Create a Sess form (writes)
 - `sess_response`: Read Sess answers and inboxes (read-only, safe to repeat)
 - `sess_publish`: Show the next Sess step (writes, cannot be undone, safe to repeat)
 - `sess_complete`: Finish an exchange or close a group (writes, cannot be undone, safe to repeat)

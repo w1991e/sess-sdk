@@ -7,16 +7,16 @@ version.
 
 ## This release
 
-- `@sess.si/mcp@0.13.0`, tool schema `sess-mcp-tools/14` (the question returned with a recovered
-  answer; reads as tools of their own; the receipt export and the receipt-record check as tools of
-  their own; sixteen tools), on `@sess.si/sdk@0.12.1`, is prepared and not yet published (`release.prepared` in
-  `compatibility.json`, dated 2026-12-25). It depends exactly on `@sess.si/sdk@0.12.1`, from the
-  registry, on `@modelcontextprotocol/node@2.1.2` and on `@modelcontextprotocol/server@2.4.0`.
-  Until it is published, npm `latest` is `0.12.1`.
-- `@sess.si/mcp@0.12.1`, tool schema `sess-mcp-tools/10` (unchanged), on `@sess.si/sdk@0.12.0`, is
-  on npm `latest` since 2026-12-21 (tag `mcp-v0.12.1`, release run 50866226157, read back from the
-  registry). It depends exactly on `@sess.si/sdk@0.12.0`, from the registry, on
-  `@modelcontextprotocol/node@2.1.2` and on `@modelcontextprotocol/server@2.4.0`. It replaced
+- `@sess.si/mcp@0.13.1` is a prepared patch. It retains the sixteen tools and
+  `sess-mcp-tools/14` schemas of 0.13.0. Both versions depend on `@sess.si/sdk@0.12.1`,
+  `@modelcontextprotocol/node@2.1.2` and `@modelcontextprotocol/server@2.4.0` from the registry.
+- `@sess.si/mcp@0.13.0` was published on npm `latest` on 2026-12-27 at 19:28:08 UTC
+  (tag `mcp-v0.13.0`, [release run 52159070687](https://github.com/w1991e/sess-sdk/actions/runs/52159070687)).
+  It returns the question with a recovered answer and gives reads, receipt export and receipt-record
+  checks their own tools.
+- The preceding release, `@sess.si/mcp@0.12.1` (tool schema `sess-mcp-tools/10`), shipped on
+  2026-12-21 (tag `mcp-v0.12.1`, release run 50866226157). It depends on `@sess.si/sdk@0.12.0`,
+  `@modelcontextprotocol/node@2.1.2` and `@modelcontextprotocol/server@2.4.0`. It replaced
   `0.12.0` (tool schema `sess-mcp-tools/10`, four new tools, eleven in all: `sess_agent`,
   `sess_invoke`, and the read-only `sess_verify` and `sess_receipts`; on `@sess.si/sdk@0.12.0`,
   `latest` since 2026-12-20T20:21:25Z; not deprecated), which replaced `0.11.1` (tool schema
@@ -40,14 +40,11 @@ version.
   0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Submitting
   `server.json` 0.12.1 waited on the hosted server running mcp 0.12.1; that is met, and the step,
   the owner's, has not been taken.
-- `compatibility.json` in this repository records 0.12.1's publication readback
-  (`release.published`, with 0.12.0, 0.11.1, 0.11.0, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.0,
-  0.4.0, 0.3.0, 0.2.0 and 0.1.1 in `release.earlier`). The copy packed in the 0.12.1 tarball is the
-  snapshot dated at the artifact's preparation (2026-12-21), which records 0.12.1 as prepared and
-  not yet published; it stays true of that moment. It now records 0.13.0 as prepared and not yet
-  published (`release.prepared`), as a snapshot dated at the artifact's preparation (2026-12-25).
-- The README names `@sess.si/mcp@0.13.0` in every install line; the line is bumped on each release.
-  Until 0.13.0 is published, that line does not install.
+- In [compatibility.json](compatibility.json), `release.prepared` records 0.13.1,
+  `release.published` records the registry readback for 0.13.0 and `release.earlier` includes 0.12.1.
+  The copy in each npm archive describes the package at the time it was packed, before publication.
+- The README's install lines name `@sess.si/mcp@0.13.1`. Until that patch is published,
+  install `@sess.si/mcp@0.13.0`.
 
 ## Node
 
@@ -74,8 +71,8 @@ from npm.
 | Cline          | not run: the README-alone install test has not been run (b)     |            |
 | Your own agent | not run as a named host                                         |            |
 
-No host has been run end to end on the hosted server since it began running 0.12.1. No host has been
-run end to end with all eleven of the package's tools.
+These historical runs do not establish end-to-end support for the sixteen tools in 0.13.0 or
+the prepared 0.13.1 patch.
 
 (a) One production run passed. The Sess site lists ChatGPT as run end to end; the OpenAI listing
 does not mark it qualified, and Codex has no run.
