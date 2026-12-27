@@ -80,6 +80,61 @@ export interface LinkSdk {
   ): Promise<{ ok: true; receipt_sha256: string } | { ok: false; reason: string }>;
 }
 
+/** One attempt of a request, as the SDK's `onRequestEvent` reports it. */
+type Attempt = { status?: number; code?: string };
+
+/**
+ * The limits (a 429 RATE_LIMITED's `reason`) that refuse an answer or a start. Any other reason, or
+ * none, stays unknown. `server_busy` above all: it is a database wait, not a limit, and can answer a
+ * copy of a request that was already accepted. `address_requests` and `global` are likewise decided
+ * without looking for that copy under a lock, and `grant_active` would mean its run exists.
+ * `client_daily` is left out because one of the two checks that give it can count a copy that is then
+ * accepted; it can join once Sess looks again under the lock, or gives the two different reasons.
+ */
+const REFUSING_LIMITS: ReadonlySet<string | undefined> = new Set([
+  // A public link's start: an inbox's address or an Ask's link.
+  'network',
+  'burst',
+  'daily',
+  'active',
+  'public_sessions',
+  // A connected agent's start.
+  'target_daily',
+  'target_concurrency',
+  'workspace_concurrency',
+  'global_concurrency',
+]);
+
+/**
+ * A send that failed, as sess_answer reads it. The SDK (0.12.1) reports every 429 RATE_LIMITED on a
+ * link's answer as an unknown outcome. It is a refusal, with its wait, only when Sess names one of
+ * REFUSING_LIMITS and every earlier attempt of this call was a 429 RATE_LIMITED too (the SDK gives
+ * the reason of the last one only): a lost attempt, a 5xx, or a 429 without Sess's code (a proxy's)
+ * stays unknown.
+ */
+function sendFailure(error: unknown, attempts: readonly Attempt[]): unknown {
+  if (
+    !(error instanceof sdk.SessError) ||
+    error.outcome !== 'unknown' ||
+    !REFUSING_LIMITS.has(error.reason) ||
+    // SDK 0.12.1 reports every attempt it counts; one that did not would hide an attempt from this.
+    error.attempts !== attempts.length ||
+    ![error, ...attempts].every((a) => a.status === 429 && a.code === 'RATE_LIMITED')
+  )
+    return error;
+  const { code, reason, status, requestId, operation, retryAfterMs } = error;
+  return new sdk.SessError('api', 'Sess refused this request for now. It accepted nothing.', {
+    code,
+    reason,
+    status,
+    requestId,
+    operation,
+    attempts: attempts.length,
+    outcome: 'rejected',
+    retryAfterMs,
+  });
+}
+
 const questionDigest = (interaction: unknown) =>
   `sha256:${createHash('sha256').update(canonicalJson(interaction), 'utf8').digest('hex')}`;
 
@@ -129,16 +184,21 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
       return view;
     },
     async send(link, request, secret, signal) {
-      const { data } = await api.answerLink(
-        link,
-        {
-          surface_revision: request.revision,
-          action_id: request.action_id,
-          data: request.data,
-          grant: api.linkGrant(secret),
-        },
-        base(signal),
-      );
+      const attempts: Attempt[] = [];
+      const { data } = await api
+        .answerLink(
+          link,
+          {
+            surface_revision: request.revision,
+            action_id: request.action_id,
+            data: request.data,
+            grant: api.linkGrant(secret),
+          },
+          { ...base(signal), onRequestEvent: (event: Attempt) => void attempts.push(event) },
+        )
+        .catch((error: unknown) => {
+          throw sendFailure(error, attempts);
+        });
       return {
         revision: data.surface_revision,
         ...(typeof data.link === 'string' ? { link: data.link } : {}),
