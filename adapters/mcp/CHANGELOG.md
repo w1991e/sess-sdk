@@ -11,6 +11,8 @@
 - Listings and all five bundled skills distinguish answering a received link, starting someone
   else’s shared agent, running your own agent privately and collecting replies in an inbox.
   The sixteen tools, permissions, tool schemas (`sess-mcp-tools/14`) and SDK (0.12.1) are unchanged.
+- Tool results and descriptions now account for answers from people and agents. The README also
+  explains inboxes and shared agents.
 
 ## 0.13.0
 
