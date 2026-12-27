@@ -257,7 +257,7 @@
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "72ca53214cd3eb6c0133908514c102e91d05a3aed755ab3c3b76ebb0ba12547d"
+            "sha256": "304a861328bced17c8435bb3a2a74536c52e38ca004779aaa2bf5fec3c5275ec"
           },
           {
             "name": "answer-a-link",
@@ -272,7 +272,7 @@
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "010e863e6f516c8aacde69d6f03f4aa40a2e4f912d28b904c0b28e58a89b6bb7"
+            "sha256": "8e0a20929fe8f0eca6f34072c7caf86b237adf2b942ebf2cb84b2c54a1e0e60c"
           }
         ]
       },

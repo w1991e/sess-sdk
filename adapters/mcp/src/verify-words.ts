@@ -191,7 +191,7 @@ export const VERIFY_MESSAGES = {
   badBase64: 'content_base64 is not valid base64. Nothing was sent.',
   tooLarge: verifyTooLarge(VERIFY_MAX_BYTES),
   oneAnswerOnly:
-    'expected.event_id, revision and action_id check one answer: use them with a decision bundle or a receipt record. Nothing was sent.',
+    'expected.event_id, revision and action_id check one answer: they go with a decision bundle, and this file is not one. Nothing was sent.',
   notConfigured:
     'This server cannot check receipts: its receipt issuer is not an https origin. Nothing was sent.',
   notAvailable: 'This server cannot check receipts with the @sess.si/sdk it has. Nothing was sent.',

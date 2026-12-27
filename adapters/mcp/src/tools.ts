@@ -329,7 +329,7 @@ const helpSchema = shown(L.help, TEXT_DOCS.fieldDescription, 0);
 const handle = {
   type: 'string',
   pattern: '^sh_[A-Za-z0-9_-]{22}$',
-  description: 'Opaque handle from sess_request.',
+  description: 'Opaque handle from sess_request or sess_ask.',
 };
 const revision = { type: 'integer', minimum: 1, maximum: LIMITS.maxRevision };
 const eventId = {

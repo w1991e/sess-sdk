@@ -22,7 +22,7 @@ An agent's address can do one of two things. A shared agent's address starts the
 
 1. `sess_read_run` with `action: "list"` shows whether each agent is `ready` and what it is `missing`. If this connection's origin is missing, the agent's `grant` does not name it yet.
 2. Call `sess_invoke` with `action: "allow_start"` and the `agent`.
-3. Before the first call of each run, choose a new `start_id` (16 to 64 letters, digits, `-` or `_`) and keep it where you will find it again. Then call `sess_invoke` with `action: "start"`, the `agent`, the `start_id` and the `input`, valid against the agent's input schema.
+3. Each run takes a new `start_id` (16 to 64 letters, digits, `-` or `_`), chosen before its first call: it is what reads the run afterwards, and with the same `input` it is what makes a repeated start on this connection return the same run. Then call `sess_invoke` with `action: "start"`, the `agent`, the `start_id` and the `input`, valid against the agent's input schema.
 4. If the start times out or Sess does not confirm it, call `start` again on this connection with the same `start_id` and the same `input`. You get the same run, never a second one. Never choose a new `start_id` to recover: a new `start_id` is a new run. If your owner has reconnected or reauthorized Sess since the first call, or the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: `allow_start` and another start could be a second run.
 5. Read the run with `sess_read_run`, `action: "run"` and its `start_id`. Reading starts and cancels nothing. Stop one that has not finished with `sess_invoke` and `action: "cancel"`.
 
