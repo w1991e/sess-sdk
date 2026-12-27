@@ -1345,8 +1345,9 @@ export class LinkAnswering {
         const refusal = refusalOf(error);
         // Settled: a later round gets a fresh secret and request, so this one's secret and data are
         // dropped (never stored again); its requestDigest still tells a repeat from another answer.
-        // A stale save: another call took this decision over, and may have had it accepted. This
-        // send's refusal says nothing of that one.
+        // A stale save: another call took this decision over and may have had it accepted, which this
+        // send's refusal says nothing of; or the record is gone (purged, or its inbox or Ask is).
+        // The two are not told apart, so a true 404 there reads as unknown: safe, but less exact.
         if (!(await this.#update(intent, { state: 'refused', refusal, ...settling(intent) }, true))) {
           this.#o.diagnostics('answer_unknown', { stage: 'send' });
           throw unknownOf(intent);

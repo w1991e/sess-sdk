@@ -87,8 +87,9 @@ type Attempt = { status?: number; code?: string };
  * The limits (a 429 RATE_LIMITED's `reason`) that refuse an answer or a start. Any other reason, or
  * none, stays unknown. `server_busy` above all: it is a database wait, not a limit, and can answer a
  * copy of a request that was already accepted. `address_requests` and `global` are likewise decided
- * without looking for that copy under a lock, and `grant_active` would mean its run exists. The
- * limits below are decided after that look, but for one of the two checks that give `client_daily`.
+ * without looking for that copy under a lock, and `grant_active` would mean its run exists.
+ * `client_daily` is left out because one of the two checks that give it can count a copy that is then
+ * accepted; it can join once Sess looks again under the lock, or gives the two different reasons.
  */
 const REFUSING_LIMITS: ReadonlySet<string | undefined> = new Set([
   // A public link's start: an inbox's address or an Ask's link.
@@ -98,7 +99,6 @@ const REFUSING_LIMITS: ReadonlySet<string | undefined> = new Set([
   'active',
   'public_sessions',
   // A connected agent's start.
-  'client_daily',
   'target_daily',
   'target_concurrency',
   'workspace_concurrency',
@@ -117,6 +117,7 @@ function sendFailure(error: unknown, attempts: readonly Attempt[]): unknown {
     !(error instanceof sdk.SessError) ||
     error.outcome !== 'unknown' ||
     !REFUSING_LIMITS.has(error.reason) ||
+    // SDK 0.12.1 reports every attempt it counts; one that did not would hide an attempt from this.
     error.attempts !== attempts.length ||
     ![error, ...attempts].every((a) => a.status === 429 && a.code === 'RATE_LIMITED')
   )
