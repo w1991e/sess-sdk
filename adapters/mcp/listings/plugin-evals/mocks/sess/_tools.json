@@ -445,7 +445,7 @@
           "handle": {
             "type": "string",
             "pattern": "^sh_[A-Za-z0-9_-]{22}$",
-            "description": "Opaque handle from sess_request."
+            "description": "Opaque handle from sess_request or sess_ask."
           },
           "revision": {
             "type": "integer",
@@ -951,7 +951,7 @@
           "handle": {
             "type": "string",
             "pattern": "^sh_[A-Za-z0-9_-]{22}$",
-            "description": "Opaque handle from sess_request."
+            "description": "Opaque handle from sess_request or sess_ask."
           },
           "expected_revision": {
             "type": "integer",

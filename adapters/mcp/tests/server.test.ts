@@ -713,6 +713,8 @@ describe('MCP server', () => {
         "sess_response's check_names says whether it is free; create refuses a taken name.",
         'Check it first with check_names.',
       ],
+      // And sess_response's and sess_publish's handle line, which now names sess_ask too.
+      ['Opaque handle from sess_request or sess_ask.', 'Opaque handle from sess_request.'],
     ];
     const listedNow = JSON.stringify(TOOL_CATALOG.map((e) => e.tool));
     for (const [line, pinned] of LINES_AS_PINNED) {

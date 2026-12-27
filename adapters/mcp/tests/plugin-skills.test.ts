@@ -99,7 +99,9 @@ const SIGNED = {
   // step to take first; an exact address may come from any authorized source (was bf18a6e943a0e6f8…).
   // Changed again (proposed): never guessing is said of an existing inbox only, so a name for a new one
   // can be proposed (was 38b6d7719097a6e3…).
-  'keep-an-inbox': '72ca53214cd3eb6c0133908514c102e91d05a3aed755ab3c3b76ebb0ba12547d',
+  // Changed expectation (signed wording, 27 December 2026): its last rule no longer shortens what people
+  // must approve; that goes unchanged in `details` (was 72ca53214cd3eb6c…).
+  'keep-an-inbox': '304a861328bced17c8435bb3a2a74536c52e38ca004779aaa2bf5fec3c5275ec',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -137,7 +139,9 @@ const SIGNED = {
   // could be a second run; sharing is no way around a refused private start (was 7490ef18c13580e8…).
   // Changed again (proposed): that line says why, that sharing makes the agent public (was
   // 37c3d2679515ff23…).
-  'connect-and-run-an-agent': '010e863e6f516c8aacde69d6f03f4aa40a2e4f912d28b904c0b28e58a89b6bb7',
+  // Changed expectation (signed wording, 27 December 2026): running's step 3 says what a start_id is
+  // for, in place of an order to keep it (was 010e863e6f516c8a…).
+  'connect-and-run-an-agent': '8e0a20929fe8f0eca6f34072c7caf86b237adf2b942ebf2cb84b2c54a1e0e60c',
 } as const;
 /**
  * The pinned skills whose words are not signed yet: each is named in copy.proposed.items.
