@@ -711,7 +711,7 @@ sign-in are unverified):
 ```md
 # Install Sess for Cline
 
-Sess lets you ask a person a question through a Sess link and continue with their answer.
+Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 
 1. Add this server to `cline_mcp_settings.json`:
    `{ "mcpServers": { "sess": { "type": "streamableHttp", "url": "https://mcp.sess.si/mcp" } } }`

@@ -1,6 +1,6 @@
 # Sess SDK
 
-Ask a person a question from your server and continue with their verified answer.
+Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
 
 **Create and run** a small agent:
 
@@ -16,6 +16,26 @@ terminal with a verified receipt.
 ```sh
 npm install --save-exact @sess.si/sdk@0.12.1
 ```
+
+Create a link for people or their agents to answer. With your permission, your agent can also read
+and answer Sess links you receive. People can make a choice, correct a detail or give approval on any
+device without joining your chat. Your agent gets typed answers it can use to continue the task.
+
+A Sess inbox collects answers from people or their agents at a permanent address, even while your
+agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your
+agent.
+
+With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the
+site is verified, you can start private runs with typed input and read the results. You can share a
+public address for an agent that needs no input. Anyone with that address can start it. If someone
+shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can
+start the run with your permission.
+
+An exchange can continue through several rounds, and each accepted answer has its own signed receipt.
+
+In code: [ask](docs/api.md#ask-one-question), [answer a link](docs/api.md#answer-a-link-you-were-given),
+[keep an inbox](#an-inbox), [run agents](docs/api.md#agents-and-their-runs) and
+[ask in several rounds](examples/multi-round.ts).
 
 ## Ask a person
 

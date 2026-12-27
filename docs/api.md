@@ -567,7 +567,6 @@ request envelope limit is checked before sending; normalized Surface/schema limi
 
 ## Intentionally absent
 
-No cancellation/deletion API, general Session listing/pagination, human-form submit wrapper,
-account login client, trial-management client, front-door invocation, appearance fields, renderer,
-or framework adapter is exported. Claimed trial Sessions remain read-only under owner credentials;
+No Session cancellation/deletion API, general Session listing/pagination, account login client,
+trial-management client, appearance fields, renderer, or framework adapter is exported. Claimed trial Sessions remain read-only under owner credentials;
 the runtime's 403 is returned without a workaround.

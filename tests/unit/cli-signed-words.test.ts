@@ -159,9 +159,12 @@ describe('sess verify prints exactly the signed rows', () => {
 
   // Changed expectation (0.9.0): R21-I2, signed 2026-11-30 19:42Z item 3, follows CD-08 in the
   // description with the next release (was CD-08 alone after the first sentence).
-  it('the package description is CD-08 placed as (a), then R21-I2, four sentences (item 4)', () => {
+  // Changed expectation (0.12.2): it opens with the shared line approved 2026-12-27, which says that
+  // an agent answers as well as asks (was "Ask a person from your server and continue with their
+  // verified answer."). The sentences after it are unchanged.
+  it('the package description is the shared line, then CD-08, then R21-I2', () => {
     expect(JSON.parse(read('package.json')).description).toBe(
-      'Ask a person from your server and continue with their verified answer. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`. Sess API client with receipt and webhook verification.',
+      'Your agent can ask and answer by link with your permission. Accepted answers get signed receipts. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`. Sess API client with receipt and webhook verification.',
     );
   });
 });
