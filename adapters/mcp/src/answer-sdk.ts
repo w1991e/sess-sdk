@@ -123,7 +123,7 @@ function sendFailure(error: unknown, attempts: readonly Attempt[]): unknown {
   )
     return error;
   const { code, reason, status, requestId, operation, retryAfterMs } = error;
-  return new sdk.SessError('api', 'Sess refused this request for now. It accepted nothing.', {
+  return new sdk.SessError('api', 'Sess refused this request at a limit.', {
     code,
     reason,
     status,

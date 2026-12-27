@@ -157,6 +157,8 @@ async function connection(door: Door, lockLost = false) {
       expect(intents).toHaveLength(1);
       return intents[0]!;
     },
+    /** Removes it, as a purge does. */
+    remove: () => backend.intents.clear(),
   };
 }
 
@@ -388,6 +390,26 @@ describe('a real 429 on an answer or a start', () => {
       expect(posts).toHaveLength(2);
     },
   );
+
+  it('a call whose record was removed while it was sent reports unknown at a limit, never a refusal', async () => {
+    for (const [door, reason] of [
+      ['inbox', 'network'],
+      ['agent', 'target_daily'],
+    ] as const) {
+      const c = await connection(door);
+      await c.read();
+      posts = [];
+      replies = [
+        (response) => {
+          expect(c.stored().sendBegun).toBe(true);
+          c.remove();
+          limited(86_399, reason)(response);
+        },
+      ];
+      expect((await c.answer()).error).toMatchObject(unknown(door));
+      expect(posts).toHaveLength(1);
+    }
+  });
 
   it.each([
     ['a proxy’s page', () => refuse(429, undefined, 86_399)],
