@@ -80,6 +80,36 @@ export interface LinkSdk {
   ): Promise<{ ok: true; receipt_sha256: string } | { ok: false; reason: string }>;
 }
 
+/** One attempt of a request, as the SDK's `onRequestEvent` reports it. */
+type Attempt = { status?: number; code?: string };
+
+/**
+ * A send that failed, as sess_answer reads it. Sess decides its own rate limit (429 RATE_LIMITED)
+ * before it accepts an answer or admits a start, but the SDK (0.12.1) reports one on a link's answer
+ * as an unknown outcome. It is a refusal, with its wait, only when every attempt of this call was
+ * answered so: an attempt that was lost, or a 429 without Sess's code (a proxy's), stays unknown.
+ */
+function sendFailure(error: unknown, attempts: readonly Attempt[]): unknown {
+  if (
+    !(error instanceof sdk.SessError) ||
+    error.outcome !== 'unknown' ||
+    error.attempts !== attempts.length ||
+    ![error, ...attempts].every((a) => a.status === 429 && a.code === 'RATE_LIMITED')
+  )
+    return error;
+  const { code, reason, status, requestId, operation, retryAfterMs } = error;
+  return new sdk.SessError('api', 'Sess refused this request for now. It accepted nothing.', {
+    code,
+    reason,
+    status,
+    requestId,
+    operation,
+    attempts: attempts.length,
+    outcome: 'rejected',
+    retryAfterMs,
+  });
+}
+
 const questionDigest = (interaction: unknown) =>
   `sha256:${createHash('sha256').update(canonicalJson(interaction), 'utf8').digest('hex')}`;
 
@@ -129,16 +159,21 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
       return view;
     },
     async send(link, request, secret, signal) {
-      const { data } = await api.answerLink(
-        link,
-        {
-          surface_revision: request.revision,
-          action_id: request.action_id,
-          data: request.data,
-          grant: api.linkGrant(secret),
-        },
-        base(signal),
-      );
+      const attempts: Attempt[] = [];
+      const { data } = await api
+        .answerLink(
+          link,
+          {
+            surface_revision: request.revision,
+            action_id: request.action_id,
+            data: request.data,
+            grant: api.linkGrant(secret),
+          },
+          { ...base(signal), onRequestEvent: (event: Attempt) => void attempts.push(event) },
+        )
+        .catch((error: unknown) => {
+          throw sendFailure(error, attempts);
+        });
       return {
         revision: data.surface_revision,
         ...(typeof data.link === 'string' ? { link: data.link } : {}),
