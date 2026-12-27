@@ -69,6 +69,8 @@ import {
 import { LOCAL_VERIFY_BOUNDS, recordMaxChars, type VerifyBounds } from './verify.js';
 import {
   ANSWER_SESSION_ID,
+  exportReceiptsDescription,
+  receiptsDescription,
   EXPORT_RECEIPTS_DESCRIPTION,
   EXPORT_RECEIPTS_FIELD_LINES as EF,
   EXPORT_RECEIPTS_TITLE,
@@ -2588,23 +2590,32 @@ export function advertisedTools(
     options.checkingRecords === true
       ? tool
       : { ...tool, description: tool.description.replace(`${VERIFY_RECORD_POINTER} `, '') };
+  // Select the description for this connection before copying. The shared catalog is immutable.
+  const forConnection = (tool: CatalogEntry['tool']) => {
+    switch (tool.name) {
+      case VERIFY_TOOL_NAME:
+        return verify(options.verifyBounds ? verifyTool(options.verifyBounds) : VERIFY_TOOL);
+      case VERIFY_RECORD_TOOL_NAME:
+        return options.verifyBounds ? verifyRecordTool(options.verifyBounds) : tool;
+      case 'sess_response':
+        return options.inboxes === false ? responseToolWithoutInboxes() : tool;
+      case AGENT_TOOL_NAME:
+        return {
+          ...tool,
+          description: agentDescription(options.invoking === true, options.inboxes !== false),
+        };
+      case READ_AGENT_TOOL_NAME:
+        return { ...tool, description: readAgentDescription(options.invoking === true) };
+      case RECEIPTS_TOOL_NAME:
+        return options.verifying === true ? tool : { ...tool, description: receiptsDescription(false) };
+      case EXPORT_RECEIPTS_TOOL_NAME:
+        return options.verifying === true ? tool : { ...tool, description: exportReceiptsDescription(false) };
+      default:
+        return tool;
+    }
+  };
   return listedTools(options).map((tool) =>
-    structuredClone(
-      tool.name === VERIFY_TOOL_NAME
-        ? verify(options.verifyBounds ? verifyTool(options.verifyBounds) : VERIFY_TOOL)
-        : tool.name === VERIFY_RECORD_TOOL_NAME && options.verifyBounds
-          ? verifyRecordTool(options.verifyBounds)
-          : tool.name === 'sess_response' && options.inboxes === false
-            ? responseToolWithoutInboxes()
-            : tool.name === AGENT_TOOL_NAME
-              ? {
-                  ...tool,
-                  description: agentDescription(options.invoking === true, options.inboxes !== false),
-                }
-              : tool.name === READ_AGENT_TOOL_NAME
-                ? { ...tool, description: readAgentDescription(options.invoking === true) }
-                : tool,
-    ),
+    structuredClone(forConnection(tool)),
   ) as readonly CatalogEntry['tool'][];
 }
 

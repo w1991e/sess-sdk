@@ -425,7 +425,7 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The founder signed the remaining 0.13.1 wording on 27 December 2026 at 20:51 UTC.
+    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC.
     // Exercise both kinds of blocker below with synthetic changes only.
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);

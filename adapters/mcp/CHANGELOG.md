@@ -7,6 +7,7 @@
   link immediately. Read answers with `sess_response`.
 - The link tools distinguish reading a shared agent’s address from starting it. A run can finish
   without asking a question. Agent management tools mention `sess_invoke` only when it is available.
+- If receipt verification is unavailable, the receipt tools explain how to check files elsewhere.
 - Listings and all five bundled skills distinguish answering a received link, starting someone
   else’s shared agent, running your own agent privately and collecting replies in an inbox.
   The sixteen tools, permissions, tool schemas (`sess-mcp-tools/14`) and SDK (0.12.1) are unchanged.

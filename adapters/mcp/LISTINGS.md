@@ -12,10 +12,12 @@ any word not yet signed is named in `copy.proposed.items`, each an owner blocker
 
 ## Copy in force
 
-On 27 December 2026 the founder approved the short label, shared one-liner and `sess_request`
-title for 0.13.1. At 20:51 UTC the founder approved all 24 remaining entries exactly as written,
-including provider copy, keywords, prompts, all five pinned skills and the connector's instructions,
-tool descriptions and messages. `copy.proposed.items` is empty. This approval covers wording only.
+The 0.13.1 short label, shared one-liner and `sess_request` title were approved on 27 December 2026.
+All 24 remaining entries were approved as written at 20:51 UTC, including provider copy, keywords,
+prompts, all five pinned skills and the connector's instructions, tool descriptions and messages.
+Three additional receipt sentences were approved that day for connections without verification.
+The full catalog retains its signed receipt text. `copy.proposed.items` is empty.
+This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries

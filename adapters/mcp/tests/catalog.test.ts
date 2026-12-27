@@ -284,6 +284,31 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
     [INVOKE_SCOPE, ['sess_read_run', 'sess_invoke']],
     [RECEIPTS_SCOPE, RECEIPT_TOOLS],
   ];
+  it('names only available tools in descriptions across all 128 grant and verification combinations', () => {
+    for (let mask = 0; mask < 128; mask++) {
+      const scopes = [SCOPE, ...OPTIONAL.filter((_, bit) => mask & (1 << bit)).map(([scope]) => scope)];
+      const verifying = Boolean(mask & 32);
+      const checkingRecords = Boolean(mask & 64);
+      const tools = hostedTools(scopes, { receipts: true, verifying, checkingRecords });
+      const names = new Set(tools.map((tool) => tool.name));
+      for (const tool of tools) {
+        const description = tool.description;
+        const references = description.match(/\bsess_[a-z_]+\b/g) ?? [];
+        for (const name of references) expect(names, tool.name + ' at ' + mask).toContain(name);
+        expect(description.length).toBeLessThanOrEqual(4096);
+        if (tool.name === 'sess_receipts') {
+          expect(description.includes('Whether a PDF covers every round is a separate check.')).toBe(
+            !verifying,
+          );
+          expect(description.includes('This connection cannot verify a bundle or PDF.')).toBe(!verifying);
+          expect(description).toContain('https://sess.si/verify');
+          expect(description).toContain('npx @sess.si/sdk verify');
+        }
+        if (tool.name === 'sess_export_receipts')
+          expect(description.includes('An export cannot be verified as a receipt.')).toBe(!verifying);
+      }
+    }
+  });
   const RESPONSE_FIELDS = ['handle', 'revision', 'wait_ms', 'cursor', 'recent'];
   const INBOX_FIELDS = ['inbox', 'list_inboxes', 'view', 'check_names'];
   const DENIED_INBOX_CALLS: Record<string, unknown>[] = [
