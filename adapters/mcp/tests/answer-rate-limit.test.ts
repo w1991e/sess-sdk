@@ -2,6 +2,7 @@
 // transport, and a local HTTP server as Sess. Nothing on the way is faked, because the package's fake
 // links throw a refusal ready made, which the SDK does not do for a link's 429.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import * as sdk from '@sess.si/sdk';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ANSWER_MESSAGES, ANSWER_SCOPE, CONNECTED_MESSAGES } from '../src/answer-words.js';
 import { sdkLinkOperations } from '../src/answer-sdk.js';
@@ -166,13 +167,18 @@ const unknown = (door: Door) => ({
 });
 
 describe('a real 429 on an answer or a start', () => {
-  it.each(Object.keys(DOORS) as Door[])(
+  // Each door's own limit, as Sess sends it. A private link has none.
+  it.each([
+    ['ask', 60, 'burst'],
+    ['inbox', 86_399, 'network'],
+    ['agent', 86_399, 'target_daily'],
+  ] as [Door, number, string][])(
     'Sess’s RATE_LIMITED at the %s door is a refusal with its wait, stored as one; after a new read it is accepted',
-    async (door) => {
+    async (door, seconds, reason) => {
       const c = await connection(door);
       await c.read();
-      replies = [limited(86_399)];
-      expect((await c.answer()).error).toMatchObject(pause(86_399));
+      replies = [limited(seconds, reason)];
+      expect((await c.answer()).error).toMatchObject(pause(seconds));
       expect(posts).toHaveLength(1);
       expect(c.stored()).toMatchObject({ state: 'refused', refusal: 'RATE_LIMITED' });
       expect(c.stored()).not.toHaveProperty('secret');
@@ -196,10 +202,7 @@ describe('a real 429 on an answer or a start', () => {
   it.each([
     ['inbox', ['network', 'burst', 'daily', 'active', 'public_sessions']],
     ['ask', ['network', 'burst']],
-    [
-      'agent',
-      ['client_daily', 'target_daily', 'target_concurrency', 'workspace_concurrency', 'global_concurrency'],
-    ],
+    ['agent', ['target_daily', 'target_concurrency', 'workspace_concurrency', 'global_concurrency']],
   ] as [Door, string[]][])('every limit of the %s door that refuses is a refusal', async (door, reasons) => {
     for (const reason of reasons) {
       const c = await connection(door);
@@ -210,18 +213,23 @@ describe('a real 429 on an answer or a start', () => {
     }
   });
 
-  it.each(['server_busy', 'address_requests', 'global', 'grant_active', 'a_later_reason', null])(
-    'a 429 RATE_LIMITED whose reason is %s stays unknown',
-    async (reason) => {
-      for (const door of ['private', 'inbox', 'agent'] as const) {
-        const c = await connection(door);
-        await c.read();
-        replies = [limited(60, reason)];
-        expect((await c.answer()).error).toMatchObject(unknown(door));
-        expect(c.stored().state).toBe('unknown');
-      }
-    },
-  );
+  it.each([
+    'server_busy',
+    'address_requests',
+    'client_daily',
+    'global',
+    'grant_active',
+    'a_later_reason',
+    null,
+  ])('a 429 RATE_LIMITED whose reason is %s stays unknown', async (reason) => {
+    for (const door of ['private', 'inbox', 'agent'] as const) {
+      const c = await connection(door);
+      await c.read();
+      replies = [limited(60, reason)];
+      expect((await c.answer()).error).toMatchObject(unknown(door));
+      expect(c.stored().state).toBe('unknown');
+    }
+  });
 
   it('server_busy on every attempt stays unknown, and the identical call settles it', async () => {
     const c = await connection('inbox');
@@ -271,6 +279,7 @@ describe('a real 429 on an answer or a start', () => {
     ['a 503, then a 429', [failed, limited(86_399)]],
     ['a 429, then 503s', [limited(), failed, failed]],
   ])('%s: unknown, and so is the identical call’s resend at a 429', async (_name, answers) => {
+    // At the private door a limit's reason is hypothetical: it shows the attempts decide, not the door.
     for (const door of ['inbox', 'private'] as const) {
       const c = await connection(door);
       await c.read();
@@ -290,7 +299,8 @@ describe('a real 429 on an answer or a start', () => {
 
   it.each([
     ['429', limited(86_399)],
-    ['409', refuse(409, { code: 'SESSION_REVISION_CONFLICT', message: 'x' })],
+    // The address was paused when this copy arrived, and open again when the other one did.
+    ['404', refuse(404, { code: 'NOT_FOUND', message: 'x' })],
   ])(
     'a call that lost its lock to one that was accepted reports unknown at its own %s, never a refusal',
     async (_status, refusal) => {
@@ -337,14 +347,27 @@ describe('a real 429 on an answer or a start', () => {
 });
 
 describe('a real 429 with the local store', () => {
-  async function local() {
+  type Event = { status?: number };
+  type AnswerLink = (link: string, answer: unknown, options: Record<string, any>) => Promise<unknown>;
+  const { answerLink } = sdk as unknown as { answerLink: AnswerLink };
+  /** The installed SDK, its request events passing through `report`. */
+  const observed = (report: (event: Event, pass: (event: Event) => void) => void) => ({
+    ...sdk,
+    answerLink: ((link, answer, options) =>
+      answerLink(link, answer, {
+        ...options,
+        onRequestEvent: (event: Event) => report(event, options.onRequestEvent),
+      })) as AnswerLink,
+  });
+
+  async function local(ns: unknown = sdk) {
     const dir = tempDir();
     closers.push(async () => dir.cleanup());
     const binding = { profile: 'default', origin, credentialGeneration: `cg1_${'x'.repeat(22)}` };
     const store = await ProfileAnswerStore.open(dir.path, 'default', binding);
     const engine = new LinkAnswering({
       store,
-      links: sdkLinkOperations({ allowInsecureLocalhost: true } as AdapterConfig)!,
+      links: sdkLinkOperations({ allowInsecureLocalhost: true } as AdapterConfig, ns)!,
       apiOrigin: origin,
       allowInsecureLocalhost: true,
       diagnostics: () => {},
@@ -367,18 +390,35 @@ describe('a real 429 with the local store', () => {
   });
 
   it('a call cancelled while the SDK waits out a 429 stays unknown', async () => {
-    const c = await local();
     const cancel = new AbortController();
-    replies = [
-      (response) => {
-        response.on('finish', () => setTimeout(() => cancel.abort(), 200));
-        limited(10)(response);
-      },
-    ];
+    const seen: unknown[] = [];
+    // The SDK reports the 429 once it has read it, and starts its wait before any timer can run.
+    const c = await local(
+      observed((event, pass) => {
+        pass(event);
+        seen.push(event.status);
+        setTimeout(() => {
+          seen.push('cancelled');
+          cancel.abort();
+        }, 50);
+      }),
+    );
+    replies = [limited(10)];
     const began = performance.now();
     expect(await c.answer(cancel.signal)).toMatchObject(unknown('inbox'));
-    expect(performance.now() - began).toBeLessThan(5_000);
+    expect(performance.now() - began).toBeLessThan(5_000); // the wait was cut short, not served
+    expect(seen).toEqual([429, 'cancelled']);
     expect(posts).toHaveLength(1);
+    expect((await c.stored())?.state).toBe('unknown');
+  });
+
+  it('an attempt the SDK counts but does not report leaves the outcome unknown', async () => {
+    let reported = 0;
+    // The installed SDK reports every attempt: here the lost first one is withheld.
+    const c = await local(observed((event, pass) => void (reported++ > 0 && pass(event))));
+    replies = [lost, limited(86_399)];
+    expect(await c.answer()).toMatchObject(unknown('inbox'));
+    expect(reported).toBe(2);
     expect((await c.stored())?.state).toBe('unknown');
   });
 });
