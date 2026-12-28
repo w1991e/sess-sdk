@@ -210,7 +210,7 @@ describe('copy-from-sess', () => {
   });
 
   it('takes a checkout only when its origin is Sess, by https or ssh', () => {
-    const message = 'its origin is not the repository contract/contract-lock.json names';
+    const message = 'its origin is not the repository named in contract/contract-lock.json';
     for (const url of [
       'https://github.com/owner/runtime',
       'git@github.com:owner/runtime.git',

@@ -65,7 +65,7 @@ export function sessAt(checkout, commit) {
   // The URL is not repeated: it can hold a credential.
   if (!isSess(origin))
     throw new Error(
-      `${checkout} is not a checkout of Sess: its origin is not the repository contract/contract-lock.json names.`,
+      `${checkout} is not a checkout of Sess: its origin is not the repository named in contract/contract-lock.json.`,
     );
   const named = commit === 'origin/master' ? MASTER : commit;
   const sha = git('rev-parse', '--verify', '--end-of-options', `${named}^{commit}`).toString().trim();

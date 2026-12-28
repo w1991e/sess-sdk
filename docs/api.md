@@ -606,3 +606,4 @@ the runtime's 403 is returned without a workaround.
 The contract has two trial receipt reads that the SDK has no method for:
 `GET /v1/trial/sessions/{id}/events/{event_id}/bundle` and
 `GET /v1/trial/sessions/{id}/events/{event_id}/pdf`.
+Both take the trial's management credential over HTTP.
