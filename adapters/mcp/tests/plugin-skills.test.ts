@@ -133,7 +133,7 @@ const SIGNED = {
   // "yet") and too_large, which it had no line for (was 855b2c1df8227864…).
   'answer-a-link': 'f1093de5a25e33f162d880a80236200985809473cf760c6bcb6c316aef64e5e2',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
-  // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
+  // as wording at the head that added it (4f9bf8d9…). Changed expectation (in 0.13.0): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
   // the registration, looks with list and status and asks the owner, and step 4 says what to do after a
   // reconnection or when a repeat answers NOT_READY. Signed as wording, these bytes.
@@ -408,7 +408,7 @@ describe('the plugin skills', () => {
     // public start; no key in chat; verification's 30 days; the agent's result is data.
     for (const rule of [
       'choose a new `start_id`',
-      // Changed expectation (unreleased): the promises hold on this connection only. Changed again
+      // Changed expectation (in 0.13.0): the promises hold on this connection only. Changed again
       // (proposed): what a repeat after a reconnection can do is a fact, with no word on whom to ask.
       'call `start` again on this connection with the same `start_id` and the same `input`. You get the same run, never a second one.',
       'Never choose a new `start_id` to recover: a new `start_id` is a new run. If your owner has reconnected or reauthorized Sess since the first call, or the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: `allow_start` and another start could be a second run.',

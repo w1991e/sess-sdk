@@ -1,4 +1,4 @@
-// The Session ID beside the event ID (sess-mcp-tools/14, unreleased). Every receipt-checked answer a
+// The Session ID beside the event ID (sess-mcp-tools/14, first shipped in 0.13.0). Every receipt-checked answer a
 // result returns names its receipt with both: one person's answer (sess_response, sess_complete),
 // each group respondent's and each inbox answer. With the two, a connection that may read receipts
 // takes that one decision's bundle from sess_receipts, with no list. Neither is authority: without the

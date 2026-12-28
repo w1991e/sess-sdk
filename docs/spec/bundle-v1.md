@@ -1,8 +1,8 @@
 # Sess decision bundle, version 1 (bundle-v1)
 
-**Status:** published format. A bundle is a deliberate disclosure of one accepted decision that anyone can verify: the [receipt-v1](receipt-v1.md), the accepted record, and the issuer's public keys. This document is self-contained so that it can be copied verbatim into public distributions.
+**Status:** published format. A bundle is a deliberate disclosure of one accepted decision that anyone can verify: the [receipt-v1](receipt-v1.md), the accepted record, and the public key the receipt names, when the issuer's published key set holds it. This document is self-contained so that it can be copied verbatim into public distributions.
 
-Exporting a bundle is a choice made by someone entitled to the record (with Sess hosted, the owner of the Session, through its owner credential). Whoever receives the bundle can read everything in it. Share it only with whom you mean to show the decision.
+Exporting a bundle is a choice made by someone entitled to the record (with Sess hosted, the owner of the Session, through its owner credential). Whoever receives the bundle can read everything in it.
 
 ## 1. What a bundle contains, and what it never contains
 
@@ -10,7 +10,7 @@ A bundle contains **only**:
 
 - the receipt-v1 compact JWS, exactly as issued;
 - the accepted record: the complete normalized Surface document of the accepted revision and the complete validated input, as the receipt's hashes were computed over them;
-- the issuer's public verification keys.
+- the public key the receipt's `kid` names, from the issuer's published key set; none when that set does not hold it at the export (a compromised key has left it).
 
 It never contains a private key, an owner credential, a management credential or a human link (the link is a capability), and it contains no data other than the above.
 
@@ -37,7 +37,7 @@ A JSON object with exactly these members. Unknown, missing or mistyped members m
 | `content.input` | JSON object: the input whose RFC 8785 SHA-256 is the receipt's `input_hash` |
 | `keys.keys` | at most 16 public Ed25519 JWKs with members `kty`, `crv`, `x`, `kid` and optionally `alg` (`EdDSA`) and `use` (`sig`); no other member, no duplicate `kid` |
 
-The keys are disclosed for convenience (for example, to show which key signed). A verifier **never trusts them**: it verifies with keys it trusts itself (receipt-v1 §4).
+The keys are disclosed for convenience (for example, to show which key signed). A verifier **never trusts them**: it verifies with keys it trusts itself (receipt-v1 §4). Bundles exported earlier may carry the issuer's other published keys too, inside the same bound; they verify as before.
 
 ## 3. Expected context
 
