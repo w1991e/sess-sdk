@@ -266,7 +266,7 @@
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2",
+            "sha256": "32c091473e27378ba1b0e64b3c54a50b6a0574291f806043f6b23ee8d2229e98",
             "published": {
               "name": "keep-an-inbox-with-sess",
               "on": [],
