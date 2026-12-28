@@ -429,13 +429,15 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. Changed expectation:
-    // the connector form's own description, for the edit of the published listing, awaits its
-    // signature, and is the only wording that does. Its signature empties the list again.
-    expect(inputs().listing.copy.proposed.items).toEqual(['providers.claudeConnector.description']);
-    expect(blockers.filter((b) => b.includes('PROPOSED'))).toEqual([
-      'all: PROPOSED words await sign-off: providers.claudeConnector.description',
-    ]);
+    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC, and the connector
+    // form's own description on 28 December 2026.
+    // Exercise both kinds of blocker below with synthetic changes only.
+    expect(inputs().listing.copy.proposed.items).toEqual([]);
+    expect(text).not.toMatch(/PROPOSED/);
+    // The connector's words are approved; entering them waits on production.
+    expect(blockers).toContain(
+      "Claude connector: listings/claude-connector.json: OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.",
+    );
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
@@ -2149,8 +2151,10 @@ describe('listing.json artifacts', () => {
     const claude = JSON.parse(generate(inputs()).get('listings/claude-connector.json')!);
     expect(claude).toMatchObject({
       name: 'Sess',
-      // Changed expectation: the published listing's three (was the two shared ones).
-      categories: ['Communication', 'Productivity', 'Developer Tools'],
+      // Changed expectation: the published listing's three, in the portal's own labels and order (was
+      // the two shared ones). The portal says "Development tools"; the shared list, which other
+      // hosts' files use, keeps "Developer Tools".
+      categories: ['Productivity', 'Development tools', 'Communication'],
       documentationUrl: 'https://docs.sess.si/add-to-your-agent/',
       privacyPolicyUrl: 'https://sess.si/privacy/',
       supportContact: 'ask@sess.si',
@@ -2221,11 +2225,41 @@ describe('listing.json artifacts', () => {
     expect(check(i, older).errors).toContain(
       'claude-connector.json categories must be providers.claudeConnector.categories, whole',
     );
-    const missing = inputs();
-    missing.listing.providers.claudeConnector.categories = ['Communication', 'Productivity'];
-    expect(check(missing).errors).toContain(
-      'claude-connector.json categories must keep the shared category Developer Tools',
-    );
+    // Changed expectation: the categories to keep are the published listing's, as the portal labels
+    // them, not the shared list's. The shared "Developer Tools" is not a label the portal shows, so
+    // comparing with it would ask the owner to type something else; and the published three include
+    // Communication, which the shared list never held. Dropping any one, in the source, fails.
+    const live = ['Productivity', 'Development tools', 'Communication'];
+    expect(i.listing.providers.claudeConnector.liveListing.categories).toEqual(live);
+    for (const dropped of live) {
+      const missing = inputs();
+      missing.listing.providers.claudeConnector.categories = live.filter((c) => c !== dropped);
+      expect(check(missing).errors).toEqual([
+        `claude-connector.json categories must keep the published listing's category ${dropped}`,
+      ]);
+    }
+    const unrecorded = inputs();
+    delete unrecorded.listing.providers.claudeConnector.liveListing;
+    expect(check(unrecorded).errors).toEqual([
+      'providers.claudeConnector.liveListing must record the published categories',
+    ]);
+    const noIcon = edit(generate(i), path, (c) => {
+      delete c.iconUrl;
+    });
+    expect(check(i, noIcon).errors).toEqual([
+      'claude-connector.json icon must be the 512x512 PNG, with its served URL',
+    ]);
+    // The owner's hold stays in the file until the source drops it, and is never an error by itself.
+    const unheld = edit(generate(i), path, (c) => {
+      delete c.owner;
+    });
+    expect(check(i, unheld).errors).toEqual([
+      'claude-connector.json owner must be providers.claudeConnector.ownerHold, an OWNER: line',
+    ]);
+    const lifted = inputs();
+    delete lifted.listing.providers.claudeConnector.ownerHold;
+    expect(check(lifted).errors).toEqual([]);
+    expect(check(lifted).blockers.join('\n')).not.toMatch(/Claude connector:/);
     const elsewhere = generate(i);
     elsewhere.set(
       'listings/mcpso-submission.md',

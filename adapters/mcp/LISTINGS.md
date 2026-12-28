@@ -88,10 +88,14 @@ manifest carries anything but its own description and keywords, or if any other 
 description or the keywords Claude's list adds.
 
 Claude's connector form has a description and categories of its own
-(`providers.claudeConnector.description` and `.categories`: Communication, Productivity and Developer
-Tools). `check:listing` fails if the form's file differs from them, if another file carries that
-description, if a shared category is missing, or if the description gives a tool count or a
-capability the tool catalog does not have. The description is **proposed, not signed**:
+(`providers.claudeConnector.description` and `.categories`: Productivity, Development tools and
+Communication, the portal's own labels; the shared list keeps "Developer Tools"). `check:listing`
+fails if the form's file differs from them, if another file carries that description, if a category
+of the published listing (`providers.claudeConnector.liveListing`) is missing, or if the description
+gives a tool count or a capability the tool catalog does not have. The description was approved as
+written on 28 December 2026, "They can answer on any device without joining your chat." included.
+The approval is of the words; entering them waits (see
+[Claude](#claude-connector-directory-review)):
 
 > Create a link for people or their agents to answer. With your permission, your agent can also
 > read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a
@@ -351,6 +355,11 @@ returned 200 with `image/png`, 11,995 bytes, with the SHA-256 above, and again a
 carries it; `check:listing` refuses a URL that is not HTTPS or not `icon-400.png`. It is in no host
 icon list. The same day a GET of each `24eb73d4a4d9` URL above still returned the SHA-256s above.
 
+The published Claude connector shows no icon of its own yet. The address proposed for its icon field
+is the 512 above, `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png` (`iconUrl` in
+`listings/claude-connector.json`). A read-only GET of it on 2026-12-28 at 07:19Z returned 200 with
+`image/png`, 16,181 bytes, 512x512 in its IHDR, with the SHA-256 above.
+
 The vendored schema in `listings/schemas/` is byte-identical to its source and pinned by SHA-256
 in `listing.json`; the check refuses a modified copy. Retrieved 2026-10-15 and rechecked on
 2026-10-23 (still the version the registry pages name, same SHA-256):
@@ -408,6 +417,8 @@ copy here, and lists in its skills index and both catalogs.
   it opens (see [Cline](#cline)). It needs Cline and a model, and the owner runs it; it has not been
   run;
 - for mcp.so: signing in and submitting (see [mcp.so](#mcpso));
+- for the Claude connector's listing edit: its `OWNER:` line (see
+  [Claude](#claude-connector-directory-review));
 - every fork, pull request, issue and form is opened by the owner from their own account; nothing
   is posted automatically;
 - a demo recording URL (OpenAI), and a reviewer test account entered in each portal, never in the
@@ -559,11 +570,11 @@ tool has a title and read-only/destructive hints. The five positive test cases p
 as a custom connector at the hosted endpoint, on 2026-11-04. The form is at claude.ai/directory/manage (Submit new,
 MCP connector), filled in with the values in `listings/claude-connector.json`: name, one-liner, description,
 categories, documentation and privacy policy URLs, support contact `ask@sess.si`, and the icon
-`listings/plugin/assets/icon-512.png` (its `icon` field; `iconUrl` is the same file as served). A
-published listing is changed by an edit of the same listing, from the same values: the file also
-gives each tool's title, description, permission, hints and parameters, as a hosted connection with
-every permission lists them. Add the permanent slug (the owner's
-choice), a test account with every step, the data-handling answers and the acknowledgements in the
+`listings/plugin/assets/icon-512.png` (its `icon` field). The edit form's icon field takes a square
+HTTPS image address instead: `iconUrl`, the same file as served. A published listing is changed by
+an edit of the same listing, from the same values: the file also gives each tool's title,
+description, permission, hints and parameters, as a hosted connection with every permission lists
+them. Add the permanent slug (the owner's choice), a test account with every step, the data-handling answers and the acknowledgements in the
 portal.
 
 The packet's status is `qualified` from two production rounds on claude.ai as a custom connector:
@@ -573,8 +584,34 @@ review, and was approved and published in Claude's connector directory on 2026-1
 Community label. The docs' claude.ai card records a round from the directory on production on
 2026-11-11. The plugin directory is a separate submission and has not been made.
 
-The published listing shows six tools (their metadata is dated 18 December 2026). The edit that
-brings it to the hosted server's sixteen is prepared here and has not been submitted.
+The published listing as read in the owner portal on 28 December 2026, before this update
+(`providers.claudeConnector.liveListing`):
+
+| Field          | Published                                                                             |
+| -------------- | ------------------------------------------------------------------------------------- |
+| Name           | Sess                                                                                  |
+| One-liner      | Ask people or AI agents by link. Get structured answers and signed receipts.          |
+| Categories     | Productivity, Development tools, Communication                                        |
+| Icon address   | blank; the portal then shows the server's favicon                                     |
+| Author         | Sess Labs Inc.                                                                        |
+| Company        | Sess Labs Inc.                                                                        |
+| Documentation  | `https://docs.sess.si/add-to-your-agent/`                                             |
+| Privacy policy | `https://sess.si/privacy/`                                                            |
+| Support        | `ask@sess.si`                                                                         |
+| Server         | `https://mcp.sess.si/mcp`                                                             |
+| Tools          | six, `sess_inbox` among them; the portal last read their metadata on 18 December 2026 |
+| Pending edit   | none                                                                                  |
+
+A notice of the 19 December description edit was sent that day and acknowledged. This update needs a
+separate notice, and nothing here sends it.
+
+The edit that brings the listing to the hosted server's sixteen tools is prepared here and has not
+been submitted. Its one `OWNER:` line (`providers.claudeConnector.ownerHold`, the file's `owner`):
+
+> OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.
+
+The description's paragraph on another agent's shared address is not yet true on production. Once it
+is, remove `ownerHold` and run `npm run listing`.
 
 ### Claude (plugin directory)
 

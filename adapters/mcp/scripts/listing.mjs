@@ -673,6 +673,8 @@ function claudeConnector(inputs) {
   return defined({
     about:
       "Values for Anthropic's connector submission form, generated from listing.json. There is no published schema; listing.mjs checks the documented requirements. Generation is not submission.",
+    // What must be true before the owner enters these values; never a field of the form.
+    owner: provider.ownerHold,
     name: listing.displayName,
     oneLiner: listing.copy.oneLiner,
     // This form's own words and categories: no other host's file carries them (checkOneSource).
@@ -1905,12 +1907,18 @@ export function validate(inputs, files, schemaTexts) {
     new Set(categories).size !== categories.length
   )
     errors.push('claude-connector.json categories must be 1-5 distinct names');
-  // This form's categories are its own list, which keeps every shared one.
+  // This form's categories are its own list, in the portal's own labels (the shared list's differ), and
+  // it keeps every category the published listing shows.
+  const { liveListing, ownerHold } = listing.providers.claudeConnector;
   if (JSON.stringify(categories) !== JSON.stringify(listing.providers.claudeConnector.categories))
     errors.push('claude-connector.json categories must be providers.claudeConnector.categories, whole');
-  for (const shared of listing.categories)
-    if (!categories?.includes?.(shared))
-      errors.push(`claude-connector.json categories must keep the shared category ${shared}`);
+  if (!Array.isArray(liveListing?.categories) || liveListing.categories.length === 0)
+    errors.push('providers.claudeConnector.liveListing must record the published categories');
+  for (const live of liveListing?.categories ?? [])
+    if (!categories?.includes?.(live))
+      errors.push(`claude-connector.json categories must keep the published listing's category ${live}`);
+  if (claude.owner !== ownerHold || (ownerHold !== undefined && !/^OWNER: \S/.test(ownerHold)))
+    errors.push('claude-connector.json owner must be providers.claudeConnector.ownerHold, an OWNER: line');
   for (const field of ['documentationUrl', 'privacyPolicyUrl'])
     if (!httpsUrl(claude[field])) errors.push(`claude-connector.json ${field} must be an HTTPS URL`);
   if (
@@ -2027,6 +2035,7 @@ export function validate(inputs, files, schemaTexts) {
   blockers.push(
     `mcp.so: ${listing.providers.mcpso.output} has OWNER: lines to resolve, including signing in and submitting`,
   );
+  if (ownerHold !== undefined) blockers.push(`Claude connector: ${connectorPath}: ${ownerHold}`);
   if (ap.openai.demoRecordingUrl === null) blockers.push('OpenAI: no demo recording URL');
   blockers.push(`OpenAI: test cases are ${ap.openai.testCasesStatus}`);
   blockers.push(`OpenAI: ${ap.openai.qualificationNote}`);
