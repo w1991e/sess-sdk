@@ -25,11 +25,5 @@
   ],
   "icon": "./.claude-plugin/icon.png",
   "privacyPolicyUrl": "https://sess.si/privacy/",
-  "mcpServers": {
-    "sess": {
-      "type": "http",
-      "url": "https://mcp.sess.si/mcp",
-      "headers": { "Sess-Bundle": "claude-plugin" }
-    }
-  }
+  "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }
 }

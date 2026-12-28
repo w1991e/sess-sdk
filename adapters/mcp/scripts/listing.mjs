@@ -44,8 +44,6 @@ const OPENAI_SERVERS = `${OPENAI_DIR}/.mcp.json`;
 const CLAUDE_ICON_SOURCE = 'listings/claude-plugin-85.png';
 const CLAUDE_ICON = `${PLUGIN_DIR}/.claude-plugin/icon.png`;
 const PRINT_WIDTH = 110;
-/** The store bundles whose manifests carry the connection marker, each with its own value. */
-const MARKED_BUNDLES = ['claudePlugin', 'cursorPlugin'];
 
 // Words that must not appear in any listing, and claims
 // that overstate what a receipt or the product does. Matched case-insensitively on word starts.
@@ -396,13 +394,23 @@ function formatFlatJson(value) {
 
 /**
  * The connection marker on a bundle's hosted server entry: one
- * constant header, remote.bundleHeader.name in every store's bundle, with that bundle's own value
+ * constant header, remote.bundleHeader.name, with that bundle's own value
  * (providers.<bundle>.bundleValue). It only labels the connection for the metrics count; it is never
- * a credential, and the URL stays the canonical remote address, with no query.
+ * a credential, and the URL stays the canonical remote address, with no query. Only Cursor's bundle
+ * declares it: the Claude app refuses a custom header name it has not approved.
  */
 const bundleHeaders = (listing, provider) => ({
   [listing.remote.bundleHeader.name]: listing.providers[provider].bundleValue,
 });
+
+/**
+ * A bundle's copy.runsLine: whole for a bundle that declares a marker value, and without
+ * copy.markerSentences (and the one space after them) for a bundle that sends no header.
+ */
+const bundleRunsLine = ({ copy, providers }, provider) =>
+  providers[provider].bundleValue === undefined
+    ? copy.runsLine?.replace(`${copy.markerSentences} `, '')
+    : copy.runsLine;
 
 function cursorPluginJson({ listing, manifest }) {
   const cursor = listing.providers.cursorPlugin;
@@ -434,9 +442,9 @@ function cursorPluginJson({ listing, manifest }) {
 // Claude's own signed description and keywords (providers.claudePlugin, for this manifest only:
 // every other file keeps the one-liner and the shared keywords, and checkOneSource holds both). It
 // declares its own server inline: the remote URL with the type providers.claudePlugin.serverType
-// (http; Anthropic's pre-submission checklist asks a remote server for http, sse or ws), with the
-// connection marker's header. OpenAI's .mcp.json names no type and carries no header. skills/ is
-// found by convention and needs no key.
+// (http; Anthropic's pre-submission checklist asks a remote server for http, sse or ws), and no
+// header: the Claude app refuses a custom header name it has not approved. OpenAI's .mcp.json names
+// no type and carries no header. skills/ is found by convention and needs no key.
 function claudePluginJson({ listing, manifest }) {
   return {
     name: listing.name,
@@ -454,7 +462,6 @@ function claudePluginJson({ listing, manifest }) {
       [listing.name]: {
         type: listing.providers.claudePlugin.serverType,
         url: listing.remote.url,
-        headers: bundleHeaders(listing, 'claudePlugin'),
       },
     },
   };
@@ -524,7 +531,7 @@ const bundleParagraphs = (copy) => {
   return [...long.slice(0, 2), ...BUNDLE_PARAGRAPHS.map(([, field]) => copy[field]), ...long.slice(2)];
 };
 
-function pluginReadme({ listing, tools }) {
+function pluginReadme({ listing, tools }, provider) {
   const docs = url(listing.urls.docs);
   const support = url(listing.urls.support);
   return [
@@ -532,7 +539,7 @@ function pluginReadme({ listing, tools }) {
     '',
     // The opening paragraphs, then what the plugin runs as its own paragraph just before Connect.
     ...bundleParagraphs(listing.copy).flatMap((p) => [p, '']),
-    listing.copy.runsLine,
+    bundleRunsLine(listing, provider),
     '',
     '## Connect',
     '',
@@ -1019,8 +1026,8 @@ export function generate(inputs) {
     [listing.providers.cursorPlugin.output, formatFlatJson(cursorPluginJson(inputs))],
     [listing.providers.claudePlugin.output, formatFlatJson(claudePluginJson(inputs))],
     [OPENAI_SERVERS, formatJson(codexMcpJson(inputs))],
-    [`${PLUGIN_DIR}/README.md`, pluginReadme(inputs)],
-    [`${CURSOR_DIR}/README.md`, pluginReadme(inputs)],
+    [`${PLUGIN_DIR}/README.md`, pluginReadme(inputs, 'claudePlugin')],
+    [`${CURSOR_DIR}/README.md`, pluginReadme(inputs, 'cursorPlugin')],
     [listing.providers.cursorInstall.output, formatJson(cursorInstall(inputs))],
     [listing.providers.claudeConnector.output, formatJson(claudeConnector(inputs))],
     [listing.providers.cline.output, clineIssue(inputs)],
@@ -1607,34 +1614,25 @@ export function validate(inputs, files, schemaTexts) {
     !cursorManifest.repository.startsWith('https://github.com/')
   )
     errors.push('Cursor plugin.json repository must be an HTTPS GitHub URL');
-  // The connection marker: one header name for every store's
-  // bundle, from remote.bundleHeader.name; a value per bundle, each its own; on the bundle's own
-  // hosted server entry, whose URL is the remote URL unchanged (no query). Nothing else rides in a
-  // header: a manifest is public, and a credential never goes in one.
+  // The connection marker: one header name, from remote.bundleHeader.name, with the bundle's own
+  // value, on the bundle's own hosted server entry, whose URL is the remote URL unchanged (no
+  // query). Only Cursor's bundle declares it. Nothing else rides in a header: a manifest is public,
+  // and a credential never goes in one.
   const marker = listing.remote.bundleHeader?.name;
   if (typeof marker !== 'string' || !/^Sess-[A-Za-z][A-Za-z0-9-]*$/.test(marker))
     errors.push('remote.bundleHeader.name must be one HTTP header name beginning Sess-');
-  const bundleValues = MARKED_BUNDLES.map((p) => listing.providers[p]?.bundleValue);
-  if (bundleValues.some((v) => typeof v !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(v)))
-    errors.push('every bundle’s bundleValue must be 1-40 lower-case letters, digits and hyphens');
-  if (new Set(bundleValues).size !== bundleValues.length)
-    errors.push('each bundle’s bundleValue must be its own (a value per bundle)');
-  const markedServer = (who, manifestJson, provider) => {
-    const entries =
-      manifestJson.mcpServers && typeof manifestJson.mcpServers === 'object'
-        ? Object.values(manifestJson.mcpServers)
-        : [];
-    const headers = entries.length === 1 ? entries[0]?.headers : undefined;
-    if (
-      !headers ||
-      typeof headers !== 'object' ||
-      JSON.stringify(Object.entries(headers)) !==
-        JSON.stringify([[marker, listing.providers[provider]?.bundleValue]])
-    )
-      errors.push(
-        `${who} plugin.json server must carry exactly one header, ${marker}: ${listing.providers[provider]?.bundleValue} (the connection marker)`,
-      );
-  };
+  const bundleValue = cursorPlugin.bundleValue;
+  if (typeof bundleValue !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(bundleValue))
+    errors.push('providers.cursorPlugin.bundleValue must be 1-40 lower-case letters, digits and hyphens');
+  // The label's sentences are one passage of the signed line, so that leaving them out changes no other byte.
+  const { runsLine, markerSentences } = listing.copy;
+  if (
+    typeof markerSentences !== 'string' ||
+    !markerSentences ||
+    typeof runsLine !== 'string' ||
+    runsLine.split(` ${markerSentences} `).length !== 2
+  )
+    errors.push('copy.markerSentences must be in copy.runsLine word for word, once, between two sentences');
   // Cursor's own server, inline, so that its marker is its own: .mcp.json is OpenAI's.
   const cursorServers =
     cursorManifest.mcpServers && typeof cursorManifest.mcpServers === 'object'
@@ -1652,7 +1650,15 @@ export function validate(inputs, files, schemaTexts) {
     errors.push(
       'Cursor plugin.json mcpServers must declare exactly one streamable-http server, the listing remote URL',
     );
-  markedServer('Cursor', cursorManifest, 'cursorPlugin');
+  const cursorHeaders = cursorServers.length === 1 ? cursorServer?.headers : undefined;
+  if (
+    !cursorHeaders ||
+    typeof cursorHeaders !== 'object' ||
+    JSON.stringify(Object.entries(cursorHeaders)) !== JSON.stringify([[marker, bundleValue]])
+  )
+    errors.push(
+      `Cursor plugin.json server must carry exactly one header, ${marker}: ${bundleValue} (the connection marker)`,
+    );
   if (`./${cursorManifest.logo}` !== bundlePath(primaryIcon(listing)))
     errors.push('Cursor plugin.json logo must name the primary committed icon');
   // Claude Code's manifest in the same bundle: this server at this version, this repository, the
@@ -1693,26 +1699,35 @@ export function validate(inputs, files, schemaTexts) {
     Object.keys(claudeServer ?? {}).some((k) => !['type', 'url', 'headers'].includes(k))
   )
     errors.push('Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL');
-  markedServer('Claude', claudeManifest, 'claudePlugin');
-  // The plugin README says what the plugin runs, as its own paragraph after the long and just before
-  // Connect.
+  // No header at all, an empty headers object included, in the manifest or declared in the source.
+  if (claudeServers.some(([, server]) => server && typeof server === 'object' && 'headers' in server))
+    errors.push(
+      'Claude plugin.json server must not carry headers: the Claude app refuses a custom header name it has not approved',
+    );
+  if (claudePlugin.bundleValue !== undefined)
+    errors.push('providers.claudePlugin must declare no bundleValue: its server carries no header');
+  // Each plugin README says what the plugin runs, as its own paragraph after the long and just before
+  // Connect: Cursor's with the label's sentences, Claude's without them.
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
   const opening = BUNDLE_PARAGRAPHS.every(
     ([, field]) => typeof listing.copy[field] === 'string' && listing.copy[field],
   )
     ? bundleParagraphs(listing.copy).join('\n\n')
     : undefined;
-  if (
-    typeof listing.copy.runsLine !== 'string' ||
-    !listing.copy.runsLine ||
-    opening === undefined ||
-    !pluginReadmeText.startsWith(
-      `# ${listing.displayName}\n\n${opening}\n\n${listing.copy.runsLine}\n\n## Connect\n`,
+  for (const [dir, provider, form] of [
+    [PLUGIN_DIR, 'claudePlugin', 'runsLine without its markerSentences'],
+    [CURSOR_DIR, 'cursorPlugin', 'whole runsLine'],
+  ]) {
+    const line = bundleRunsLine(listing, provider);
+    if (
+      !line ||
+      opening === undefined ||
+      !(files.get(`${dir}/README.md`) ?? '').startsWith(
+        `# ${listing.displayName}\n\n${opening}\n\n${line}\n\n## Connect\n`,
+      )
     )
-  )
-    errors.push(
-      `${PLUGIN_DIR}/README.md must carry listing.json's runsLine after the long, just before Connect`,
-    );
+      errors.push(`${dir}/README.md must carry listing.json's ${form} after the long, just before Connect`);
+  }
   // What the bundle also does: an inbox, answering, agents and receipts, each at its place in the
   // README (after its heading) and in OpenAI's long description alike.
   const readmeOpening = pluginReadmeText.split('\n## ')[0].split('\n\n').slice(1);
