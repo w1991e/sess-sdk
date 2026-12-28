@@ -2,11 +2,11 @@
 // its own version and its own release tags: v* (@sess.si/sdk), mcp-v*, openclaw-v* and
 // create-agent-v*. After the owner approves a staged release, `latest` on each package shows the
 // version its newest stable tag names, that version carries the Apache-2.0 license field, and its
-// tarball holds a LICENSE file. The versions come from the tags, not from package.json, which may
-// hold a prepared version. Read-only: git tag, npm view and npm pack --dry-run, no publish, no token.
+// tarball holds a LICENSE file. The versions come from the origin's tags, not from local tags, which
+// may be behind, nor from package.json, which may hold a prepared version. Read-only: git ls-remote,
+// npm view and npm pack --dry-run, no publish, no token.
 // Usage: node scripts/check-latest-release.mjs                    every package, at its newest tag
 //        node scripts/check-latest-release.mjs openclaw-v0.4.1    only the packages of the named tags
-// Fetch the tags first (git fetch --tags).
 // Self-test: node --test scripts/test-check-latest-release.mjs
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -36,10 +36,38 @@ const newer = (a, b) => {
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 };
 
+const runGit = (args) =>
+  execFileSync('git', args, {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    encoding: 'utf8',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+/**
+ * The names of the origin's tags. Throws when the origin cannot be read: local tags never stand in.
+ * @param {(args: string[]) => string} [git] runs git with these arguments and returns its output
+ * @returns {string[]}
+ */
+export function originTags(git = runGit) {
+  let listed;
+  try {
+    listed = git(['ls-remote', '--tags', 'origin']);
+  } catch {
+    // git's own message can hold the remote's URL, so it is not repeated.
+    throw new Error(
+      'The release tags could not be read from origin (git ls-remote --tags origin), so nothing was checked. Local tags are not used, because they can be out of date.',
+    );
+  }
+  // An annotated tag is listed twice, the second time as <name>^{}.
+  const names = [...listed.matchAll(/^[0-9a-f]+\trefs\/tags\/(.+?)(?:\^\{\})?$/gm)].map((m) => m[1]);
+  return [...new Set(names)];
+}
+
 /**
  * The versions to check: the named tags' own, or each package's newest stable tag. Throws on a name
  * that is no stable release tag of the repository, and on a package with no stable tag.
- * @param {string[]} tags the repository's tags
+ * @param {string[]} tags the origin's tags
  * @param {string[]} [named] the tags asked for
  * @returns {{ name: string, expected: string }[]}
  */
@@ -53,7 +81,7 @@ export function expectedReleases(tags, named = []) {
   const releases = tags.map(releaseOf).filter((r) => r !== undefined);
   return PACKAGES.map((name) => {
     const versions = releases.filter((r) => r.name === name).map((r) => r.expected);
-    if (!versions.length) throw new Error(`${name} has no stable ${TAG_FAMILIES[name]}* tag; fetch the tags`);
+    if (!versions.length) throw new Error(`${name} has no stable ${TAG_FAMILIES[name]}* tag on origin`);
     return { name, expected: versions.sort(newer).at(-1) };
   });
 }
@@ -93,12 +121,10 @@ function gather({ name, expected }) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = fileURLToPath(new URL('..', import.meta.url));
   let releases;
   // Only a version from a stable release tag reaches npm: a git or URL spec would make npm fetch it.
   try {
-    const tags = execFileSync('git', ['tag', '--list'], { cwd: root, encoding: 'utf8' }).split('\n');
-    releases = expectedReleases(tags, process.argv.slice(2));
+    releases = expectedReleases(originTags(), process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
     console.error('usage: node scripts/check-latest-release.mjs [<release tag> ...]');

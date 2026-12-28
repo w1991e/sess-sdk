@@ -143,7 +143,7 @@ const ADDED = {
     'EnvelopeTitles',
     'RevisionEnvelopeCompact',
     'RevisionEnvelopeFull',
-    // Closing receipts (unreleased): the closing receipt beside a Session's Events, a type only.
+    // Closing receipts (0.6.0): the closing receipt beside a Session's Events, a type only.
     'SessionClosing',
     // Unreleased: the agent's result on completion, types only.
     'AgentResult',
@@ -267,7 +267,7 @@ const ADDED = {
     'EnvelopeTitles',
     'RevisionEnvelopeCompact',
     'RevisionEnvelopeFull',
-    // Unreleased: the closing receipt verifier, its one runtime export, and types.
+    // Closing receipts (0.6.0): the closing receipt verifier, its one runtime export, and types.
     'ClosingCause',
     'ClosingReceiptClaims',
     'VerifiedClosing',
@@ -275,7 +275,7 @@ const ADDED = {
     'VerifyClosingReceiptInput',
     'VerifyClosingReceiptOptions',
     'verifyClosingReceipt',
-    // The key history (unreleased): the historical check, a function of its
+    // The key history (0.8.0): the historical check, a function of its
     // own, its options and result, the history's types and the four key-standing
     // reasons; the reader itself stays internal and the live checks take no key history.
     'CheckClosingAuthenticityInput',
@@ -400,13 +400,13 @@ describe('public exports', () => {
       'BUNDLED_RENDERER_IDENTITIES',
       'BUNDLED_RENDERER_LIST',
       'BUNDLE_LIMITS',
-      // Unreleased: the key history's four reasons, as values.
+      // 0.8.0: the key history's four reasons, as values.
       'KEY_STANDING_REJECTIONS',
-      // Unreleased: the historical checks.
+      // 0.8.0: the historical checks.
       'checkClosingAuthenticity',
       'checkReceiptAuthenticity',
       'newerRendererList',
-      // Unreleased: the closing receipt verifier.
+      // 0.6.0: the closing receipt verifier.
       'verifyClosingReceipt',
       'verifyDecisionBundle',
       'verifyDecisionReceipt',
@@ -486,7 +486,7 @@ describe('public exports', () => {
       'retrieveSurface',
       'waitForResponse',
     ]);
-    // Unreleased: verifyClosing beside verifyResponse.
+    // 0.6.0: verifyClosing beside verifyResponse.
     expect(Object.keys(sess.receipts)).toEqual(['verifyResponse', 'verifyClosing']);
   });
 });

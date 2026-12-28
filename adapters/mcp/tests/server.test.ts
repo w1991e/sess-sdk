@@ -1489,9 +1489,8 @@ describe('MCP server', () => {
     // it is something the person must approve: …"). Before, sess_request's was
     // 7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59 and sess_ask's
     // d153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda.
-    // Changed expectation (in 0.13.0; waits on the phone prompt run again in
-    // installed Claude): sess_ask's pin is renewed again for its first line without the ranking
-    // clause. Before, with the approval exception, 12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa.
+    // Changed expectation (released in 0.13.0): sess_ask's pin is renewed again for its first line
+    // without the ranking clause. Before, with the approval exception, 12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa.
     // Changed expectation (in 0.13.0): sess_agent's pin is renewed for the signed
     // sentence after share ("The result says whether it can start there yet (canStart) and what is
     // missing: tell your owner."). Before, bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647.

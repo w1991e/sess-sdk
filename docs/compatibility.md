@@ -24,6 +24,8 @@ The SDK version is independent of HTTP API
 
 The reviewed contract snapshot is [openapi.json](../contract/openapi.json). Its source commit,
 SHA-256 and generator version are in [contract-lock.json](../contract/contract-lock.json).
+Receipt verification also works with an older runtime that does not send the `Sess-Workspace-Id`
+header, when you set an explicit trusted `expectedWorkspaceId`.
 
 | Consumer                    | Support / verification boundary                               |
 | --------------------------- | ------------------------------------------------------------- |

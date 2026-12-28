@@ -603,3 +603,6 @@ request envelope limit is checked before sending; normalized Surface/schema limi
 No Session cancellation/deletion API, general Session listing/pagination, account login client,
 trial-management client, appearance fields, renderer, or framework adapter is exported. Claimed trial Sessions remain read-only under owner credentials;
 the runtime's 403 is returned without a workaround.
+The contract has two trial receipt reads that the SDK has no method for:
+`GET /v1/trial/sessions/{id}/events/{event_id}/bundle` and
+`GET /v1/trial/sessions/{id}/events/{event_id}/pdf`.

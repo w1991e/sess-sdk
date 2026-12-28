@@ -266,8 +266,8 @@ describe('verifyDecisionReceipt is unchanged', () => {
     expect(receipts.verifyDecisionReceipt).toBe(verifyDecisionReceipt);
     // Renderer identities (rc.8, deliberate): the bundled renderer identities and the
     // signed-list verifier, with the bundled edition and the edition order, are the only additions;
-    // and closing receipts (unreleased, deliberate): the separate closing receipt verifier; and the
-    // key history (unreleased, deliberate): the four key-standing reasons and the historical checks,
+    // and closing receipts (0.6.0, deliberate): the separate closing receipt verifier; and the
+    // key history (0.8.0, deliberate): the four key-standing reasons and the historical checks,
     // separately named successors; verifyDecisionReceipt itself takes no
     // key history.
     expect(Object.keys(receipts).sort()).toEqual([

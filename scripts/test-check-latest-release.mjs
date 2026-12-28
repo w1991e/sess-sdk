@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PACKAGES, expectedReleases, latestProblems, releaseOf } from './check-latest-release.mjs';
+import {
+  PACKAGES,
+  expectedReleases,
+  latestProblems,
+  originTags,
+  releaseOf,
+} from './check-latest-release.mjs';
 
 const ok = {
   name: '@sess.si/openclaw',
@@ -55,6 +61,46 @@ test('a bare version, a candidate, another tag, an unknown tag and a package wit
     /@sess\.si\/mcp has no stable mcp-v\* tag/,
   );
   assert.equal(releaseOf('xv0.1.0'), undefined);
+});
+
+/** A git whose local tags lag its origin: only `ls-remote` lists mcp-v0.13.1. */
+const lagging = (args) => {
+  const names = TAGS.filter((t) => t);
+  if (args[0] !== 'ls-remote') return names.filter((t) => t !== 'mcp-v0.13.1').join('\n');
+  assert.deepEqual(args, ['ls-remote', '--tags', 'origin']);
+  const sha = 'a'.repeat(40);
+  // Annotated tags, each with its second, peeled line.
+  return names.map((t) => `${sha}\trefs/tags/${t}\n${sha}\trefs/tags/${t}^{}\n`).join('');
+};
+
+test('the versions come from the origin when the local tags are behind it', () => {
+  const tags = originTags(lagging);
+  assert.deepEqual(
+    tags,
+    TAGS.filter((t) => t),
+  );
+  assert.equal(expectedReleases(tags).find((r) => r.name === '@sess.si/mcp').expected, '0.13.1');
+  assert.deepEqual(expectedReleases(tags, ['mcp-v0.13.1']), [{ name: '@sess.si/mcp', expected: '0.13.1' }]);
+  // The same local list alone would have expected the older release.
+  const local = lagging(['tag', '--list']).split('\n');
+  assert.equal(expectedReleases(local).find((r) => r.name === '@sess.si/mcp').expected, '0.9.0');
+});
+
+test('an origin that cannot be read is refused, with no other source and without its URL', () => {
+  const calls = [];
+  assert.throws(
+    () =>
+      originTags((args) => {
+        calls.push(args[0]);
+        throw new Error('fatal: could not read from https://user:hidden@example.com/x.git');
+      }),
+    (error) =>
+      /could not be read from origin .* nothing was checked/.test(error.message) &&
+      !error.message.includes('example.com'),
+  );
+  assert.deepEqual(calls, ['ls-remote']);
+  // An origin that answers with no tags names no version either.
+  assert.throws(() => expectedReleases(originTags(() => '')), /has no stable v\* tag on origin/);
 });
 
 test('a stable latest with the license field and file passes', () => {
