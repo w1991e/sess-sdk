@@ -588,7 +588,8 @@ Community label. The docs' claude.ai card records a round from the directory on 
 
 OWNER: confirm the two November dates, 2026-11-10 (approved and published) and 2026-11-11 (the round from the directory).
 
-Once confirmed, delete that line and `providers.claudeConnector.ownerConfirm`.
+Once confirmed, delete that line and `providers.claudeConnector.ownerConfirm`, and update the
+test in `tests/listing.test.ts` that expects both.
 
 The published listing as read in the owner portal on 28 December 2026, before this update
 (`providers.claudeConnector.liveListing`):
