@@ -107,10 +107,30 @@ const OPENAI = {
 };
 
 // Anthropic's connector submission form (https://claude.com/docs/connectors/building/submission.md,
-// read 2026-10-23): "server name up to 100 characters, one-liner up to 200 characters, description
+// read 2026-10-23 and 2026-12-28): "server name up to 100 characters, one-liner up to 200 characters, description
 // up to 2,000 characters, one to five categories, documentation URL, privacy policy URL, support
 // contact". No published schema.
-const CLAUDE = { name: 100, oneLiner: 200, description: 2000, categories: { min: 1, max: 5 } };
+const CLAUDE = { name: 100, oneLiner: 200, description: 2000, categories: { min: 1, max: 5 }, icon: 512 };
+
+/**
+ * What the connector's description may say the connection does, and the tools each needs: a sentence
+ * about something the catalog no longer offers fails the check.
+ */
+const CONNECTOR_CLAIMS = [
+  [/\bread and answer Sess links\b/i, ['sess_read_link', 'sess_answer']],
+  [/\binbox(es)?\b/i, ['sess_inbox', 'sess_response']],
+  [/\bconnect an agent\b|\bshare a public address\b/i, ['sess_agent']],
+  [/\bstart the run\b/i, ['sess_answer']],
+  [/\binspect another agent\b/i, ['sess_read_link']],
+  [/\bcheck a Sess receipt\b/i, ['sess_verify']],
+  [/\bexport\b/i, ['sess_receipts', 'sess_export_receipts']],
+];
+/** A number of tools said in words or digits, up to twenty. */
+const NUMBER_WORDS =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
+    ' ',
+  );
+const TOOL_COUNT = new RegExp(`\\b(\\d+|${NUMBER_WORDS.join('|')}) tools?\\b`, 'gi');
 
 // Listing icons: OpenAI and Claude take a square PNG of at least 48x48; the MCP Registry takes any
 // size its `sizes` names, over HTTPS; Cline asks for a 400x400 PNG
@@ -163,7 +183,7 @@ function emit(value, indent, prefix, trailing = 0) {
 /**
  * Every scope the catalog's tools name (inputs.tools, from src/tools.ts TOOL_CATALOG), in catalog
  * order. Used twice: the scopes in Claude's connector submission form (claude-connector.json), and
- * the grant whose full tool list is saved for the plugin evals (evalToolList). No plugin manifest
+ * the grant whose full hosted list the form and the plugin evals show (inputs.hosted). No plugin manifest
  * declares it.
  */
 export const toolScopes = (tools) => [...new Set(tools.flatMap((t) => t.scopes ?? []))];
@@ -172,14 +192,28 @@ export const toolScopes = (tools) => [...new Set(tools.flatMap((t) => t.scopes ?
 export const catalogTools = (catalog) =>
   catalog.map((e) => ({ ...structuredClone(e.tool), scopes: [...e.scopes], listedWith: e.listedWith }));
 
-const toolRows = (tools) =>
-  tools.map((t) => ({
+/** The permission every connection holds: a tool with no listedWith needs nothing more. */
+const BASE_PERMISSION = 'sess:interact';
+
+/**
+ * The connector form's tools, one row each, in catalog order: what a hosted connection holding every
+ * permission lists (inputs.hosted, from src/http.ts hostedTools), with the permission that lists it.
+ * A description is the server's own, never written here. A parameter with no description of its own
+ * (its fields carry them) is named without one.
+ */
+const toolRows = ({ tools, hosted }) =>
+  hosted.map((t) => ({
     name: t.name,
     title: t.title,
+    description: t.description,
+    permission: tools.find((entry) => entry.name === t.name)?.listedWith ?? BASE_PERMISSION,
     readOnlyHint: t.annotations.readOnlyHint,
     destructiveHint: t.annotations.destructiveHint,
     idempotentHint: t.annotations.idempotentHint,
     openWorldHint: t.annotations.openWorldHint,
+    parameters: Object.entries(t.inputSchema?.properties ?? {}).map(([name, schema]) =>
+      defined({ name, description: schema.description }),
+    ),
   }));
 
 const url = (entry) => (entry && typeof entry.value === 'string' ? entry.value : undefined);
@@ -632,21 +666,23 @@ function cursorInstall({ listing, manifest }) {
   };
 }
 
-function claudeConnector({ listing, tools }) {
+function claudeConnector(inputs) {
+  const { listing, tools } = inputs;
+  const provider = listing.providers.claudeConnector;
+  const icon = primaryIcon(listing);
   return defined({
     about:
       "Values for Anthropic's connector submission form, generated from listing.json. There is no published schema; listing.mjs checks the documented requirements. Generation is not submission.",
+    // What must be true before the owner enters these values; never a field of the form.
+    owner: provider.ownerHold,
     name: listing.displayName,
     oneLiner: listing.copy.oneLiner,
-    // The shared opening includes both link directions. Claude adds inbox and shared start guidance
-    // (providers.claudeConnector.descriptionAddition), for this form only.
-    description: [listing.copy.long, listing.providers.claudeConnector.descriptionAddition]
-      .filter(Boolean)
-      .join('\n\n'),
-    categories: listing.categories,
+    // This form's own words and categories: no other host's file carries them (checkOneSource).
+    description: provider.description,
+    categories: provider.categories,
     serverUrl: listing.remote.url,
     transport: listing.remote.type,
-    status: listing.providers.claudeConnector.remoteStatus,
+    status: provider.remoteStatus,
     authentication: {
       type: listing.remote.auth.type,
       authorizationServer: listing.remote.auth.issuer,
@@ -658,8 +694,9 @@ function claudeConnector({ listing, tools }) {
     privacyPolicyUrl: url(listing.urls.privacy),
     supportContact: listing.supportContact,
     supportUrl: url(listing.urls.support),
-    icon: primaryIcon(listing)?.path,
-    tools: toolRows(tools),
+    icon: icon?.path,
+    iconUrl: icon && iconUrl(listing, icon),
+    tools: toolRows(inputs),
   });
 }
 
@@ -1189,6 +1226,17 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
         errors.push(`${path} carries Claude's description, which is for ${claude.output} only`);
   }
   same(`${p.claudeConnector.output} oneLiner`, json(p.claudeConnector.output).oneLiner);
+  // Claude's connector form has its own description too, for that form only.
+  const connector = p.claudeConnector;
+  if (typeof connector.description !== 'string' || !connector.description)
+    errors.push('listing.json providers.claudeConnector.description must be the form’s description');
+  else {
+    if (json(connector.output).description !== connector.description)
+      errors.push(`${connector.output} description differs from providers.claudeConnector.description`);
+    for (const [path, text] of files)
+      if (path !== connector.output && text.includes(JSON.stringify(connector.description).slice(1, -1)))
+        errors.push(`${path} carries the connector's description, which is for ${connector.output} only`);
+  }
   const dockerYaml = files.get(`${p.docker.output}/server.yaml`) ?? '';
   same(`${p.docker.output}/server.yaml description`, /^ {2}description: (.*)$/m.exec(dockerYaml)?.[1]);
   for (const path of [p.cline.output, p.mcpso.output, ...p.awesomeLists.lists.map((l) => l.output)])
@@ -1459,7 +1507,20 @@ export function validate(inputs, files, schemaTexts) {
     errors.push(`remote.url must be the production endpoint ${PRODUCTION_REMOTE}`);
 
   // Every generated text: no forbidden words, no overclaims, no pricing or upgrade text.
-  for (const [file, content] of files) errors.push(...scanText(file, content));
+  // The connector form's tool descriptions are the server's own words, held equal to the catalog
+  // below, not listing copy (an inbox's name can be free), so the scan reads the rest of that file.
+  const connectorPath = listing.providers.claudeConnector.output;
+  for (const [file, content] of files)
+    errors.push(
+      ...scanText(
+        file,
+        file === connectorPath
+          ? JSON.stringify(json(file), (key, value) =>
+              key === 'tools' ? value.map(({ name, title }) => ({ name, title })) : value,
+            )
+          : content,
+      ),
+    );
 
   // MCP Registry server.json against the pinned 2025-12-11 schema.
   const registry = listing.providers.mcpRegistry;
@@ -1803,8 +1864,33 @@ export function validate(inputs, files, schemaTexts) {
 
   if (!httpsUrl(claude.serverUrl) || claude.authentication.type !== 'oauth')
     errors.push('claude-connector.json needs an HTTPS server URL and OAuth');
-  if (JSON.stringify(claude.tools) !== JSON.stringify(toolRows(tools)))
+  // The rows are the hosted list's, and that list is the whole catalog.
+  if (JSON.stringify(inputs.hosted.map((t) => t.name)) !== JSON.stringify(toolNames))
+    errors.push('the hosted tool list and the catalog name different tools');
+  for (const t of inputs.hosted) {
+    const entry = tools.find((e) => e.name === t.name);
+    if (
+      entry &&
+      JSON.stringify([t.title, t.annotations]) !== JSON.stringify([entry.title, entry.annotations])
+    )
+      errors.push(`${t.name}: the hosted title or hints differ from the catalog's`);
+  }
+  if (JSON.stringify(claude.tools) !== JSON.stringify(toolRows(inputs)))
     errors.push('claude-connector.json tools drift');
+  for (const t of claude.tools)
+    if (typeof t.description !== 'string' || t.description.length === 0)
+      errors.push(`claude-connector.json ${t.name} needs the server's description`);
+  for (const [claim, needed] of CONNECTOR_CLAIMS)
+    for (const name of needed)
+      if (claim.test(claude.description ?? '') && !toolNames.includes(name))
+        errors.push(
+          `claude-connector.json description names something ${name} does, which is not in the catalog`,
+        );
+  for (const [said, count] of (claude.description ?? '').matchAll(TOOL_COUNT))
+    if (
+      (/^\d+$/.test(count) ? Number(count) : NUMBER_WORDS.indexOf(count.toLowerCase())) !== toolNames.length
+    )
+      errors.push(`claude-connector.json description says "${said}"; the catalog has ${toolNames.length}`);
   const claudeText = (field, max) => {
     if (typeof claude[field] !== 'string' || claude[field].length === 0 || claude[field].length > max)
       errors.push(`claude-connector.json ${field} must be 1-${max} characters`);
@@ -1812,6 +1898,13 @@ export function validate(inputs, files, schemaTexts) {
   claudeText('name', CLAUDE.name);
   claudeText('oneLiner', CLAUDE.oneLiner);
   claudeText('description', CLAUDE.description);
+  // The shared categories: the mcp.so draft takes the first (mcpsoSubmission).
+  if (
+    !Array.isArray(listing.categories) ||
+    listing.categories.length === 0 ||
+    listing.categories.some((c) => typeof c !== 'string' || c.trim() === '')
+  )
+    errors.push('listing.json categories must be a non-empty list of non-empty names');
   const categories = claude.categories;
   if (
     !Array.isArray(categories) ||
@@ -1821,6 +1914,18 @@ export function validate(inputs, files, schemaTexts) {
     new Set(categories).size !== categories.length
   )
     errors.push('claude-connector.json categories must be 1-5 distinct names');
+  // This form's categories are its own list, in the portal's own labels (the shared list's differ), and
+  // it keeps every category the published listing shows.
+  const { liveListing, ownerHold, ownerConfirm } = listing.providers.claudeConnector;
+  if (JSON.stringify(categories) !== JSON.stringify(listing.providers.claudeConnector.categories))
+    errors.push('claude-connector.json categories must be providers.claudeConnector.categories, whole');
+  if (!Array.isArray(liveListing?.categories) || liveListing.categories.length === 0)
+    errors.push('providers.claudeConnector.liveListing must record the published categories');
+  for (const live of liveListing?.categories ?? [])
+    if (!categories?.includes?.(live))
+      errors.push(`claude-connector.json categories must keep the published listing's category ${live}`);
+  if (claude.owner !== ownerHold || (ownerHold !== undefined && !/^OWNER: \S/.test(ownerHold)))
+    errors.push('claude-connector.json owner must be providers.claudeConnector.ownerHold, an OWNER: line');
   for (const field of ['documentationUrl', 'privacyPolicyUrl'])
     if (!httpsUrl(claude[field])) errors.push(`claude-connector.json ${field} must be an HTTPS URL`);
   if (
@@ -1864,6 +1969,10 @@ export function validate(inputs, files, schemaTexts) {
   if (ui.logo !== bundlePath(primary) || ui.composerIcon !== bundlePath(smallIcon(listing)))
     errors.push('plugin.json interface.logo and composerIcon must name the committed icons');
   if (claude.icon !== primary?.path) errors.push('claude-connector.json icon must name the primary icon');
+  if (primary && (primary.size !== CLAUDE.icon || claude.iconUrl !== iconUrl(listing, primary)))
+    errors.push(
+      `claude-connector.json icon must be the ${CLAUDE.icon}x${CLAUDE.icon} PNG, with its served URL`,
+    );
 
   // Owner actions before any submission. These never fail the check.
   if (listing.copy.status !== 'approved')
@@ -1933,6 +2042,8 @@ export function validate(inputs, files, schemaTexts) {
   blockers.push(
     `mcp.so: ${listing.providers.mcpso.output} has OWNER: lines to resolve, including signing in and submitting`,
   );
+  if (ownerHold !== undefined) blockers.push(`Claude connector: ${connectorPath}: ${ownerHold}`);
+  if (ownerConfirm !== undefined) blockers.push(`Claude connector: LISTINGS.md: ${ownerConfirm}`);
   if (ap.openai.demoRecordingUrl === null) blockers.push('OpenAI: no demo recording URL');
   blockers.push(`OpenAI: test cases are ${ap.openai.testCasesStatus}`);
   blockers.push(`OpenAI: ${ap.openai.qualificationNote}`);
@@ -1971,26 +2082,23 @@ async function loadInputs() {
   if (!existsSync(join(dist, 'tools.js'))) throw new Error('dist/ is missing: run npm run build first');
   const { TOOL_CATALOG, RECEIPT_CHECK } = await import(pathToFileURL(join(dist, 'tools.js')).href);
   const { ENV } = await import(pathToFileURL(join(dist, 'config.js')).href);
+  const { hostedTools } = await import(pathToFileURL(join(dist, 'http.js')).href);
+  const tools = catalogTools(TOOL_CATALOG);
   return {
     listing: readJson('listing.json'),
     manifest: readJson('package.json'),
     // Every tool of the release, sess_answer included, with the scopes it needs and where it is
     // listed: the one catalog (src/tools.ts TOOL_CATALOG) every host's output derives from.
-    tools: catalogTools(TOOL_CATALOG),
+    tools,
+    // The same tools as a hosted connection with every permission lists them, including the HTTP
+    // transport's receipt limits, without opening a connection or loading a key. The full sixteen,
+    // as served on an SDK with checkReceiptFile's archivalRecord option (0.12.1), whatever SDK is
+    // installed where it is generated; an SDK without the option (sess_verify_record absent) is a
+    // separate control in the tests.
+    hosted: hostedTools(toolScopes(tools), { receipts: true, checkingRecords: true }),
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
-}
-
-// Claude's eval runner uses _tools.json as the tools/list result. Use the full hosted grant,
-// including the HTTP transport's receipt limits, without opening a connection or loading a key.
-async function evalToolList(catalog) {
-  const { hostedTools } = await import('../dist/http.js');
-  // The saved catalog is the full sixteen, as served on an SDK with checkReceiptFile's
-  // archivalRecord option (0.12.1), whatever SDK is installed where it is generated; an SDK without
-  // the option (sess_verify_record absent) is a separate control in the tests.
-  const tools = hostedTools(toolScopes(catalog), { receipts: true, checkingRecords: true });
-  return formatJson({ tools });
 }
 
 async function main(mode) {
@@ -1999,7 +2107,8 @@ async function main(mode) {
   const files = generate(inputs);
   // The fixture includes raw schemas and examples. Only the actual listings are submission copy.
   const outputs = new Map(files);
-  outputs.set('listings/plugin-evals/mocks/sess/_tools.json', await evalToolList(inputs.tools));
+  // Claude's eval runner uses _tools.json as the tools/list result: the full hosted list.
+  outputs.set('listings/plugin-evals/mocks/sess/_tools.json', formatJson({ tools: inputs.hosted }));
   const problems = [];
   if (mode === 'write') {
     for (const [path, content] of outputs) {

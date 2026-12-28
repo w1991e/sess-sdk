@@ -4,6 +4,8 @@ export interface ListingInputs {
   manifest: any;
   /** Every tool of the release, from src/tools.ts TOOL_CATALOG (catalogTools): scopes and listedWith. */
   tools: readonly any[];
+  /** The same tools as a hosted connection with every permission lists them (src/http.ts hostedTools). */
+  hosted: readonly any[];
   envNames: readonly string[];
   /** The signed receipt-check sentences (CD-09 with R21-I2) after the one-liner in package.json. */
   receiptCheck: string;
