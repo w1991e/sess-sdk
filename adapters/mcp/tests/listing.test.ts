@@ -213,7 +213,7 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     'skills/keep-an-inbox/SKILL.md',
   ];
 
-  it('Cursor’s plugin is generated on its own, from the same source: exactly its files, its inline server, byte copies and the same README', () => {
+  it('Cursor’s plugin is generated on its own, from the same source: exactly its files, its inline server, byte copies and the same README plus its label’s sentences', () => {
     expect(CURSOR_DIR).toBe('listings/cursor-plugin');
     const i = inputs();
     expect(i.listing.providers.cursorPlugin.output).toBe(`${CURSOR_DIR}/.cursor-plugin/plugin.json`);
@@ -227,7 +227,13 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
       },
     ]);
     expect(existsSync(join(base, CURSOR_DIR, cursor.logo)), cursor.logo).toBe(true);
-    expect(read(`${CURSOR_DIR}/README.md`)).toBe(read(`${PLUGIN_DIR}/README.md`));
+    // Changed expectation: the two READMEs differ by the label's two sentences and nothing else (was
+    // the same bytes); only Cursor's bundle sends the label.
+    const cursorReadme = read(`${CURSOR_DIR}/README.md`);
+    expect(cursorReadme.split(`${i.listing.copy.markerSentences} `)).toHaveLength(2);
+    expect(cursorReadme.replace(`${i.listing.copy.markerSentences} `, '')).toBe(
+      read(`${PLUGIN_DIR}/README.md`),
+    );
     const copies = cursorCopies(i.listing);
     expect(copies.map(([, to]) => to.slice(CURSOR_DIR.length + 1)).sort()).toEqual(
       CURSOR_BUNDLE.filter((p) => p.startsWith('assets/') || p.startsWith('skills/')),
@@ -259,9 +265,8 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
       expect(read(path), path).not.toContain('com.openai');
     // Its servers are declared inline, each in its own provider's manifest.
     const claude = JSON.parse(read(`${PLUGIN_DIR}/.claude-plugin/plugin.json`));
-    expect(Object.values(claude.mcpServers)).toEqual([
-      { type: 'http', url: 'https://mcp.sess.si/mcp', headers: { 'Sess-Bundle': 'claude-plugin' } },
-    ]);
+    // Changed expectation: type and url alone (was with the connection marker's header).
+    expect(Object.values(claude.mcpServers)).toEqual([{ type: 'http', url: 'https://mcp.sess.si/mcp' }]);
   });
 
   it('each upload zip has its bundle at its root, exactly its files, each with the bundle’s bytes', () => {
@@ -645,10 +650,16 @@ describe('listing.json artifacts', () => {
     // paragraph just before Connect. Changed expectation: the README's third paragraph is the inbox's,
     // between the long's second and third (was the long's three paragraphs together); and (the
     // answering listing) its fourth is the answer paragraph. Changed again (signed 26 December 2026):
-    // its fifth and sixth are the agents and receipts paragraphs.
-    expect(read('listings/plugin/README.md')).toContain(
-      `\n\n${[first, second, ...added, third, listing.copy.runsLine].join('\n\n')}\n\n## Connect\n`,
-    );
+    // its fifth and sixth are the agents and receipts paragraphs. Changed again: Claude's README
+    // carries the runsLine without the label's sentences, and Cursor's carries it whole.
+    const claudeLine = listing.copy.runsLine.replace(`${listing.copy.markerSentences} `, '');
+    for (const [dir, line] of [
+      ['listings/plugin', claudeLine],
+      ['listings/cursor-plugin', listing.copy.runsLine],
+    ])
+      expect(read(`${dir}/README.md`)).toContain(
+        `\n\n${[first, second, ...added, third, line].join('\n\n')}\n\n## Connect\n`,
+      );
     expect(read('listings/plugin/README.md')).not.toContain(signed);
     expect(listing.copy.registry).toBe(oneLiner);
     expect(listing.copy.oneLiner).toBe(oneLiner);
@@ -812,6 +823,17 @@ describe('listing.json artifacts', () => {
     expect(i.listing.copy.runsLine).toBe(sentence);
     expect(i.listing.copy.runsLine).not.toContain('asks Claude to send');
     expect(i.listing.copy.runsLine).not.toContain('to help recover the answer or run');
+    // Changed expectation: Claude's bundle sends no label (the Claude app refuses a custom header name
+    // it has not approved), so its README carries the signed line without the two sentences about the
+    // label, every other byte the same. Cursor's carries the whole line, as before.
+    const marker =
+      'The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin.';
+    expect(i.listing.copy.markerSentences).toBe(marker);
+    const [before, after, ...rest] = sentence.split(` ${marker} `);
+    expect(rest).toEqual([]);
+    expect(before).toMatch(/ to Sess at mcp\.sess\.si\.$/);
+    expect(after).toMatch(/^What your agent sends there: /);
+    const claudeSentence = `${before} ${after}`;
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
@@ -823,15 +845,34 @@ describe('listing.json artifacts', () => {
       readme.startsWith(
         // and (the answering listing) the answer paragraph after the inbox's, then (signed 26
         // December 2026) the agents and receipts paragraphs.
-        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${i.listing.copy.agentsParagraph}\n\n${i.listing.copy.receiptsParagraph}\n\n${third}\n\n${sentence}\n\n## Connect\n`,
+        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${i.listing.copy.agentsParagraph}\n\n${i.listing.copy.receiptsParagraph}\n\n${third}\n\n${claudeSentence}\n\n## Connect\n`,
       ),
     ).toBe(true);
-    expect(readme.indexOf(sentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
+    expect(readme).not.toMatch(/Sess-Bundle|fixed label|count requests/);
+    expect(readme.indexOf(claudeSentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
     expect(scanText(path, readme)).toEqual([]);
-    const message = `${path} must carry listing.json's runsLine after the long, just before Connect`;
-    expect(check(i).errors).not.toContain(message);
-    const dropped = new Map(generate(i)).set(path, readme.replace(`${sentence}\n\n`, ''));
+    const message = `${path} must carry listing.json's runsLine without its markerSentences after the long, just before Connect`;
+    expect(check(i).errors).toEqual([]);
+    const dropped = new Map(generate(i)).set(path, readme.replace(`${claudeSentence}\n\n`, ''));
     expect(check(i, dropped).errors).toEqual([message]);
+    // Claude's README with the label's sentences still in it fails.
+    const stale = new Map(generate(i)).set(path, readme.replace(claudeSentence, sentence));
+    expect(stale.get(path)).toContain(marker);
+    expect(check(i, stale).errors).toEqual([message]);
+    // Cursor's carries the whole line, and fails without the label's sentences.
+    const cursorPath = 'listings/cursor-plugin/README.md';
+    const cursorReadme = generate(i).get(cursorPath)!;
+    expect(read(cursorPath)).toBe(cursorReadme);
+    expect(cursorReadme).toBe(readme.replace(claudeSentence, sentence));
+    expect(check(i, new Map(generate(i)).set(cursorPath, readme)).errors).toEqual([
+      `${cursorPath} must carry listing.json's whole runsLine after the long, just before Connect`,
+    ]);
+    // In the source: sentences that are not the signed line's own words fail, so neither form can drift.
+    const drifted = inputs();
+    drifted.listing.copy.markerSentences = 'The plugin sends a label.';
+    expect(check(drifted).errors).toEqual([
+      'copy.markerSentences must be in copy.runsLine word for word, once, between two sentences',
+    ]);
   });
 
   it('one synthetic tool and one synthetic skill added to the declaration reach every host’s output and the review cases', () => {
@@ -965,10 +1006,11 @@ describe('listing.json artifacts', () => {
     const [first, second, third] = i.listing.copy.long.split('\n\n');
     const whole = [first, second, ...signed.map(([, , paragraph]) => paragraph), third];
     // OpenAI's long description is these seven paragraphs and nothing else; the README opens with
-    // them; Cursor's bundle carries the same README (generated, the same bytes).
+    // them, and so does Cursor's. Changed expectation: Cursor's README is no longer the same bytes; it
+    // adds the label's two sentences to a later paragraph.
     expect(longOf(files.get(openaiPath)!)).toEqual(whole);
     expect(readme.split('\n## ')[0]!.split('\n\n').slice(1, 8)).toEqual(whole);
-    expect(files.get(cursorPath)).toBe(readme);
+    expect(files.get(cursorPath)!.replace(`${i.listing.copy.markerSentences} `, '')).toBe(readme);
     for (const path of [readmePath, cursorPath, openaiPath]) expect(read(path), path).toBe(files.get(path));
     expect(scanText(readmePath, readme)).toEqual([]);
     expect(check(i).errors).toEqual([]);
@@ -1128,8 +1170,10 @@ describe('listing.json artifacts', () => {
     ]);
   });
 
-  it('the connection marker: one header name in every bundle, a value per bundle, the URL unchanged', () => {
-    // One header name for every store's bundle, a value per bundle. The URL stays the canonical remote address, with no query.
+  it('the connection marker: Cursor’s manifest alone declares it, Claude’s and OpenAI’s carry no header, the URL unchanged', () => {
+    // Changed expectation: Claude's manifest carries no header (was Sess-Bundle: claude-plugin). On 28
+    // December 2026 Claude on the web refused to add the plugin's connector with a header name it had
+    // not approved. The URL stays the canonical remote address, with no query.
     const i = inputs();
     const files = generate(i);
     const servers = (path: string) => Object.values(JSON.parse(files.get(path)!).mcpServers) as any[];
@@ -1138,11 +1182,9 @@ describe('listing.json artifacts', () => {
     expect(claude).toHaveLength(1);
     expect(cursor).toHaveLength(1);
     expect(i.listing.remote.bundleHeader.name).toBe('Sess-Bundle');
-    expect(claude[0].headers).toEqual({ 'Sess-Bundle': 'claude-plugin' });
+    expect(Object.keys(claude[0])).toEqual(['type', 'url']);
     expect(cursor[0].headers).toEqual({ 'Sess-Bundle': 'cursor-plugin' });
-    // The same header name in every bundle, and values that differ.
-    expect(Object.keys(claude[0].headers)).toEqual(Object.keys(cursor[0].headers));
-    expect(claude[0].headers['Sess-Bundle']).not.toBe(cursor[0].headers['Sess-Bundle']);
+    expect(i.listing.providers.claudePlugin).not.toHaveProperty('bundleValue');
     // The URL unchanged: the production endpoint itself, no query, in every manifest and file.
     for (const server of [...claude, ...cursor, ...servers('listings/openai-plugin/.mcp.json')]) {
       expect(server.url).toBe('https://mcp.sess.si/mcp');
@@ -1160,22 +1202,30 @@ describe('listing.json artifacts', () => {
     expect(check(i, inMcp).errors).toEqual(['.mcp.json server must not carry headers']);
     expect(check(i).errors).toEqual([]);
 
-    // Refused: a value drifted, a second header beside the marker, a query on the URL.
+    // Refused on Claude: the marker, any other header, an empty headers object, a query on the URL.
     const claudePath = 'listings/plugin/.claude-plugin/plugin.json';
     const claudeMessage =
-      'Claude plugin.json server must carry exactly one header, Sess-Bundle: claude-plugin (the connection marker)';
-    const swapped = edit(files, claudePath, (c) => {
-      c.mcpServers.sess.headers['Sess-Bundle'] = 'cursor-plugin';
-    });
-    expect(check(i, swapped).errors).toEqual([claudeMessage]);
-    const extra = edit(files, claudePath, (c) => {
-      c.mcpServers.sess.headers.Authorization = 'Bearer x';
-    });
-    expect(check(i, extra).errors).toEqual([claudeMessage]);
-    const missing = edit(files, claudePath, (c) => {
-      delete c.mcpServers.sess.headers;
-    });
-    expect(check(i, missing).errors).toEqual([claudeMessage]);
+      'Claude plugin.json server must not carry headers: the Claude app refuses a custom header name it has not approved';
+    for (const headers of [{ 'Sess-Bundle': 'claude-plugin' }, { Authorization: 'Bearer x' }, {}]) {
+      const headed = edit(files, claudePath, (c) => {
+        c.mcpServers.sess.headers = headers;
+      });
+      expect(check(i, headed).errors, JSON.stringify(headers)).toEqual([claudeMessage]);
+    }
+    // Refused on Cursor: a value drifted, a second header beside the marker, no header.
+    const cursorPath = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
+    const cursorMessage =
+      'Cursor plugin.json server must carry exactly one header, Sess-Bundle: cursor-plugin (the connection marker)';
+    for (const headers of [
+      { 'Sess-Bundle': 'claude-plugin' },
+      { 'Sess-Bundle': 'cursor-plugin', Authorization: 'Bearer x' },
+      undefined,
+    ]) {
+      const changed = edit(files, cursorPath, (c) => {
+        c.mcpServers.sess.headers = headers;
+      });
+      expect(check(i, changed).errors, JSON.stringify(headers)).toEqual([cursorMessage]);
+    }
     const query = edit(files, claudePath, (c) => {
       c.mcpServers.sess.url = 'https://mcp.sess.si/mcp?via=claude-plugin';
     });
@@ -1183,10 +1233,18 @@ describe('listing.json artifacts', () => {
       'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
     ]);
 
-    // In the source: two bundles with one value, or a header name that is not Sess's, fail.
-    const same = inputs();
-    same.listing.providers.cursorPlugin.bundleValue = 'claude-plugin';
-    expect(check(same).errors).toContain('each bundle’s bundleValue must be its own (a value per bundle)');
+    // In the source: a value declared for Claude, a malformed one for Cursor, or a header name that is
+    // not Sess's, fail. Changed expectation: with one bundle declaring a value, no two can share one.
+    const declared = inputs();
+    declared.listing.providers.claudePlugin.bundleValue = 'claude-plugin';
+    expect(check(declared).errors).toContain(
+      'providers.claudePlugin must declare no bundleValue: its server carries no header',
+    );
+    const malformed = inputs();
+    malformed.listing.providers.cursorPlugin.bundleValue = 'Cursor plugin';
+    expect(check(malformed).errors).toContain(
+      'providers.cursorPlugin.bundleValue must be 1-40 lower-case letters, digits and hyphens',
+    );
     const renamed = inputs();
     renamed.listing.remote.bundleHeader.name = 'Authorization';
     expect(check(renamed).errors).toContain(
@@ -1234,15 +1292,9 @@ describe('listing.json artifacts', () => {
       // The manifest points to the Claude-specific 512 px tile.
       '  "icon": "./.claude-plugin/icon.png",',
       '  "privacyPolicyUrl": "https://sess.si/privacy/",',
-      // Changed expectation: the server carries the connection
-      // marker, and is then too long for one line, so it opens as Prettier writes it.
-      '  "mcpServers": {',
-      '    "sess": {',
-      '      "type": "http",',
-      '      "url": "https://mcp.sess.si/mcp",',
-      '      "headers": { "Sess-Bundle": "claude-plugin" }',
-      '    }',
-      '  }',
+      // Changed expectation: the server carries no header (was the connection marker's), and then fits
+      // on one line, as Prettier writes it.
+      '  "mcpServers": { "sess": { "type": "http", "url": "https://mcp.sess.si/mcp" } }',
       '}',
       '',
     ].join('\n');
@@ -1270,10 +1322,8 @@ describe('listing.json artifacts', () => {
     // that Anthropic's pre-submission checklist asks of a remote server.
     expect(manifest.displayName).toBe(listing.displayName);
     expect(listing.providers.claudePlugin.serverType).toBe('http');
-    // Changed expectation: with the connection marker's header (was type and url alone).
-    expect(manifest.mcpServers).toEqual({
-      sess: { type: 'http', url: listing.remote.url, headers: { 'Sess-Bundle': 'claude-plugin' } },
-    });
+    // Changed expectation: type and url alone (was with the connection marker's header).
+    expect(manifest.mcpServers).toEqual({ sess: { type: 'http', url: listing.remote.url } });
     // OpenAI's .mcp.json: the url and OpenAI's whole auth declaration, its packaging layer alone; the
     // Claude and Cursor manifests carry none. Changed expectation: no type, which the Codex format
     // does not take (was streamable-http).
@@ -1376,7 +1426,6 @@ describe('listing.json artifacts', () => {
       "Claude plugin.json repository must be listing.json's HTTPS GitHub repository",
       "Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL",
       'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
-      'Claude plugin.json server must carry exactly one header, Sess-Bundle: claude-plugin (the connection marker)',
       'Claude plugin.json icon must be ./.claude-plugin/icon.png',
     ]);
     // The icon in assets/ that the manifest named before is refused too.

@@ -158,7 +158,10 @@ there, the inbox's and the agents'. The long stays three paragraphs everywhere e
 
 The plugin `README.md` also carries:
 
-- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. The plugin asks the app running your agent to send a fixed label (Sess-Bundle) with each connector request. Sess uses it only to count requests by plugin. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
+- just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.
+  This is Claude's README. Cursor's carries the line as signed, with two more sentences after
+  "mcp.sess.si." (`copy.markerSentences`): its manifest declares the label they describe, and
+  Claude's declares none (see [Artifacts](#artifacts)).
 - after Connect and before Tools, the "Try it" prompts (`copy.tryIt`), five of them. The word scan
   sets aside "free" in exactly two phrases about a name, "a free name" and "name is not free"
   (`NAME_IS_FREE`); any other "free" still fails as pricing text.
@@ -285,9 +288,9 @@ manifest: Claude's directory validation restricts another provider's server conf
 so its server is declared inline in `.claude-plugin/plugin.json`. OpenAI's bundle,
 `listings/openai-plugin/` (`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`),
 holds `.codex-plugin/plugin.json` and `.mcp.json`. Cursor's plugin, `listings/cursor-plugin/`, holds
-`.cursor-plugin/plugin.json` (see [Cursor](#cursor)) and the same generated `README.md`. Both sit
-beside byte copies of the five signed skills and the two icons their manifests name, written by
-`npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
+`.cursor-plugin/plugin.json` (see [Cursor](#cursor)) and the same generated `README.md`, plus two
+sentences about the label its manifest declares. Both sit beside byte copies of the five signed
+skills and the two icons their manifests name, written by `npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
 
 Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
 signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the dedicated 512 px tile, the
@@ -303,16 +306,16 @@ generated), and the icons in `assets/`. No hooks,
 commands or agents. No ZIP is checked in; build one when submitting (`scripts/plugin-zip.sh`).
 
 The connection marker: Claude's and Cursor's manifests each declare their own hosted server inline,
-at the remote URL unchanged (no query), with one constant header, `Sess-Bundle`
-(`remote.bundleHeader.name`, the same name in every store's bundle), and a value per bundle
-(`providers.<bundle>.bundleValue`): `claude-plugin` in `.claude-plugin/plugin.json`, `cursor-plugin`
-in `.cursor-plugin/plugin.json`. It only labels the connection for the metrics count; the hosted
-connector allows, refuses or limits nothing by it, and counts a missing or unknown value as not
-stated. OpenAI's `.mcp.json` carries none, so that bundle's connections count as not stated.
-`check:listing` refuses any other header, a value shared by two bundles, a header name not beginning
-`Sess-`, and a URL that is not the remote URL itself. Before the tag moves it is proven on Claude:
-the owner uploads the rebuilt ZIP, connects once, and the header is shown arriving on production; if
-Claude does not pass it through, it comes out of the bundle.
+at the remote URL unchanged (no query). Cursor's adds one constant header, `Sess-Bundle`
+(`remote.bundleHeader.name`), with the value `cursor-plugin` (`providers.cursorPlugin.bundleValue`).
+It only labels the connection for the metrics count; the hosted connector allows, refuses or limits
+nothing by it, and counts a missing or unknown value as not stated. Claude's manifest declares no
+header: on 28 December 2026 Claude on the web refused to add the plugin's connector, because the
+Claude app refuses a custom header name it has not approved. OpenAI's `.mcp.json` carries none
+either, so connections from both bundles count as not stated. `check:listing` refuses any header in
+Claude's or OpenAI's bundle, any other header in Cursor's, a header name not beginning `Sess-`, and
+a URL that is not the remote URL itself. It also holds `copy.markerSentences`, the two sentences
+about the label, to Cursor's `README.md` alone.
 
 ## Icon
 
@@ -653,8 +656,8 @@ Before the tag moves:
    `claude-plugin`. After the tag moves, use Re-validate on the same saved draft and
    check the resolved commit and findings again. Neither check includes saving or submitting.
    The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
-4. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
-   or it comes out of the bundle; it does not hold the tag.
+4. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
+   (see [Artifacts](#artifacts)). `npm run check:listing`, in step 1, refuses one.
 
 #### Optional plugin diagnostics
 
