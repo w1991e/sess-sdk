@@ -1898,6 +1898,13 @@ export function validate(inputs, files, schemaTexts) {
   claudeText('name', CLAUDE.name);
   claudeText('oneLiner', CLAUDE.oneLiner);
   claudeText('description', CLAUDE.description);
+  // The shared categories: the mcp.so draft takes the first (mcpsoSubmission).
+  if (
+    !Array.isArray(listing.categories) ||
+    listing.categories.length === 0 ||
+    listing.categories.some((c) => typeof c !== 'string' || c.trim() === '')
+  )
+    errors.push('listing.json categories must be a non-empty list of non-empty names');
   const categories = claude.categories;
   if (
     !Array.isArray(categories) ||
@@ -1909,7 +1916,7 @@ export function validate(inputs, files, schemaTexts) {
     errors.push('claude-connector.json categories must be 1-5 distinct names');
   // This form's categories are its own list, in the portal's own labels (the shared list's differ), and
   // it keeps every category the published listing shows.
-  const { liveListing, ownerHold } = listing.providers.claudeConnector;
+  const { liveListing, ownerHold, ownerConfirm } = listing.providers.claudeConnector;
   if (JSON.stringify(categories) !== JSON.stringify(listing.providers.claudeConnector.categories))
     errors.push('claude-connector.json categories must be providers.claudeConnector.categories, whole');
   if (!Array.isArray(liveListing?.categories) || liveListing.categories.length === 0)
@@ -2036,6 +2043,7 @@ export function validate(inputs, files, schemaTexts) {
     `mcp.so: ${listing.providers.mcpso.output} has OWNER: lines to resolve, including signing in and submitting`,
   );
   if (ownerHold !== undefined) blockers.push(`Claude connector: ${connectorPath}: ${ownerHold}`);
+  if (ownerConfirm !== undefined) blockers.push(`Claude connector: LISTINGS.md: ${ownerConfirm}`);
   if (ap.openai.demoRecordingUrl === null) blockers.push('OpenAI: no demo recording URL');
   blockers.push(`OpenAI: test cases are ${ap.openai.testCasesStatus}`);
   blockers.push(`OpenAI: ${ap.openai.qualificationNote}`);

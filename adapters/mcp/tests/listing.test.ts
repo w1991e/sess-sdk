@@ -438,6 +438,11 @@ describe('listing.json artifacts', () => {
     expect(blockers).toContain(
       "Claude connector: listings/claude-connector.json: OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.",
     );
+    // The two November dates await the owner, in the same words here and in LISTINGS.md.
+    const { ownerConfirm } = inputs().listing.providers.claudeConnector;
+    expect(ownerConfirm).toMatch(/^OWNER: confirm the two November dates, 2026-11-10 .*2026-11-11 /);
+    expect(blockers).toContain(`Claude connector: LISTINGS.md: ${ownerConfirm}`);
+    expect(read('LISTINGS.md')).toContain(`\n${ownerConfirm}\n`);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
@@ -1699,6 +1704,15 @@ describe('listing.json artifacts', () => {
     expect(once.split(listing.copy.oneLiner)).toHaveLength(2);
     expect(draft).toContain(`- Tags: ${listing.copy.keywords.join(', ')}\n`);
     expect(draft).toContain(`- Category: ${listing.categories[0]}\n`);
+    // The value itself: the line above would also match a draft that says "undefined".
+    expect(draft).toContain('\n- Category: Productivity\n');
+    for (const categories of [[], [''], ['Productivity', ' '], ['Productivity', 3]]) {
+      const bad = inputs();
+      bad.listing.categories = categories;
+      expect(check(bad).errors, JSON.stringify(categories)).toContain(
+        'listing.json categories must be a non-empty list of non-empty names',
+      );
+    }
     // The review route: no fee option, and no OWNER: line for it.
     expect(draft).toContain('\n## Publishing\n\nNot for the form: choose Review, with no fee.');
     expect(draft).not.toMatch(/spending decision/);
@@ -2152,8 +2166,8 @@ describe('listing.json artifacts', () => {
     expect(claude).toMatchObject({
       name: 'Sess',
       // Changed expectation: the published listing's three, in the portal's own labels and order (was
-      // the two shared ones). The portal says "Development tools"; the shared list, which other
-      // hosts' files use, keeps "Developer Tools".
+      // the two shared ones). The portal says "Development tools"; the shared list keeps
+      // "Developer Tools". Only the mcp.so draft reads that list, and only its first entry.
       categories: ['Productivity', 'Development tools', 'Communication'],
       documentationUrl: 'https://docs.sess.si/add-to-your-agent/',
       privacyPolicyUrl: 'https://sess.si/privacy/',
@@ -2259,7 +2273,7 @@ describe('listing.json artifacts', () => {
     const lifted = inputs();
     delete lifted.listing.providers.claudeConnector.ownerHold;
     expect(check(lifted).errors).toEqual([]);
-    expect(check(lifted).blockers.join('\n')).not.toMatch(/Claude connector:/);
+    expect(check(lifted).blockers.join('\n')).not.toMatch(/do not enter this edit/);
     const elsewhere = generate(i);
     elsewhere.set(
       'listings/mcpso-submission.md',

@@ -92,7 +92,9 @@ Claude's connector form has a description and categories of its own
 Communication, the portal's own labels; the shared list keeps "Developer Tools"). `check:listing`
 fails if the form's file differs from them, if another file carries that description, if a category
 of the published listing (`providers.claudeConnector.liveListing`) is missing, or if the description
-gives a tool count or a capability the tool catalog does not have. The description was approved as
+gives a tool count other than the catalog's. It also fails if the description uses one of a fixed
+list of capability phrases (`CONNECTOR_CLAIMS` in `scripts/listing.mjs`) whose tool the catalog
+lacks; it does not recognize a capability said in other words. The description was approved as
 written on 28 December 2026, "They can answer on any device without joining your chat." included.
 The approval is of the words; entering them waits (see
 [Claude](#claude-connector-directory-review)):
@@ -417,8 +419,8 @@ copy here, and lists in its skills index and both catalogs.
   it opens (see [Cline](#cline)). It needs Cline and a model, and the owner runs it; it has not been
   run;
 - for mcp.so: signing in and submitting (see [mcp.so](#mcpso));
-- for the Claude connector's listing edit: its `OWNER:` line (see
-  [Claude](#claude-connector-directory-review));
+- for the Claude connector: the `OWNER:` line that holds its listing edit, and the one that asks for
+  the two November dates to be confirmed (see [Claude](#claude-connector-directory-review));
 - every fork, pull request, issue and form is opened by the owner from their own account; nothing
   is posted automatically;
 - a demo recording URL (OpenAI), and a reviewer test account entered in each portal, never in the
@@ -583,6 +585,10 @@ The packet's status is `qualified` from two production rounds on claude.ai as a 
 review, and was approved and published in Claude's connector directory on 2026-11-10, with the
 Community label. The docs' claude.ai card records a round from the directory on production on
 2026-11-11. The plugin directory is a separate submission and has not been made.
+
+OWNER: confirm the two November dates, 2026-11-10 (approved and published) and 2026-11-11 (the round from the directory).
+
+Once confirmed, delete that line and `providers.claudeConnector.ownerConfirm`.
 
 The published listing as read in the owner portal on 28 December 2026, before this update
 (`providers.claudeConnector.liveListing`):
