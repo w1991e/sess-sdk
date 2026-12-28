@@ -192,6 +192,8 @@ not write.
   with what production serves. One that is mapped and not yet served is reported as "mapped, not yet
   published" and the run as not complete. Once production serves them,
   `node scripts/check-skill.mjs production --adopt` adds their copies and digests.
+  It leaves a copy already here alone: when production serves other bytes, replace the copy and set
+  its `published.digests` in `listing.json`, both.
 - `tests/plugin-skills.test.ts` runs every JSON example in a plugin skill through the connector's
   own validator (`parseAskArgs` or `parseRequestArgs` by the tool named beside the example;
   keep-an-inbox's by its label, `parseResponseQuery` for "Check names:" and "Read:", `parseInboxArgs`
@@ -357,6 +359,7 @@ copy here, and lists in its skills index and both catalogs.
 
 `npm run check:listing` lists what is still open. Today:
 
+- for every submission: each public skill that production does not serve yet, by name and address;
 - for Cursor: `https://mcp.sess.si/mcp` passed on claude.ai (see
   [Claude](#claude-connector-directory-review)) and in the owner's Cursor round (see
   [Cursor](#cursor)), so `remote.status` and `providers.cursorInstall.remoteStatus` are `qualified`.
@@ -542,8 +545,10 @@ The saved plugin draft follows the `claude-plugin` tag. Publishing `mcp-v0.13.1`
 
 Before the tag moves:
 
-1. `npm run check:listing` and `npx vitest run` pass; the latter includes
-   `tests/plugin-skills.test.ts`, every JSON example in a skill against the connector's validator.
+1. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
+   fails, stop: do not move the tag or submit. `npm run check:listing` and `npx vitest run` pass; the
+   latter includes `tests/plugin-skills.test.ts`, every JSON example in a skill against the
+   connector's validator.
 2. `claude plugin validate --strict --profile directory listings/plugin` passes.
 3. Verify the skill evaluations before submission. Run `scripts/plugin-evals.sh` to prepare
    a scratch copy of the plugin with its mock suite. This script prints the commands without

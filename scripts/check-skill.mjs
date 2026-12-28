@@ -37,8 +37,9 @@
 // the deployment from `awaiting` to `on`. It writes nothing unless every awaited skill is served, listed
 // in the index with the digest of the served bytes, and listed in both catalogs. Needs npm ci.
 // Self-test: node --test scripts/test-check-skill.mjs
-// To refresh a copy already here, build the Sess site with that deployment's origins and feature set and copy
-// its built .well-known/agent-skills/<name>/SKILL.md.
+// To refresh a copy already here, which --adopt never touches, make two edits: build the Sess site with
+// that deployment's origins and feature set and copy its built .well-known/agent-skills/<name>/SKILL.md,
+// and set the skill's published.digests for that deployment in listing.json to the new file's sha256.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -198,8 +199,9 @@ const parse = (bytes) => {
  *   locals: each skill's copy bytes, by skill name, where the deployment has a copy
  * @returns {Promise<{ outcome: 'skip' | 'match' | 'pending' | 'fail', lines: string[],
  *   general: string[], matched: string[], pending: string[], failed: string[],
- *   served: Map<string, Buffer> }>}
+ *   served: Map<string, Buffer>, changed: { name: string, copy: string, digest: string }[] }>}
  *   pending: everything published matches, and these are mapped and not yet published. Not a match.
+ *   changed: the skills served with other bytes than their copy, each with the digest served
  */
 export async function checkSkills({
   origin,
@@ -213,6 +215,7 @@ export async function checkSkills({
   const own = new Map([...skills, ...awaiting].map((s) => [s.name, []]));
   const expected = new Set(own.keys());
   const bodies = new Map();
+  const changed = [];
   const indexUrl = `${origin}${INDEX_PATH}`;
 
   // The index: exactly the expected names.
@@ -258,8 +261,10 @@ export async function checkSkills({
     } else {
       bodies.set(skill.name, served.bytes);
       const got = digestOf(served.bytes);
-      if (pin !== undefined && got !== pin)
+      if (pin !== undefined && got !== pin) {
         problems.push(`${skill.url} serves ${got}, ${skill.copy} is ${pin}`);
+        changed.push({ name: skill.name, copy: skill.copy, digest: got });
+      }
       if (pin === undefined && DIGEST.test(entry?.digest ?? '') && entry.digest !== got)
         problems.push(`its index entry's digest is ${entry.digest}, ${skill.url} serves ${got}`);
     }
@@ -327,6 +332,7 @@ export async function checkSkills({
     pending: pending.map((s) => s.name),
     failed,
     served: bodies,
+    changed,
   };
   if (general.length || failed.length) return { outcome: 'fail', ...result };
   if (pending.length) return { outcome: 'pending', ...result };
@@ -339,29 +345,76 @@ export async function checkSkills({
   return { outcome: 'match', ...result };
 }
 
-/** Network errors are retried twice; a status is never retried away. */
-async function withRetries(run, attempts = 3) {
+/**
+ * Network errors are retried twice; a status is never retried away. Give it checkSkills alone, which
+ * throws only when a GET fails and returns every status it was answered.
+ */
+async function withRetries(run, pause = 2000, attempts = 3) {
   for (let i = 1; ; i += 1) {
     try {
       return await run();
     } catch (err) {
       if (i >= attempts) throw err;
-      await new Promise((r) => setTimeout(r, 2000 * i));
+      await new Promise((r) => setTimeout(r, pause * i));
     }
   }
+}
+
+/** What to do about each copy that is no longer the served file: two edits, the copy and its digest. */
+export function refreshSteps(deployment, changed) {
+  return changed.map(
+    ({ name, copy, digest }) =>
+      `${name}: replace ${copy} with the file the Sess site build gives, and set its published.digests.${deployment} in ${LISTING_PATH} to ${digest}, the digest served. If the built file has another digest, stop.`,
+  );
+}
+
+/** The error of a failed run: what differs, then what to do about it. */
+export function failure(deployment, { failed, changed }, awaiting) {
+  const adoptable = awaiting.map((s) => s.name).filter((n) => failed.includes(n));
+  const steps = refreshSteps(deployment, changed);
+  if (adoptable.length)
+    steps.push(
+      `${adoptable.join(', ')}: once served and listed everywhere, run node scripts/check-skill.mjs ${deployment} --adopt.`,
+    );
+  if (steps.length === 0) steps.push('Correct the deployment, or record what it publishes.');
+  return [
+    `${deployment} differs from ${LISTING_PATH}'s published skills` +
+      (failed.length ? ` (failed: ${failed.join(', ')})` : '') +
+      '. To do:',
+    ...steps,
+  ].join('\n');
+}
+
+/** The last words of a successful --adopt: finished, or exactly what --complete still waits for. */
+export function adopted(deployment, { changed, unmatched }) {
+  const review = `wrote ${LISTING_PATH}. Review the bytes`;
+  const others = unmatched.filter((n) => !changed.some((c) => c.name === n));
+  if (unmatched.length === 0)
+    return `${review}, then run node scripts/check-skill.mjs ${deployment} --complete.`;
+  return [
+    `${review}. Not finished: --adopt does not touch a skill already published, and --complete fails until these match too:`,
+    ...refreshSteps(deployment, changed),
+    ...others.map((n) => `${n}: run node scripts/check-skill.mjs ${deployment} to see what differs.`),
+  ].join('\n');
 }
 
 /**
  * The declaration and the copies once a deployment serves every skill it was awaited on. Throws, with
  * every reason, unless each is served, listed in the index with the digest of the served bytes and
- * listed in both catalogs. A published skill's own difference is not touched and does not stop it: the
- * ordinary check reports that.
- * @returns {Promise<{ listing: object, files: Map<string, Buffer> }>} files: by path, to write
+ * listed in both catalogs. A published skill's own difference is not touched and does not stop it: it
+ * is returned, to be said. A status is an answer, so a refusal is not retried; a failed GET is.
+ * @returns {Promise<{ listing: object, files: Map<string, Buffer>, unmatched: string[],
+ *   changed: { name: string, copy: string, digest: string }[] }>}
+ *   files: by path, to write; unmatched: the skills already published that differ; changed: those of
+ *   them served with other bytes than their copy
  */
-export async function adopt({ listing, deployment, locals, fetch: fetchImpl }) {
+export async function adopt({ listing, deployment, locals, fetch: fetchImpl, pause }) {
   const { origin, skills, awaiting } = expectedSkills(listing, deployment);
   if (awaiting.length === 0) throw new Error(`no skill is awaited on ${deployment}`);
-  const result = await checkSkills({ origin, skills: [...skills, ...awaiting], locals, fetch: fetchImpl });
+  const result = await withRetries(
+    () => checkSkills({ origin, skills: [...skills, ...awaiting], locals, fetch: fetchImpl }),
+    pause,
+  );
   const names = awaiting.map((s) => s.name);
   const problems = [
     ...result.general,
@@ -386,7 +439,7 @@ export async function adopt({ listing, deployment, locals, fetch: fetchImpl }) {
     p.digests = { ...p.digests, [deployment]: digestOf(bytes) };
     files.set(copyPath(p.name), bytes);
   }
-  return { listing: next, files };
+  return { listing: next, files, unmatched: result.failed, changed: result.changed };
 }
 
 /** The last line of a run that did not fail: how many of the mapped skills it verified. */
@@ -413,7 +466,7 @@ async function main(args) {
   if (flags[0] === '--adopt') {
     // First, so that a missing install writes nothing.
     const { default: prettier } = await import('prettier');
-    const next = await withRetries(() => adopt({ listing, deployment, locals }));
+    const next = await adopt({ listing, deployment, locals });
     const path = join(ROOT, LISTING_PATH);
     const options = { ...(await prettier.resolveConfig(path)), filepath: path };
     const text = await prettier.format(JSON.stringify(next.listing, null, 2), options);
@@ -423,7 +476,7 @@ async function main(args) {
       console.log(`wrote ${file} ${digestOf(bytes)}`);
     }
     await writeFile(path, text);
-    console.log(`wrote ${LISTING_PATH}. Review the bytes, then run the check with --complete.`);
+    console.log(adopted(deployment, next));
     return;
   }
 
@@ -436,12 +489,7 @@ async function main(args) {
   }
   const out = result.outcome === 'fail' ? console.error : console.log;
   for (const line of result.lines) out(line);
-  if (result.outcome === 'fail')
-    throw new Error(
-      `${deployment} differs from ${LISTING_PATH}'s published skills` +
-        (result.failed.length ? ` (failed: ${result.failed.join(', ')})` : '') +
-        '. Regenerate a copy from the Sess site build, or record what the deployment publishes.',
-    );
+  if (result.outcome === 'fail') throw new Error(failure(deployment, result, awaiting));
   if (result.outcome === 'skip') return;
   const last = summary(deployment, result);
   if (result.outcome === 'pending' && flags[0] === '--complete') throw new Error(last);

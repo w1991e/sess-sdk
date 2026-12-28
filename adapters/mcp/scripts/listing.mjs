@@ -8,7 +8,12 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
-import { readRepository, webSkillProblems } from '../../../scripts/check-skill.mjs';
+import {
+  COPIED_DEPLOYMENT,
+  readRepository,
+  skillPath,
+  webSkillProblems,
+} from '../../../scripts/check-skill.mjs';
 
 export const LISTING_SCHEMA = 'sess-mcp-listing/1';
 /**
@@ -1860,6 +1865,13 @@ export function validate(inputs, files, schemaTexts) {
     blockers.push('all: listing copy is PROPOSED and awaits a maintainer’s line-by-line sign-off');
   for (const item of listing.copy.proposed?.items ?? [])
     blockers.push(`all: PROPOSED words await sign-off: ${item}`);
+  // Read from the declaration alone; check-skill.mjs --complete is what asks production.
+  const web = ap.skills?.published?.deployments?.[COPIED_DEPLOYMENT];
+  for (const { published } of skillFiles(listing))
+    if (published?.awaiting?.includes(COPIED_DEPLOYMENT))
+      blockers.push(
+        `all: public skill ${published.name} is not yet published at ${web}${skillPath(published.name)}; node scripts/check-skill.mjs ${COPIED_DEPLOYMENT} --complete must pass first`,
+      );
   if (listing.remote.status !== 'qualified')
     blockers.push(
       `all remote entries: ${listing.remote.url} is ${listing.remote.status} (production host qualification pending)`,

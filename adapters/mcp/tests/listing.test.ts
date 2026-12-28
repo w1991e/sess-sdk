@@ -437,6 +437,21 @@ describe('listing.json artifacts', () => {
     const proposed = inputs();
     proposed.listing.copy.status = 'proposed';
     expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits a maintainer’s/);
+    // Each public skill production does not serve yet is owed, by name and address, and is no error;
+    // with none awaited, none is said. Preview's own state is no submission's.
+    const web = inputs();
+    const skills = skillFiles(web.listing);
+    for (const s of skills) s.published!.awaiting = ['production', 'preview'];
+    const awaited = check(web);
+    expect(awaited.errors).toEqual([]);
+    const said = awaited.blockers.filter((b) => b.startsWith('all: public skill '));
+    expect(said).toHaveLength(skills.length);
+    for (const [i, s] of skills.entries())
+      expect(said[i]).toBe(
+        `all: public skill ${s.published!.name} is not yet published at https://sess.si/.well-known/agent-skills/${s.published!.name}/SKILL.md; node scripts/check-skill.mjs production --complete must pass first`,
+      );
+    for (const s of skills) s.published!.awaiting = ['preview'];
+    expect(check(web).blockers.join('\n')).not.toMatch(/public skill/);
     // The claude.ai run is recorded (2026-11-04); OpenAI's is not.
     expect(text).not.toMatch(/Claude: the five positive test cases/);
     expect(text).toMatch(/OpenAI: test cases are not yet run against a Sess test account/);

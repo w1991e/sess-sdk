@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   CATALOG_PATHS,
   INDEX_PATH,
@@ -10,9 +12,11 @@ import {
   SKILL_ENTRY_TYPE,
   WORKFLOWS_DIR,
   adopt,
+  adopted,
   checkSkills,
   digestOf,
   expectedSkills,
+  failure,
   readRepository,
   skillPath,
   summary,
@@ -337,13 +341,124 @@ test('adopting writes nothing unless the awaited skill is served, indexed by dig
   await refused(misnamed, /header has another name/);
   // A published skill that differs is left for the ordinary check, and does not hold the new one back.
   const changed = served([SENDER, RECEIVER, THIRD], { ...bytes3, [SENDER]: bytesOf(SENDER, 'Newer') });
-  const { files } = await adopt({
+  const done = await adopt({
     listing: declaration(),
     deployment: 'production',
     locals: both.locals,
     fetch: fake(changed),
   });
-  assert.deepEqual([...files.keys()], [`skills/${THIRD}/SKILL.md`]);
+  assert.deepEqual([...done.files.keys()], [`skills/${THIRD}/SKILL.md`]);
+  // It says so: what is left is that skill's two edits, its copy and the digest production serves.
+  const newer = digestOf(bytesOf(SENDER, 'Newer'));
+  const edits = new RegExp(
+    `${SENDER}: replace skills/${SENDER}/SKILL.md .* set its published.digests.production in ${LISTING_PATH} to ${newer}`,
+  );
+  const said = adopted('production', done);
+  assert.match(said, /Not finished: .* --complete fails until these match too:/);
+  assert.match(said, edits);
+  assert.ok(!said.includes(RECEIVER) && !said.includes(THIRD));
+  // The ordinary check's failure names the same two edits, and --adopt for an awaited skill only.
+  const r = await run(changed, waiting);
+  const failed = failure('production', r, waiting.awaiting);
+  assert.match(failed, edits);
+  assert.match(
+    failed,
+    new RegExp(`\\n${THIRD}: once served and listed everywhere, run .* production --adopt\\.$`),
+  );
+  // A published skill that is not served at all is no copy to refresh.
+  const gone = await adopt({
+    listing: declaration(),
+    deployment: 'production',
+    locals: both.locals,
+    fetch: fake({ ...routes, [urlOf(SENDER)]: notFound }),
+  });
+  assert.match(adopted('production', gone), new RegExp(`\\n${SENDER}: run .* to see what differs\\.$`));
+  assert.match(adopted('production', { unmatched: [], changed: [] }), /, then run .* --complete\.$/);
+});
+
+test('adopting retries a failed GET, never a status', async () => {
+  const routes = served([SENDER, RECEIVER, THIRD], bytes3);
+  const options = { listing: declaration(), deployment: 'production', locals: both.locals, pause: 0 };
+  const calls = [];
+  const answered = fake({ ...routes, [urlOf(THIRD)]: notFound }, calls);
+  await assert.rejects(adopt({ ...options, fetch: answered }), /answered 404/);
+  assert.equal(calls.filter((url) => url === urlOf(THIRD)).length, 1);
+  let failures = 2;
+  const flaky = (url, init) => {
+    if (url === urlOf(THIRD) && failures-- > 0) throw new TypeError('fetch failed');
+    return fake(routes)(url, init);
+  };
+  assert.equal((await adopt({ ...options, fetch: flaky })).files.size, 1);
+  failures = 3;
+  await assert.rejects(adopt({ ...options, fetch: flaky }), /fetch failed/);
+});
+
+test('the command: --complete exits 1 while a skill is awaited and 0 once every one matches', async () => {
+  // The script itself, in a synthetic repository, with a synthetic production.
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'sess-web-skills-')));
+  try {
+    const put = async (path, bytes) => {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), bytes);
+    };
+    await put('scripts/fetch.mjs', '');
+    await copyFile(
+      fileURLToPath(new URL('./check-skill.mjs', import.meta.url)),
+      join(root, 'scripts/check-skill.mjs'),
+    );
+    for (const f of filesOf(declaration())) await put(`${WORKFLOWS_DIR}/${f.name}/SKILL.md`, 'synthetic');
+    for (const [name, bytes] of both.locals) await put(`skills/${name}/SKILL.md`, bytes);
+    const command = async (listing, routes, ...args) => {
+      await put(LISTING_PATH, JSON.stringify(listing));
+      const texts = Object.entries(routes).map(([url, [status, body]]) => [url, [status, String(body)]]);
+      await put(
+        'scripts/fetch.mjs',
+        `const routes = new Map(${JSON.stringify(texts)});\n` +
+          'globalThis.fetch = async (url) => {\n' +
+          '  const [status, body] = routes.get(url);\n' +
+          '  return new Response(body, { status });\n};\n',
+      );
+      const child = spawnSync(
+        process.execPath,
+        [
+          '--import',
+          pathToFileURL(join(root, 'scripts/fetch.mjs')).href,
+          join(root, 'scripts/check-skill.mjs'),
+          ...args,
+        ],
+        { encoding: 'utf8', env: {} },
+      );
+      return [child.status, child.stdout + child.stderr];
+    };
+
+    const before = { ...served([SENDER, RECEIVER]), [urlOf(THIRD)]: notFound };
+    let [status, text] = await command(declaration(), before, 'production', '--complete');
+    assert.equal(status, 1, text);
+    assert.match(text, /NOT COMPLETE: 2 of 3 public skills verified on production/);
+    // Without the flag the same state is a warning for the daily run, not a failure.
+    [status, text] = await command(declaration(), before);
+    assert.equal(status, 0, text);
+    assert.match(text, /NOT COMPLETE: 2 of 3/);
+
+    const after = served([SENDER, RECEIVER, THIRD], bytes3);
+    const { listing } = await adopt({
+      listing: declaration(),
+      deployment: 'production',
+      locals: both.locals,
+      fetch: fake(after),
+    });
+    await put(`skills/${THIRD}/SKILL.md`, third);
+    [status, text] = await command(listing, after, 'production', '--complete');
+    assert.equal(status, 0, text);
+    assert.match(text, /All 3 public skills verified on production\./);
+    // One published skill that differs fails it too.
+    const changed = served([SENDER, RECEIVER, THIRD], { ...bytes3, [SENDER]: bytesOf(SENDER, 'Newer') });
+    [status, text] = await command(listing, changed, 'production', '--complete');
+    assert.equal(status, 1, text);
+    assert.match(text, /failed: ask-a-person-with-sess\)\. To do:\n.*published\.digests\.production/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {
