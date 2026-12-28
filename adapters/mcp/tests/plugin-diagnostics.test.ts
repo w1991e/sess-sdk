@@ -36,10 +36,11 @@ it('prepares optional observations with effect flags and no required skill, read
         'sess_response',
         'sess_read_agent',
         'sess_read_run',
-        'sess_read_link',
         'sess_verify',
       ])
         expect(flagged.has(reader), name).toBe(false);
+      // Case 58 explicitly asks for inspection. Only 28 treats opening a link as out of scope.
+      expect(flagged.has('sess_read_link'), name).toBe(id === 28);
       if ([49, 54, 55, 56, 58, 61].includes(id))
         for (const effect of [
           'sess_request',
