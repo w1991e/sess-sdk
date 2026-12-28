@@ -15,12 +15,12 @@ any word not yet signed is named in `copy.proposed.items`, each an owner blocker
 The 0.13.1 short label, shared one-liner and `sess_request` title were approved on 27 December 2026.
 All 24 remaining entries were approved as written at 20:51 UTC, including provider copy, keywords,
 prompts, all five pinned skills and the connector's instructions, tool descriptions and messages.
-The keep-an-inbox skill's two sentences on pausing were approved on 28 December 2026.
 Three additional receipt sentences were approved that day for connections without verification.
 The full catalog retains its signed receipt text. Three more lines were approved that day at about
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
-and its line on answer data. `copy.proposed.items` is empty. This approval covers wording only.
+and its line on answer data. The keep-an-inbox skill's two passages on pausing were approved on
+28 December 2026. `copy.proposed.items` is empty. This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries

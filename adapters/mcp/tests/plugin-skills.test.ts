@@ -155,7 +155,7 @@ const SIGNED = {
  * The link handoff's two skills waited here until they were signed on 25 December 2026. Changed
  * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
  * 26 and 27 December 2026): none. All five revised 0.13.1 skills were signed at 20:51 UTC
- * on 27 December 2026; keep-an-inbox's two sentences on pausing were signed on 28 December 2026.
+ * on 27 December 2026; keep-an-inbox's two passages on pausing were signed on 28 December 2026.
  */
 const PROPOSED: readonly string[] = [];
 
