@@ -115,8 +115,8 @@
   },
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
-    "status": "unpublished",
-    "note": "@sess.si/mcp@0.13.1 is prepared on @sess.si/sdk 0.12.1 and unpublished. npm latest is 0.13.0, published on 2026-12-27 at 19:28:08Z from mcp-v0.13.0 (release run 52159070687, registry readback and provenance verified). 0.12.1 (latest from 2026-12-21T18:23:54Z, release run 50866226157), 0.12.0 (latest from 2026-12-20T20:21:25Z, release run 50674564775), 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. As read on 2026-12-22 from the Registry's public API, the MCP Registry entry si.sess/sess lists 0.11.1 as latest (published there on 2026-12-19), with no 0.12.1 entry (see providers.mcpRegistry.npmPackage.note); the entry takes 0.13.1 only when the owner submits server.json at that version, after the hosted server runs it and the listings are checked. Published is not host qualification.",
+    "status": "published",
+    "note": "npm latest is @sess.si/mcp@0.13.1 on @sess.si/sdk 0.12.1, published on 2026-12-27 at 23:21:27Z from mcp-v0.13.1 (release run 52186516253, registry readback and provenance verified). It follows 0.13.0 (2026-12-27 at 19:28:08Z, release run 52159070687). 0.12.1 (latest from 2026-12-21T18:23:54Z, release run 50866226157), 0.12.0 (latest from 2026-12-20T20:21:25Z, release run 50674564775), 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. As read on 2026-12-22 from the Registry's public API, the MCP Registry entry si.sess/sess lists 0.11.1 as latest (published there on 2026-12-19), with no 0.12.1 entry (see providers.mcpRegistry.npmPackage.note); the entry takes 0.13.1 only when the owner submits server.json at that version, after the hosted server runs it and the listings are checked. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {
@@ -198,10 +198,10 @@
       },
       "npmPackage": {
         "status": "listed",
-        "publishedVersion": "0.13.0",
+        "publishedVersion": "0.13.1",
         "publishedMcpName": "si.sess/sess",
         "read": "2026-12-27",
-        "note": "Listed. As read on 2026-12-22 from the Registry's public API, the Registry lists si.sess/sess 0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Before it, the Registry's public API read back on 2026-12-13 at 15:06Z: si.sess/sess 0.9.0, status active, publishedAt 2026-12-09T21:24:18Z, isLatest true, packages [@sess.si/mcp 0.9.0]; 0.6.0 (2026-11-29T01:18:29Z), 0.3.0 (2026-11-10T23:09:20Z), 0.2.0 (2026-11-07T20:37:46Z), 0.1.1 (2026-11-06T02:49:36Z) and 0.1.0 (remote-only, 2026-11-05T00:33:45Z) stay active as prior versions, not latest. 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. publishedVersion and publishedMcpName are npm's readback on 2026-12-27. @sess.si/mcp@0.13.0, on latest since 2026-12-27T19:28:08Z, declares mcpName si.sess/sess."
+        "note": "Listed. As read on 2026-12-22 from the Registry's public API, the Registry lists si.sess/sess 0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Before it, the Registry's public API read back on 2026-12-13 at 15:06Z: si.sess/sess 0.9.0, status active, publishedAt 2026-12-09T21:24:18Z, isLatest true, packages [@sess.si/mcp 0.9.0]; 0.6.0 (2026-11-29T01:18:29Z), 0.3.0 (2026-11-10T23:09:20Z), 0.2.0 (2026-11-07T20:37:46Z), 0.1.1 (2026-11-06T02:49:36Z) and 0.1.0 (remote-only, 2026-11-05T00:33:45Z) stay active as prior versions, not latest. 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted. publishedVersion and publishedMcpName are npm's readback on 2026-12-27. @sess.si/mcp@0.13.1, on latest since 2026-12-27T23:21:27Z, declares mcpName si.sess/sess."
       },
       "schema": {
         "id": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",

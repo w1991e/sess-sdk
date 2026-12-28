@@ -7,7 +7,9 @@ version.
 
 ## This release
 
-- `@sess.si/mcp@0.13.1` is a prepared patch. It retains the sixteen tools and
+- `@sess.si/mcp@0.13.1` was published on npm `latest` on 2026-12-27 at 23:21:27 UTC
+  (tag `mcp-v0.13.1`, [release run 52186516253](https://github.com/w1991e/sess-sdk/actions/runs/52186516253)).
+  It retains the sixteen tools and
   `sess-mcp-tools/14` schemas of 0.13.0. Both versions depend on `@sess.si/sdk@0.12.1`,
   `@modelcontextprotocol/node@2.1.2` and `@modelcontextprotocol/server@2.4.0` from the registry.
 - `@sess.si/mcp@0.13.0` was published on npm `latest` on 2026-12-27 at 19:28:08 UTC
@@ -33,18 +35,14 @@ version.
   `@sess.si/sdk@0.5.0`, `latest` since 2026-11-22T01:26:29Z), which replaced `0.4.0` (tool schema
   `sess-mcp-tools/5`, on `@sess.si/sdk@0.4.0`, `latest` since 2026-11-19T19:25:40Z). `next` stays at
   `0.1.0-rc.4`. `npm view @sess.si/mcp dist-tags` shows what the registry serves now.
-- As read on 2026-12-22, Sess's production pins `@sess.si/mcp` 0.12.1 for its hosted server, since
-  its deployment of 2026-12-22, and answering on a hosted connection is disabled on production.
-  Publishing this release changes neither.
-- As read on 2026-12-22 from the MCP Registry's public API, the Registry lists `si.sess/sess`
-  0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Submitting
-  `server.json` 0.12.1 waited on the hosted server running mcp 0.12.1; that is met, and the step,
-  the owner's, has not been taken.
-- In [compatibility.json](compatibility.json), `release.prepared` records 0.13.1,
-  `release.published` records the registry readback for 0.13.0 and `release.earlier` includes 0.12.1.
-  The copy in each npm archive describes the package at the time it was packed, before publication.
-- The README's install lines name `@sess.si/mcp@0.13.1`. Until that patch is published,
-  install `@sess.si/mcp@0.13.0`.
+- On 2026-12-28 UTC, Sess activated `@sess.si/mcp@0.13.1` in production. The hosted server
+  offers sixteen tools with all six permissions. Each connection sees the tools its grant allows.
+- The last recorded MCP Registry check found `si.sess/sess` 0.11.1. Updating that listing
+  requires a separate submission of `server.json` by the owner.
+- In [compatibility.json](compatibility.json), `release.published` records the npm readback
+  for 0.13.1 and `release.earlier` preserves the previous releases, including 0.13.0.
+  The copy inside each npm archive describes the package when it was packed.
+- Run the published connector with `npx -y @sess.si/mcp@0.13.1`.
 
 ## Node
 
@@ -72,7 +70,7 @@ from npm.
 | Your own agent | not run as a named host                                         |            |
 
 These historical runs do not establish end-to-end support for the sixteen tools in 0.13.0 or
-the prepared 0.13.1 patch.
+the 0.13.1 patch.
 
 (a) One production run passed. The Sess site lists ChatGPT as run end to end; the OpenAI listing
 does not mark it qualified, and Codex has no run.

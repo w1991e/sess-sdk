@@ -7,12 +7,14 @@ tarball only after a maintainer approves the protected environment, and nothing 
 until a maintainer approves the staged version with npm 2FA. Release candidates (`-rc.N`) go to
 `next`, never to `latest`; a stable version (no `-rc.N`) goes to `latest`.
 
-The 2026-12-27 registry readback confirmed `0.13.0` on npm `latest`. The
-[release workflow](https://github.com/w1991e/sess-sdk/actions/runs/52159070687) published it
-from `mcp-v0.13.0` with SDK 0.12.1 and tool schema `sess-mcp-tools/14`.
+The 2026-12-27 registry readback confirmed `0.13.1` on npm `latest`. The
+[release workflow](https://github.com/w1991e/sess-sdk/actions/runs/52186516253) published it
+from `mcp-v0.13.1` with SDK 0.12.1 and tool schema `sess-mcp-tools/14`.
 See [CHANGELOG.md](CHANGELOG.md) for the changes and [compatibility.json](compatibility.json)
 for the archive digests, source commit and publication time.
 
+The preceding version, `0.13.0`, shipped earlier that day on the same SDK and tool schema
+([release run 52159070687](https://github.com/w1991e/sess-sdk/actions/runs/52159070687)).
 Previous releases include `0.12.1` (on `@sess.si/sdk` 0.12.0, tool schemas `sess-mcp-tools/10`,
 since 2026-12-21T18:23:54Z, release run 50866226157),
 `0.12.0` (on `@sess.si/sdk` 0.12.0, tool schemas
@@ -31,13 +33,8 @@ not deprecated), `0.9.0` (on `@sess.si/sdk` 0.9.0, tool schemas
 2026-11-10T22:12:00Z), `0.2.0` and `0.1.1`. `next` stays at
 the last release candidate, `0.1.0-rc.4`. The MCP Registry submission of `server.json` is the
 owner's: as read on 2026-12-22, the Registry's latest `si.sess/sess` is 0.11.1 (published there on
-2026-12-19), with no 0.12.1 entry. As read on 2026-12-22, Sess's production pins 0.12.1 for its
-hosted server, since its deployment of 2026-12-22, and answering on a hosted connection is disabled
-on production. Publishing a release changes neither.
-
-`0.13.1` is the prepared patch. It retains the published SDK 0.12.1 and tool schemas
-`sess-mcp-tools/14`. The dependency, lock and `compatibility.json` agree on the SDK version.
-The tag for this patch is `mcp-v0.13.1` once the owner authorizes release.
+2026-12-19), with no 0.12.1 entry. Sess activated `@sess.si/mcp@0.13.1` on the hosted server on
+2026-12-28 UTC. The npm release, hosted deployment and MCP Registry submission are separate steps.
 
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in its release record and `compatibility.json`). `0.1.0-rc.3`, `0.1.0-rc.2` and

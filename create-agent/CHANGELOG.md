@@ -2,6 +2,8 @@
 
 ## 0.3.4
 
+Prepared, not yet published.
+
 - The agent it writes depends exactly on `@sess.si/sdk` `0.12.1` (0.3.3 wrote `0.9.0`). The SDK's
   [changelog](../CHANGELOG.md) lists what changed since 0.9.0.
 - The README it writes says that anyone holding the link can answer, and no longer to keep it to

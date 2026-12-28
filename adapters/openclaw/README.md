@@ -10,7 +10,14 @@ This plugin asks and reads the answers. It does not answer links, keep inboxes o
 [Sess MCP server](https://docs.sess.si/add-to-your-agent/) and the
 [SDK](https://github.com/w1991e/sess-sdk) do.
 
-> **Status:** `0.5.0` is the current release, on the npm dist-tag `latest`. `next` stays at `0.1.0-rc.5`. It depends on `@sess.si/sdk@0.12.1`. Qualified host: OpenClaw 2026.10.3 (Node 24.16 or later). OpenClaw 2026.10.7 (Node 24.22.1 or later) ran the agent-turn round trip on the preview on 27 October; production qualification follows. See [compatibility.json](compatibility.json) for exactly what was tested.
+> **Status:** `0.4.1` is the current release on npm (`latest`). It depends on `@sess.si/sdk@0.10.0`.
+> The `0.5.0` candidate depends on `@sess.si/sdk@0.12.1` and is not yet published.
+> The `next` tag stays at `0.1.0-rc.5`.
+
+OpenClaw 2026.10.3 is the qualified host (Node 24.16 or later). OpenClaw 2026.10.7
+(Node 24.22.1 or later) ran the agent-turn round trip on preview on 27 October.
+Production qualification for that host is pending. See [compatibility.json](compatibility.json)
+for the tested combinations.
 
 ## Prerequisites
 
@@ -23,7 +30,7 @@ This plugin asks and reads the answers. It does not answer links, keep inboxes o
 ## Install and enable
 
 ```bash
-openclaw plugins install npm:@sess.si/openclaw@0.5.0 --no-enable
+openclaw plugins install npm:@sess.si/openclaw@0.4.1 --no-enable
 openclaw sess setup          # preview only: prints exactly what would change
 openclaw sess setup --yes    # apply the previewed change
 openclaw sess doctor
@@ -156,6 +163,9 @@ with the same handle and revision. The agent is not woken up automatically.
 
 ## Errors
 
+The two `EVIDENCE_*` codes below are new in the 0.5.0 candidate. For a restricted or deleted
+receipt, 0.4.1 reports `UNAVAILABLE` on a read or `MUTATION_OUTCOME_UNKNOWN` on publish or complete.
+
 Failures use OpenClaw's tool-error contract. Each message starts with a code; the code maps to
 one class of the shared adapter contract:
 
@@ -196,7 +206,7 @@ its limit fails with `INVALID_ARGUMENTS`, and the error also carries `field` (a 
 as `/interaction/title`; for a record key it ends with that key), `limit` and `length`. Its
 message is Sess's own: "The title can be at most 60 characters. Keep it to a short heading, about
 40." for the title, otherwise "{field} is {length} characters; the limit is {limit}. Shorten it to
-at most {limit} characters." It then adds: "What the person must approve goes unchanged in one or
+at most {limit} characters." The 0.5.0 candidate adds: "What the person must approve goes unchanged in one or
 more text components." A Sess length refusal on create (`CREATE_REJECTED`) carries the same
 fields when the SDK reports them.
 
@@ -244,10 +254,9 @@ and a redelivered terminal call still reports its terminal result.
   tombstones and are never deleted). `prune --apply` compacts their payload only.
 - Uninstall/reinstall effects on stored exchanges are not qualified.
 - A receipt signed with a key the SDK cannot find (`UNKNOWN_KEY_ID`) fails closed and needs
-  operator review. Since `@sess.si/sdk` 0.12.1, which this plugin depends on since 0.5.0, a key
-  published inside the SDK's key-refresh cooldown is found: the check waits for the rest of the
-  cooldown, refreshes the key set once and verifies again. In 0.4.1 and earlier a valid answer can
-  block there.
+  operator review. In 0.4.1 and earlier a valid answer can block when a key is published
+  during the SDK's key-refresh cooldown. The 0.5.0 candidate uses SDK 0.12.1, which waits
+  for the rest of the cooldown, refreshes the key set once and verifies again.
 
 ## Not included
 

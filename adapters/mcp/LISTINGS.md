@@ -366,9 +366,8 @@ Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/14` s
 
 After any change to `listing.json`, run `npm run listing` and commit the result.
 
-`compatibility.json` in this repository records the published 0.13.0, the prepared 0.13.1 and the
-listed entry (read 2026-12-13). It ships in the package, so the copy inside each published tarball keeps the
-snapshot taken when that version was prepared.
+`compatibility.json` records the published 0.13.1 archive and keeps 0.13.0 in its release history.
+Each published tarball keeps the snapshot from the time it was packed.
 
 ## Owner submission steps
 
@@ -526,9 +525,10 @@ OWNER: confirm those dates, and give the state of any later request to Anthropic
 
 ### Claude (plugin directory)
 
-The bundle in `listings/plugin/` matches the prepared `@sess.si/mcp` 0.13.1. It includes Claude's
+The bundle in `listings/plugin/` matches the published `@sess.si/mcp` 0.13.1. It includes Claude's
 manifest and five skills, with no hooks, commands or agents. It keeps the sixteen tools and
-`sess-mcp-tools/14` of 0.13.0. The tag moves only when production runs 0.13.1.
+`sess-mcp-tools/14` of 0.13.0. Production has run 0.13.1 since 2026-12-28 UTC.
+The saved plugin draft follows the `claude-plugin` tag. Publishing `mcp-v0.13.1` leaves it unchanged.
 
 Before the tag moves:
 
@@ -595,7 +595,13 @@ Before the tag moves:
    [Directory validation](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate)
    needs Claude Code 2.1.305 or later. Record installed-client evidence separately.
 
-4. `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-0.13.1.zip`, which the owner uploads.
+4. In the owning organization, use Validate on the exact public commit and
+   `adapters/mcp/listings/plugin` in an unsaved tab. Confirm the commit, five skills,
+   one remote server and all findings. Stop for a mismatch, a blocking finding, a policy
+   hold or a refusal. Check automatic publication before the owner authorizes changing
+   `claude-plugin`. After the tag moves, use Re-validate on the same saved draft and
+   check the resolved commit and findings again. Neither check includes saving or submitting.
+   The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
 5. The connection marker is shown arriving on production from Claude (see [Artifacts](#artifacts)),
    or it comes out of the bundle; it does not hold the tag.
 
