@@ -584,10 +584,10 @@ describe('MCP server', () => {
     // the re-wait and routing text. A different hash is a contract change: an input or output schema
     // change needs a new sess-mcp-tools version (src/tools.ts); then renew these pins. Renewed for
     // sess-mcp-tools/5 (the rating field): every tool's meta names the new version; sess_request,
-    // sess_publish and sess_ask take the rating. Renewed again within the unreleased
+    // sess_publish and sess_ask take the rating. Renewed again within
     // sess-mcp-tools/5 for the Ask (Sess P2-24(d)): sess_ask takes `respondents`, and sess_ask and
     // sess_response return `interaction.ask` and the state `closed`. sess_request, sess_publish and
-    // sess_complete are unchanged. Renewed again within the unreleased sess-mcp-tools/5: the
+    // sess_complete are unchanged. Renewed again within sess-mcp-tools/5: the
     // field's `rating` description in sess_request and sess_publish is Sess's signed RT-08 text.
     // Renewed for sess-mcp-tools/6: Sess's tighter text limits (maxLength and the limit prose) in
     // sess_request, sess_publish and sess_ask; sess_response and sess_complete change only by the
@@ -766,7 +766,7 @@ describe('MCP server', () => {
       inboxOutput.properties.inbox.properties.started,
     ])
       expect(started).toEqual({ type: 'integer', minimum: 0, description: STARTED_DESCRIPTION });
-    // sess_complete's close_group (in the unreleased sess-mcp-tools/10): the argument, the handle's
+    // sess_complete's close_group (in sess-mcp-tools/10): the argument, the handle's
     // line naming the group's handle, `required` naming only handle, and the result with the Ask
     // and the note. Without exactly those, the tool hashes to its earlier pins, so the private
     // completion's contract is otherwise unchanged; with them, to its renewed /10 pin.
@@ -788,7 +788,7 @@ describe('MCP server', () => {
         outputSchema: withoutAnswerSessionId(resultSchema),
       } as T;
     };
-    // sess_response's `recent` selector (in the unreleased sess-mcp-tools/10): its argument, the
+    // sess_response's `recent` selector (in sess-mcp-tools/10): its argument, the
     // shared cursor line that now names it, and its result. The earlier versions' pins are taken
     // without them, so that they prove nothing else of sess_response changed.
     const PINNED_CURSOR_DESCRIPTION =
@@ -1229,13 +1229,13 @@ describe('MCP server', () => {
     // outside this list (listed only with their scopes, checked in agents.test.ts), and sess_answer
     // (outside it too) gains its optional submission_id; the six tools change only by the version
     // their meta names (with /9 in its place they hash to their /9 pins, checked just below).
-    // Renewed within the unreleased sess-mcp-tools/10 for sess_complete's close_group: only
+    // Renewed within sess-mcp-tools/10 for sess_complete's close_group: only
     // sess_complete changes (before it, the pins below, unchanged, still hold for every tool).
     expect(hashes(V10, { closeGroup: true })).toEqual({
       ...hashes(V10),
       sess_complete: '900f08f45c28d52fc3f08b477fc6c626bbf7e1c49d041243af7949d95d0f159e',
     });
-    // Changed expectation (sess_response's `recent`, in the same unreleased version): sess_response's
+    // Changed expectation (sess_response's `recent`, in the same version): sess_response's
     // pin is renewed; without the selector it hashes to its earlier /10 pin, so nothing else changed.
     const contract = hashes(V10);
     // Changed expectation (sess-mcp-tools/11): the version moves; the pins of /10 above and
@@ -1291,7 +1291,7 @@ describe('MCP server', () => {
     expect(hashes(V10, {}, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)])).toEqual({
       sess_verify: '683fab0845c6efe99ef69b45cd9048f8c31da87e109bddcbb19118ca3e32c648',
     });
-    // Renewed for sess-mcp-tools/11 (unreleased): every tool as listed, at the current
+    // Renewed for sess-mcp-tools/11 (a step to /14): every tool as listed, at the current
     // version. Without the question each of them hashes to its /10 pin above with /10 in its meta:
     // only sess_response's and sess_complete's results change, by `question` and
     // `question_unavailable`; every other tool changes only by the version its meta names.
@@ -1316,7 +1316,7 @@ describe('MCP server', () => {
       sess_receipts: 'dea0173c6950c6f8510754dd36431fb4055005dd306e8dc6eefd002fc5458c04',
       hosted_verify: 'b868e38cadcd9f8dfb515609d28d7a1f978ab5ea34fa6017df4cba71b9c9619f',
     });
-    // Renewed for sess-mcp-tools/12 (unreleased): every tool as listed, at the current version.
+    // Renewed for sess-mcp-tools/12 (a step to /14): every tool as listed, at the current version.
     // Without sess_agent's contract each of them hashes to its /11 pin just above with /11 in its
     // meta: only sess_agent's input schema (the contract's bounds and its argument lines) and its
     // one-agent result (the four settings) change; every other tool changes only by the version its
@@ -1339,7 +1339,7 @@ describe('MCP server', () => {
       sess_receipts: 'edc455dc56d2a8bb6d8218d1502d20f88e8da7670fcfc5583bd731dc16f08e8e',
       hosted_verify: '1872b24685a1065725bcdb56d363e6aa881458834480aa31276feff1bf2c8c70',
     });
-    // Renewed for sess-mcp-tools/13 (unreleased): every tool as listed, at the current version.
+    // Renewed for sess-mcp-tools/13 (a step to /14): every tool as listed, at the current version.
     // With the writers as they were before the split each of them hashes to its /12 pin just above
     // with /12 in its meta: only sess_answer (all four arguments required, its title and argument
     // lines), sess_agent and sess_invoke (their read actions gone, their action, agent and start_id
@@ -1371,7 +1371,7 @@ describe('MCP server', () => {
       sess_receipts: '85595b60bcab2753304d5464e9d99badb43f015b83eeb04e6fbbc2e155ae1c0e',
       hosted_verify: 'ff8280b952bf7158939195292a78c51e528220de46170acb98e62977b31b2a0b',
     });
-    // Renewed for sess-mcp-tools/14 (unreleased): every tool as listed, at the current version.
+    // Renewed for sess-mcp-tools/14 (in 0.13.0): every tool as listed, at the current version.
     // With sess_verify and sess_receipts as they were before it each tool hashes to its /13 pin just
     // above with /13 in its meta: sess_verify (its content and expected lines) and sess_receipts (its
     // title, no export, no sequence bounds, its "With list" lines) change, and sess_verify_record and
@@ -1481,18 +1481,17 @@ describe('MCP server', () => {
     // answer" included; the signature changed no word, so the pins are unchanged. Before them,
     // sess_response's was 340973680b7ba9f5a5a0b40ddf319dd18bdaf3032ef2027fc40d619973d61034 and
     // sess_complete's fd11da5430ff8b7067d78d7fa61c451203db75595dbab31e76333e6ac80a98b6.
-    // Changed expectation (unreleased): sess_invoke's pin is renewed for the signed start paragraph
+    // Changed expectation (in 0.13.0): sess_invoke's pin is renewed for the signed start paragraph
     // that scopes the same-run promise to this connection and says what to do on NOT_READY.
     // Before, 3aa7dd791ff837ba562a75a4596c335b57d1fce7c57a263a9244e5ac9c16f276.
-    // Changed expectation (unreleased, after 0.13.0): sess_request's and sess_ask's pins are renewed
+    // Changed expectation (in 0.13.0): sess_request's and sess_ask's pins are renewed
     // for the shorten rule's signed approval exception ("Shorten that value and call again, unless
     // it is something the person must approve: …"). Before, sess_request's was
     // 7b18e12efb1d1b956a14d50e71b037da48c7bf2acada4a5c244ce9c899027d59 and sess_ask's
     // d153db6f176a00ef2875d74c6bc8b8dac0013b68dd5dd35d647a114e555cabda.
-    // Changed expectation (unreleased, after 0.13.0; waits on the phone prompt run again in
-    // installed Claude): sess_ask's pin is renewed again for its first line without the ranking
-    // clause. Before, with the approval exception, 12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa.
-    // Changed expectation (unreleased, after 0.13.0): sess_agent's pin is renewed for the signed
+    // Changed expectation (released in 0.13.0): sess_ask's pin is renewed again for its first line
+    // without the ranking clause. Before, with the approval exception, 12f35c5f013ddea0f3cfd1c73b38f946c3ba4f09a22c24140776f5fc51e29dfa.
+    // Changed expectation (in 0.13.0): sess_agent's pin is renewed for the signed
     // sentence after share ("The result says whether it can start there yet (canStart) and what is
     // missing: tell your owner."). Before, bf6a51e016d0a2b8430b9d164d440981cef1cff2e9d7ba884cdba9842e613647.
     // Changed expectation (sess-mcp-tools/13, the read/write split; PROPOSED words, waiting on their

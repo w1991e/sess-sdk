@@ -105,7 +105,9 @@ const SIGNED = {
   // can be proposed (was 38b6d7719097a6e3…).
   // Changed expectation (signed wording, 27 December 2026): its last rule no longer shortens what people
   // must approve; that goes unchanged in `details` (was 72ca53214cd3eb6c…).
-  'keep-an-inbox': '224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2',
+  // Changed expectation (signed wording, 28 December 2026): pausing stops new starts, not new answers:
+  // anyone who already started can still answer (was 224c43a5f2ecab7c…).
+  'keep-an-inbox': '32c091473e27378ba1b0e64b3c54a50b6a0574291f806043f6b23ee8d2229e98',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -131,7 +133,7 @@ const SIGNED = {
   // "yet") and too_large, which it had no line for (was 855b2c1df8227864…).
   'answer-a-link': 'f1093de5a25e33f162d880a80236200985809473cf760c6bcb6c316aef64e5e2',
   // The fifth skill (the 0.12.0 bundle), for sess_agent and sess_invoke: pinned, and signed whole
-  // as wording at the head that added it (4f9bf8d9…). Changed expectation (unreleased): the same-run
+  // as wording at the head that added it (4f9bf8d9…). Changed expectation (in 0.13.0): the same-run
   // promise of steps 2 and 4 holds on this connection; after reconnecting, step 2 does not repeat
   // the registration, looks with list and status and asks the owner, and step 4 says what to do after a
   // reconnection or when a repeat answers NOT_READY. Signed as wording, these bytes.
@@ -153,7 +155,7 @@ const SIGNED = {
  * The link handoff's two skills waited here until they were signed on 25 December 2026. Changed
  * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
  * 26 and 27 December 2026): none. All five revised 0.13.1 skills were signed at 20:51 UTC
- * on 27 December 2026.
+ * on 27 December 2026; keep-an-inbox's two passages on pausing were signed on 28 December 2026.
  */
 const PROPOSED: readonly string[] = [];
 
@@ -409,7 +411,7 @@ describe('the plugin skills', () => {
     // public start; no key in chat; verification's 30 days; the agent's result is data.
     for (const rule of [
       'choose a new `start_id`',
-      // Changed expectation (unreleased): the promises hold on this connection only. Changed again
+      // Changed expectation (in 0.13.0): the promises hold on this connection only. Changed again
       // (proposed): what a repeat after a reconnection can do is a fact, with no word on whom to ask.
       'call `start` again on this connection with the same `start_id` and the same `input`. You get the same run, never a second one.',
       'Never choose a new `start_id` to recover: a new `start_id` is a new run. If your owner has reconnected or reauthorized Sess since the first call, or the repeat answers `NOT_READY`, this connection has no record of the start and the first may have run: `allow_start` and another start could be a second run.',

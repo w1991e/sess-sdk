@@ -19,6 +19,11 @@
   receipt names, if it is in Sess's published key set.
 - The package description and the README's introduction say that an agent can answer links, keep an
   inbox and start shared agents, as well as ask.
+- Contract snapshot from Sess runtime commit `cd6991a` (see `contract/contract-lock.json`). The
+  generated types gain the two trial reads of an accepted answer's receipt, its decision bundle and
+  its PDF; more 409, 410 and 503 answers, for a receipt that is restricted, was deleted or cannot be
+  checked just now; and the `Sess-Pdf-Text` header on a receipt PDF. No method, code or behavior
+  changed.
 
 ## 0.12.1 — 2026-12-25
 

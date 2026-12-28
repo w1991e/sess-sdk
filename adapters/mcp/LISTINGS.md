@@ -19,8 +19,9 @@ Three additional receipt sentences were approved that day for connections withou
 The full catalog retains its signed receipt text. Three more lines were approved that day at about
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
-and its line on answer data. This approval covers wording only. `copy.proposed.items` names one text
-that is not signed yet: the Claude connector form's own description, below.
+and its line on answer data. The keep-an-inbox skill's two passages on pausing were approved on
+28 December 2026, and so was the Claude connector form's own description, as written (below).
+`copy.proposed.items` is empty. This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries
@@ -272,7 +273,7 @@ https://modelcontextprotocol.io/registry/authentication.
 | `listings/cline-issue.md`                                      | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
 | `listings/mcpso-submission.md`                                 | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
 | `listings/awesome-<owner>-<repo>.md` (three)                   | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/plugin/assets/` (the icons)                          | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
+| `listings/plugin/assets/` (the icons)                          | Every store that takes an icon upload, except Claude's plugin directory               | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
 
 Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
 the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
@@ -285,7 +286,7 @@ beside byte copies of the five signed skills and the two icons their manifests n
 `npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
 
 Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
-signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the 512 icon, the
+signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the dedicated 512 px tile, the
 privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
 server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
@@ -325,8 +326,13 @@ Their HTTPS URLs, which the MCP Registry and Docker need, are
 `https://sess.si/assets/icons/24eb73d4a4d9/icon-192.png`. A GET of each returned 200 with
 `image/png` on 2026-11-04, with the SHA-256s above, so `icons.status` is `live`.
 
-Sizes the stores need: OpenAI and Claude take a square PNG of at least 48x48 (the 512 is the
-primary icon, the 192 OpenAI's composer icon); the MCP Registry takes any size named in `sizes`;
+The Claude plugin uses `listings/claude-plugin-85.png` for both the draft upload and the
+bundle. The Sess icon generator rendered it: the original mark at 85% of a 512 px tile. The
+source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
+`npm run listing` copies the PNG into `.claude-plugin/icon.png`. The portal accepts square PNG
+or JPEG files from 512 to 2048 px, up to 10 MB. The standalone connector retains the shared tile.
+
+OpenAI uses the 512 px primary icon and 192 px composer icon. The MCP Registry takes any size named in `sizes`.
 Docker takes a URL. **Cline asks for 400x400.** It is `listings/plugin/assets/icon-400.png`,
 `listing.json` `providers.cline.icon`, kept out of `icons.files` so that no host list names it:
 

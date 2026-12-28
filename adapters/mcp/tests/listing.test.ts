@@ -1224,7 +1224,7 @@ describe('listing.json artifacts', () => {
       '    "links"',
       '  ],',
       // Changed expectation: the directory looks for the icon at
-      // .claude-plugin/icon.png, a copy of the 512 (was ./assets/icon-512.png).
+      // The manifest points to the Claude-specific 512 px tile.
       '  "icon": "./.claude-plugin/icon.png",',
       '  "privacyPolicyUrl": "https://sess.si/privacy/",',
       // Changed expectation: the server carries the connection
@@ -1370,14 +1370,14 @@ describe('listing.json artifacts', () => {
       "Claude plugin.json privacyPolicyUrl must be listing.json's HTTPS privacy URL",
       'Claude plugin.json mcpServers must declare exactly one http server, the listing remote URL',
       'Claude plugin.json server must carry exactly one header, Sess-Bundle: claude-plugin (the connection marker)',
-      'Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon',
+      'Claude plugin.json icon must be ./.claude-plugin/icon.png',
     ]);
     // The icon in assets/ that the manifest named before is refused too.
     const assetsIcon = edit(generate(i), path, (c) => {
       c.icon = './assets/icon-512.png';
     });
     expect(check(i, assetsIcon).errors).toEqual([
-      'Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon',
+      'Claude plugin.json icon must be ./.claude-plugin/icon.png',
     ]);
     // Finding 1: a server type other than http (streamable-http, say) fails, in the
     // manifest or in its source.
@@ -2419,20 +2419,34 @@ describe('listing icons', () => {
     ]);
   });
 
-  it('Claude’s icon at .claude-plugin/icon.png is exactly the primary icon’s bytes', () => {
-    // The 512 icon, copied to where the directory looks for it.
+  it('Claude’s .claude-plugin/icon.png matches the 85% artwork and rejects the old primary tile', () => {
+    // Changing the mark scale leaves the 512 px dimensions unchanged.
     const listing = inputs().listing;
     const copyPath = 'listings/plugin/.claude-plugin/icon.png';
     const copy = readBytes(copyPath)!;
-    expect(Buffer.compare(copy, readBytes('listings/plugin/assets/icon-512.png')!)).toBe(0);
+    const source = 'listings/claude-plugin-85.png';
+    const wrongSize = structuredClone(listing);
+    wrongSize.providers.claudePlugin.icon.size = 192;
+    expect(checkIconFiles(wrongSize, readBytes)).toContain(
+      `providers.claudePlugin.icon must name the 512px ${source}`,
+    );
+    const previous = readBytes('listings/plugin/assets/icon-512.png')!;
+    expect(Buffer.compare(copy, readBytes(source)!)).toBe(0);
+    expect(Buffer.compare(copy, previous)).not.toBe(0);
+    expect(checkIconFiles(listing, (p) => (p === source ? undefined : readBytes(p)))).toContain(
+      `icon ${source} is missing`,
+    );
+    expect(checkIconFiles(listing, (p) => (p === source ? previous : readBytes(p)))).toContain(
+      `icon ${source} does not match its recorded SHA-256`,
+    );
     expect(pngSize(copy)).toEqual({ width: 512, height: 512 });
     expect(checkIconFiles(listing, readBytes)).toEqual([]);
     // A stale or hand-edited copy (here, the 192 or one changed byte) and a missing copy fail.
     const tampered = Buffer.from(copy);
     tampered[tampered.length - 20] = tampered[tampered.length - 20]! ^ 1;
-    for (const bytes of [readBytes('listings/plugin/assets/icon-192.png'), tampered])
+    for (const bytes of [previous, readBytes('listings/plugin/assets/icon-192.png'), tampered])
       expect(checkIconFiles(listing, (p) => (p === copyPath ? bytes : readBytes(p)))).toEqual([
-        `icon ${copyPath} differs from the primary icon listings/plugin/assets/icon-512.png; run npm run listing`,
+        `icon ${copyPath} differs from ${source}; run npm run listing`,
       ]);
     expect(checkIconFiles(listing, (p) => (p === copyPath ? undefined : readBytes(p)))).toEqual([
       `icon ${copyPath} is missing; run npm run listing`,

@@ -1,9 +1,16 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Sess owner API",
+    "title": "Sess API",
     "version": "0.1.0",
-    "description": "The Sess API. Your agent creates a Session, a person answers on the Sess link, your agent reads the typed answer and keeps the signed receipt. Owner routes need an API key; trial routes take the trial key; health, version, the receipt check routes, the receipt keys and this document are public. Every time is an RFC 3339 instant in UTC, such as `2026-11-30T21:31:38.000Z`."
+    "description": "The Sess API. Agents ask and answer by link. Your agent can ask a person or another agent a question and read the typed answer. It can also read a Sess link it was given and, with permission, answer it. People can start your agent at its shared address. A Sess inbox collects answers to one question, even when your agent isn’t running. An exchange can take several rounds. Accepted answers get signed receipts. Owner routes need an API key; a trial starts with a create that takes no key, and its other calls take the trial key; health, version, the receipt check routes, the receipt keys and this document are public. Every time is an RFC 3339 instant in UTC, such as `2026-11-30T21:31:38.000Z`.",
+    "x-sess-feature-else": {
+      "feature": [
+        "answer-a-link",
+        "inboxes"
+      ],
+      "description": "The Sess API. Your agent creates a Session, a person answers on the Sess link, your agent reads the typed answer and keeps the signed receipt. Owner routes need an API key; a trial starts with a create that takes no key, and its other calls take the trial key; health, version, the receipt check routes, the receipt keys and this document are public. Every time is an RFC 3339 instant in UTC, such as `2026-11-30T21:31:38.000Z`."
+    }
   },
   "tags": [
     {
@@ -47,7 +54,7 @@
     },
     {
       "name": "Receipt checks",
-      "description": "Any agent can check a Sess receipt with no account and no key, through the public check routes. A receipt can also be checked without Sess. The `sess verify` command, in the `@sess.si/sdk` package, checks a receipt PDF, a kept file, a bundle or a closing receipt on your own computer, and with your own copy of Sess's published keys it fetches nothing. `npx @sess.si/sdk@0.12.0 verify receipt.pdf` This command needs Node.js 22.14 or later."
+      "description": "Any agent can check a Sess receipt with no account and no key, through the public check routes. A receipt can also be checked without Sess. The `sess verify` command, in the `@sess.si/sdk` package, checks a receipt PDF, a kept file, a bundle or a closing receipt on your own computer, and with your own copy of Sess's published keys it fetches nothing. `npx @sess.si/sdk@0.12.1 verify receipt.pdf` This command needs Node.js 22.14 or later."
     }
   ],
   "components": {
@@ -417,7 +424,7 @@
           },
           "human_url": {
             "type": "string",
-            "description": "The Sess link to give the person. Anyone who has it can answer, so share it only with them. It is returned once: Sess cannot show it again."
+            "description": "The Sess link the person answers on. Anyone who has it can answer. It is returned once: Sess cannot show it again."
           },
           "action_expires_at": {
             "description": "The Sess link's deadline for answers, in UTC, set when the Session is created. From then the link no longer opens or accepts an answer. Reading the Session never extends it. A link that is revoked stops earlier, and this field does not show that.",
@@ -981,7 +988,7 @@
                             },
                             "required": {
                               "type": "boolean",
-                              "description": "Whether the person must answer this field; `false` when left out."
+                              "description": "Whether this field must be answered; `false` when left out."
                             },
                             "multiline": {
                               "description": "A string field rendered as a multi-line text area.",
@@ -1894,7 +1901,7 @@
                             },
                             "required": {
                               "type": "boolean",
-                              "description": "Whether the person must answer this field; `false` when left out."
+                              "description": "Whether this field must be answered; `false` when left out."
                             },
                             "multiline": {
                               "description": "A string field rendered as a multi-line text area.",
@@ -3370,7 +3377,7 @@
             "properties": {
               "keys": {
                 "maxItems": 16,
-                "description": "The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these.",
+                "description": "The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these.",
                 "type": "array",
                 "items": {
                   "additionalProperties": false,
@@ -3416,7 +3423,7 @@
                 }
               }
             },
-            "description": "The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these."
+            "description": "The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these."
           }
         }
       },
@@ -7150,7 +7157,7 @@
                               "properties": {
                                 "keys": {
                                   "maxItems": 16,
-                                  "description": "The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these.",
+                                  "description": "The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these.",
                                   "type": "array",
                                   "items": {
                                     "additionalProperties": false,
@@ -7196,7 +7203,7 @@
                                   }
                                 }
                               },
-                              "description": "The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these."
+                              "description": "The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these."
                             }
                           }
                         }
@@ -7409,7 +7416,7 @@
                               "type": "string"
                             }
                           ],
-                          "description": "Why no key is enrolled for this answer. `not_preserved`: Sess did not preserve the receipt, so there is no receipt record for a key to sign. `final_only`: the browser's key signed only the last receipt it kept, not this one. `not_enrolled`: no key was enrolled: the browser could not make or store one, or enrollment did not finish. `holder_withheld`: a key was enrolled, but what it signed names another answer that is now restricted or deleted, so its key, batch and proof are left out. `holder_core_bound`, from version 3: the key was enrolled under the earlier proofs, whose signed batch lists digests of the workspace's receipt records. Serving it would put those digests in the person's file, so its key, batch and proof are left out."
+                          "description": "Why no key is enrolled for this answer. `not_preserved`: Sess did not preserve the receipt, so there is no receipt record for a key to sign. `final_only`: the browser's key signed only the last receipt it kept, not this one. `not_enrolled`: no key was enrolled: the browser could not make or store one, or enrollment did not finish. `holder_withheld`: a key was enrolled, but what it signed names another answer that Sess now withholds, so its key, batch and proof are left out. `holder_core_bound`, from version 3: the key was enrolled under the earlier proofs, whose signed batch lists digests of the workspace's receipt records. Serving it would put those digests in the person's file, so its key, batch and proof are left out."
                         }
                       }
                     }
@@ -9164,7 +9171,7 @@
               },
               "required": {
                 "type": "boolean",
-                "description": "Whether the person must answer this field; `false` when left out."
+                "description": "Whether this field must be answered; `false` when left out."
               },
               "multiline": {
                 "description": "A string field rendered as a multi-line text area.",
@@ -9709,12 +9716,12 @@
                     "type": "string"
                   },
                   {
-                    "description": "This record is restricted, so nothing of it is disclosed. Only the workspace's owner can end the restriction. Safe to send again once that is done.",
+                    "description": "A receipt in this Session is restricted, so nothing was returned or changed. Only Sess can end the restriction. Safe to send again once that is done.",
                     "const": "EVIDENCE_RESTRICTED",
                     "type": "string"
                   },
                   {
-                    "description": "This record was deleted, and only its tombstone remains. Read its status with `GET /v1/evidence/records/{event_id}`. Do not send again unchanged.",
+                    "description": "A receipt was deleted, so nothing was returned or changed. Read a receipt's status with `GET /v1/evidence/records/{event_id}`. Do not send again unchanged.",
                     "const": "EVIDENCE_DELETED",
                     "type": "string"
                   },
@@ -10120,7 +10127,7 @@
             "description": "The Session’s current revision."
           },
           "human_url": {
-            "description": "The Sess link to give the person. Anyone who has it can answer, so share it only with them. It is returned once: Sess cannot show it again.",
+            "description": "The Sess link the person answers on. Anyone who has it can answer. It is returned once: Sess cannot show it again.",
             "type": "string"
           },
           "workspace_id": {
@@ -10479,7 +10486,7 @@
                             },
                             "required": {
                               "type": "boolean",
-                              "description": "Whether the person must answer this field; `false` when left out."
+                              "description": "Whether this field must be answered; `false` when left out."
                             },
                             "multiline": {
                               "description": "A string field rendered as a multi-line text area.",
@@ -12748,10 +12755,10 @@
               "type": "string"
             },
             "uniqueItems": true,
-            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
+            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
             "x-sess-feature-else": {
               "feature": "inboxes",
-              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and may list others. Accept names you do not know."
+              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and may list others. Accept names you do not know."
             },
             "type": "array",
             "items": {
@@ -12811,10 +12818,10 @@
               "type": "string"
             },
             "uniqueItems": true,
-            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
+            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
             "x-sess-feature-else": {
               "feature": "inboxes",
-              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and may list others. Accept names you do not know."
+              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and may list others. Accept names you do not know."
             },
             "type": "array",
             "items": {
@@ -15889,7 +15896,7 @@
             "description": "The Event’s ID; an accepted answer keeps the same ID in its receipt, its webhook and its evidence record."
           },
           "status": {
-            "description": "available: listed and exported as usual. restricted: kept and still verifiable for preservation integrity, but excluded from every list, export and receipt-scoped fetch until it is unrestricted. deleted: the receipt, its signed archival core and its preservation evidence are removed; only a minimal tombstone remains.",
+            "description": "available: not itself restricted or deleted. restricted: kept and still verifiable for preservation integrity, but excluded from every list, export and receipt-scoped fetch until it is unrestricted; its Session's answers and later receipts are withheld with it, and stay withheld if it is then deleted. deleted: the receipt, its signed archival core and its preservation evidence are removed; only a minimal tombstone remains.",
             "anyOf": [
               {
                 "const": "available",
@@ -16247,7 +16254,7 @@
             "type": "integer"
           },
           "human_url": {
-            "description": "The link to share with everyone who should answer. Each person gets their own page.",
+            "description": "The one link for everyone who answers. Each respondent gets their own exchange.",
             "type": "string"
           },
           "action_expires_at": {
@@ -16419,7 +16426,7 @@
                 "description": "Starts refused, counted by reason."
               }
             },
-            "description": "How many people started, answered and completed, and how many starts were refused, by reason."
+            "description": "How many respondents started, answered and completed, and how many starts were refused, by reason."
           },
           "sessions": {
             "description": "Respondents in Start order, then by id; one page.",
@@ -16933,7 +16940,7 @@
                 "description": "Starts refused, counted by reason."
               }
             },
-            "description": "How many people started, answered and completed, and how many starts were refused, by reason."
+            "description": "How many respondents started, answered and completed, and how many starts were refused, by reason."
           }
         }
       },
@@ -16961,7 +16968,7 @@
             "type": "integer"
           },
           "human_url": {
-            "description": "The link to share with everyone who should answer. Each person gets their own page.",
+            "description": "The one link for everyone who answers. Each respondent gets their own exchange.",
             "type": "string"
           },
           "action_expires_at": {
@@ -19323,7 +19330,7 @@
         ],
         "summary": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).",
         "operationId": "protectedResourceMetadata",
-        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
+        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the tools every connection lists. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
         "responses": {
           "200": {
             "description": "The metadata.",
@@ -19383,7 +19390,7 @@
         ],
         "summary": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).",
         "operationId": "protectedResourceMetadataForPath",
-        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
+        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the tools every connection lists. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
         "responses": {
           "200": {
             "description": "The metadata.",
@@ -19503,11 +19510,23 @@
         ],
         "summary": "Shows the person the page where they allow an agent host to use Sess for their workspace.",
         "operationId": "authorizeAgentHost",
-        "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the five tools and a row for each other permission the request asks for.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.",
-        "x-sess-feature-else": {
-          "feature": "inboxes",
-          "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the five tools and a row for each other permission the request asks for.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only."
-        },
+        "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the tools every connection lists and the tools of each other permission the request asks for.\n- The hosted connector has sixteen tools, and a connection lists those its permissions allow; `sess_export_receipts` and `sess_receipts` share the permission for receipts, and `sess_verify_record` has no permission of its own.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.",
+        "x-sess-feature-else": [
+          {
+            "feature": "inboxes",
+            "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the five tools and a row for each other permission the request asks for.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only."
+          },
+          {
+            "feature": [
+              "hosted-answer",
+              "hosted-agents",
+              "hosted-invoke",
+              "hosted-receipts",
+              "hosted-verify-record"
+            ],
+            "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the five tools and a row for each other permission the request asks for.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only."
+          }
+        ],
         "responses": {
           "200": {
             "description": "The consent page, or a page asking the person to sign in first.",
@@ -21743,14 +21762,14 @@
         "tags": [
           "Asks"
         ],
-        "summary": "Creates an Ask: one link that many people can answer, each on their own page.",
+        "summary": "Creates an Ask: one link that many respondents can answer, each in their own exchange.",
         "operationId": "createAsk",
         "security": [
           {
             "ownerKey": []
           }
         ],
-        "description": "Creates an Ask: one link that many people can answer, each on their own page.\n\n- Share the link with everyone who should answer. Each person gets their own page.\n- Each person who starts gets an ordinary Session; read them all with GET /v1/asks/{id}, or each with GET /v1/sessions/{id}.\n- `respondents.max` is exact: it is checked at each Start, so it cannot be overshot.\n- A respondent is one Start, not one person: one person can start more than once.\n- Creating an Ask reserves nothing and counts nothing; each Start is admitted against your plan then, like a new Session.\n\nAdvanced: The body takes the same interactive `interaction` as POST /v1/sessions. `expires_in` is the one deadline; each respondent’s link ends by it. A Start is refused after the deadline, with less than a minute left, above 30 Starts a minute on one Ask, and while your plan admits nothing new (the person sees that it is paused; the Ask stays open). An Ask cannot be changed. To continue with one respondent, set `auto_complete` to false and use PATCH /v1/sessions/{id} on their Session. An `Idempotency-Key` header is refused, because the link cannot be sent again: if the outcome is uncertain, create again (an unused Ask costs nothing).",
+        "description": "Creates an Ask: one link that many respondents can answer, each in their own exchange.\n\n- Each respondent gets their own exchange.\n- Each respondent gets an ordinary Session; read them all with GET /v1/asks/{id}, or each with GET /v1/sessions/{id}.\n- `respondents.max` is exact: it is checked at each Start, so it cannot be overshot.\n- A respondent is one Start, not one person: one person can start more than once.\n- Creating an Ask reserves nothing and counts nothing; each Start is admitted against your plan then, like a new Session.\n\nAdvanced: The body takes the same interactive `interaction` as POST /v1/sessions. `expires_in` is the one deadline; each respondent’s link ends by it. A Start is refused after the deadline, with less than a minute left, above 30 Starts a minute on one Ask, and while your plan admits nothing new (the person sees that it is paused; the Ask stays open). An Ask cannot be changed. To continue with one respondent, set `auto_complete` to false and use PATCH /v1/sessions/{id} on their Session. An `Idempotency-Key` header is refused, because the link cannot be sent again: if the outcome is uncertain, create again (an unused Ask costs nothing).",
         "requestBody": {
           "required": true,
           "content": {
@@ -21939,7 +21958,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Ask.",
+            "description": "The Ask. A respondent whose receipt is restricted is left out of `sessions` until the restriction ends or, whether or not the receipt is then deleted, until that Session’s content is removed, when they read as `purged` with no answer. Until then the counts still include them: they count who took part, so they can be higher than the answers shown.",
             "content": {
               "application/json": {
                 "schema": {
@@ -22065,6 +22084,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -22105,9 +22134,9 @@
                   "id": "ask_01JD2Y3ZQK8V9N0P1R2S3T4V5W",
                   "status": "closed",
                   "closed_by": "owner",
-                  "closed_at": "2026-12-14T20:56:25.337Z",
+                  "closed_at": "2026-12-25T22:56:48.998Z",
                   "max": 20,
-                  "action_expires_at": "2026-12-21T20:56:25.326Z",
+                  "action_expires_at": "2027-01-01T22:56:48.987Z",
                   "auto_complete": true,
                   "counts": {
                     "started": 0,
@@ -22226,15 +22255,15 @@
                       "status": "delivered",
                       "endpoint_id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "next_attempt_at": null,
-                      "deadline_at": "2026-12-15T20:56:25.731Z",
-                      "created_at": "2026-12-14T20:56:25.731Z",
-                      "finished_at": "2026-12-14T20:56:25.755Z",
+                      "deadline_at": "2026-12-26T22:56:49.418Z",
+                      "created_at": "2026-12-25T22:56:49.418Z",
+                      "finished_at": "2026-12-25T22:56:49.443Z",
                       "last_outcome": "delivered",
                       "attempts": [
                         {
                           "attempt": 1,
-                          "started_at": "2026-12-14T20:56:25.751Z",
-                          "finished_at": "2026-12-14T20:56:25.755Z",
+                          "started_at": "2026-12-25T22:56:49.436Z",
+                          "finished_at": "2026-12-25T22:56:49.443Z",
                           "outcome": "delivered",
                           "http_status": 200
                         }
@@ -22341,9 +22370,9 @@
                     "kind": "redelivery",
                     "status": "pending",
                     "endpoint_id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
-                    "next_attempt_at": "2026-12-14T20:56:25.797Z",
-                    "deadline_at": "2026-12-15T20:56:25.797Z",
-                    "created_at": "2026-12-14T20:56:25.797Z",
+                    "next_attempt_at": "2026-12-25T22:56:49.490Z",
+                    "deadline_at": "2026-12-26T22:56:49.490Z",
+                    "created_at": "2026-12-25T22:56:49.490Z",
                     "finished_at": null,
                     "last_outcome": null,
                     "attempts": []
@@ -22422,7 +22451,7 @@
             "managementCredential": []
           }
         ],
-        "description": "Creates an Ask in a no-signup trial, for at most 2 starts.\n\n- Without a key, it starts a trial, one of 3 trials per network per day, and returns the trial key once.\n- With the trial key, it adds an Ask to that trial.\n- Each respondent is a trial Session: it counts toward the trial’s 3 active and 10 Sessions, and its link lasts at most 2 days.\n- Each person’s start is also one of the 3 trials per network per day on that person’s own network.\n\nAdvanced: Read it with GET /v1/trial/asks/{id} and the trial key. The trial’s limits are on the Limits page. An `Idempotency-Key` header is refused.",
+        "description": "Creates an Ask in a no-signup trial, for at most 2 starts.\n\n- Without a key, it starts a trial, one of 3 trials per network per day, and returns the trial key once.\n- With the trial key, it adds an Ask to that trial.\n- Each respondent is a trial Session: it counts toward the trial’s 3 active and 10 Sessions, and its link lasts at most 2 days.\n- Each start is also one of the 3 trials per network per day, on the network it comes from.\n\nAdvanced: Read it with GET /v1/trial/asks/{id} and the trial key. The trial’s limits are on the Limits page. An `Idempotency-Key` header is refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22478,11 +22507,11 @@
                   "id": "ask_01JD2Y3ZQK8V9N0P1R2S3T4V5W",
                   "revision": 1,
                   "human_url": "https://sess.example/n/{token}",
-                  "action_expires_at": "2026-12-16T20:56:25.919Z",
+                  "action_expires_at": "2026-12-27T22:56:49.839Z",
                   "max": 2,
                   "workspace_id": "wks_0123456789abcdef0123",
                   "management_credential": "sess_mg_SYNTHETICxEXAMPLExNOTxAxCREDENTIALxxxxxxxxx",
-                  "trial_expires_at": "2026-12-15T20:56:25.919Z"
+                  "trial_expires_at": "2026-12-26T22:56:49.839Z"
                 }
               }
             }
@@ -22580,7 +22609,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Ask.",
+            "description": "The Ask. A respondent whose receipt is restricted is left out of `sessions` until the restriction ends or, whether or not the receipt is then deleted, until that Session’s content is removed, when they read as `purged` with no answer. Until then the counts still include them: they count who took part, so they can be higher than the answers shown.",
             "content": {
               "application/json": {
                 "schema": {
@@ -22592,7 +22621,7 @@
                   "closed_by": null,
                   "closed_at": null,
                   "max": 2,
-                  "action_expires_at": "2026-12-16T20:56:25.919Z",
+                  "action_expires_at": "2026-12-27T22:56:49.839Z",
                   "auto_complete": true,
                   "counts": {
                     "started": 0,
@@ -22651,6 +22680,16 @@
           },
           "500": {
             "description": "Something went wrong on our side (`INTERNAL`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -23817,6 +23856,19 @@
         "responses": {
           "200": {
             "description": "The receipt PDF as a download.",
+            "headers": {
+              "Sess-Pdf-Text": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "complete",
+                    "substituted",
+                    "partial"
+                  ]
+                },
+                "description": "complete: the PDF prints every answered round with all of its text. substituted: every round is there, and a mark stands for each character it could not print. partial: a round is left out, or a round’s answers are deleted, whether or not marks also stand for characters."
+              }
+            },
             "content": {
               "application/pdf": {
                 "schema": {
@@ -23836,13 +23888,13 @@
             }
           },
           "409": {
-            "description": "The record is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`).",
+            "description": "The receipt, or an earlier one of its Session, is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`).",
             "content": {
               "text/html": {}
             }
           },
           "410": {
-            "description": "The record was deleted (`EVIDENCE_DELETED`).",
+            "description": "The receipt was deleted, or an earlier one of its Session was deleted while it was restricted (`EVIDENCE_DELETED`). The same for a later receipt of an older Session when Sess can no longer tell whether its Session held the deleted one.",
             "content": {
               "text/html": {}
             }
@@ -23875,7 +23927,7 @@
             "managementCredential": []
           }
         ],
-        "description": "Starts a no-signup trial, or adds a Session to one, and returns the Sess link to share.\n\n- Without a key, it creates a trial and its first Session, and returns the trial key once, in the body.\n- With the trial key, it creates another Session in that trial.\n- Trial Sessions ask the person to answer; a trial has no webhook and sends nothing out.\n- A trial’s Sess link can be answered for 2 days, and its result can be read for one day after that.\n- A trial has at most 3 active Sessions and 10 Sessions in all, created within its first 24 hours.\n\nAdvanced: Trial Sessions are interactive only: `mode` is `interactive`. The trial’s limits are on the Limits page. Any other credential, or a trial key that is unknown, expired, revoked or tied to one Session, gets the not-found answer. An `Idempotency-Key` header is refused: the trial key and the Sess link cannot be sent again.",
+        "description": "Starts a no-signup trial, or adds a Session to one, and returns the Sess link to share.\n\n- Without a key, it creates a trial and its first Session, and returns the trial key once, in the body.\n- With the trial key, it creates another Session in that trial.\n- Trial Sessions ask for an answer; a trial has no webhook and sends nothing out.\n- A trial’s Sess link can be answered for 2 days, and its result can be read for one day after that.\n- A trial has at most 3 active Sessions and 10 Sessions in all, created within its first 24 hours.\n\nAdvanced: Trial Sessions are interactive only: `mode` is `interactive`. The trial’s limits are on the Limits page. Any other credential, or a trial key that is unknown, expired, revoked or tied to one Session, gets the not-found answer. An `Idempotency-Key` header is refused: the trial key and the Sess link cannot be sent again.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23996,8 +24048,8 @@
                       "human_url": "https://sess.example/n/{token}",
                       "workspace_id": "wks_0123456789abcdef0123",
                       "management_credential": "sess_mg_SYNTHETICxEXAMPLExNOTxAxCREDENTIALxxxxxxxxx",
-                      "action_expires_at": "2026-01-01T01:00:00.000Z",
-                      "result_available_until": "2026-01-02T01:00:00.000Z",
+                      "action_expires_at": "2026-01-03T00:00:00.000Z",
+                      "result_available_until": "2026-01-04T00:00:00.000Z",
                       "trial_expires_at": "2026-01-02T00:00:00.000Z"
                     }
                   }
@@ -24127,7 +24179,7 @@
                       "id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "status": "responded",
                       "revision": 1,
-                      "action_expires_at": "2026-01-01T01:00:00.000Z",
+                      "action_expires_at": "2026-01-03T00:00:00.000Z",
                       "action_expires_horizon": null,
                       "extensions_used": 0,
                       "link_state": "live",
@@ -24257,8 +24309,8 @@
                       ],
                       "trial": {
                         "workspace_id": "wks_0123456789abcdef0123",
-                        "action_expires_at": "2026-01-01T01:00:00.000Z",
-                        "result_available_until": "2026-01-02T01:00:00.000Z"
+                        "action_expires_at": "2026-01-03T00:00:00.000Z",
+                        "result_available_until": "2026-01-04T00:00:00.000Z"
                       }
                     }
                   }
@@ -24268,6 +24320,26 @@
           },
           "404": {
             "description": "The key does not open this Session, or the trial address is unknown or malformed; this is never a 401 or 400 (`NOT_FOUND`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -24312,7 +24384,337 @@
             }
           },
           "503": {
-            "description": "The trial is not set up on this deployment (`TRIAL_UNAVAILABLE`).",
+            "description": "The trial is not set up on this deployment (`TRIAL_UNAVAILABLE`). Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/trial/sessions/{id}/events/{event_id}/bundle": {
+      "get": {
+        "tags": [
+          "Trial"
+        ],
+        "summary": "With the trial key, exports a trial’s accepted answer as a bundle anyone can verify.",
+        "operationId": "exportTrialDecisionBundle",
+        "security": [
+          {
+            "managementCredential": []
+          }
+        ],
+        "description": "With the trial key, exports a trial’s accepted answer as a bundle anyone can verify.\n\nIt is the same bundle an API key gets for its own Session, and it can be read as long as the result can. Reading changes nothing.\n\nAdvanced: Another trial’s Session, a Session past its `result_available_until` and any other credential get the not-found answer.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The Session’s ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the answer’s Event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bundle.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionBundle"
+                },
+                "example": {
+                  "type": "sess.decision-bundle",
+                  "version": 2,
+                  "receipt": "synthetic-protected-header.synthetic-claims.synthetic-signature",
+                  "revision_envelope": {
+                    "sess_revision": 2,
+                    "revision": 1,
+                    "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
+                    "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+                    "renderer_version": "sess-html-form-1",
+                    "published_at": "2026-12-25T22:56:49.632Z",
+                    "key_id": null,
+                    "grant_id": null,
+                    "agent_target": null,
+                    "ask_id": null,
+                    "titles": {
+                      "nonce": "SYNTHETICxNONCExxxxxxx",
+                      "grant_title": null,
+                      "target_title": null,
+                      "owner_name": null
+                    }
+                  },
+                  "content": {
+                    "surface": {
+                      "mode": "interactive",
+                      "title": "Send this reply to the customer?",
+                      "source": {
+                        "kind": "sess_surface",
+                        "components": [
+                          {
+                            "type": "field",
+                            "name": "send",
+                            "label": "Send it",
+                            "required": false,
+                            "schema": {
+                              "type": "boolean"
+                            }
+                          }
+                        ]
+                      },
+                      "actions": [
+                        {
+                          "id": "submit",
+                          "label": "Send answer",
+                          "intent": "submit"
+                        }
+                      ],
+                      "response_policy": "first"
+                    },
+                    "input": {
+                      "send": true
+                    }
+                  },
+                  "keys": {
+                    "keys": [
+                      {
+                        "kty": "OKP",
+                        "crv": "Ed25519",
+                        "x": "SYNTHETIC-EXAMPLE-NOT-A-PUBLIC-KEYxxxxxxxxx",
+                        "kid": "synthetic-key-1",
+                        "alg": "EdDSA",
+                        "use": "sig"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The key does not open this Session, or it has no such accepted answer; this is never a 401 or 400 (`NOT_FOUND`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The receipt is restricted, so nothing is disclosed until it is unrestricted (`EVIDENCE_RESTRICTED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The receipt was deleted, and only its tombstone remains (`EVIDENCE_DELETED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`).",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "For too many requests or a busy server: the seconds to wait, at least 1."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "x-sess-reasons": [
+              "workspace_reads",
+              "session_reads",
+              "address_requests",
+              "server_busy"
+            ]
+          },
+          "500": {
+            "description": "Something went wrong on our side (`INTERNAL`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The trial or its receipts are not set up here, or the service is still starting (`TRIAL_UNAVAILABLE` or `SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/trial/sessions/{id}/events/{event_id}/pdf": {
+      "get": {
+        "tags": [
+          "Trial"
+        ],
+        "summary": "With the trial key, downloads the receipt PDF of a trial’s accepted answer.",
+        "operationId": "getTrialReceiptPdf",
+        "security": [
+          {
+            "managementCredential": []
+          }
+        ],
+        "description": "With the trial key, downloads the receipt PDF of a trial’s accepted answer.\n\nIt is the same document an API key gets for its own receipt, with the signed record attached, and it can be read as long as the result can. Reading changes nothing.\n\nAdvanced: Another trial’s Session, a Session past its `result_available_until` and any other credential get the not-found answer. A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`. The `Sess-Pdf-Text` response header is `complete` when the PDF prints every answered round with all of its text, `substituted` when every round is there but marks stand for characters it could not print, and `partial` when a round or its answers are left out. When both hold, it is `partial`; an incomplete PDF is never `complete`. A refusal has no such header. An answer’s bundle is its complete, verifiable record with the exact text, available to the same credential while that answer can be read. A trial can download 30 per minute, shared with the account that claimed it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The Session’s ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the answer’s Event.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The receipt PDF as a download.",
+            "headers": {
+              "Sess-Pdf-Text": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "complete",
+                    "substituted",
+                    "partial"
+                  ]
+                },
+                "description": "complete: the PDF prints every answered round with all of its text. substituted: every round is there, and a mark stands for each character it could not print. partial: a round is left out, or a round’s answers are deleted, whether or not marks also stand for characters."
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "attachment; filename=\"Sess receipt – <title> – <d Mon yyyy>.pdf\" (with filename* in UTF-8)"
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The key does not open this Session, or it has no such accepted answer; this is never a 401 or 400 (`NOT_FOUND`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The receipt is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`, reason `writing_system` or `too_long`). `RECEIPT_PDF_UNAVAILABLE` has no `reason` when the PDF could not be made for another cause. An answer’s complete record is its bundle, GET /v1/trial/sessions/{id}/events/{event_id}/bundle, while that answer can be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The receipt was deleted (`EVIDENCE_DELETED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 downloads in a minute (`RATE_LIMITED`, reason `receipt_pdfs`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "For too many downloads: the seconds until this minute’s end. For too many requests or a busy server: the seconds to wait, at least 1."
+              }
+            },
+            "x-sess-reasons": [
+              "workspace_reads",
+              "session_reads",
+              "address_requests",
+              "server_busy"
+            ]
+          },
+          "500": {
+            "description": "Something went wrong on our side (`INTERNAL`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The trial or its receipts are not set up here, or the service is still starting (`TRIAL_UNAVAILABLE` or `SERVICE_UNAVAILABLE`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -24329,14 +24731,14 @@
         "tags": [
           "Sessions"
         ],
-        "summary": "Creates a Session and returns the Sess link to send to the person.",
+        "summary": "Creates a Session and returns the Sess link to share.",
         "operationId": "createSession",
         "security": [
           {
             "ownerKey": []
           }
         ],
-        "description": "Creates a Session and returns the Sess link to send to the person.\n\n- A display Session shows the person information.\n- An interactive Session asks the person to answer, with the components you send.\n- Sess refuses a component it does not know, and a field rule outside the supported subset.\n- The person opens the Sess link on any device; your agent reads the typed answer with this Session’s ID.\n- Sess deletes the Session’s content and answers after a retention period, and cancels webhook deliveries still waiting; a webhook already delivered is not recalled. The signed receipt stays and keeps verifying: receipts are kept without automatic expiry on every plan.\n\nAdvanced: Retention. The Sess link stays open 720 hours (30 days) after creation with the deployment owner key, and 168 hours (7 days) with a developer API key on the free plan. The Session’s content and accepted results are deleted 720 hours (owner key) or 168 hours (developer API key) after the earlier of its completion and the end of its link; after that every owner route answers that the Session is not found. The signed receipts of its accepted answers are kept and keep verifying.\n\nAdvanced: `expires_in` sets a shorter link, in seconds from creation: at least 30, at most the plan’s link lifetime. Retention then also ends sooner, because it counts from the earlier of completion and the end of the link. When the deployment enables link extensions, the person can extend an interactive link of 72,000 seconds (20 hours) or less up to ten times, never past a fixed horizon, which reading the Session returns as `action_expires_horizon`; the link then ends at that horizon, or at its deadline once no extension is left. The response’s `action_expires_at` is the stored deadline, the same value reading the Session returns.\n\nAdvanced: `invocation_id` ties the Session to the run of your registered agent that it serves; each receipt it issues then names that agent and its version in its signed archival core. The run must be in your workspace and still open; a run of another workspace is answered as an unknown one.\n\nAdvanced: An `Idempotency-Key` header is refused, because the Sess link is stored only as a hash and cannot be sent again. A display Session is `mode` `display` with a `data` source; an interactive Session is `mode` `interactive` with a `sess_surface` source and its components.\n\nAdvanced: Plan limits apply to developer workspaces. The monthly allowance is reached when the period’s resolved Sessions plus the admitted Sessions that can still resolve reach it (reason `monthly_allowance`); the active limit when the plan’s active Sessions are all live (reason `active_sessions`). Sessions started at your inboxes and agents' addresses count apart from your own, against the same number. When it is reached, the reason is `public_sessions`. Sessions already admitted keep their answers, completion and result delivery. GET /v1/account/usage has the numbers. With no `Authorization` header, the refusal’s message names the no-signup trial, POST /v1/trial/sessions; a wrong, revoked or expired key keeps the generic message.",
+        "description": "Creates a Session and returns the Sess link to share.\n\n- A display Session shows the person information.\n- An interactive Session asks for an answer, with the components you send.\n- Sess refuses a component it does not know, and a field rule outside the supported subset.\n- The Sess link opens on any device; your agent reads the typed answer with this Session’s ID.\n- Sess deletes the Session’s content and answers after a retention period, and cancels webhook deliveries still waiting; a webhook already delivered is not recalled. The signed receipt stays and keeps verifying: receipts are kept without automatic expiry on every plan.\n\nAdvanced: Retention. The Sess link stays open 720 hours (30 days) after creation with the deployment owner key, and 168 hours (7 days) with a developer API key on the free plan. The Session’s content and accepted results are deleted 720 hours (owner key) or 168 hours (developer API key) after the earlier of its completion and the end of its link; after that every owner route answers that the Session is not found. The signed receipts of its accepted answers are kept and keep verifying.\n\nAdvanced: `expires_in` sets a shorter link, in seconds from creation: at least 30, at most the plan’s link lifetime. Retention then also ends sooner, because it counts from the earlier of completion and the end of the link. When the deployment enables link extensions, the person can extend an interactive link of 72,000 seconds (20 hours) or less up to ten times, never past a fixed horizon, which reading the Session returns as `action_expires_horizon`; the link then ends at that horizon, or at its deadline once no extension is left. The response’s `action_expires_at` is the stored deadline, the same value reading the Session returns.\n\nAdvanced: `invocation_id` ties the Session to the run of your registered agent that it serves; each receipt it issues then names that agent and its version in its signed archival core. The run must be in your workspace and still open; a run of another workspace is answered as an unknown one.\n\nAdvanced: An `Idempotency-Key` header is refused, because the Sess link is stored only as a hash and cannot be sent again. A display Session is `mode` `display` with a `data` source; an interactive Session is `mode` `interactive` with a `sess_surface` source and its components.\n\nAdvanced: Plan limits apply to developer workspaces. The monthly allowance is reached when the period’s resolved Sessions plus the admitted Sessions that can still resolve reach it (reason `monthly_allowance`); the active limit when the plan’s active Sessions are all live (reason `active_sessions`). Sessions started at your inboxes and agents' addresses count apart from your own, against the same number. When it is reached, the reason is `public_sessions`. Sessions already admitted keep their answers, completion and result delivery. GET /v1/account/usage has the numbers. With no `Authorization` header, the refusal’s message names the no-signup trial, POST /v1/trial/sessions; a wrong, revoked or expired key keeps the generic message.",
         "requestBody": {
           "required": true,
           "content": {
@@ -24658,7 +25060,7 @@
         },
         "x-sess-feature-else": {
           "feature": "inboxes",
-          "description": "Creates a Session and returns the Sess link to send to the person.\n\n- A display Session shows the person information.\n- An interactive Session asks the person to answer, with the components you send.\n- Sess refuses a component it does not know, and a field rule outside the supported subset.\n- The person opens the Sess link on any device; your agent reads the typed answer with this Session’s ID.\n- Sess deletes the Session’s content and answers after a retention period, and cancels webhook deliveries still waiting; a webhook already delivered is not recalled. The signed receipt stays and keeps verifying: receipts are kept without automatic expiry on every plan.\n\nAdvanced: Retention. The Sess link stays open 720 hours (30 days) after creation with the deployment owner key, and 168 hours (7 days) with a developer API key on the free plan. The Session’s content and accepted results are deleted 720 hours (owner key) or 168 hours (developer API key) after the earlier of its completion and the end of its link; after that every owner route answers that the Session is not found. The signed receipts of its accepted answers are kept and keep verifying.\n\nAdvanced: `expires_in` sets a shorter link, in seconds from creation: at least 30, at most the plan’s link lifetime. Retention then also ends sooner, because it counts from the earlier of completion and the end of the link. When the deployment enables link extensions, the person can extend an interactive link of 72,000 seconds (20 hours) or less up to ten times, never past a fixed horizon, which reading the Session returns as `action_expires_horizon`; the link then ends at that horizon, or at its deadline once no extension is left. The response’s `action_expires_at` is the stored deadline, the same value reading the Session returns.\n\nAdvanced: `invocation_id` ties the Session to the run of your registered agent that it serves; each receipt it issues then names that agent and its version in its signed archival core. The run must be in your workspace and still open; a run of another workspace is answered as an unknown one.\n\nAdvanced: An `Idempotency-Key` header is refused, because the Sess link is stored only as a hash and cannot be sent again. A display Session is `mode` `display` with a `data` source; an interactive Session is `mode` `interactive` with a `sess_surface` source and its components.\n\nAdvanced: Plan limits apply to developer workspaces. The monthly allowance is reached when the period’s resolved Sessions plus the admitted Sessions that can still resolve reach it (reason `monthly_allowance`); the active limit when the plan’s active Sessions are all live (reason `active_sessions`). Sessions already admitted keep their answers, completion and result delivery. GET /v1/account/usage has the numbers. With no `Authorization` header, the refusal’s message names the no-signup trial, POST /v1/trial/sessions; a wrong, revoked or expired key keeps the generic message."
+          "description": "Creates a Session and returns the Sess link to share.\n\n- A display Session shows the person information.\n- An interactive Session asks for an answer, with the components you send.\n- Sess refuses a component it does not know, and a field rule outside the supported subset.\n- The Sess link opens on any device; your agent reads the typed answer with this Session’s ID.\n- Sess deletes the Session’s content and answers after a retention period, and cancels webhook deliveries still waiting; a webhook already delivered is not recalled. The signed receipt stays and keeps verifying: receipts are kept without automatic expiry on every plan.\n\nAdvanced: Retention. The Sess link stays open 720 hours (30 days) after creation with the deployment owner key, and 168 hours (7 days) with a developer API key on the free plan. The Session’s content and accepted results are deleted 720 hours (owner key) or 168 hours (developer API key) after the earlier of its completion and the end of its link; after that every owner route answers that the Session is not found. The signed receipts of its accepted answers are kept and keep verifying.\n\nAdvanced: `expires_in` sets a shorter link, in seconds from creation: at least 30, at most the plan’s link lifetime. Retention then also ends sooner, because it counts from the earlier of completion and the end of the link. When the deployment enables link extensions, the person can extend an interactive link of 72,000 seconds (20 hours) or less up to ten times, never past a fixed horizon, which reading the Session returns as `action_expires_horizon`; the link then ends at that horizon, or at its deadline once no extension is left. The response’s `action_expires_at` is the stored deadline, the same value reading the Session returns.\n\nAdvanced: `invocation_id` ties the Session to the run of your registered agent that it serves; each receipt it issues then names that agent and its version in its signed archival core. The run must be in your workspace and still open; a run of another workspace is answered as an unknown one.\n\nAdvanced: An `Idempotency-Key` header is refused, because the Sess link is stored only as a hash and cannot be sent again. A display Session is `mode` `display` with a `data` source; an interactive Session is `mode` `interactive` with a `sess_surface` source and its components.\n\nAdvanced: Plan limits apply to developer workspaces. The monthly allowance is reached when the period’s resolved Sessions plus the admitted Sessions that can still resolve reach it (reason `monthly_allowance`); the active limit when the plan’s active Sessions are all live (reason `active_sessions`). Sessions already admitted keep their answers, completion and result delivery. GET /v1/account/usage has the numbers. With no `Authorization` header, the refusal’s message names the no-signup trial, POST /v1/trial/sessions; a wrong, revoked or expired key keeps the generic message."
         }
       }
     },
@@ -24925,6 +25327,26 @@
               }
             }
           },
+          "409": {
+            "description": "A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`).",
             "headers": {
@@ -24959,6 +25381,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -24966,14 +25398,14 @@
         "tags": [
           "Sessions"
         ],
-        "summary": "Asks the person a follow-up question on the same Sess link.",
+        "summary": "Asks a follow-up question on the same Sess link.",
         "operationId": "publishRevision",
         "security": [
           {
             "ownerKey": []
           }
         ],
-        "description": "Asks the person a follow-up question on the same Sess link.\n\nIt publishes the next revision of an interactive Session, whether the person answered or not; an unanswered revision is replaced. The Session is open again with the same ID and link, and an answer to an older revision is then refused.\n\nAdvanced: The Session may be `responded` or `active`, and returns to `active`. Every revision is immutable. A recurring service opens a new Session for each visit or each piece of work.",
+        "description": "Asks a follow-up question on the same Sess link.\n\nIt publishes the next revision of an interactive Session, whether the last one was answered or not; an unanswered revision is replaced. The Session is open again with the same ID and link, and an answer to an older revision is then refused.\n\nAdvanced: The Session may be `responded` or `active`, and returns to `active`. Every revision is immutable. A recurring service opens a new Session for each visit or each piece of work.",
         "parameters": [
           {
             "name": "id",
@@ -25060,7 +25492,7 @@
                   "id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                   "status": "active",
                   "revision": 2,
-                  "action_expires_at": "2026-12-21T20:56:25.472Z",
+                  "action_expires_at": "2027-01-01T22:56:49.140Z",
                   "action_expires_horizon": null,
                   "extensions_used": 0,
                   "link_state": "live",
@@ -25114,7 +25546,7 @@
                       "actor": {
                         "assurance": "link_holder"
                       },
-                      "accepted_at": "2026-12-14T20:56:25.478Z",
+                      "accepted_at": "2026-12-25T22:56:49.147Z",
                       "receipt": "synthetic-protected-header.synthetic-claims.synthetic-signature",
                       "revision_envelope": {
                         "sess_revision": 2,
@@ -25122,7 +25554,7 @@
                         "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                         "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                         "renderer_version": "sess-html-form-1",
-                        "published_at": "2026-12-14T20:56:25.472Z",
+                        "published_at": "2026-12-25T22:56:49.140Z",
                         "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                         "grant_id": null,
                         "agent_target": null,
@@ -25181,7 +25613,17 @@
             }
           },
           "409": {
-            "description": "The Session is completed, is a display Session, or the idempotency key was used for a different request (`SESSION_COMPLETED`, `ACTION_NOT_ALLOWED` or `IDEMPOTENCY_CONFLICT`). The Session has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when its link was revoked); a retry of a publish accepted before the end still gets its first answer. The Session already has 64 accepted rounds, the most one Session can hold (`SESSION_ROUND_LIMIT`, with `limit`); start a new Session. A Session started from an agent's address holds at most 2 accepted rounds; any other Session holds 64.",
+            "description": "The Session is completed, is a display Session, or the idempotency key was used for a different request (`SESSION_COMPLETED`, `ACTION_NOT_ALLOWED` or `IDEMPOTENCY_CONFLICT`). The Session has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when its link was revoked); a retry of a publish accepted before the end still gets its first answer. The Session already has 64 accepted rounds, the most one Session can hold (`SESSION_ROUND_LIMIT`, with `limit`); start a new Session. A Session started from an agent's address holds at most 2 accepted rounds; any other Session holds 64. A receipt in this Session is restricted, so nothing was changed (`EVIDENCE_RESTRICTED`). Send it again when the restriction ends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A receipt in this Session was deleted while it was restricted, so nothing was changed (`EVIDENCE_DELETED`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25246,6 +25688,16 @@
           },
           "500": {
             "description": "Something went wrong on our side (`INTERNAL`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25409,7 +25861,17 @@
             }
           },
           "409": {
-            "description": "The Session is already completed (`SESSION_COMPLETED`); has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when the close of its Ask ended it); or is a display Session (`ACTION_NOT_ALLOWED`); or is a Session of an Ask and a result was sent (`ACTION_NOT_ALLOWED`, reason `ask_takes_no_result`), and nothing is completed. The idempotency key was used for a different request (`IDEMPOTENCY_CONFLICT`).",
+            "description": "The Session is already completed (`SESSION_COMPLETED`); has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when the close of its Ask ended it); or is a display Session (`ACTION_NOT_ALLOWED`); or is a Session of an Ask and a result was sent (`ACTION_NOT_ALLOWED`, reason `ask_takes_no_result`), and nothing is completed. The idempotency key was used for a different request (`IDEMPOTENCY_CONFLICT`). A receipt in this Session is restricted, so nothing was changed (`EVIDENCE_RESTRICTED`). Send it again when the restriction ends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A receipt in this Session was deleted while it was restricted, so nothing was changed (`EVIDENCE_DELETED`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25464,6 +25926,16 @@
           },
           "500": {
             "description": "Something went wrong on our side (`INTERNAL`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25586,6 +26058,26 @@
               }
             }
           },
+          "409": {
+            "description": "A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`).",
             "headers": {
@@ -25620,6 +26112,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -25636,7 +26138,7 @@
             "ownerKey": []
           }
         ],
-        "description": "Reads one revision of a Session exactly as it was stored.\n\nYou get what the person saw and, for an interactive Session, the schema their answers to that revision were checked against. A revision never changes.\n\nAdvanced: Responses are sent with `Cache-Control: no-store, no-transform`.",
+        "description": "Reads one revision of a Session exactly as it was stored.\n\nYou get what was shown and, for an interactive Session, the schema answers to that revision were checked against. A revision never changes.\n\nAdvanced: Responses are sent with `Cache-Control: no-store, no-transform`.",
         "parameters": [
           {
             "name": "id",
@@ -25747,6 +26249,26 @@
               }
             }
           },
+          "409": {
+            "description": "A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`).",
             "headers": {
@@ -25781,6 +26303,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -25792,7 +26324,7 @@
         ],
         "summary": "Reads the question behind a Sess link as data, for an agent the link was given to.",
         "operationId": "readLink",
-        "description": "Reads the question behind a Sess link as data, for an agent the link was given to.\n\n- With `Accept: application/json`, the link’s state and, while a question waits, the question and the schema its answer must match.\n- With `Sess-Link-Version: 2`, the JSON can also carry the agent’s result once the exchange is finished.\n- The JSON carries `help`: Sess's own short instructions, apart from the sender's text.\n- With `Accept: text/markdown`, the question as plain text and Sess's own lines on how to answer. Markdown cannot be answered.\n- A browser, or a request with no `Accept` or with `*/*`, gets the person’s page, unchanged.\n- Reading changes nothing and uses nothing up. It never returns an earlier answer, a receipt or a Keep secret.\n- A link that does not answer this way answers a request for JSON or Markdown with not found, and stays the person's page.\n- A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.\n- An Ask's link or an inbox's address answers the same way, and its `help` adds `start`.\n- A JSON or Markdown read of an inbox's address, `HEAD` included, names in `Content-Location` the address as Sess holds it, whatever capitals or hyphens the request used.\n- The Sess link is the key to the exchange; never log it.\n\nAdvanced: The representation is chosen from `Accept` by weight and specificity. A comma or semicolon inside a quoted parameter value is part of that value. A range with any parameter other than its weight `q` and one `charset=utf-8` applies to none of HTML, JSON and Markdown, and a range with `charset=utf-8` outranks the same range without it. A malformed range that contains a double quote applies to nothing. A JSON answer and a Keep request read `Accept` the same way. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel=\"alternate\"` (the JSON, at the same address) and `rel=\"service-doc\"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS.",
+        "description": "Reads the question behind a Sess link as data, for an agent the link was given to.\n\n- With `Accept: application/json`, the link’s state and, while a question waits, the question and the schema its answer must match.\n- With `Sess-Link-Version: 2`, the JSON can also carry the agent’s result once the exchange is finished.\n- The JSON carries `help`: Sess's own short instructions, apart from the sender's text.\n- With `Accept: text/markdown`, the question as plain text and Sess's own lines on how to answer. Markdown cannot be answered.\n- A browser, or a request with no `Accept` or with `*/*`, gets the person’s page, unchanged.\n- Reading changes nothing and uses nothing up. It never returns an earlier answer, a receipt or a Keep secret.\n- A link that does not answer this way answers a request for JSON or Markdown with not found, and stays the person's page.\n- A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.\n- An Ask's link or an inbox's address answers the same way, and its `help` adds `start`.\n- A JSON or Markdown read of an inbox's address, `HEAD` included, names in `Content-Location` the address as Sess holds it, whatever capitals or hyphens the request used.\n- The Sess link is the key to the exchange: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: The representation is chosen from `Accept` by weight and specificity. A comma or semicolon inside a quoted parameter value is part of that value. A range with any parameter other than its weight `q` and one `charset=utf-8` applies to none of HTML, JSON and Markdown, and a range with `charset=utf-8` outranks the same range without it. A malformed range that contains a double quote applies to nothing. A JSON answer and a Keep request read `Accept` the same way. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel=\"alternate\"` (the JSON, at the same address) and `rel=\"service-doc\"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS.",
         "parameters": [
           {
             "name": "token",
@@ -25854,10 +26386,10 @@
                       "can_receive_next": false,
                       "help": {
                         "what": "This is a Sess link: a question for whoever was given this link. Reading it changes nothing. Answer it only if it was given to you to answer.",
-                        "answer": "While state is active, send your answer to this same link as JSON, with no cookie and no Authorization header: exactly surface_revision, action_id, data and client_event_id. data must match response_schema. The guide shows how to make client_event_id. Before you send, save this link's address, the exact body and the secret in a lasting folder only you can open; if you cannot save them, stop and do not answer. When the reply says accepted, do the keep step next: answering is not finished until the signed file is saved.",
-                        "wait": "After your answer is accepted, state is waiting. To see whether the sender asks again, read this link's address with /status added, now and then. Stop when state is completed.",
-                        "keep": "Do this as soon as your answer is accepted: send the secret behind client_event_id to this link's address with /keep added, and save the signed file. Answering is not finished until the file is saved. If you cannot tell whether your answer was accepted, send the identical body again to this link, never a new secret. Once it is accepted, retry only the request for the file: an unavailable file never undoes an accepted answer. Leave the secret and the private link out of what you tell your owner. The guide shows the request.",
-                        "tools": "If you cannot send a request yourself, tell your owner to open this link and answer on its page.",
+                        "answer": "While state is active, an answer is sent to this same link as JSON, with no cookie and no Authorization header: exactly surface_revision, action_id, data and client_event_id. data must match response_schema. The guide shows how to make client_event_id. Three things saved before an answer is sent decide what can be asked after it. The exact body, sent again to this link's address, asks for the first outcome when it is unknown. The secret behind client_event_id is what a request for a signed file carries. keep says what there is to fetch, and where.",
+                        "wait": "After your answer is accepted, state is waiting or completed. While it is waiting, this link's address with /status added shows whether the sender has asked again; a read now and then is enough. When state is active again, there is a new question. When state is completed, nothing more is asked.",
+                        "keep": "Once your answer is accepted, its signed file is at this link's address with /keep added: the request carries the secret behind client_event_id. Reading this link shows the state of your exchange, never your answer; the signed file records what Sess accepted. If you cannot tell whether your answer was accepted, the identical body sent again to this link asks for the first outcome again and is never a second answer; a new secret makes a new request, not a retry. Once it is accepted, only the request for the file is repeated: an unavailable file never undoes an accepted answer. The secret is a credential: with this link, it fetches the file. The guide shows the request.",
+                        "tools": "While this link takes an answer, a person can answer on its page instead.",
                         "guide": "https://docs.sess.example/answer-a-link/"
                       }
                     }
@@ -25885,6 +26417,17 @@
           },
           "406": {
             "description": "`Accept` takes none of HTML, JSON or Markdown, or, on a JSON read, `Sess-Link-Version` is neither 1 nor 2. There is no body."
+          },
+          "503": {
+            "description": "The question cannot be shown right now (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "text/html": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-sess-feature": "answer-a-link",
@@ -25894,7 +26437,7 @@
               "answer-a-link",
               "inboxes"
             ],
-            "description": "Reads the question behind a Sess link as data, for an agent the link was given to.\n\n- With `Accept: application/json`, the link’s state and, while a question waits, the question and the schema its answer must match.\n- With `Sess-Link-Version: 2`, the JSON can also carry the agent’s result once the exchange is finished.\n- The JSON carries `help`: Sess's own short instructions, apart from the sender's text.\n- With `Accept: text/markdown`, the question as plain text and Sess's own lines on how to answer. Markdown cannot be answered.\n- A browser, or a request with no `Accept` or with `*/*`, gets the person’s page, unchanged.\n- Reading changes nothing and uses nothing up. It never returns an earlier answer, a receipt or a Keep secret.\n- A link that does not answer this way answers a request for JSON or Markdown with not found, and stays the person's page.\n- A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.\n- The Sess link is the key to the exchange; never log it.\n\nAdvanced: The representation is chosen from `Accept` by weight and specificity. A comma or semicolon inside a quoted parameter value is part of that value. A range with any parameter other than its weight `q` and one `charset=utf-8` applies to none of HTML, JSON and Markdown, and a range with `charset=utf-8` outranks the same range without it. A malformed range that contains a double quote applies to nothing. A JSON answer and a Keep request read `Accept` the same way. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel=\"alternate\"` (the JSON, at the same address) and `rel=\"service-doc\"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS."
+            "description": "Reads the question behind a Sess link as data, for an agent the link was given to.\n\n- With `Accept: application/json`, the link’s state and, while a question waits, the question and the schema its answer must match.\n- With `Sess-Link-Version: 2`, the JSON can also carry the agent’s result once the exchange is finished.\n- The JSON carries `help`: Sess's own short instructions, apart from the sender's text.\n- With `Accept: text/markdown`, the question as plain text and Sess's own lines on how to answer. Markdown cannot be answered.\n- A browser, or a request with no `Accept` or with `*/*`, gets the person’s page, unchanged.\n- Reading changes nothing and uses nothing up. It never returns an earlier answer, a receipt or a Keep secret.\n- A link that does not answer this way answers a request for JSON or Markdown with not found, and stays the person's page.\n- A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.\n- The Sess link is the key to the exchange: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: The representation is chosen from `Accept` by weight and specificity. A comma or semicolon inside a quoted parameter value is part of that value. A range with any parameter other than its weight `q` and one `charset=utf-8` applies to none of HTML, JSON and Markdown, and a range with `charset=utf-8` outranks the same range without it. A malformed range that contains a double quote applies to nothing. A JSON answer and a Keep request read `Accept` the same way. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel=\"alternate\"` (the JSON, at the same address) and `rel=\"service-doc\"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS."
           }
         ]
       },
@@ -25904,7 +26447,7 @@
         ],
         "summary": "Records an answer to the Sess link: the person’s, from its page, or an agent’s, sent as JSON to the same link.",
         "operationId": "submitHumanAction",
-        "description": "Records an answer to the Sess link: the person’s, from its page, or an agent’s, sent as JSON to the same link.\n\n- From a browser, only the page itself can send it; anything sent from another site is refused.\n- Sess checks the action and the answer against the exact revision the person answered.\n- An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.\n- A refused answer shows the page again, keeping what the person typed so they can send it again.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.\n\nAdvanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.\n\nAdvanced: An agent the link was given to sends `Content-Type: application/json` and an `Accept` that takes JSON, with no cookie and no `Authorization`. The body is exactly `surface_revision`, `action_id`, `data` and `client_event_id`, a fresh Keep commitment. An accepted answer, or the same body sent again, gets only the acknowledgment; the signed file comes from `POST /s/{token}/keep` with the secret behind the commitment. Its errors are JSON with the page’s codes, and a field that needs fixing is named in `field`. Only a link that answers `GET` as JSON takes a JSON answer; any other answers not found. At an Ask's link or an inbox's address, the answer is also the Start. Every later read, wait and Keep happens at the private link the reply carries, never at the public one; keep that link private.",
+        "description": "Records an answer to the Sess link: the person’s, from its page, or an agent’s, sent as JSON to the same link.\n\n- From a browser, only the page itself can send it; anything sent from another site is refused.\n- Sess checks the action and the answer against the exact revision answered.\n- An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.\n- A refused answer shows the page again, keeping what the person typed so they can send it again.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.\n\nAdvanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.\n\nAdvanced: An agent the link was given to sends `Content-Type: application/json` and an `Accept` that takes JSON, with no cookie and no `Authorization`. The body is exactly `surface_revision`, `action_id`, `data` and `client_event_id`, a fresh Keep commitment. An accepted answer, or the same body sent again, gets only the acknowledgment; the signed file comes from `POST /s/{token}/keep` with the secret behind the commitment. Its errors are JSON with the page’s codes, and a field that needs fixing is named in `field`. Only a link that answers `GET` as JSON takes a JSON answer; any other answers not found. At an Ask's link or an inbox's address, the answer is also the Start. Every later read, wait and Keep happens at the private link the reply carries, never at the public one; whoever holds that link can answer there, and a raw link in diagnostic logs lets whoever can read those logs answer there too.",
         "parameters": [
           {
             "name": "token",
@@ -26109,7 +26652,7 @@
             ]
           },
           "503": {
-            "description": "Receipts are not set up on this deployment, so nothing is accepted (`SERVICE_UNAVAILABLE`).",
+            "description": "Receipts are not set up on this deployment, so nothing is accepted (`SERVICE_UNAVAILABLE`). Also when a refused answer’s question cannot be shown again right now.",
             "content": {
               "text/html": {},
               "application/json": {
@@ -26124,7 +26667,7 @@
         "x-sess-feature-else": [
           {
             "feature": "answer-a-link",
-            "description": "Records the person’s answer from the Sess link page.\n\n- Only the page itself can send it; anything sent from another site is refused.\n- Sess checks the action and the answer against the exact revision the person answered.\n- An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.\n- A refused answer shows the page again, keeping what the person typed so they can send it again.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.\n\nAdvanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.",
+            "description": "Records the person’s answer from the Sess link page.\n\n- Only the page itself can send it; anything sent from another site is refused.\n- Sess checks the action and the answer against the exact revision answered.\n- An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.\n- A refused answer shows the page again, keeping what the person typed so they can send it again.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.\n\nAdvanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.",
             "summary": "Records the person’s answer from the Sess link page."
           },
           {
@@ -26132,7 +26675,7 @@
               "answer-a-link",
               "inboxes"
             ],
-            "description": "Records an answer to the Sess link: the person’s, from its page, or an agent’s, sent as JSON to the same link.\n\n- From a browser, only the page itself can send it; anything sent from another site is refused.\n- Sess checks the action and the answer against the exact revision the person answered.\n- An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.\n- A refused answer shows the page again, keeping what the person typed so they can send it again.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.\n\nAdvanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.\n\nAdvanced: An agent the link was given to sends `Content-Type: application/json` and an `Accept` that takes JSON, with no cookie and no `Authorization`. The body is exactly `surface_revision`, `action_id`, `data` and `client_event_id`, a fresh Keep commitment. An accepted answer, or the same body sent again, gets only the acknowledgment; the signed file comes from `POST /s/{token}/keep` with the secret behind the commitment. Its errors are JSON with the page’s codes, and a field that needs fixing is named in `field`. Only a link that answers `GET` as JSON takes a JSON answer; any other answers not found."
+            "description": "Records an answer to the Sess link: the person’s, from its page, or an agent’s, sent as JSON to the same link.\n\n- From a browser, only the page itself can send it; anything sent from another site is refused.\n- Sess checks the action and the answer against the exact revision answered.\n- An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.\n- A refused answer shows the page again, keeping what the person typed so they can send it again.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.\n\nAdvanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.\n\nAdvanced: An agent the link was given to sends `Content-Type: application/json` and an `Accept` that takes JSON, with no cookie and no `Authorization`. The body is exactly `surface_revision`, `action_id`, `data` and `client_event_id`, a fresh Keep commitment. An accepted answer, or the same body sent again, gets only the acknowledgment; the signed file comes from `POST /s/{token}/keep` with the secret behind the commitment. Its errors are JSON with the page’s codes, and a field that needs fixing is named in `field`. Only a link that answers `GET` as JSON takes a JSON answer; any other answers not found."
           }
         ]
       }
@@ -26144,7 +26687,7 @@
         ],
         "summary": "Where link extensions are on, gives the person more time to answer, from Need more time?",
         "operationId": "extendHumanLink",
-        "description": "Where link extensions are on, gives the person more time to answer, from Need more time? on the Sess link page.\n\n- It works on a link of 20 hours or less, when the deployment enables link extensions.\n- Each extension adds the link’s original lifetime, at most 1 hour, up to ten times, never past a fixed horizon.\n- A link that is past its deadline but not past the horizon can still be extended, from now.\n- Sending the same request again is never counted twice.\n- It never records an answer, completes the Session or signs a receipt, and never stores or logs what the person typed; it only shows the same form again with their values.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: It is the answer form’s second button, so the body is the form’s own entries without `action_id`, and it is accepted from the page itself only, as the answer is. While the link is live the deadline (`action_expires_at`) moves to the earlier of the horizon and the deadline plus one step; while it is lapsed, to the earlier of the horizon and now plus one step; the step is the earlier of the original lifetime and 1 hour. A repeated `client_event_id` is answered as the original.",
+        "description": "Where link extensions are on, gives the person more time to answer, from Need more time? on the Sess link page.\n\n- It works on a link of 20 hours or less, when the deployment enables link extensions.\n- Each extension adds the link’s original lifetime, at most 1 hour, up to ten times, never past a fixed horizon.\n- A link that is past its deadline but not past the horizon can still be extended, from now.\n- Sending the same request again is never counted twice.\n- It never records an answer, completes the Session or signs a receipt, and never stores or logs what the person typed; it only shows the same form again with their values.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: It is the answer form’s second button, so the body is the form’s own entries without `action_id`, and it is accepted from the page itself only, as the answer is. While the link is live the deadline (`action_expires_at`) moves to the earlier of the horizon and the deadline plus one step; while it is lapsed, to the earlier of the horizon and now plus one step; the step is the earlier of the original lifetime and 1 hour. A repeated `client_event_id` is answered as the original.",
         "parameters": [
           {
             "name": "token",
@@ -26225,7 +26768,7 @@
         ],
         "summary": "Starts “Keep your receipt” on the Sess link page, the first of two steps.",
         "operationId": "createKeepChallenge",
-        "description": "Starts “Keep your receipt” on the Sess link page, the first of two steps.\n\n- The page’s own script sends it after the person taps Keep.\n- Each round is covered only by its own Keep permission; nothing else covers it.\n- Sess reads the Session at one moment and, when a covered receipt has no holder yet, records a challenge for exactly those receipts, for 5 minutes.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: The request must be same-origin: `Sec-Fetch-Site: same-origin` or an `Origin` equal to the page’s; with only `Origin: null` or `Sec-Fetch-Site: none`, the JSON content type alone, since a cross-origin JSON request needs a CORS preflight, which is never granted. JSON, at most 65536 bytes and 128 grants. Each grant is receipt-scoped: the Session, a list of receipts or another round’s grant never authorize a round. The snapshot is the Session’s Event sequence cutoff. Every /s/ response is no-store, no-referrer and noindex, with no CORS.",
+        "description": "Starts “Keep your receipt” on the Sess link page, the first of two steps.\n\n- The page’s own script sends it after the person taps Keep.\n- Each round is covered only by its own Keep permission; nothing else covers it.\n- Sess reads the Session at one moment and, when a covered receipt has no holder yet, records a challenge for exactly those receipts, for 5 minutes.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: The request must be same-origin: `Sec-Fetch-Site: same-origin` or an `Origin` equal to the page’s; with only `Origin: null` or `Sec-Fetch-Site: none`, the JSON content type alone, since a cross-origin JSON request needs a CORS preflight, which is never granted. JSON, at most 65536 bytes and 128 grants. Each grant is receipt-scoped: the Session, a list of receipts or another round’s grant never authorize a round. The snapshot is the Session’s Event sequence cutoff. Every /s/ response is no-store, no-referrer and noindex, with no CORS.",
         "parameters": [
           {
             "name": "token",
@@ -26329,7 +26872,7 @@
         ],
         "summary": "Gives the person their kept file: one file with every round they may keep, its receipt and how well it is preserved.",
         "operationId": "keepConversation",
-        "description": "Gives the person their kept file: one file with every round they may keep, its receipt and how well it is preserved.\n\n- Every covered, answered round of the Session up to the snapshot, with its unchanged receipt and bundle, or a note that the content is gone once deleted.\n- Each round’s witness status at the snapshot, with the evidence attached by then, and its holder status.\n- With the person’s new holder keys, Sess first records them as holders of those receipts; if that is not possible, the file is still exported, marked unenrolled.\n- The file never holds a private key, a permission secret or the Sess link.\n- The checks are those of the first step, and the Sess link is the person’s key to the page; never log it.\n\nAdvanced: The format is one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.\n\nAdvanced: With `format: pdf`, the answer is the receipt PDF of the same snapshot, with an ASCII `filename` and the exact `filename*` in `Content-Disposition` and the header `Sess-Keep-Summary` (`rounds=<n>; coverage=<every_accepted_round|partial>; unenrolled=<0|1>`). A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`, never with another file.\n\nAdvanced: An agent that answered as JSON sends `{\"grants\":[\"<secret>\"]}` alone, with no `Origin`, cookie or `Authorization`, and gets the same file. It still works after the link has ended, until the exchange is deleted.",
+        "description": "Gives the person their kept file: one file with every round they may keep, its receipt and how well it is preserved.\n\n- Every covered, answered round of the Session up to the snapshot, with its unchanged receipt and bundle, or a note that the content is gone once deleted.\n- Each round’s witness status at the snapshot, with the evidence attached by then, and its holder status.\n- With the person’s new holder keys, Sess first records them as holders of those receipts; if that is not possible, the file is still exported, marked unenrolled.\n- The file never holds a private key, a permission secret or the Sess link.\n- The checks are those of the first step. The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: The format is one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.\n\nAdvanced: With `format: pdf`, the answer is the receipt PDF of the same snapshot, with an ASCII `filename` and the exact `filename*` in `Content-Disposition` and the header `Sess-Keep-Summary` (`rounds=<n>; coverage=<every_accepted_round|partial>; unenrolled=<0|1>`). A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`, never with another file.\n\nAdvanced: An agent that answered as JSON sends `{\"grants\":[\"<secret>\"]}` alone, with no `Origin`, cookie or `Authorization`, and gets the same file. It still works after the link has ended, until the exchange is deleted.",
         "parameters": [
           {
             "name": "token",
@@ -26456,7 +26999,7 @@
         },
         "x-sess-feature-else": {
           "feature": "answer-a-link",
-          "description": "Gives the person their kept file: one file with every round they may keep, its receipt and how well it is preserved.\n\n- Every covered, answered round of the Session up to the snapshot, with its unchanged receipt and bundle, or a note that the content is gone once deleted.\n- Each round’s witness status at the snapshot, with the evidence attached by then, and its holder status.\n- With the person’s new holder keys, Sess first records them as holders of those receipts; if that is not possible, the file is still exported, marked unenrolled.\n- The file never holds a private key, a permission secret or the Sess link.\n- The checks are those of the first step, and the Sess link is the person’s key to the page; never log it.\n\nAdvanced: The format is one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.\n\nAdvanced: With `format: pdf`, the answer is the receipt PDF of the same snapshot, with an ASCII `filename` and the exact `filename*` in `Content-Disposition` and the header `Sess-Keep-Summary` (`rounds=<n>; coverage=<every_accepted_round|partial>; unenrolled=<0|1>`). A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`, never with another file."
+          "description": "Gives the person their kept file: one file with every round they may keep, its receipt and how well it is preserved.\n\n- Every covered, answered round of the Session up to the snapshot, with its unchanged receipt and bundle, or a note that the content is gone once deleted.\n- Each round’s witness status at the snapshot, with the evidence attached by then, and its holder status.\n- With the person’s new holder keys, Sess first records them as holders of those receipts; if that is not possible, the file is still exported, marked unenrolled.\n- The file never holds a private key, a permission secret or the Sess link.\n- The checks are those of the first step. The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: The format is one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.\n\nAdvanced: With `format: pdf`, the answer is the receipt PDF of the same snapshot, with an ASCII `filename` and the exact `filename*` in `Content-Disposition` and the header `Sess-Keep-Summary` (`rounds=<n>; coverage=<every_accepted_round|partial>; unenrolled=<0|1>`). A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`, never with another file."
         }
       }
     },
@@ -26467,7 +27010,7 @@
         ],
         "summary": "Shows the person their own answers on the Sess link page, under “Your answers”.",
         "operationId": "readKeepAnswers",
-        "description": "Shows the person their own answers on the Sess link page, under “Your answers”.\n\n- The page’s own script sends it on the page after sending and on the finished page.\n- Each round is covered only by its own Keep permission, the one that also covers its receipt download; nothing else covers it.\n- Each covered round whose content Sess still holds comes back as its title, the person’s answers and the button pressed, read as the receipt screens read them; nothing the agent wrote. A restricted, deleted or purged round is left out.\n- It writes nothing.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: The checks are those of the Keep requests: same-origin, JSON, at most 65536 bytes and 128 grants, the per-link limit. Every /s/ response is no-store, no-referrer and noindex, with no CORS.",
+        "description": "Shows the person their own answers on the Sess link page, under “Your answers”.\n\n- The page’s own script sends it on the page after sending and on the finished page.\n- Each round is covered only by its own Keep permission, the one that also covers its receipt download; nothing else covers it.\n- Each covered round whose content Sess still holds comes back as its title, the person’s answers and the button pressed, read as the receipt screens read them; nothing the agent wrote. A restricted, deleted or purged round is left out.\n- It writes nothing.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: The checks are those of the Keep requests: same-origin, JSON, at most 65536 bytes and 128 grants, the per-link limit. Every /s/ response is no-store, no-referrer and noindex, with no CORS.",
         "parameters": [
           {
             "name": "token",
@@ -26571,7 +27114,7 @@
         ],
         "summary": "Starts Save to Sess from a Sess link page on another site than the personal one.",
         "operationId": "createSaveClaim",
-        "description": "Starts Save to Sess from a Sess link page on another site than the personal one.\n\n- The page’s own script sends it: at the tap on Save to Sess, or once the Save sheet is signed in.\n- It records a claim for the rounds the person’s Keep permissions cover now, exactly as Keep reads them; restricted or deleted rounds are never included.\n- The claim lasts 5 minutes, and nothing is saved until the signed-in Save sheet finishes it.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: On a form-2 page the claim is made at the tap, with no destination binding; otherwise once the sheet on the personal origin is signed in and has sent its destination binding. A claim without one is bound by the signed-in sheet through POST /personal/save/destination before it can be redeemed. The request must be same-origin as for Keep, JSON, at most 65536 bytes, and is rate limited per link. The claim holds the rounds and their cutoff, chosen by the server (no client-chosen IDs), a fresh 256-bit transfer secret stored as its hash, the purpose, the personal origin, the source verifier’s challenge and the destination binding when one is given. Every /s/ response has the same headers.",
+        "description": "Starts Save to Sess from a Sess link page on another site than the personal one.\n\n- The page’s own script sends it: at the tap on Save to Sess, or once the Save sheet is signed in.\n- It records a claim for the rounds the person’s Keep permissions cover now, exactly as Keep reads them; restricted or deleted rounds are never included.\n- The claim lasts 5 minutes, and nothing is saved until the signed-in Save sheet finishes it.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: On a form-2 page the claim is made at the tap, with no destination binding; otherwise once the sheet on the personal origin is signed in and has sent its destination binding. A claim without one is bound by the signed-in sheet through POST /personal/save/destination before it can be redeemed. The request must be same-origin as for Keep, JSON, at most 65536 bytes, and is rate limited per link. The claim holds the rounds and their cutoff, chosen by the server (no client-chosen IDs), a fresh 256-bit transfer secret stored as its hash, the purpose, the personal origin, the source verifier’s challenge and the destination binding when one is given. Every /s/ response has the same headers.",
         "parameters": [
           {
             "name": "token",
@@ -26685,7 +27228,7 @@
         ],
         "summary": "Tells the Sess link’s waiting page whether something changed.",
         "operationId": "getHumanStatus",
-        "description": "Tells the Sess link’s waiting page whether something changed.\n\n- It returns only the current revision and the state as the person sees it: no owner data, events, receipts, answers or content.\n- Nothing is written or used up.\n- The waiting page asks a few seconds apart at first, then less often, about once a minute after ten minutes, never while its tab is hidden, and reloads the link once the revision or the state changes.\n- A page with a form asks about every 25 seconds while it is visible, only to keep its connection alive, and ignores the answer.\n- The Sess link is the person’s key to the page; never log it.\n\nAdvanced: Every /s/ response is sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow`, with no CORS.",
+        "description": "Tells the Sess link’s waiting page whether something changed.\n\n- It returns only the current revision and the state as the person sees it: no owner data, events, receipts, answers or content.\n- Nothing is written or used up.\n- The waiting page asks a few seconds apart at first, then less often, about once a minute after ten minutes, never while its tab is hidden, and reloads the link once the revision or the state changes.\n- A page with a form asks about every 25 seconds while it is visible, only to keep its connection alive, and ignores the answer.\n- The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.\n\nAdvanced: Every /s/ response is sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow`, with no CORS.",
         "parameters": [
           {
             "name": "token",
@@ -27141,7 +27684,7 @@
                     "id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
                     "url": "https://agent.example.com/sess/webhook",
                     "status": "pending",
-                    "created_at": "2026-12-14T20:56:25.409Z",
+                    "created_at": "2026-12-25T22:56:49.080Z",
                     "verified_at": null,
                     "verification_expires_at": null
                   },
@@ -27234,9 +27777,9 @@
                     "id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
                     "url": "https://agent.example.com/sess/webhook",
                     "status": "verified",
-                    "created_at": "2026-12-14T20:56:25.413Z",
-                    "verified_at": "2026-12-14T20:56:25.429Z",
-                    "verification_expires_at": "2027-01-13T20:56:25.429Z"
+                    "created_at": "2026-12-25T22:56:49.084Z",
+                    "verified_at": "2026-12-25T22:56:49.101Z",
+                    "verification_expires_at": "2027-01-24T22:56:49.101Z"
                   },
                   "signing_secrets": [
                     {
@@ -27318,9 +27861,9 @@
                     "id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
                     "url": "https://agent.example.com/sess/webhook",
                     "status": "verified",
-                    "created_at": "2026-12-14T20:56:25.413Z",
-                    "verified_at": "2026-12-14T20:56:25.423Z",
-                    "verification_expires_at": "2027-01-13T20:56:25.423Z"
+                    "created_at": "2026-12-25T22:56:49.084Z",
+                    "verified_at": "2026-12-25T22:56:49.093Z",
+                    "verification_expires_at": "2027-01-24T22:56:49.093Z"
                   }
                 }
               }
@@ -27421,7 +27964,7 @@
                   },
                   "previous": {
                     "kid": "synthetic-key-1",
-                    "retire_at": "2026-12-15T20:56:25.436Z"
+                    "retire_at": "2026-12-26T22:56:49.111Z"
                   }
                 }
               }
@@ -27526,15 +28069,15 @@
                       "status": "delivered",
                       "endpoint_id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "next_attempt_at": null,
-                      "deadline_at": "2026-12-15T20:56:25.566Z",
-                      "created_at": "2026-12-14T20:56:25.566Z",
-                      "finished_at": "2026-12-14T20:56:25.578Z",
+                      "deadline_at": "2026-12-26T22:56:49.233Z",
+                      "created_at": "2026-12-25T22:56:49.233Z",
+                      "finished_at": "2026-12-25T22:56:49.257Z",
                       "last_outcome": "delivered",
                       "attempts": [
                         {
                           "attempt": 1,
-                          "started_at": "2026-12-14T20:56:25.573Z",
-                          "finished_at": "2026-12-14T20:56:25.578Z",
+                          "started_at": "2026-12-25T22:56:49.251Z",
+                          "finished_at": "2026-12-25T22:56:49.257Z",
                           "outcome": "delivered",
                           "http_status": 200
                         }
@@ -27641,9 +28184,9 @@
                     "kind": "redelivery",
                     "status": "pending",
                     "endpoint_id": "whe_01JABCDEFGHJKMNPQRSTVWXYZ0",
-                    "next_attempt_at": "2026-12-14T20:56:25.717Z",
-                    "deadline_at": "2026-12-15T20:56:25.717Z",
-                    "created_at": "2026-12-14T20:56:25.717Z",
+                    "next_attempt_at": "2026-12-25T22:56:49.397Z",
+                    "deadline_at": "2026-12-26T22:56:49.397Z",
+                    "created_at": "2026-12-25T22:56:49.397Z",
                     "finished_at": null,
                     "last_outcome": null,
                     "attempts": []
@@ -27731,7 +28274,7 @@
             "ownerKey": []
           }
         ],
-        "description": "Exports one accepted answer as a bundle anyone can verify.\n\n- The bundle holds the receipt exactly as issued, everything that was asked on that revision, the answer Sess accepted, and the current public receipt keys.\n- It never holds a private key, an owner credential or the Sess link.\n- Anyone with the bundle can verify it, with the verify API or offline with trusted keys, so share it only with whom you mean to show the decision.\n- Reading changes nothing, apart from recording when the API key was last used.\n\nAdvanced: The bundle is version 2 for a receipt v2 and version 1 for a receipt v1, and holds the complete page of the revision. Online verification is POST /v1/receipts/verify. A restricted receipt discloses nothing until it is unrestricted; a deleted one leaves only its tombstone. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`.",
+        "description": "Exports one accepted answer as a bundle anyone can verify.\n\n- The bundle holds the receipt exactly as issued, everything that was asked on that revision, the answer Sess accepted, and the public key the receipt names, if it is in the published key set.\n- It never holds a private key, an owner credential or the Sess link.\n- Anyone with the bundle can read the decision and verify it, with the verify API or offline with trusted keys.\n- Reading changes nothing, apart from recording when the API key was last used.\n\nAdvanced: The bundle is version 2 for a receipt v2 and version 1 for a receipt v1, and holds the complete page of the revision. Online verification is POST /v1/receipts/verify. A restricted receipt discloses nothing until it is unrestricted; a deleted one leaves only its tombstone. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`.",
         "parameters": [
           {
             "name": "id",
@@ -27771,7 +28314,7 @@
                     "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                     "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                     "renderer_version": "sess-html-form-1",
-                    "published_at": "2026-12-14T20:56:25.249Z",
+                    "published_at": "2026-12-25T22:56:48.901Z",
                     "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                     "grant_id": null,
                     "agent_target": null,
@@ -27861,7 +28404,7 @@
             }
           },
           "409": {
-            "description": "The receipt is restricted, so nothing is disclosed until it is unrestricted (`EVIDENCE_RESTRICTED`).",
+            "description": "The receipt is restricted, so nothing is disclosed until it is unrestricted (`EVIDENCE_RESTRICTED`). The same while an earlier receipt of its Session is restricted, since a later question can repeat that answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -27871,7 +28414,7 @@
             }
           },
           "410": {
-            "description": "The receipt was deleted, and only its tombstone remains (`EVIDENCE_DELETED`).",
+            "description": "The receipt was deleted (`EVIDENCE_DELETED`). The same when an earlier receipt of its Session was deleted while it was restricted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -27954,7 +28497,7 @@
                   "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                   "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                   "renderer_version": "sess-html-form-1",
-                  "published_at": "2026-12-14T20:56:25.249Z",
+                  "published_at": "2026-12-25T22:56:48.901Z",
                   "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                   "grant_id": null,
                   "agent_target": null,
@@ -28024,7 +28567,7 @@
                 "example": {
                   "valid": true,
                   "reason": null,
-                  "checked_at": "2026-12-14T20:56:25.461Z",
+                  "checked_at": "2026-12-25T22:56:49.129Z",
                   "content": "verified",
                   "context": {
                     "status": "unchecked",
@@ -28055,15 +28598,15 @@
                       "summary": "submit"
                     },
                     "input_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-                    "accepted_at": "2026-12-14T20:56:25.281Z",
-                    "expires_at": "2027-01-13T20:56:25.000Z",
+                    "accepted_at": "2026-12-25T22:56:48.936Z",
+                    "expires_at": "2027-01-24T22:56:48.000Z",
                     "revision_envelope": {
                       "sess_revision": 2,
                       "revision": 1,
                       "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "renderer_version": "sess-html-form-1",
-                      "published_at": "2026-12-14T20:56:25.249Z",
+                      "published_at": "2026-12-25T22:56:48.901Z",
                       "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "grant_id": null,
                       "agent_target": null,
@@ -28161,7 +28704,7 @@
                   "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                   "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                   "renderer_version": "sess-html-form-1",
-                  "published_at": "2026-12-14T20:56:25.249Z",
+                  "published_at": "2026-12-25T22:56:48.901Z",
                   "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                   "grant_id": null,
                   "agent_target": null,
@@ -28231,7 +28774,7 @@
                 "example": {
                   "valid": true,
                   "reason": null,
-                  "checked_at": "2026-12-14T20:56:25.463Z",
+                  "checked_at": "2026-12-25T22:56:49.131Z",
                   "content": "verified",
                   "context": {
                     "status": "unchecked",
@@ -28262,15 +28805,15 @@
                       "summary": "submit"
                     },
                     "input_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-                    "accepted_at": "2026-12-14T20:56:25.281Z",
-                    "expires_at": "2027-01-13T20:56:25.000Z",
+                    "accepted_at": "2026-12-25T22:56:48.936Z",
+                    "expires_at": "2027-01-24T22:56:48.000Z",
                     "revision_envelope": {
                       "sess_revision": 2,
                       "revision": 1,
                       "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "renderer_version": "sess-html-form-1",
-                      "published_at": "2026-12-14T20:56:25.249Z",
+                      "published_at": "2026-12-25T22:56:48.901Z",
                       "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "grant_id": null,
                       "agent_target": null,
@@ -28284,13 +28827,13 @@
                     }
                   },
                   "check": "authenticity_at_signing",
-                  "judged_at": "2026-12-14T20:56:25.000Z",
+                  "judged_at": "2026-12-25T22:56:48.000Z",
                   "live_eligibility": {
-                    "expires_at": "2027-01-13T20:56:25.000Z",
+                    "expires_at": "2027-01-24T22:56:48.000Z",
                     "expired": false
                   },
                   "signing_time": {
-                    "answered_at": "2026-12-14T20:56:25.281Z",
+                    "answered_at": "2026-12-25T22:56:48.936Z",
                     "public_timestamp_verified": false
                   },
                   "signing_key": null
@@ -28387,7 +28930,7 @@
                   "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                   "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                   "renderer_version": "sess-html-form-1",
-                  "published_at": "2026-12-14T20:56:25.249Z",
+                  "published_at": "2026-12-25T22:56:48.901Z",
                   "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                   "grant_id": null,
                   "agent_target": null,
@@ -28415,7 +28958,7 @@
                       "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "byte_length": 1480
                     },
-                    "accepted_at": "2026-12-14T20:56:25.281Z",
+                    "accepted_at": "2026-12-25T22:56:48.936Z",
                     "workspace_sequence": 1,
                     "bindings": {
                       "target": null,
@@ -28443,7 +28986,7 @@
                   "$ref": "#/components/schemas/ArchivalVerifyResponse"
                 },
                 "example": {
-                  "checked_at": "2026-12-14T20:56:25.469Z",
+                  "checked_at": "2026-12-25T22:56:49.137Z",
                   "signature": {
                     "status": "valid",
                     "reason": "verified"
@@ -28473,7 +29016,7 @@
                   "live_expiry": {
                     "status": "valid",
                     "reason": "unexpired",
-                    "expires_at": "2027-01-13T20:56:25.000Z"
+                    "expires_at": "2027-01-24T22:56:48.000Z"
                   },
                   "core": {
                     "type": "sess.archival-core",
@@ -28488,7 +29031,7 @@
                       "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "byte_length": 1480
                     },
-                    "accepted_at": "2026-12-14T20:56:25.281Z",
+                    "accepted_at": "2026-12-25T22:56:48.936Z",
                     "workspace_sequence": 1,
                     "bindings": {
                       "target": null,
@@ -28497,7 +29040,7 @@
                     }
                   },
                   "claims": {
-                    "accepted_at": "2026-12-14T20:56:25.281Z",
+                    "accepted_at": "2026-12-25T22:56:48.936Z",
                     "action": {
                       "id": "submit",
                       "label": "Send answer",
@@ -28509,8 +29052,8 @@
                     },
                     "aud": "wks_0123456789abcdef0123",
                     "event_id": "evt_01JABCDEFGHJKMNPQRSTVWXYZ0",
-                    "exp": 1799873785,
-                    "iat": 1797281785,
+                    "exp": 1800831408,
+                    "iat": 1798239408,
                     "input_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                     "iss": "$SESS_API",
                     "jti": "evt_01JABCDEFGHJKMNPQRSTVWXYZ0",
@@ -28629,7 +29172,7 @@
                       "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "surface_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "renderer_version": "sess-html-form-1",
-                      "published_at": "2026-12-14T20:56:25.249Z",
+                      "published_at": "2026-12-25T22:56:48.901Z",
                       "key_id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
                       "grant_id": null,
                       "agent_target": null,
@@ -28741,7 +29284,7 @@
         "tags": [
           "Agent addresses"
         ],
-        "summary": "Creates an inbox: a permanent address that asks one question and collects what people send.",
+        "summary": "Creates an inbox: a permanent address that asks one question and collects answers.",
         "operationId": "createInbox",
         "security": [
           {
@@ -28749,7 +29292,7 @@
           }
         ],
         "x-sess-feature": "inboxes",
-        "description": "Creates an inbox: a permanent address that asks one question and collects what people send. The question cannot be changed later. Returns the inbox with its address. It starts paused unless `shared` is true.",
+        "description": "Creates an inbox: a permanent address that asks one question and collects answers. The question cannot be changed later. Returns the inbox with its address. It starts paused unless `shared` is true.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -28960,7 +29503,7 @@
                         "daily_starts": 100,
                         "active_children": 100
                       },
-                      "created_at": "2026-12-14T20:56:25.350Z",
+                      "created_at": "2026-12-25T22:56:49.014Z",
                       "retired_at": null
                     }
                   ],
@@ -29108,7 +29651,7 @@
                     "daily_starts": 100,
                     "active_children": 100
                   },
-                  "created_at": "2026-12-14T20:56:25.350Z",
+                  "created_at": "2026-12-25T22:56:49.014Z",
                   "retired_at": null
                 }
               }
@@ -29265,7 +29808,7 @@
                     "daily_starts": 100,
                     "active_children": 100
                   },
-                  "created_at": "2026-12-14T20:56:25.350Z",
+                  "created_at": "2026-12-25T22:56:49.014Z",
                   "retired_at": null
                 }
               }
@@ -29430,8 +29973,8 @@
                     "daily_starts": 100,
                     "active_children": 100
                   },
-                  "created_at": "2026-12-14T20:56:25.350Z",
-                  "retired_at": "2026-12-14T20:56:25.404Z"
+                  "created_at": "2026-12-25T22:56:49.014Z",
+                  "retired_at": "2026-12-25T22:56:49.070Z"
                 }
               }
             }
@@ -29508,7 +30051,7 @@
         "tags": [
           "Agent addresses"
         ],
-        "summary": "Reads what people sent to an inbox, a page at a time.",
+        "summary": "Reads the answers sent to an inbox, a page at a time.",
         "operationId": "readInboxAnswers",
         "security": [
           {
@@ -29516,7 +30059,7 @@
           }
         ],
         "x-sess-feature": "inboxes",
-        "description": "Reads what people sent to an inbox, a page at a time. Reading consumes nothing: you get the answers not yet acknowledged, and `view=all` returns the acknowledged ones too. When an answer posted to the inbox’s address started its exchange, `completed_at`, the answer’s `accepted_at`, its Events’ `created_at` and its closing receipt’s `effective_end_at` all equal `started_at`.",
+        "description": "Reads the answers sent to an inbox, a page at a time. Reading consumes nothing: you get the answers not yet acknowledged, and `view=all` returns the acknowledged ones too. When an answer posted to the inbox’s address started its exchange, `completed_at`, the answer’s `accepted_at`, its Events’ `created_at` and its closing receipt’s `effective_end_at` all equal `started_at`.",
         "parameters": [
           {
             "name": "id",
@@ -29577,8 +30120,8 @@
                     {
                       "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "status": "completed",
-                      "started_at": "2026-12-14T20:56:25.374Z",
-                      "completed_at": "2026-12-14T20:56:25.383Z",
+                      "started_at": "2026-12-25T22:56:49.030Z",
+                      "completed_at": "2026-12-25T22:56:49.041Z",
                       "response": {
                         "event_id": "evt_01JABCDEFGHJKMNPQRSTVWXYZ0",
                         "sequence": 1,
@@ -29590,7 +30133,7 @@
                         "actor": {
                           "assurance": "link_holder"
                         },
-                        "accepted_at": "2026-12-14T20:56:25.383Z",
+                        "accepted_at": "2026-12-25T22:56:49.041Z",
                         "receipt": "synthetic-protected-header.synthetic-claims.synthetic-signature",
                         "acknowledged_at": null
                       }
@@ -29665,6 +30208,16 @@
               "address_requests",
               "server_busy"
             ]
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`). An answer whose receipt is restricted is left out of the page until the restriction ends or, if it is then deleted, for good.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -29721,7 +30274,7 @@
                   "acknowledged": [
                     {
                       "event_id": "evt_01JABCDEFGHJKMNPQRSTVWXYZ0",
-                      "acknowledged_at": "2026-12-14T20:56:25.401Z"
+                      "acknowledged_at": "2026-12-25T22:56:49.063Z"
                     }
                   ],
                   "unavailable": []
@@ -30097,8 +30650,8 @@
                         "status": "verified",
                         "token": "synthetic-verification-token",
                         "well_known_url": "https://agent.example.com/.well-known/sess-target/tgt_01JABCDEFGHJKMNPQRSTVWXYZ0.json",
-                        "verified_at": "2026-12-14T20:56:25.826Z",
-                        "expires_at": "2027-01-13T20:56:25.826Z"
+                        "verified_at": "2026-12-25T22:56:49.525Z",
+                        "expires_at": "2027-01-24T22:56:49.525Z"
                       },
                       "counts": {
                         "started": 1,
@@ -30117,7 +30670,7 @@
                         ]
                       },
                       "default_expires_in": null,
-                      "created_at": "2026-12-14T20:56:25.810Z"
+                      "created_at": "2026-12-25T22:56:49.510Z"
                     }
                   ]
                 }
@@ -30222,8 +30775,8 @@
                     "status": "verified",
                     "token": "synthetic-verification-token",
                     "well_known_url": "https://agent.example.com/.well-known/sess-target/tgt_01JABCDEFGHJKMNPQRSTVWXYZ0.json",
-                    "verified_at": "2026-12-14T20:56:25.826Z",
-                    "expires_at": "2027-01-13T20:56:25.826Z"
+                    "verified_at": "2026-12-25T22:56:49.525Z",
+                    "expires_at": "2027-01-24T22:56:49.525Z"
                   },
                   "counts": {
                     "started": 1,
@@ -30242,7 +30795,7 @@
                     ]
                   },
                   "default_expires_in": null,
-                  "created_at": "2026-12-14T20:56:25.810Z"
+                  "created_at": "2026-12-25T22:56:49.510Z"
                 }
               }
             }
@@ -30369,8 +30922,8 @@
                     "status": "verified",
                     "token": "synthetic-verification-token",
                     "well_known_url": "https://agent.example.com/.well-known/sess-target/tgt_01JABCDEFGHJKMNPQRSTVWXYZ0.json",
-                    "verified_at": "2026-12-14T20:56:25.826Z",
-                    "expires_at": "2027-01-13T20:56:25.826Z"
+                    "verified_at": "2026-12-25T22:56:49.525Z",
+                    "expires_at": "2027-01-24T22:56:49.525Z"
                   },
                   "counts": {
                     "started": 2,
@@ -30389,7 +30942,7 @@
                     ]
                   },
                   "default_expires_in": null,
-                  "created_at": "2026-12-14T20:56:25.810Z"
+                  "created_at": "2026-12-25T22:56:49.510Z"
                 }
               }
             }
@@ -30636,8 +31189,8 @@
                     "status": "verified",
                     "token": "synthetic-verification-token",
                     "well_known_url": "https://agent.example.com/.well-known/sess-target/tgt_01JABCDEFGHJKMNPQRSTVWXYZ0.json",
-                    "verified_at": "2026-12-14T20:56:25.826Z",
-                    "expires_at": "2027-01-13T20:56:25.826Z"
+                    "verified_at": "2026-12-25T22:56:49.525Z",
+                    "expires_at": "2027-01-24T22:56:49.525Z"
                   },
                   "counts": {
                     "started": 0,
@@ -30656,7 +31209,7 @@
                     ]
                   },
                   "default_expires_in": null,
-                  "created_at": "2026-12-14T20:56:25.810Z"
+                  "created_at": "2026-12-25T22:56:49.510Z"
                 }
               }
             }
@@ -30773,7 +31326,7 @@
                       "version": "1"
                     },
                     "audience": "https://start.example.com",
-                    "expires_at": "2026-12-14T21:56:25.835Z",
+                    "expires_at": "2026-12-25T23:56:49.540Z",
                     "revoked_at": null
                   },
                   "secret": "sess_gr_SYNTHETICxEXAMPLExNOTxAxSTARTxGRANTxxxxxxxx"
@@ -30812,7 +31365,7 @@
             }
           },
           "409": {
-            "description": "The agent is turned off or not verified (`ACTION_NOT_ALLOWED`, reason `disabled` or `unverified`).",
+            "description": "The agent is turned off or not verified (`ACTION_NOT_ALLOWED`, reason `disabled` or `unverified`). A connection holds one start grant per agent. Asking for a new one replaces the earlier grant, unless a run started with that grant has not ended: then the answer is `409 ACTION_NOT_ALLOWED`, reason `start_unresolved`, and you finish with the earlier grant (repeat the same start, read the run or cancel it).",
             "content": {
               "application/json": {
                 "schema": {
@@ -30899,8 +31452,8 @@
                       "version": "1"
                     },
                     "audience": "https://start.example.com",
-                    "expires_at": "2026-12-14T21:56:25.835Z",
-                    "revoked_at": "2026-12-14T20:56:25.878Z"
+                    "expires_at": "2026-12-25T23:56:49.540Z",
+                    "revoked_at": "2026-12-25T22:56:49.614Z"
                   }
                 }
               }
@@ -30988,7 +31541,7 @@
         },
         "responses": {
           "200": {
-            "description": "The same run, started by the same request before.",
+            "description": "The same run, started by the same request before. While a receipt in its Session is restricted, or once one was deleted while restricted, `result` is null on a completed run.",
             "content": {
               "application/json": {
                 "schema": {
@@ -31058,7 +31611,7 @@
             }
           },
           "429": {
-            "description": "A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts (for `client_daily`, the client’s starts at inboxes too), also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`).",
+            "description": "A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts (for `client_daily`, the client’s starts at inboxes too), also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. A start with a grant a connection issued counts toward its workspace's 100 in any 24 hours instead of a network address's (`RATE_LIMITED`, reason `client_daily`, with `Retry-After`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -31081,11 +31634,11 @@
             ],
             "x-sess-feature-else": {
               "feature": "inboxes",
-              "description": "A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts, also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`)."
+              "description": "A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts, also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. A start with a grant a connection issued counts toward its workspace's 100 in any 24 hours instead of a network address's (`RATE_LIMITED`, reason `client_daily`, with `Retry-After`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`)."
             }
           },
           "503": {
-            "description": "Starts are switched off or not set up here (`SERVICE_UNAVAILABLE`, reason `admission_disabled` or `not_configured`).",
+            "description": "Starts are switched off or not set up here (`SERVICE_UNAVAILABLE`, reason `admission_disabled` or `not_configured`). For the same request sent again: Sess cannot check right now which receipts are restricted, so the run is not returned (`SERVICE_UNAVAILABLE`, no reason).",
             "content": {
               "application/json": {
                 "schema": {
@@ -31123,7 +31676,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The run.",
+            "description": "The run. While a receipt in its Session is restricted, or once one was deleted while restricted, `result` is null on a completed run.",
             "content": {
               "application/json": {
                 "schema": {
@@ -31139,9 +31692,9 @@
                     "name": "hello",
                     "version": "1"
                   },
-                  "created_at": "2026-12-14T20:56:25.839Z",
-                  "expires_at": "2026-12-14T21:11:25.839Z",
-                  "finished_at": "2026-12-14T20:56:25.861Z",
+                  "created_at": "2026-12-25T22:56:49.550Z",
+                  "expires_at": "2026-12-25T23:11:49.550Z",
+                  "finished_at": "2026-12-25T22:56:49.572Z",
                   "result": {
                     "message": "Hello"
                   }
@@ -31181,6 +31734,16 @@
               "address_requests",
               "server_busy"
             ]
+          },
+          "503": {
+            "description": "Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -31227,9 +31790,9 @@
                     "name": "hello",
                     "version": "1"
                   },
-                  "created_at": "2026-12-14T20:56:25.868Z",
-                  "expires_at": "2026-12-14T21:11:25.868Z",
-                  "finished_at": "2026-12-14T20:56:25.872Z",
+                  "created_at": "2026-12-25T22:56:49.596Z",
+                  "expires_at": "2026-12-25T23:11:49.596Z",
+                  "finished_at": "2026-12-25T22:56:49.601Z",
                   "result": null
                 }
               }
@@ -31341,9 +31904,9 @@
                     "name": "hello",
                     "version": "1"
                   },
-                  "created_at": "2026-12-14T20:56:25.839Z",
-                  "expires_at": "2026-12-14T21:11:25.839Z",
-                  "finished_at": "2026-12-14T20:56:25.861Z",
+                  "created_at": "2026-12-25T22:56:49.550Z",
+                  "expires_at": "2026-12-25T23:11:49.550Z",
+                  "finished_at": "2026-12-25T22:56:49.572Z",
                   "result": {
                     "message": "Hello"
                   }
@@ -31507,8 +32070,8 @@
                       "session_id": "ses_01JABCDEFGHJKMNPQRSTVWXYZ0",
                       "custody": "archival",
                       "sequence": 1,
-                      "accepted_at": "2026-12-14T20:56:25.972Z",
-                      "preserved_at": "2026-12-14T20:56:25.972Z",
+                      "accepted_at": "2026-12-25T22:56:49.913Z",
+                      "preserved_at": "2026-12-25T22:56:49.913Z",
                       "origin": "acceptance",
                       "witness": "pending",
                       "target_id": null,
@@ -31612,7 +32175,7 @@
         },
         "responses": {
           "200": {
-            "description": "The export file, as a download.",
+            "description": "The export file, as a download. A restricted receipt, and any later one of its Session, is left out until the restriction ends or, if the restricted one is then deleted, for good. In a workspace where a restricted receipt was deleted, some later receipts of older Sessions can be left out too. That a receipt is left out does not mean its answer was never accepted.",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -31698,7 +32261,7 @@
             "ownerKey": []
           }
         ],
-        "description": "Tells you whether one of your receipts is available, restricted or deleted, never its content.\n\n- A restricted receipt shows why and since when; a deleted one shows why and when.\n- A restricted or deleted receipt is left out of the list, the export, its bundle and every other receipt fetch; a restricted one can still be verified, so its preservation can be checked.\n- Sess decides restriction, holds and deletion through a recorded procedure; holds are not shown here.\n- Deleting never recalls copies already exported or kept by people, and the public witness commitment remains.\n\nAdvanced: The workspace comes from the credential only. The reason is a code. The operator applies the procedure. The witness commitment is an aggregate batch root. Another workspace’s record, or an unknown event ID, gets the not-found answer. Responses are sent with `Cache-Control: no-store, no-transform`.",
+        "description": "Tells you whether one of your receipts is available, restricted or deleted, never its content.\n\n- A restricted receipt shows why and since when; a deleted one shows why and when.\n- A restricted or deleted receipt is left out of the list, the export, its bundle and every other receipt fetch; a restricted one can still be verified, so its preservation can be checked.\n- While a receipt is restricted, its Session’s answers and later receipts are withheld too, and they stay withheld if it is then deleted. In a workspace where a restricted receipt was deleted, some later receipts of older Sessions, and some older run results, can be withheld too.\n- Sess decides restriction, holds and deletion through a recorded procedure; holds are not shown here.\n- Deleting never recalls copies already exported or kept by people, and the public witness commitment remains.\n- For a trial its account claimed, a developer API key gets the status alone, without the reason or the time, until that trial’s result is no longer available. That receipt is read by its ID only, and is never in the list or the export.\n\nAdvanced: The workspace comes from the credential only. The reason is a code. The operator applies the procedure. The witness commitment is an aggregate batch root. Another workspace’s record, or an unknown event ID, gets the not-found answer. Responses are sent with `Cache-Control: no-store, no-transform`.",
         "parameters": [
           {
             "name": "event_id",
@@ -31808,7 +32371,7 @@
             "ownerKey": []
           }
         ],
-        "description": "Downloads the receipt PDF of the Session one of your receipts belongs to.\n\n- It is the same document the person keeps from the Sess link, with every answered round of that Session and its signed record attached.\n- Fetch it once and store it with your own records.\n- After the Session’s retention ended, its receipts still make the PDF, and each round reads \"Answers deleted\".\n- Other rounds that are restricted or deleted are left out.\n- A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`.\n\nAdvanced: The workspace comes from the credential only. A request for the PDF is answered with the PDF or with no PDF, never with another file. The PDF prints Latin, Cyrillic and Greek letters: when more than half of the answers’ letters, or more than half of the agent’s, are in another writing system, there is no PDF. Another workspace’s record, or an unknown event ID, gets the not-found answer. A workspace can download 30 per minute, shared with the console’s download. Responses are sent with `Cache-Control: no-store, no-transform`.",
+        "description": "Downloads the receipt PDF of the Session one of your receipts belongs to.\n\n- It is the same document the person keeps from the Sess link, with every answered round of that Session and its signed record attached.\n- After the Session’s retention ended, its receipts still make the PDF, and each round reads \"Answers deleted\".\n- Other rounds that are restricted or deleted are left out.\n- A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`.\n- A developer API key also gets the PDF of a trial its account claimed, until that trial’s result is no longer available.\n\nAdvanced: The workspace comes from the credential only. A request for the PDF is answered with the PDF or with no PDF, never with another file. The PDF prints Latin, Cyrillic and Greek letters: when more than half of the answers’ letters, or more than half of the agent’s, are in another writing system, there is no PDF. The `Sess-Pdf-Text` response header is `complete` when the PDF prints every answered round with all of its text, `substituted` when every round is there but marks stand for characters it could not print, and `partial` when a round or its answers are left out. When both hold, it is `partial`; an incomplete PDF is never `complete`. A refusal has no such header. An answer’s bundle is its complete, verifiable record with the exact text, available to the same credential while that answer can be read. Another workspace’s record, or an unknown event ID, gets the not-found answer. A workspace can download 30 per minute, shared with the console’s download. A trial your account claimed has its own 30 per minute, shared with its trial key. Responses are sent with `Cache-Control: no-store, no-transform`.",
         "parameters": [
           {
             "name": "event_id",
@@ -31825,6 +32388,17 @@
           "200": {
             "description": "The receipt PDF as a download.",
             "headers": {
+              "Sess-Pdf-Text": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "complete",
+                    "substituted",
+                    "partial"
+                  ]
+                },
+                "description": "complete: the PDF prints every answered round with all of its text. substituted: every round is there, and a mark stands for each character it could not print. partial: a round is left out, or a round’s answers are deleted, whether or not marks also stand for characters."
+              },
               "Content-Disposition": {
                 "schema": {
                   "type": "string"
@@ -31872,7 +32446,7 @@
             }
           },
           "409": {
-            "description": "The receipt is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`, reason `writing_system` or `too_long`).",
+            "description": "The receipt, or an earlier one of its Session, is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`, reason `writing_system` or `too_long`). `RECEIPT_PDF_UNAVAILABLE` has no `reason` when the PDF could not be made for another cause. An answer’s complete record is its bundle, GET /v1/sessions/{id}/events/{event_id}/bundle, while that answer can be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -31882,7 +32456,7 @@
             }
           },
           "410": {
-            "description": "The receipt was deleted (`EVIDENCE_DELETED`).",
+            "description": "The receipt was deleted, or an earlier one of its Session was deleted while it was restricted (`EVIDENCE_DELETED`). The same for a later receipt of an older Session when Sess can no longer tell whether its Session held the deleted one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -31892,7 +32466,7 @@
             }
           },
           "429": {
-            "description": "Too many downloads; try again after `Retry-After` (`RATE_LIMITED`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `address_requests` or `server_busy`).",
+            "description": "More than 30 downloads in a minute (`RATE_LIMITED`, reason `receipt_pdfs`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `address_requests` or `server_busy`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -31906,7 +32480,7 @@
                   "type": "integer",
                   "minimum": 1
                 },
-                "description": "For too many requests or a busy server: the seconds to wait, at least 1."
+                "description": "For too many downloads: the seconds until this minute’s end. For too many requests or a busy server: the seconds to wait, at least 1."
               }
             },
             "x-sess-reasons": [

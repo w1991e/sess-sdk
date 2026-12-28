@@ -21,7 +21,8 @@
     {
       "path": "docs/spec/bundle-v1.md",
       "source": "DOCS/spec/bundle-v1.md",
-      "sha256": "8156886fa56dacc3c9ce65cc6e60c735969360b26c7068d4ac1bc16d8ba093cf"
+      "sha256": "796440b9fa816a5ce697b508e2ad88acdd1c4db81549de9377fab9a7a22a091a",
+      "commit": "dc8fdcf42e202ba689b7f39ab35deebb32fc89dd"
     },
     {
       "path": "tests/fixtures/bundle/bundle-v1-corpus.json",
@@ -36,7 +37,8 @@
     {
       "path": "docs/spec/bundle-v2.md",
       "source": "DOCS/spec/bundle-v2.md",
-      "sha256": "54664faeac1ac5786628d7240850cc6fd779d92a38602823a9e5b9a98705a707"
+      "sha256": "5e5a8a95bdb51551ea4b4920b6c46e6fcfb2c271e2e88acd9b8c83a79ca94a4a",
+      "commit": "dc8fdcf42e202ba689b7f39ab35deebb32fc89dd"
     },
     {
       "path": "tests/fixtures/bundle/bundle-v2-corpus.json",

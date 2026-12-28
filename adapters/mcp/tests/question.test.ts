@@ -1,4 +1,4 @@
-// The question returned with a recovered answer (sess-mcp-tools/11, unreleased). An answered
+// The question returned with a recovered answer (sess-mcp-tools/11, first shipped with /14 in 0.13.0). An answered
 // or completed private exchange's result carries `interaction.question`: the answer's own revision,
 // read from Sess on that call (`GET /v1/sessions/{id}/surfaces/{revision}`, or the revision the
 // receipt check already read), never a later revision and never a saved copy; or null with
