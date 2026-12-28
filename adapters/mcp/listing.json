@@ -415,7 +415,12 @@
         "links"
       ],
       "bundleValue": "claude-plugin",
-      "note": "Claude Code's plugin manifest for Anthropic's plugin directory, in the same bundle: displayName, its own description and keywords (above), this repository, the primary icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). OpenAI's .mcp.json names no type; Cursor's manifest keeps streamable-http. The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
+      "icon": {
+        "path": "listings/claude-plugin-85.png",
+        "size": 512,
+        "sha256": "bd4ff035a18d62641bf8a2210a1cb3d001c2df2151d341978c3013b73ee80529"
+      },
+      "note": "Claude Code's plugin manifest for Anthropic's plugin directory, in the same bundle: displayName, its own description and keywords (above), this repository, the dedicated Claude plugin icon, the privacy policy URL and its own inline mcpServers entry: the remote endpoint (remote.url) with the type serverType, http, the type Anthropic's pre-submission checklist asks of a remote server (http, sse or ws). OpenAI's .mcp.json names no type; Cursor's manifest keeps streamable-http. The bundle's skills/ are found by convention. Checked with claude plugin validate --strict --profile directory (Claude Code 2.1.346). Generated, not submitted."
     },
     "claudeConnector": {
       "mapping": 1,

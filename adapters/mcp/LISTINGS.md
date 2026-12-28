@@ -255,7 +255,7 @@ beside byte copies of the five signed skills and the two icons their manifests n
 `npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
 
 Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.claudePlugin`: `displayName`, Claude's own
-signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the 512 icon, the
+signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the dedicated 512 px tile, the
 privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
 server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
@@ -295,8 +295,13 @@ Their HTTPS URLs, which the MCP Registry and Docker need, are
 `https://sess.si/assets/icons/24eb73d4a4d9/icon-192.png`. A GET of each returned 200 with
 `image/png` on 2026-11-04, with the SHA-256s above, so `icons.status` is `live`.
 
-Sizes the stores need: OpenAI and Claude take a square PNG of at least 48x48 (the 512 is the
-primary icon, the 192 OpenAI's composer icon); the MCP Registry takes any size named in `sizes`;
+The Claude plugin uses `listings/claude-plugin-85.png` for both the draft upload and the
+bundle. The Sess icon generator rendered the original mark with `iconPixels(CORE_MARK_D, 512,
+'tile', 0.85)`. The source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
+`npm run listing` copies the PNG into `.claude-plugin/icon.png`. The portal accepts square PNG
+or JPEG files from 512 to 2048 px, up to 10 MB. The standalone connector retains the shared tile.
+
+OpenAI uses the 512 px primary icon and 192 px composer icon. The MCP Registry takes any size named in `sizes`.
 Docker takes a URL. **Cline asks for 400x400.** It is `listings/plugin/assets/icon-400.png`,
 `listing.json` `providers.cline.icon`, kept out of `icons.files` so that no host list names it:
 
