@@ -234,7 +234,7 @@
             "production": "https://sess.si",
             "preview": "https://preview.sess.si"
           },
-          "note": "Where each bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on) and, per deployment, the repository's copy of the served bytes (copies, relative to the repository root). The daily comparison (scripts/check-skill.mjs) reads this: on each deployment the index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. Today both deployments publish ask-a-person-with-sess and answer-a-link-with-sess, and only production's bytes are copied (preview's ask-a-person-with-sess carries preview's origins). When another skill reaches a deployment, that deployment joins its on, and for production its served copy is committed under copies.production, in the same change."
+          "note": "Every bundle skill is also a public web skill: its name in the skills index, the deployments that publish it (on), the deployments that do not yet (awaiting) and, for production, the repository's copy of the served bytes (copies, relative to the repository root) with its digest (digests). Its address is the deployment's origin, then /.well-known/agent-skills/<name>/SKILL.md. The names are here and nowhere else. scripts/check-skill.mjs and check:listing fail when a folder under listings/plugin/skills has no web skill here, when a skill on production has no copy, or when a deployment is in neither list. The daily comparison (scripts/check-skill.mjs) also reads each deployment: its index must list exactly the skills on it, each file must be served at its own path with the bytes of its copy (or, with no copy for that deployment, the digest its index entry gives), and both catalog addresses must list each one. A skill in awaiting is reported as mapped, not yet published, and --complete refuses it. Only production's bytes are copied (preview's carry preview's origins). When a deployment serves every skill awaited on it, node scripts/check-skill.mjs <deployment> --adopt records them, with production's copies and digests."
         },
         "note": "The bundle's skills, pinned byte for byte: ask-a-person, ask-a-group and keep-an-inbox ask; answer-a-link, for sess_read_link and sess_answer, receives links and handles authorized starts at shared addresses; connect-and-run-an-agent, for sess_read_agent, sess_agent, sess_read_run and sess_invoke, connects and starts the user's own agent. A skill whose words are not yet signed is named in copy.proposed.items, and check:listing reports it as an owner blocker until a signature removes that entry. Not generated: check:listing pins each file's SHA-256, reads its header (name and description only, the name its folder's) and refuses any other file under skills/. Every JSON example in them passes the connector's validator at package.json's version (tests/plugin-skills.test.ts).",
         "files": [
@@ -247,18 +247,31 @@
               "on": ["production", "preview"],
               "copies": {
                 "production": "skills/ask-a-person-with-sess/SKILL.md"
+              },
+              "digests": {
+                "production": "sha256:4c997edbf670ea535d89b244cef7ef4b39723e1efc7109bffb4ab581c57d7733"
               }
             }
           },
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65"
+            "sha256": "8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65",
+            "published": {
+              "name": "ask-a-group-with-sess",
+              "on": [],
+              "awaiting": ["production", "preview"]
+            }
           },
           {
             "name": "keep-an-inbox",
             "path": "listings/plugin/skills/keep-an-inbox/SKILL.md",
-            "sha256": "224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2"
+            "sha256": "224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2",
+            "published": {
+              "name": "keep-an-inbox-with-sess",
+              "on": [],
+              "awaiting": ["production", "preview"]
+            }
           },
           {
             "name": "answer-a-link",
@@ -269,13 +282,21 @@
               "on": ["production", "preview"],
               "copies": {
                 "production": "skills/answer-a-link-with-sess/SKILL.md"
+              },
+              "digests": {
+                "production": "sha256:94e7b75447503794e4d2622bbd7799ff6b19a200db5196cc50f863f83fadf767"
               }
             }
           },
           {
             "name": "connect-and-run-an-agent",
             "path": "listings/plugin/skills/connect-and-run-an-agent/SKILL.md",
-            "sha256": "1bc16b7505ae25e90eef173b4d0a7704ee2d4b73e0699802197cd66cd73749fb"
+            "sha256": "1bc16b7505ae25e90eef173b4d0a7704ee2d4b73e0699802197cd66cd73749fb",
+            "published": {
+              "name": "connect-and-run-an-agent-with-sess",
+              "on": [],
+              "awaiting": ["production", "preview"]
+            }
           }
         ]
       },

@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   CATALOG_PATHS,
   INDEX_PATH,
   LISTING_PATH,
   SKILL_ENTRY_TYPE,
+  WORKFLOWS_DIR,
+  adopt,
   checkSkills,
   digestOf,
   expectedSkills,
+  readRepository,
   skillPath,
+  summary,
+  webSkillProblems,
 } from './check-skill.mjs';
 
 const ORIGIN = 'https://sess.si';
@@ -20,7 +27,7 @@ const sender = bytesOf(SENDER);
 const receiver = bytesOf(RECEIVER);
 const urlOf = (name) => `${ORIGIN}${skillPath(name)}`;
 
-/** Both skills expected on production, each with its copy: the set production publishes. */
+/** Two published skills, each with its copy. */
 const both = {
   origin: ORIGIN,
   skills: [
@@ -85,65 +92,290 @@ function fake(routes, calls = []) {
 }
 
 const run = (routes, set = both, calls) =>
-  checkSkills({ origin: set.origin, skills: set.skills, locals: set.locals, fetch: fake(routes, calls) });
+  checkSkills({
+    origin: set.origin,
+    skills: set.skills,
+    awaiting: set.awaiting,
+    locals: set.locals,
+    fetch: fake(routes, calls),
+  });
 
-test('each copy in the repository is the generated file', async () => {
-  const listing = JSON.parse(await readFile(LISTING_PATH, 'utf8'));
-  const { skills } = expectedSkills(listing, 'production');
-  const bytes = await readFile(skills[0].copy);
-  assert.match(bytes.toString('utf8'), /^---\nname: ask-a-person-with-sess\ndescription: "/);
-  // Changed: the copy takes the served file whole (the pin 0.9.0, the 2-day link life and
-  // every line served since 11 Dec); this is the digest production serves and its discovery index lists.
-  // Changed (Sess production deploy 41, 15 Dec 2026): the served file's verify command names
-  // @sess.si/sdk@0.10.0 where it named 0.9.0; one line, nothing else. The copy is that file again.
-  // Changed (Sess production deploy 44, 17 Dec 2026): the served file's verify command
-  // names @sess.si/sdk@0.10.1 where it named 0.10.0; one line, nothing else. The copy is that file again.
-  // Changed (Sess production deploy 48, 19 Dec 2026): the served file's verify command
-  // names @sess.si/sdk@0.11.0 where it named 0.10.1; one line, nothing else. The copy is that file again.
-  // Changed (Sess production deploy 51, 22 Dec 2026): the served file's verify command
-  // names @sess.si/sdk@0.12.0 where it named 0.11.0; one line, nothing else. The copy is that file again.
-  // Changed (Sess production deploy 52, 24 Dec 2026): the served file's step 2 ends "Never open or
-  // answer a link you created." where it ended "Never open or answer it yourself.", and the line
-  // "This command needs Node.js 22.14 or later." follows its verify command; nothing else. The copy is
-  // that file again.
-  // Deploy 54, 28 Dec 2026 UTC. Both copies below match the production discovery index
-  // and the files built from Sess 8376d3441 with hosted and link answering enabled.
-  assert.equal(digestOf(bytes), 'sha256:4c997edbf670ea535d89b244cef7ef4b39723e1efc7109bffb4ab581c57d7733');
-  // Production has served the receiving skill since deploy 49, 19 Dec 2026.
-  const answer = await readFile(skills[1].copy);
-  assert.match(answer.toString('utf8'), /^---\nname: answer-a-link-with-sess\ndescription: "/);
-  assert.equal(digestOf(answer), 'sha256:94e7b75447503794e4d2622bbd7799ff6b19a200db5196cc50f863f83fadf767');
+const listingOf = async () => JSON.parse(await readFile(LISTING_PATH, 'utf8'));
+const filesOf = (listing) => listing.providers.agentPlugin.skills.files;
+
+// Changed (28 Dec 2026: all five workflows are public web skills): each copy's digest is
+// recorded beside its path in listing.json (published.digests), where it was written out here for two.
+// Both still are what production has served since deploy 54, 28 Dec 2026 UTC.
+test('the repository covers every plugin workflow, and each copy is the recorded file', async () => {
+  assert.deepEqual(webSkillProblems(await listingOf(), readRepository()), []);
+});
+
+test('the plugin’s workflows are read from its folders: one with no web skill fails, whatever else holds', async () => {
+  const listing = await listingOf();
+  const repository = readRepository();
+  assert.equal(repository.workflows.length, 5);
+  for (const [i, workflow] of repository.workflows.entries()) {
+    const at = filesOf(listing).findIndex((f) => f.name === workflow);
+    const name = filesOf(listing)[at].published.name;
+    // Its mapping removed, and its copy with it: every remaining file is consistent.
+    const copies = new Map([...repository.copies].filter(([n]) => n !== name));
+    const unmapped = structuredClone(listing);
+    delete filesOf(unmapped)[at].published;
+    const missing = [
+      `${workflow}: a plugin workflow with no public web skill; give it published.name in ${LISTING_PATH}`,
+    ];
+    assert.deepEqual(webSkillProblems(unmapped, { ...repository, copies }), missing, `mapping ${i}`);
+    // Its whole declaration removed: the folder still counts.
+    const undeclared = structuredClone(listing);
+    filesOf(undeclared).splice(at, 1);
+    assert.deepEqual(webSkillProblems(undeclared, { ...repository, copies }), missing, `entry ${i}`);
+  }
+  // A sixth folder, declared nowhere; and a declared skill with no folder.
+  const sixth = { ...repository, workflows: [...repository.workflows, 'a-new-workflow'] };
+  assert.match(
+    webSkillProblems(listing, sixth).join('\n'),
+    /^a-new-workflow: a plugin workflow with no public/,
+  );
+  const fewer = { ...repository, workflows: repository.workflows.slice(1) };
+  assert.match(webSkillProblems(listing, fewer).join('\n'), /declared, with no folder/);
+  assert.match(webSkillProblems(listing, { ...repository, workflows: [] })[0], /no plugin workflow found/);
+});
+
+test('the folders are read from disk, and a stray copy is refused', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sess-web-skills-'));
+  try {
+    await mkdir(join(root, WORKFLOWS_DIR, 'only-here'), { recursive: true });
+    await mkdir(join(root, 'skills', 'stray'), { recursive: true });
+    const found = readRepository(root);
+    assert.deepEqual(found.workflows, ['only-here']);
+    assert.deepEqual([...found.copies], [['stray', undefined]]);
+    const problems = webSkillProblems(await listingOf(), found).join('\n');
+    assert.match(problems, /only-here: a plugin workflow with no public web skill/);
+    assert.match(problems, /skills\/stray: a copy of no declared web skill/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a published skill needs its copy and digest; an awaited one can have neither', async () => {
+  const listing = await listingOf();
+  const repository = readRepository();
+  const problems = (change, copies = repository.copies) => {
+    const next = structuredClone(listing);
+    change(filesOf(next).find((f) => f.published.name === RECEIVER).published);
+    return webSkillProblems(next, { ...repository, copies }).join('\n');
+  };
+  const without = new Map([...repository.copies].filter(([n]) => n !== RECEIVER));
+  assert.match(
+    problems(() => {}, without),
+    /answer-a-link-with-sess: published on production with no copy at/,
+  );
+  assert.match(
+    problems((p) => delete p.copies),
+    /published on production with no copy at/,
+  );
+  assert.match(
+    problems((p) => delete p.digests),
+    /published.digests has undefined/,
+  );
+  const edited = new Map(repository.copies).set(RECEIVER, receiver);
+  assert.match(
+    problems(() => {}, edited),
+    /published.digests has sha256:/,
+  );
+  const other = new Map(repository.copies).set(RECEIVER, sender);
+  assert.match(
+    problems((p) => (p.digests.production = digestOf(sender)), other),
+    /header has another name/,
+  );
+  // A deployment left out of both lists, or in both, is not silently skipped.
+  assert.match(
+    problems((p) => (p.on = ['production'])),
+    /preview must be in exactly one of/,
+  );
+  assert.match(
+    problems((p) => (p.awaiting = ['production'])),
+    /production must be in exactly one of/,
+  );
+  // A copy committed before production serves it, a placeholder included.
+  const await_ = (p) => {
+    p.on = ['preview'];
+    p.awaiting = ['production'];
+  };
+  assert.match(problems(await_), /not published on production yet, so it can have no copy or digest/);
+  assert.match(
+    problems((p) => {
+      await_(p);
+      delete p.copies;
+      delete p.digests;
+    }),
+    /not published on production yet/,
+  );
+  assert.match(
+    problems((p) => (p.name = SENDER)),
+    /the web skill of two workflows/,
+  );
+});
+
+/** Both published, and a third mapped and awaited. */
+const THIRD = 'synthetic-third-with-sess';
+const third = bytesOf(THIRD);
+const waiting = { ...both, awaiting: [{ name: THIRD, url: urlOf(THIRD) }] };
+const bytes3 = { [SENDER]: sender, [RECEIVER]: receiver, [THIRD]: third };
+
+test('an awaited skill is pending, named with its address, and never a match', async () => {
+  const r = await run({ ...served([SENDER, RECEIVER]), [urlOf(THIRD)]: notFound }, waiting);
+  assert.equal(r.outcome, 'pending');
+  assert.deepEqual([r.matched, r.pending, r.failed], [[SENDER, RECEIVER], [THIRD], []]);
+  assert.ok(r.lines.includes(`${THIRD}: mapped, not yet published at ${urlOf(THIRD)}`));
+  assert.ok(!r.lines.some((l) => l.startsWith(`${THIRD}: matches`)));
+  assert.equal(
+    summary('production', r),
+    'NOT COMPLETE: 2 of 3 public skills verified on production; 1 mapped, not yet published.',
+  );
+  assert.equal(
+    summary('production', { matched: [SENDER], pending: [] }),
+    'All 1 public skills verified on production.',
+  );
+  // A published skill's fault is still a failure while another is awaited.
+  const broken = await run(
+    { ...served([SENDER, RECEIVER]), [urlOf(THIRD)]: notFound, [urlOf(SENDER)]: notFound },
+    waiting,
+  );
+  assert.equal(broken.outcome, 'fail');
+  assert.deepEqual(broken.failed, [SENDER]);
+});
+
+test('an awaited skill found in any one place fails until it is adopted, naming only it', async () => {
+  const before = { ...served([SENDER, RECEIVER]), [urlOf(THIRD)]: notFound };
+  const after = served([SENDER, RECEIVER, THIRD], bytes3);
+  for (const url of [urlOf(THIRD), `${ORIGIN}${INDEX_PATH}`, ...CATALOG_PATHS.map((p) => `${ORIGIN}${p}`)]) {
+    const r = await run({ ...before, [url]: after[url] }, waiting);
+    assert.equal(r.outcome, 'fail', url);
+    assert.deepEqual([r.matched, r.pending, r.failed], [[SENDER, RECEIVER], [], [THIRD]], url);
+    assert.match(r.lines.join('\n'), /still in awaiting; run node scripts\/check-skill.mjs with --adopt/);
+  }
+  // An answer that is not a plain 404 does not show that it is unpublished.
+  const r = await run({ ...before, [urlOf(THIRD)]: [500, 'oops'] }, waiting);
+  assert.equal(r.outcome, 'fail');
+  assert.match(r.lines.join('\n'), /answered 500, expected 404/);
+});
+
+/** A declaration with both published and the third awaited on both deployments. */
+const declaration = () => ({
+  providers: {
+    agentPlugin: {
+      skills: {
+        published: { deployments: { production: ORIGIN, preview: 'https://preview.sess.si' } },
+        files: [
+          ...[
+            [SENDER, sender],
+            [RECEIVER, receiver],
+          ].map(([name, bytes]) => ({
+            name: name.replace('-with-sess', ''),
+            published: {
+              name,
+              on: ['production', 'preview'],
+              copies: { production: `skills/${name}/SKILL.md` },
+              digests: { production: digestOf(bytes) },
+            },
+          })),
+          { name: 'third', published: { name: THIRD, on: [], awaiting: ['production', 'preview'] } },
+        ],
+      },
+    },
+  },
+});
+
+test('adopting records an awaited skill’s served bytes and digest, and the coverage then holds', async () => {
+  const routes = served([SENDER, RECEIVER, THIRD], bytes3);
+  const { listing, files } = await adopt({
+    listing: declaration(),
+    deployment: 'production',
+    locals: both.locals,
+    fetch: fake(routes),
+  });
+  assert.deepEqual([...files], [[`skills/${THIRD}/SKILL.md`, third]]);
+  assert.deepEqual(filesOf(listing)[2].published, {
+    name: THIRD,
+    on: ['production'],
+    awaiting: ['preview'],
+    copies: { production: `skills/${THIRD}/SKILL.md` },
+    digests: { production: digestOf(third) },
+  });
+  assert.deepEqual(filesOf(listing).slice(0, 2), filesOf(declaration()).slice(0, 2));
+  const copies = new Map([...both.locals, [THIRD, third]]);
+  const workflows = filesOf(listing).map((f) => f.name);
+  assert.deepEqual(webSkillProblems(listing, { workflows, copies }), []);
+  const { skills, awaiting } = expectedSkills(listing, 'production');
+  const r = await checkSkills({ origin: ORIGIN, skills, awaiting, locals: copies, fetch: fake(routes) });
+  assert.equal(r.outcome, 'match');
+  await assert.rejects(adopt({ listing, deployment: 'production', locals: copies }), /no skill is awaited/);
+});
+
+test('adopting writes nothing unless the awaited skill is served, indexed by digest and in both catalogs', async () => {
+  const routes = served([SENDER, RECEIVER, THIRD], bytes3);
+  const refused = (over, message) =>
+    assert.rejects(
+      adopt({
+        listing: declaration(),
+        deployment: 'production',
+        locals: both.locals,
+        fetch: fake({ ...routes, ...over }),
+      }),
+      message,
+    );
+  await refused({ [urlOf(THIRD)]: notFound }, /^Error: nothing written:\n.*answered 404/);
+  await refused({ [urlOf(THIRD)]: [200, bytesOf(THIRD, 'Altered')] }, /its index entry's digest is/);
+  await refused(
+    { [`${ORIGIN}${INDEX_PATH}`]: served([SENDER, RECEIVER])[`${ORIGIN}${INDEX_PATH}`] },
+    /does not list it/,
+  );
+  for (const p of CATALOG_PATHS)
+    await refused({ [`${ORIGIN}${p}`]: [200, catalog(SENDER, RECEIVER)] }, /lists it nowhere/);
+  const misnamed = served([SENDER, RECEIVER, THIRD], { ...bytes3, [THIRD]: sender });
+  await refused(misnamed, /header has another name/);
+  // A published skill that differs is left for the ordinary check, and does not hold the new one back.
+  const changed = served([SENDER, RECEIVER, THIRD], { ...bytes3, [SENDER]: bytesOf(SENDER, 'Newer') });
+  const { files } = await adopt({
+    listing: declaration(),
+    deployment: 'production',
+    locals: both.locals,
+    fetch: fake(changed),
+  });
+  assert.deepEqual([...files.keys()], [`skills/${THIRD}/SKILL.md`]);
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {
-  const listing = JSON.parse(await readFile(LISTING_PATH, 'utf8'));
-  // Changed (Sess production deploy 49, 19 Dec 2026): both deployments publish both skills, where
-  // they published the sender only; only production's bytes are copied.
-  assert.deepEqual(expectedSkills(listing, 'production'), {
-    origin: 'https://sess.si',
-    skills: [
-      { name: SENDER, url: urlOf(SENDER), copy: `skills/${SENDER}/SKILL.md` },
-      { name: RECEIVER, url: urlOf(RECEIVER), copy: `skills/${RECEIVER}/SKILL.md` },
-    ],
-  });
-  assert.deepEqual(expectedSkills(listing, 'preview').skills, [
-    { name: SENDER, url: `https://preview.sess.si${skillPath(SENDER)}`, copy: undefined },
-    { name: RECEIVER, url: `https://preview.sess.si${skillPath(RECEIVER)}`, copy: undefined },
-  ]);
+  const listing = await listingOf();
+  // Changed (28 Dec 2026): every plugin skill is expected or awaited on each deployment, where
+  // two were expected and nothing said the rest were missing. This holds before and after --adopt.
+  for (const [deployment, origin] of [
+    ['production', 'https://sess.si'],
+    ['preview', 'https://preview.sess.si'],
+  ]) {
+    const { origin: got, skills, awaiting } = expectedSkills(listing, deployment);
+    assert.equal(got, origin);
+    assert.deepEqual(
+      [...skills, ...awaiting].map((s) => s.name).sort(),
+      filesOf(listing)
+        .map((f) => f.published.name)
+        .sort(),
+    );
+    for (const s of [...skills, ...awaiting]) assert.equal(s.url, `${origin}${skillPath(s.name)}`);
+    for (const s of skills)
+      assert.equal(s.copy, deployment === 'production' ? `skills/${s.name}/SKILL.md` : undefined);
+    for (const name of [SENDER, RECEIVER]) assert.ok(skills.some((s) => s.name === name));
+  }
   // The flip: with preview out of the receiver's `on`, the same check expects it on production only.
   const after = structuredClone(listing);
   const answer = after.providers.agentPlugin.skills.files.find((f) => f.name === 'answer-a-link');
   assert.equal(answer.published.name, RECEIVER);
   assert.deepEqual(answer.published.on, ['production', 'preview']);
   answer.published.on = ['production'];
-  assert.deepEqual(
-    expectedSkills(after, 'production').skills.map((s) => s.name),
-    [SENDER, RECEIVER],
-  );
-  assert.deepEqual(
-    expectedSkills(after, 'preview').skills.map((s) => s.name),
-    [SENDER],
-  );
+  const has = (deployment, name) => expectedSkills(after, deployment).skills.some((s) => s.name === name);
+  assert.ok(has('production', SENDER) && has('production', RECEIVER));
+  assert.ok(has('preview', SENDER) && !has('preview', RECEIVER));
   // A declaration naming an unknown deployment, or a name twice, is refused.
   const unknown = structuredClone(after);
   unknown.providers.agentPlugin.skills.files.find((f) => f.name === 'answer-a-link').published.on = [
@@ -276,7 +508,9 @@ test('with no copy for a deployment, the served bytes must equal the index diges
       ]),
     ),
   });
-  let r = await checkSkills({ ...set, fetch: fake(routes(sender)) });
+  // Production's copy, handed over with it, is not this deployment's.
+  const locals = new Map([[SENDER, bytesOf(SENDER, 'Production')]]);
+  let r = await checkSkills({ ...set, locals, fetch: fake(routes(sender)) });
   assert.equal(r.outcome, 'match');
   assert.match(r.lines.join('\n'), /no copy for this deployment/);
   r = await checkSkills({ ...set, fetch: fake(routes(bytesOf(SENDER, 'Other'))) });

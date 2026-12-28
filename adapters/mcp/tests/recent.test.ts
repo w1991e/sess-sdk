@@ -171,7 +171,7 @@ describe('sess_response recent: arguments', () => {
 
 describe('sess_response recent: the catalog', () => {
   it('adds a selector to sess_response, which stays read-only; no tool is added', () => {
-    // The six base tools; the eleven of the full hosted catalog are held by catalog.test.ts.
+    // The six base tools; the sixteen of the full hosted catalog are held by catalog.test.ts.
     expect(TOOLS).toHaveLength(6);
     const tool = TOOLS.find((t) => t.name === 'sess_response')!;
     expect((tool.inputSchema.properties as Record<string, unknown>).recent).toMatchObject({ const: true });

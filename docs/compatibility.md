@@ -40,7 +40,8 @@ an explicit trusted expected workspace. The original snapshot SHA-256 was
 | macOS / Windows             | Packed import smoke, not the entire runtime test matrix       |
 | Server bundler              | Packed esbuild Node fixture; no browser safety claim          |
 | Browser / Bun / Deno / edge | Not advertised or certified                                   |
-| OpenClaw / MCP / A2A        | Deferred; no host compatibility claim or dependency           |
+| MCP / OpenClaw              | Separate packages, `@sess.si/mcp` and `@sess.si/openclaw`     |
+| A2A                         | Deferred; no host compatibility claim or dependency           |
 
 One ESM build uses explicit exports and `.js` relative paths, following
 [Node package semantics](https://nodejs.org/api/packages.html) and

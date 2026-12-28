@@ -133,7 +133,7 @@ text.
 
 OpenClaw uses the plugin `@sess.si/openclaw`, not this package. It was run end to end with
 OpenClaw 2026.10.7 and `@sess.si/openclaw` 0.1.0-rc.5 on 2026-10-29. The README's install line names
-`@sess.si/openclaw@0.1.0`, on npm `latest` (read 2026-11-09), the release the Sess site's install line names.
+`@sess.si/openclaw@0.4.1`, on npm `latest` (read 2026-12-28).
 
 ### Other clients
 

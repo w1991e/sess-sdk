@@ -1454,7 +1454,7 @@ describe('the catalog', () => {
       'expected',
     ]);
     // Listed with the verifiers, whatever else the connection may do; never without them.
-    // Changed expectation (sess_receipts): every option on lists all eleven; without the verifiers,
+    // Changed expectation (sess_receipts): every option on lists all sixteen; without the verifiers,
     // every one but sess_verify.
     const all = { answering: true, agents: true, invoking: true, receipts: true };
     const checking = ['sess_verify', 'sess_verify_record'];

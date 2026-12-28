@@ -246,13 +246,9 @@ describe('the plugin skills', () => {
         sha256,
       })),
     );
-    expect(skillFiles(listing).map((s) => s.published?.name)).toEqual([
-      'ask-a-person-with-sess',
-      undefined,
-      undefined,
-      'answer-a-link-with-sess',
-      undefined,
-    ]);
+    // Changed expectation (28 December 2026: all five workflows are public web skills): every skill has
+    // one (was two of the five). Their names are kept in listing.json alone.
+    for (const skill of skillFiles(listing)) expect(skill.published?.name, skill.name).toBeTruthy();
     // Every unsigned skill is named in copy.proposed.items (check:listing's owner blockers).
     const items: string[] = listing.copy.proposed.items;
     for (const name of PROPOSED)

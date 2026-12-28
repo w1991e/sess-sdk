@@ -184,8 +184,14 @@ not write.
   plugin's signed skills, which are committed rather than generated: each file has its pinned
   SHA-256, its header holds `name` and `description` only (the name its folder's, the description
   1-1,024 characters), every `sess_*` tool it names is the server's, its prose passes the same word
-  scan (fenced JSON examples aside), and no other file sits in the bundle. It then prints the open
-  submission blockers; those never fail the check.
+  scan (fenced JSON examples aside), and no other file sits in the bundle. It fails too when a skill
+  folder of the plugin has no public web skill in `providers.agentPlugin.skills` (`published`), or a
+  published one has no copy under `skills/`. It then prints the open submission blockers; those never
+  fail the check.
+- `node scripts/check-skill.mjs production`, from the repository root, compares the public web skills
+  with what production serves. One that is mapped and not yet served is reported as "mapped, not yet
+  published" and the run as not complete. Once production serves them,
+  `node scripts/check-skill.mjs production --adopt` adds their copies and digests.
 - `tests/plugin-skills.test.ts` runs every JSON example in a plugin skill through the connector's
   own validator (`parseAskArgs` or `parseRequestArgs` by the tool named beside the example;
   keep-an-inbox's by its label, `parseResponseQuery` for "Check names:" and "Read:", `parseInboxArgs`
@@ -344,6 +350,10 @@ Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/14` s
 `sess_complete` is marked destructive because it is terminal. Cursor's run approval isn't established to depend on this hint: its MCP and Run Modes pages (read 2026-11-05) say it asks for approval on MCP tools by default, and they name no annotation.
 
 ## Before any submission
+
+First, `node scripts/check-skill.mjs production --complete`, from the repository root, must pass. It
+fails until every plugin skill is also a public skill that production serves, with the bytes of its
+copy here, and lists in its skills index and both catalogs.
 
 `npm run check:listing` lists what is still open. Today:
 
@@ -617,8 +627,7 @@ connector page.
 
 - **The GitHub repository.** Glama claims a server listing from its repository. `w1991e` is a
   personal account, so signing in to Glama with that GitHub account should claim it without a file.
-  If it does not, add this `glama.json` at the repository root (prepared here only, not committed),
-  then run Glama's Claim flow again:
+  If it does not, run Glama's Claim flow again: this `glama.json` is at the repository root.
 
   ```json
   {

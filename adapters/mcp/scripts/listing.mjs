@@ -8,6 +8,7 @@ import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
+import { readRepository, webSkillProblems } from '../../../scripts/check-skill.mjs';
 
 export const LISTING_SCHEMA = 'sess-mcp-listing/1';
 /**
@@ -2038,6 +2039,8 @@ async function main(mode) {
       (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path)) : undefined),
     ),
   );
+  // Every workflow of the plugin, read from its folders, has its public web skill.
+  problems.push(...webSkillProblems(inputs.listing, readRepository()));
   problems.push(...checkPackets(inputs.listing, readFileSync(join(root, 'LISTINGS.md'), 'utf8')));
   problems.push(...checkOneSource(inputs, files, readFileSync(join(root, 'README.md'), 'utf8')));
   for (const path of outputs.keys()) console.log(`${mode === 'write' ? 'wrote' : 'checked'} ${path}`);
