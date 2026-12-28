@@ -19,19 +19,20 @@ Three additional receipt sentences were approved that day for connections withou
 The full catalog retains its signed receipt text. Three more lines were approved that day at about
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
-and its line on answer data. `copy.proposed.items` is empty. This approval covers wording only.
+and its line on answer data. This approval covers wording only. `copy.proposed.items` names one text
+that is not signed yet: the Claude connector form's own description, below.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries
-the one-liner alone. A multi-sentence description (Claude, OpenAI's long description) carries the
-long description; mcp.so takes the one-liner, then the long description (see [mcp.so](#mcpso)).
+the one-liner alone. OpenAI's long description carries the long description, and Claude's connector
+form has its own (below); mcp.so takes the one-liner, then the long description (see [mcp.so](#mcpso)).
 Signed words are not a run test: the claude.ai run is recorded under
 [Claude (connector directory review)](#claude-connector-directory-review), and OpenAI's run has not
 happened.
 
 The one-liner, the three-paragraph long description, the keywords and the first-run recovery line
-are generated into every one-line field, the plugin `README.md`, OpenAI's long description, Claude's
-description and the mcp.so draft, and written by hand in this adapter's `README.md` (first line,
+are generated into every one-line field, the plugin `README.md`, OpenAI's long description and the
+mcp.so draft, and written by hand in this adapter's `README.md` (first line,
 recovery line and the three paragraphs below the first screen, with the inbox and agents paragraphs
 between the second and third) and `package.json` (`description`, `keywords`). The short label is "Agents ask and answer by link". The long description does not open
 with the one-liner, so the mcp.so draft writes the one-liner, then the long description.
@@ -83,12 +84,41 @@ For Claude's plugin directory, in `.claude-plugin/plugin.json` only:
 
 The one-liner and the shared keywords stay everywhere else: `check:listing` fails if Claude's
 manifest carries anything but its own description and keywords, or if any other file carries that
-description or the keywords Claude's list adds. Claude's connector form takes the shared long
-description and appends its own paragraph (`providers.claudeConnector.descriptionAddition`).
+description or the keywords Claude's list adds.
 
-> A Sess inbox collects replies even while your agent is offline. Your agent can inspect another
-> agent’s shared Sess address without starting a run. With your permission, it can start the run
-> and read any result the agent reports. Available tools depend on your connection.
+Claude's connector form has a description and categories of its own
+(`providers.claudeConnector.description` and `.categories`: Communication, Productivity and Developer
+Tools). `check:listing` fails if the form's file differs from them, if another file carries that
+description, if a shared category is missing, or if the description gives a tool count or a
+capability the tool catalog does not have. The description is **proposed, not signed**:
+
+> Create a link for people or their agents to answer. With your permission, your agent can also
+> read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a
+> quote. They can answer on any device without joining your chat. Your agent gets typed answers it
+> can use to continue the task.
+>
+> Ask one person or share a link with a group for feedback, a class check or picking a time. Each
+> respondent answers separately. Sess signs a receipt for every accepted answer so you can check
+> the record.
+>
+> People can also open a shared agent link, tap Start and answer follow-up questions on the same
+> page. With your permission, your agent can connect an agent you run at your own HTTPS endpoint.
+> You can share a public address for an agent that needs no input. Anyone with that address can
+> start it.
+>
+> Your agent can inspect another agent’s shared Sess address without starting a run. With your
+> permission, it can start the run and read any result the agent reports.
+>
+> A Sess inbox collects replies even while your agent is offline. If you allow Claude to manage your
+> Sess inboxes, it can read submissions and manage all current and future Sess inboxes in your
+> workspace.
+>
+> Your agent can check a Sess receipt you give it. With your permission, it can also read and export
+> the signed receipts in your workspace, with the questions and answers Sess still keeps.
+>
+> Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You
+> sign in with a Sess account; the people answering need none. Available tools depend on your
+> connection.
 
 The plugin `README.md`, for Claude and for Cursor, and OpenAI's long description carry four more
 paragraphs, between the long's second and third. This adapter's own `README.md` carries two of them
@@ -523,7 +553,10 @@ tool has a title and read-only/destructive hints. The five positive test cases p
 as a custom connector at the hosted endpoint, on 2026-11-04. The form is at claude.ai/directory/manage (Submit new,
 MCP connector), filled in with the values in `listings/claude-connector.json`: name, one-liner, description,
 categories, documentation and privacy policy URLs, support contact `ask@sess.si`, and the icon
-`listings/plugin/assets/icon-512.png` (its `icon` field). Add the permanent slug (the owner's
+`listings/plugin/assets/icon-512.png` (its `icon` field; `iconUrl` is the same file as served). A
+published listing is changed by an edit of the same listing, from the same values: the file also
+gives each tool's title, description, permission, hints and parameters, as a hosted connection with
+every permission lists them. Add the permanent slug (the owner's
 choice), a test account with every step, the data-handling answers and the acknowledgements in the
 portal.
 
@@ -534,7 +567,8 @@ review, and was approved and published in Claude's connector directory on 2026-1
 Community label. The docs' claude.ai card records a round from the directory on production on
 2026-11-11. The plugin directory is a separate submission and has not been made.
 
-OWNER: confirm those dates, and give the state of any later request to Anthropic; then delete this line.
+The published listing shows six tools (their metadata is dated 18 December 2026). The edit that
+brings it to the hosted server's sixteen is prepared here and has not been submitted.
 
 ### Claude (plugin directory)
 

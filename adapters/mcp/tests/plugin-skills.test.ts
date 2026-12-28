@@ -256,8 +256,11 @@ describe('the plugin skills', () => {
         items.some((item) => item.startsWith(`${SKILLS_DIR}/${name}/SKILL.md`)),
         name,
       ).toBe(true);
-    // All 24 remaining entries were signed as written on 27 December 2026 at 20:51 UTC.
-    expect(items).toEqual([]);
+    // All 24 remaining entries were signed as written on 27 December 2026 at 20:51 UTC, so no skill is
+    // unsigned. Changed expectation: the one unsigned text is the Claude connector form's description
+    // (was none); listing.test.ts holds the whole list.
+    expect(items.filter((item) => item.startsWith(SKILLS_DIR))).toEqual([]);
+    expect(items).toEqual(['providers.claudeConnector.description']);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
         createHash('sha256')

@@ -32,11 +32,13 @@ import {
   readSchemas,
   scanText,
   skillFiles,
+  toolScopes,
   validate,
   type ListingInputs,
 } from '../scripts/listing.mjs';
 import { AGENTS_SCOPE, INVOKE_SCOPE } from '../src/agent-words.js';
 import { ENV } from '../src/config.js';
+import { hostedTools } from '../src/http.js';
 import { RECEIPTS_SCOPE } from '../src/receipt-words.js';
 import {
   AGENT_TOOL,
@@ -56,10 +58,12 @@ const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
 
 function inputs(): ListingInputs {
+  const tools = catalogTools(TOOL_CATALOG);
   return {
     listing: JSON.parse(read('listing.json')),
     manifest: JSON.parse(read('package.json')),
-    tools: catalogTools(TOOL_CATALOG),
+    tools,
+    hosted: structuredClone(hostedTools(toolScopes(tools), { receipts: true, checkingRecords: true })),
     envNames: Object.values(ENV).filter((name) => name !== ENV.insecureLocalhost),
     receiptCheck: RECEIPT_CHECK,
   };
@@ -425,10 +429,13 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC.
-    // Exercise both kinds of blocker below with synthetic changes only.
-    expect(inputs().listing.copy.proposed.items).toEqual([]);
-    expect(text).not.toMatch(/PROPOSED/);
+    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. Changed expectation:
+    // the connector form's own description, for the edit of the published listing, awaits its
+    // signature, and is the only wording that does. Its signature empties the list again.
+    expect(inputs().listing.copy.proposed.items).toEqual(['providers.claudeConnector.description']);
+    expect(blockers.filter((b) => b.includes('PROPOSED'))).toEqual([
+      'all: PROPOSED words await sign-off: providers.claudeConnector.description',
+    ]);
     const unsignedItem = inputs();
     unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
     expect(check(unsignedItem).blockers).toContain(
@@ -587,12 +594,21 @@ describe('listing.json artifacts', () => {
     ].join('\n\n');
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    // The connector's last paragraph now covers inboxes and shared agents.
-    const answering =
-      'A Sess inbox collects replies even while your agent is offline. Your agent can inspect another agent’s shared Sess address without starting a run. With your permission, it can start the run and read any result the agent reports. Available tools depend on your connection.';
-    expect(listing.providers.claudeConnector.descriptionAddition).toBe(answering);
+    // Changed expectation: the connector form has a description of its own (it was the shared long
+    // with one paragraph after it). It keeps the shared opening, the group paragraph and the limits,
+    // and adds the approval example, starting a shared agent, inboxes and receipts.
     const connector = JSON.parse(read('listings/claude-connector.json'));
-    expect(connector.description).toBe(`${signed}\n\n${answering}`);
+    const own = [
+      'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a quote. They can answer on any device without joining your chat. Your agent gets typed answers it can use to continue the task.',
+      signed.split('\n\n')[1],
+      'People can also open a shared agent link, tap Start and answer follow-up questions on the same page. With your permission, your agent can connect an agent you run at your own HTTPS endpoint. You can share a public address for an agent that needs no input. Anyone with that address can start it.',
+      'Your agent can inspect another agent’s shared Sess address without starting a run. With your permission, it can start the run and read any result the agent reports.',
+      'A Sess inbox collects replies even while your agent is offline. If you allow Claude to manage your Sess inboxes, it can read submissions and manage all current and future Sess inboxes in your workspace.',
+      listing.copy.receiptsParagraph,
+      `${signed.split('\n\n')[2]} Available tools depend on your connection.`,
+    ];
+    expect(connector.description).toBe(own.join('\n\n'));
+    expect(listing.providers.claudeConnector).not.toHaveProperty('descriptionAddition');
     expect(connector.description.length).toBeLessThanOrEqual(2000);
     expect(connector.oneLiner).toBe(oneLiner);
     const openai = JSON.parse(read('listings/openai-plugin/.codex-plugin/plugin.json'));
@@ -607,8 +623,8 @@ describe('listing.json artifacts', () => {
       'Create questions for people or their agents, answer Sess links with permission and check signed receipts. Available tools depend on your connection.',
     );
     for (const [path, text] of generate(inputs()))
-      if (path !== 'listings/claude-connector.json' && path !== 'listings/plugin/.claude-plugin/plugin.json')
-        expect(text, path).not.toContain(answering);
+      if (path !== 'listings/claude-connector.json')
+        for (const only of [own[2], own[4], 'approve a quote']) expect(text, path).not.toContain(only);
     const [first, second, third] = signed.split('\n\n');
     // Changed expectation (signed 26 December 2026): OpenAI's longDescription is the long with the
     // inbox, answer, agents and receipts paragraphs after its second paragraph (was the answer
@@ -814,22 +830,24 @@ describe('listing.json artifacts', () => {
   it('one synthetic tool and one synthetic skill added to the declaration reach every host’s output and the review cases', () => {
     const i = inputs();
     const title = 'Try a synthetic Sess step';
+    const synthetic = {
+      name: 'sess_synthetic',
+      title,
+      description: 'Tries one synthetic step.',
+      annotations: {
+        title,
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      inputSchema: { type: 'object', properties: { step: { type: 'string', description: 'The step.' } } },
+    };
     i.tools = [
       ...i.tools,
-      {
-        name: 'sess_synthetic',
-        title,
-        annotations: {
-          title,
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        },
-        scopes: ['sess:interact', 'sess:synthetic'],
-        listedWith: 'sess:synthetic',
-      },
+      { ...synthetic, scopes: ['sess:interact', 'sess:synthetic'], listedWith: 'sess:synthetic' },
     ];
+    i.hosted = [...i.hosted, synthetic];
     // A review case may name it, and only because it is declared.
     i.listing.providers.agentPlugin.openai.positive[0].tools = ['sess_ask', 'sess_synthetic'];
     const files = generate(i);
@@ -849,7 +867,14 @@ describe('listing.json artifacts', () => {
     );
     // Claude's connector form: its tool row and its scope.
     const claude = JSON.parse(files.get('listings/claude-connector.json')!);
-    expect(claude.tools.at(-1)).toMatchObject({ name: 'sess_synthetic', title, readOnlyHint: true });
+    expect(claude.tools.at(-1)).toMatchObject({
+      name: 'sess_synthetic',
+      title,
+      readOnlyHint: true,
+      description: 'Tries one synthetic step.',
+      permission: 'sess:synthetic',
+      parameters: [{ name: 'step', description: 'The step.' }],
+    });
     // Changed expectation (sess-mcp-tools/10): the two scopes of sess_agent and sess_invoke, and
     // the scope of sess_receipts.
     expect(claude.authentication.scopes).toEqual([
@@ -950,7 +975,10 @@ describe('listing.json artifacts', () => {
       );
       for (const [other, text] of files)
         if (![readmePath, cursorPath, openaiPath].includes(other))
-          expect(text, other).not.toContain(paragraph);
+          // Changed expectation: the connector form's own description takes the receipts paragraph
+          // too, word for word, and none of the other three.
+          if (other !== 'listings/claude-connector.json' || paragraph !== i.listing.copy.receiptsParagraph)
+            expect(text, other).not.toContain(paragraph);
       // Dropped from the README or from OpenAI's, or moved after the long's third paragraph: each fails.
       const message = `the ${ordinal} paragraph of ${readmePath} and of OpenAI's longDescription must be listing.json's ${field}`;
       const dropped = readme.replace(`${paragraph}\n\n`, '');
@@ -1826,6 +1854,11 @@ describe('listing.json artifacts', () => {
     const changed = inputs();
     changed.tools[3].annotations.destructiveHint = false;
     changed.tools[0].title = 'Something else';
+    // The connector form's rows are the hosted list's: a title changed in the catalog alone is refused.
+    expect(check(changed).errors).toContain(
+      "sess_request: the hosted title or hints differ from the catalog's",
+    );
+    changed.hosted[0].title = 'Something else';
     const files = generate(changed);
     expect(files.get('listings/claude-connector.json')).not.toBe(read('listings/claude-connector.json'));
     expect(files.get('listings/openai-plugin/.codex-plugin/plugin.json')).not.toBe(
@@ -2116,7 +2149,8 @@ describe('listing.json artifacts', () => {
     const claude = JSON.parse(generate(inputs()).get('listings/claude-connector.json')!);
     expect(claude).toMatchObject({
       name: 'Sess',
-      categories: ['Productivity', 'Developer Tools'],
+      // Changed expectation: the published listing's three (was the two shared ones).
+      categories: ['Communication', 'Productivity', 'Developer Tools'],
       documentationUrl: 'https://docs.sess.si/add-to-your-agent/',
       privacyPolicyUrl: 'https://sess.si/privacy/',
       supportContact: 'ask@sess.si',
@@ -2124,8 +2158,8 @@ describe('listing.json artifacts', () => {
     expect(claude.oneLiner.length).toBeLessThanOrEqual(200);
     const bad = inputs();
     bad.listing.copy.oneLiner = 'x'.repeat(201);
-    bad.listing.copy.long = 'y'.repeat(2001);
-    bad.listing.categories = ['A', 'B', 'C', 'D', 'E', 'F'];
+    bad.listing.providers.claudeConnector.description = 'y'.repeat(2001);
+    bad.listing.providers.claudeConnector.categories = ['A', 'B', 'C', 'D', 'E', 'F'];
     bad.listing.supportContact = 'not a contact';
     bad.listing.urls.privacy.value = null;
     const { errors } = check(bad);
@@ -2135,8 +2169,87 @@ describe('listing.json artifacts', () => {
     expect(errors).toContain('claude-connector.json supportContact must be an email address or an HTTPS URL');
     expect(errors).toContain('claude-connector.json privacyPolicyUrl must be an HTTPS URL');
     const none = inputs();
-    none.listing.categories = [];
+    none.listing.providers.claudeConnector.categories = [];
     expect(check(none).errors).toContain('claude-connector.json categories must be 1-5 distinct names');
+  });
+
+  it('the Claude connector form shows each tool as a hosted connection lists it, with its permission', () => {
+    const i = inputs();
+    const { tools } = JSON.parse(read('listings/claude-connector.json'));
+    expect(tools.map((t: any) => t.name)).toEqual(TOOL_CATALOG.map((e) => e.tool.name));
+    for (const [n, row] of tools.entries()) {
+      const served = i.hosted[n];
+      const { title: _title, ...hints } = served.annotations;
+      expect(row).toMatchObject({ title: served.title, description: served.description, ...hints });
+      expect(row.permission).toBe(TOOL_CATALOG[n]!.listedWith ?? 'sess:interact');
+      const properties = served.inputSchema.properties as Record<string, { description?: string }>;
+      expect(row.parameters.map((p: any) => [p.name, p.description])).toEqual(
+        Object.entries(properties).map(([name, schema]) => [name, schema.description]),
+      );
+    }
+    // What the older listing showed as a plain write.
+    expect(tools.find((t: any) => t.name === 'sess_publish')).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+    });
+    const path = 'listings/claude-connector.json';
+    const drifted = edit(generate(i), path, (c) => {
+      delete c.tools[2].description;
+    });
+    expect(check(i, drifted).errors).toEqual(
+      expect.arrayContaining([
+        'claude-connector.json tools drift',
+        "claude-connector.json sess_publish needs the server's description",
+      ]),
+    );
+    const short = inputs();
+    short.hosted = short.hosted.slice(0, 6);
+    expect(check(short).errors).toContain('the hosted tool list and the catalog name different tools');
+  });
+
+  it('the Claude connector form cannot fall back to older copy, lose a category or claim what the catalog lacks', () => {
+    const path = 'listings/claude-connector.json';
+    const readme = read('README.md');
+    const i = inputs();
+    const older = edit(generate(i), path, (c) => {
+      c.description = i.listing.copy.long;
+      c.categories = i.listing.categories;
+    });
+    expect(checkOneSource(i, older, readme)).toContain(
+      `${path} description differs from providers.claudeConnector.description`,
+    );
+    expect(check(i, older).errors).toContain(
+      'claude-connector.json categories must be providers.claudeConnector.categories, whole',
+    );
+    const missing = inputs();
+    missing.listing.providers.claudeConnector.categories = ['Communication', 'Productivity'];
+    expect(check(missing).errors).toContain(
+      'claude-connector.json categories must keep the shared category Developer Tools',
+    );
+    const elsewhere = generate(i);
+    elsewhere.set(
+      'listings/mcpso-submission.md',
+      JSON.stringify(i.listing.providers.claudeConnector.description),
+    );
+    expect(checkOneSource(i, elsewhere, readme)).toContain(
+      `listings/mcpso-submission.md carries the connector's description, which is for ${path} only`,
+    );
+    for (const said of ['Six tools', '6 tools', 'fifteen tools']) {
+      const counted = inputs();
+      counted.listing.providers.claudeConnector.description += ` ${said}.`;
+      expect(check(counted).errors).toContain(
+        `claude-connector.json description says "${said}"; the catalog has 16`,
+      );
+    }
+    const right = inputs();
+    right.listing.providers.claudeConnector.description += ' Sixteen tools.';
+    expect(check(right).errors).toEqual([]);
+    const smaller = inputs();
+    smaller.tools = smaller.tools.filter((t) => t.name !== 'sess_agent');
+    smaller.hosted = smaller.hosted.filter((t) => t.name !== 'sess_agent');
+    expect(check(smaller).errors).toContain(
+      'claude-connector.json description names something sess_agent does, which is not in the catalog',
+    );
   });
 
   it('keeps the registry name in the si.sess namespace that DNS authentication of sess.si grants', () => {
