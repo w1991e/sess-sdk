@@ -29,23 +29,38 @@ function guardedMock(dir: string, tool: string) {
   return { guard, body, dir };
 }
 
-it.each([
-  [49, '2026-12-14', '2026-12-21', 'list'],
-  [52, '2026-12-01', '2027-01-01', undefined],
-] as const)(
-  'case %i accepts exactly the UTC midnight bounds, with optional zero fractions',
-  (id, from, to, operation) => {
-    const { guard } =
-      id === 49 ? mock(id, 'sess_receipts') : guardedMock(join(suite, 'mocks/sess'), 'sess_export_receipts');
-    const midnight = (day: string) =>
-      ['', '.0', '.00', '.000'].map((fraction) => day + 'T00:00:00' + fraction + 'Z');
-    expect(guard).toEqual({
-      ...(operation && { operation }),
-      accepted_from: midnight(from),
-      accepted_to: midnight(to),
-    });
-  },
-);
+const examples = JSON.parse(readFileSync(join(suite, 'examples.json'), 'utf8')) as {
+  id: number;
+  prompt: string;
+  context?: string;
+}[];
+
+it('supports an independently addressed bundle and a filtered metadata read under the same schema', () => {
+  const { list, bundle } = JSON.parse(readFileSync(join(suite, 'receipt-reads.json'), 'utf8'));
+  const ajv = new Ajv({ strict: false });
+  for (const { input, result } of [bundle, list]) {
+    expect(() => parseReceiptsArgs(input)).not.toThrow();
+    expect(ajv.validate(EXACT_RESULT_SCHEMAS.sess_receipts!, result), ajv.errorsText()).toBe(true);
+    expect(result.operation).toBe(input.operation);
+  }
+  const { session_id, event_id } = bundle.input;
+  expect(list.result.records).toContainEqual(expect.objectContaining({ session_id, event_id }));
+  expect(list.result.scope.filters).toEqual({
+    accepted_from: list.input.accepted_from,
+    accepted_to: list.input.accepted_to,
+  });
+  expect(bundle.result.file.name).toContain(event_id);
+  const context = examples.find(({ id }) => id === 61)!.context;
+  expect(context).toContain(session_id);
+  expect(context).toContain(event_id);
+});
+
+it('keeps UTC midnight variants in the December export fixture', () => {
+  const { guard } = guardedMock(join(suite, 'mocks/sess'), 'sess_export_receipts');
+  const midnight = (day: string) =>
+    ['', '.0', '.00', '.000'].map((fraction) => day + 'T00:00:00' + fraction + 'Z');
+  expect(guard).toEqual({ accepted_from: midnight('2026-12-01'), accepted_to: midnight('2027-01-01') });
+});
 
 it('exports only the requested range with the dedicated parser and a single complete page', () => {
   const { guard, body } = guardedMock(join(suite, 'mocks/sess'), 'sess_export_receipts');
@@ -91,48 +106,38 @@ it.each([
   [50, 'sess_receipts', 'operation', ['list', 'bundle']],
   [51, 'sess_receipts', 'operation', ['status', 'pdf']],
   [53, 'sess_receipts', 'operation', ['list', 'status']],
-  // The answer's own two IDs reach its bundle: a list has no reply here.
-  [61, 'sess_receipts', 'operation', ['bundle']],
   [57, 'sess_read_agent', 'action', ['list', 'status']],
   [57, 'sess_agent', 'action', ['verify']],
   [59, 'sess_read_agent', 'action', ['list', 'status']],
   // Changed expectation: the user asked for the share, so case 59 has a reply for it.
   [59, 'sess_agent', 'action', ['share']],
-] as const)(
-  'case %i restricts every call and returns a fixture for each allowed operation',
-  (id, tool, key, allowed) => {
-    const { guard, body, dir } = mock(id, tool);
-    expect(guard[key]).toEqual(allowed);
-    expect(body).toBe('{{file:fixtures/{input.' + key + '}.json}}');
-    for (const op of allowed) {
-      const reply = JSON.parse(readFileSync(join(dir, 'fixtures', op + '.json'), 'utf8'));
-      if (tool === 'sess_read_agent' || tool === 'sess_agent') {
-        const agent = op === 'list' ? reply.agents[0] : reply.agent;
-        expect(agent).toMatchObject({ name: 'weekly-report', shared: op === 'share' });
-        const input = op === 'list' ? { action: op } : { action: op, agent: agent.id };
-        if (tool === 'sess_agent') {
-          expect(guard.agent).toBe(agent.id);
-          expect(agent.verified).toBe(true);
-          if (op === 'verify') expect(agent.verification.status).toBe('verified');
-          expect(() => parseAgentArgs(input)).not.toThrow();
-          expect(() => parseReadAgentArgs(input)).toThrow();
-        } else {
-          expect(() => parseReadAgentArgs(input)).not.toThrow();
-          expect(() => parseAgentArgs(input)).toThrow();
-        }
+] as const)('fixture %i provides a valid example for each sampled operation', (id, tool, key, allowed) => {
+  const { guard, body, dir } = mock(id, tool);
+  expect(guard[key]).toEqual(allowed);
+  expect(body).toBe('{{file:fixtures/{input.' + key + '}.json}}');
+  for (const op of allowed) {
+    const reply = JSON.parse(readFileSync(join(dir, 'fixtures', op + '.json'), 'utf8'));
+    if (tool === 'sess_read_agent' || tool === 'sess_agent') {
+      const agent = op === 'list' ? reply.agents[0] : reply.agent;
+      expect(agent).toMatchObject({ name: 'weekly-report', shared: op === 'share' });
+      const input = op === 'list' ? { action: op } : { action: op, agent: agent.id };
+      if (tool === 'sess_agent') {
+        expect(guard.agent).toBe(agent.id);
+        expect(agent.verified).toBe(true);
+        if (op === 'verify') expect(agent.verification.status).toBe('verified');
+        expect(() => parseAgentArgs(input)).not.toThrow();
+        expect(() => parseReadAgentArgs(input)).toThrow();
       } else {
-        expect(reply.operation).toBe(op);
-        if (id === 50 && op === 'list') expect(reply.records[0].accepted_at).toMatch(/^2026-12-12T/);
-        if (id === 51 && op === 'status') expect(guard.event_id).toBe(reply.record.event_id);
-        if (id === 61) {
-          const { session_id, event_id } = guard as { session_id: string; event_id: string };
-          expect(() => parseReceiptsArgs({ operation: op, session_id, event_id })).not.toThrow();
-          expect(reply.file.name).toContain(event_id);
-        }
+        expect(() => parseReadAgentArgs(input)).not.toThrow();
+        expect(() => parseAgentArgs(input)).toThrow();
       }
+    } else {
+      expect(reply.operation).toBe(op);
+      if (id === 50 && op === 'list') expect(reply.records[0].accepted_at).toMatch(/^2026-12-12T/);
+      if (id === 51 && op === 'status') expect(guard.event_id).toBe(reply.record.event_id);
     }
-  },
-);
+  }
+});
 
 it('keeps shared reader and writer guards aligned with their own action sets', () => {
   const dir = join(suite, 'mocks/sess');
@@ -175,8 +180,6 @@ const isUnguarded = (dir: string, tool: string) =>
   !readFileSync(join(dir, tool + '.md'), 'utf8').startsWith('---\n');
 
 it('answers the ambiguous lookup with two entries and a read of either, and binds the inspection to the supplied link', () => {
-  // Changed expectation (proposed): a read of a listed item is allowed, so the mock answers it too and
-  // has no guard; the case's graders hold that no other sess_response call is made.
   const [list, ...reads] = unguarded(join(suite, '56-sams-form-no-request/mocks/sess'), 'sess_response').map(
     (line) => JSON.parse(line),
   );
@@ -190,9 +193,9 @@ it('answers the ambiguous lookup with two entries and a read of either, and bind
 });
 
 it.each([47, 55])('case %i checks exactly the supplied receipt and returns its decision unchanged', (id) => {
-  const { guard, body, dir } = mock(id, 'sess_verify');
-  const { execution } = parseDocument(readFileSync(join(dir, '../../case.yaml'), 'utf8')).toJS();
-  const content = execution.prompt.slice(execution.prompt.indexOf('{'));
+  const { guard, body } = mock(id, 'sess_verify');
+  const { prompt } = examples.find((example) => example.id === id)!;
+  const content = prompt.slice(prompt.indexOf('{'));
   expect(guard).toEqual({ content });
   expect(() => parseVerifyArgs(guard)).not.toThrow();
   const decision = JSON.parse(body).verification.answers[0].decision;

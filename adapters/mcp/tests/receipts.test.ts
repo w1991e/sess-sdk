@@ -596,6 +596,42 @@ describe('sess_receipts: refusals', () => {
 // ---- The operations -------------------------------------------------------------------------------
 
 describe('sess_receipts: list and status', () => {
+  it('preserves the same record and grant across independent list and bundle reads', async () => {
+    const { api, cred, call } = await hosted([SCOPE, RECEIPTS_SCOPE]);
+    const record = summary();
+    const { session_id, event_id } = record;
+    const range = { accepted_from: '2026-12-14T00:00:00Z', accepted_to: '2026-12-21T00:00:00Z' };
+    const decision = {
+      type: 'sess.decision-bundle',
+      receipt: 'header.payload.signature',
+      content: { input: { approved: true } },
+    };
+    api.replies.set('GET /v1/evidence', {
+      json: { scope: scopeLabel(range), records: [record], next_cursor: null },
+    });
+    api.replies.set(`GET /v1/sessions/${session_id}/events/${event_id}/bundle`, { json: decision });
+
+    const read = async (ids: { session_id: string; event_id: string }) => {
+      const { payload } = await call({
+        operation: 'bundle',
+        session_id: ids.session_id,
+        event_id: ids.event_id,
+      });
+      expect(payload).toMatchObject({ state: 'ok', coverage: 'one_decision' });
+      expect(JSON.parse(payload.file.content)).toEqual(decision);
+    };
+    // A caller can supply known IDs or use the IDs returned by a filtered read.
+    await read(record);
+    const { payload } = await call({ operation: 'list', ...range });
+    expect(payload.records).toEqual([record]);
+    expect(
+      Object.fromEntries(api.seen.find(({ url }) => url.pathname === '/v1/evidence')!.url.searchParams),
+    ).toEqual(range);
+    await read(payload.records[0]);
+    expect(api.seen.every(({ method }) => method === 'GET')).toBe(true);
+    onlyConnection(api, cred);
+  });
+
   it('list returns metadata only, as Sess labels it, and pages with next_cursor and the same filters', async () => {
     const { api, cred, call } = await hosted([SCOPE, RECEIPTS_SCOPE]);
     const agent = tgt();

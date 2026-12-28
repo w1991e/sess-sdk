@@ -1,0 +1,61 @@
+{
+  "list": {
+    "input": {
+      "operation": "list",
+      "accepted_from": "2026-12-14T00:00:00Z",
+      "accepted_to": "2026-12-21T00:00:00Z"
+    },
+    "result": {
+      "operation": "list",
+      "state": "ok",
+      "note": "Metadata only, never the questions or answers.",
+      "scope": {
+        "label": "issued records in this defined scope/range",
+        "complete_history": false,
+        "custody": "archival",
+        "filters": {
+          "accepted_from": "2026-12-14T00:00:00Z",
+          "accepted_to": "2026-12-21T00:00:00Z"
+        }
+      },
+      "records": [
+        {
+          "event_id": "evt_00000000000000000000000001",
+          "session_id": "ses_00000000000000000000000001",
+          "custody": "archival",
+          "sequence": 1,
+          "accepted_at": "2026-12-18T12:00:00.000Z",
+          "preserved_at": "2026-12-18T12:00:00.000Z",
+          "origin": "acceptance",
+          "witness": "witnessed",
+          "target_id": null,
+          "exception": null,
+          "content_retained": true
+        }
+      ],
+      "next_cursor": null
+    }
+  },
+  "bundle": {
+    "input": {
+      "operation": "bundle",
+      "session_id": "ses_00000000000000000000000001",
+      "event_id": "evt_00000000000000000000000001"
+    },
+    "result": {
+      "operation": "bundle",
+      "state": "ok",
+      "note": "Synthetic file for this evaluation.",
+      "coverage": "one_decision",
+      "file": {
+        "name": "sess-decision-evt_00000000000000000000000001.json",
+        "media_type": "application/json",
+        "encoding": "utf8",
+        "bytes": 114,
+        "sha256": "389e7fdd264a2064f7a9a6ad5421c9c26ed17f7ce15a7a87f86bd3a061a418cf",
+        "content": "{\"type\":\"sess.decision-bundle\",\"version\":1,\"decision\":{\"action\":\"submit\",\"data\":{\"answer\":\"Delivery on Friday.\"}}}",
+        "verifiable_here": true
+      }
+    }
+  }
+}
