@@ -3,7 +3,7 @@
 Internal maintainer contract for the companion packages in `adapters/`. It is not part of the
 `@sess.si/sdk` package, its exports or its tarball.
 
-| Directory           | Proposed package    | Host boundary                                      |
+| Directory           | Package             | Host boundary                                      |
 | ------------------- | ------------------- | -------------------------------------------------- |
 | `adapters/mcp`      | `@sess.si/mcp`      | MCP stdio server for an owner-private local client |
 | `adapters/openclaw` | `@sess.si/openclaw` | Native OpenClaw plugin                             |
@@ -16,7 +16,9 @@ unchanged; nothing under `adapters/` enters the root tarball.
 ## Four logical operations
 
 Host tool names and schemas are versioned in each adapter. The operations and their meaning are
-shared.
+shared. This contract covers these four only: `@sess.si/mcp` has further tools for inboxes, for links
+it is given, for agents and their runs, and for receipts, which its
+[README](mcp/README.md) describes.
 
 | Operation  | Input                                                             | Behavior                                                                                                                                            |
 | ---------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

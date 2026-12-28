@@ -1,4 +1,4 @@
-// The complete sess-mcp-tools/10 catalog on a hosted connection: eleven tools where the grant holds
+// The complete sess-mcp-tools/14 catalog on a hosted connection: sixteen tools where the grant holds
 // every scope and the deployment turns every option on, and exactly the subsets a missing scope or
 // a feature turned off leaves. No tool is listed that its connection is not allowed, and a call to
 // an unlisted tool is refused before anything is sent. Listing only: nothing here reaches Sess.
@@ -19,8 +19,8 @@ import { SCOPE, modernClient, startHttp, toolPayload, type Harness } from './htt
 const START_ORIGIN = 'https://mcp.sess.test';
 const ALL_SCOPES = [SCOPE, INBOX_SCOPE, ANSWER_SCOPE, AGENTS_SCOPE, INVOKE_SCOPE, RECEIPTS_SCOPE];
 // Changed expectation (sess-mcp-tools/13, the read/write split): fourteen, each reader just
-// before its writer and listed with its writer's scope. The name ELEVEN stays for the diff's sake.
-const ELEVEN = [
+// before its writer and listed with its writer's scope.
+const SIXTEEN = [
   'sess_request',
   'sess_response',
   'sess_publish',
@@ -125,11 +125,11 @@ async function listed(
   return { client, names, sent, link, inboxes };
 }
 
-describe('the hosted catalog: eleven tools, each listed only under its own condition', () => {
-  it('lists all eleven, in catalog order, for a grant holding every scope with every option on', async () => {
-    expect(TOOL_CATALOG.map((e) => e.tool.name)).toEqual(ELEVEN);
+describe('the hosted catalog: sixteen tools, each listed only under its own condition', () => {
+  it('lists all sixteen, in catalog order, for a grant holding every scope with every option on', async () => {
+    expect(TOOL_CATALOG.map((e) => e.tool.name)).toEqual(SIXTEEN);
     const { names, sent } = await listed(ALL_SCOPES);
-    expect(names).toEqual(ELEVEN);
+    expect(names).toEqual(SIXTEEN);
     expect(sent).toEqual([]);
   });
 
@@ -158,7 +158,7 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
     ],
   ] as const)('with %s, lists exactly the rest', async (_label, scopes, off, absent) => {
     const { client, names, sent } = await listed([...scopes], off);
-    expect(names).toEqual(ELEVEN.filter((n) => !(absent as readonly string[]).includes(n)));
+    expect(names).toEqual(SIXTEEN.filter((n) => !(absent as readonly string[]).includes(n)));
     if ((absent as readonly string[]).includes('sess_receipts')) {
       // Unlisted is also uncallable: refused before anything is read or sent.
       for (const [name, args] of [
@@ -256,7 +256,7 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
         ...(receipts ? [] : RECEIPT_TOOLS),
       ];
       const unavailable = verification ? [] : VERIFY_TOOLS;
-      expect(names).toEqual(ELEVEN.filter((n) => !absent.includes(n) && !unavailable.includes(n)));
+      expect(names).toEqual(SIXTEEN.filter((n) => !absent.includes(n) && !unavailable.includes(n)));
       for (const [scope, [reader, writer]] of FAMILIES)
         expect(names.includes(reader)).toBe(heldScopes.includes(scope) && names.includes(writer));
       for (const tool of absent) {
@@ -330,7 +330,7 @@ describe('the hosted catalog: eleven tools, each listed only under its own condi
       const { client, names, sent, link, inboxes } = await listed(scopes);
       const allowed = new Set(families.flatMap(([, tools]) => tools));
       const hidden = OPTIONAL.flatMap(([, tools]) => tools).filter((t) => !allowed.has(t));
-      expect(names).toEqual(ELEVEN.filter((n) => !hidden.includes(n)));
+      expect(names).toEqual(SIXTEEN.filter((n) => !hidden.includes(n)));
       const advertised = (await client.listTools()).tools;
       // The exported read-only view answers exactly what the server lists, tool for tool.
       expect(JSON.parse(JSON.stringify(advertised))).toEqual(

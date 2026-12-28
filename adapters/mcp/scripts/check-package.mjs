@@ -3,7 +3,7 @@
 // (offline, using the reviewed lock resolutions), then:
 //   - checks the tarball allowlist, manifest boundary and absence of lifecycle hooks;
 //   - imports every shipped module with network, timers, console and credential reads trapped;
-//   - starts the installed bin over stdio with the official MCP client and lists the five tools;
+//   - starts the installed bin over stdio with the official MCP client and lists its ten tools;
 //   - sends raw JSON-RPC with unsafe/unknown keys to the installed bin and expects rejection;
 //   - imports the `@sess.si/mcp/http` export from the consumer and serves tools/list, a 401 and an
 //     unsafe-key rejection through its fetch face (no listener, no network).

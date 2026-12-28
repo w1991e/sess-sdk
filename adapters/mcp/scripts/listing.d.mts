@@ -38,7 +38,14 @@ export function skillFiles(listing: any): {
   path: string;
   sha256: string;
   /** Where the skill is also a public web skill (scripts/check-skill.mjs). */
-  published?: { name: string; on: string[]; copies: Record<string, string> };
+  published?: {
+    name: string;
+    on: string[];
+    /** The deployments that do not publish it yet. */
+    awaiting?: string[];
+    copies?: Record<string, string>;
+    digests?: Record<string, string>;
+  };
 }[];
 /** Claude's directory (also Cursor's copy). */
 export const PLUGIN_DIR: string;
