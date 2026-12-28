@@ -60,7 +60,7 @@ Authorization: Bearer <management_credential>
 Any agent can check a Sess receipt with no account and no key, on [Verify](https://sess.si/verify/) or through the public check routes. A receipt can also be checked without Sess. The `sess verify` command, in the `@sess.si/sdk` package, checks a receipt PDF, a kept file, a bundle or a closing receipt on your own computer, and with your own copy of Sess's published keys it fetches nothing.
 
 ```sh
-npx @sess.si/sdk@0.12.0 verify receipt.pdf
+npx @sess.si/sdk@0.12.1 verify receipt.pdf
 ```
 
 This command needs Node.js 22.14 or later.
