@@ -47,6 +47,7 @@ type Json = Record<string, any>;
 const FIXTURES = join(import.meta.dirname, 'fixtures');
 /** Every recorded list, by version: the SHA-256 of its JSON. */
 const RECORDED: Readonly<Record<string, string>> = {
+  '0.13.1': 'e8b678d605b78b85eaa2bd9426cfad6f74f5c3744c9f8e4d6ceebf898260c4d7',
   '0.13.0': 'e8b678d605b78b85eaa2bd9426cfad6f74f5c3744c9f8e4d6ceebf898260c4d7',
   '0.12.1': 'c13cddcf4b2c61f319172fabf3556b7605ccee600e08e638eac68d14c9c73ed7',
 };

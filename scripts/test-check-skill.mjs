@@ -106,12 +106,13 @@ test('each copy in the repository is the generated file', async () => {
   // answer a link you created." where it ended "Never open or answer it yourself.", and the line
   // "This command needs Node.js 22.14 or later." follows its verify command; nothing else. The copy is
   // that file again.
-  assert.equal(digestOf(bytes), 'sha256:e1977a2d1cfd9860c25a97c2a8e14385d951bfbc154fd9c42a8c9aa8b1b6d896');
-  // Added (Sess production deploy 49, 19 Dec 2026): production serves the receiver too, and its
-  // discovery index lists this digest.
+  // Deploy 54, 28 Dec 2026 UTC. Both copies below match the production discovery index
+  // and the files built from Sess 8376d3441 with hosted and link answering enabled.
+  assert.equal(digestOf(bytes), 'sha256:4c997edbf670ea535d89b244cef7ef4b39723e1efc7109bffb4ab581c57d7733');
+  // Production has served the receiving skill since deploy 49, 19 Dec 2026.
   const answer = await readFile(skills[1].copy);
   assert.match(answer.toString('utf8'), /^---\nname: answer-a-link-with-sess\ndescription: "/);
-  assert.equal(digestOf(answer), 'sha256:1b17c95636fac0390eeb49c9cb80dc55f8009479400dbb898b233c7f71c24e46');
+  assert.equal(digestOf(answer), 'sha256:94e7b75447503794e4d2622bbd7799ff6b19a200db5196cc50f863f83fadf767');
 });
 
 test('the expected set per deployment comes from the bundle’s skill declaration, and flips with it', async () => {

@@ -5,7 +5,7 @@
     "version": "0.13.1",
     "toolSchema": "sess-mcp-tools/14"
   },
-  "status": "At this artifact's preparation (2026-12-27), 0.13.1 was prepared for npm latest on @sess.si/sdk 0.12.1, retaining sess-mcp-tools/14. It was not yet published when this file was packed. The registry readback that day confirmed 0.13.0 on latest. See release.prepared, release.published and release.earlier for the respective records.",
+  "status": "The npm registry confirmed @sess.si/mcp 0.13.1 on latest on 2026-12-27, with @sess.si/sdk 0.12.1 and sess-mcp-tools/14. See release.published for the verified archive and release.earlier for prior releases.",
   "recordedAt": "2026-12-27",
   "node": {
     "engines": ">=22.14.0 <25",
@@ -168,42 +168,48 @@
     "schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
     "name": "si.sess/sess",
     "validated": "2026-10-14 with ajv against the downloaded 2025-12-11 schema (sha256 3fba09590c99f61735d234822279f4223fab9e300c0a81e81c91ab62a4114de0). Since Q-2 (2026-10-15) server.json is generated from listing.json and npm run check validates it against that schema, vendored at listings/schemas/ with the same SHA-256 (rechecked 2026-10-23: still current).",
-    "remote": "https://mcp.sess.si/mcp (streamable-http) is the entry's one remote; production host qualification has not passed; see LISTINGS.md before submitting",
-    "packages": "the npm stdio package @sess.si/mcp beside the remote, since the entry's 0.1.1; package.json mcpName is si.sess/sess (since 0.1.1), and @sess.si/mcp@0.5.0 on npm declares it (read 2026-11-22). The earlier mcpName io.github.w1991e/sess is the published 0.1.0's and the release candidates'",
+    "remote": "https://mcp.sess.si/mcp (streamable-http) is the remote. Production runs 0.13.1 as of 2026-12-28 UTC. See LISTINGS.md for independent host qualification and directory status.",
+    "packages": "the npm stdio package @sess.si/mcp beside the remote, since the entry's 0.1.1; package.json mcpName is si.sess/sess (since 0.1.1), and @sess.si/mcp@0.13.1 on npm declares it (read 2026-12-27). The earlier mcpName io.github.w1991e/sess is the published 0.1.0's and the release candidates'",
     "status": "domain namespace si.sess/sess (DNS authentication of sess.si), chosen by the owner, replacing io.github.w1991e/sess. Listed: as read on 2026-12-22 from the Registry's public API, the Registry lists si.sess/sess 0.11.1 as its latest (published there on 2026-12-19) and has no 0.12.1 entry. Before it, the Registry's public API (read 2026-12-13 15:06Z) had si.sess/sess 0.9.0 as latest (published 2026-12-09T21:24:18Z), with @sess.si/mcp 0.9.0, and 0.6.0, 0.3.0, 0.2.0, 0.1.1 and 0.1.0 active as prior versions. server.json 0.4.0, 0.5.0, 0.7.0 and 0.8.0 were never submitted; submitting server.json is an owner action"
   },
   "release": {
     "workflow": ".github/workflows/mcp-release.yml",
     "tag": "mcp-v<version>",
     "environment": "npm-mcp-release",
-    "status": "At this artifact's preparation (2026-12-27), 0.13.1 was prepared for the mcp-v0.13.1 tag. It was not yet published when this file was packed. The latest published release at the 2026-12-27 registry readback was 0.13.0. The prepared patch uses the same SDK and tool schema.",
-    "prepared": {
+    "status": "Published from mcp-v0.13.1 on 2026-12-27. The release run verified npm latest and provenance. The archived compatibility file preserves the snapshot from before publication.",
+    "published": {
       "version": "0.13.1",
       "distTag": "latest",
-      "tag": "mcp-v0.13.1",
+      "publishedAt": "2026-12-27T23:21:27Z",
+      "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.13.1.tgz",
+      "sha256": "3da2065b348a108e7cc5c2a83659f910acf50a5422844a7c597ab6cc16f10951",
+      "integrity": "sha512-bRpA9EPvrfmbDK6+2u/ZDcaTIAUdYnHYTpqNZelNhJesUcUvFXW1D/mgdh3WS5vu+Yyinj884PPrH82PLmce1A==",
+      "provenance": "Provenance attestation present in the registry metadata for mcp-v0.13.1 (https://www.npmjs.com/package/@sess.si/mcp/v/0.13.1)",
+      "sourceCommit": "8d49df89cf1845a6072b3ffbe01246cf12503e4f",
+      "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/52186516253",
       "toolSchema": "sess-mcp-tools/14",
       "sessSdk": "0.12.1 (registry)",
       "sessSdkVersion": "0.12.1",
       "mcpName": "si.sess/sess",
-      "note": "Prepared on 2026-12-27 for the next release. The SDK dependency is the published 0.12.1. The release record moves to release.published only after npm approval and registry readback."
-    },
-    "published": {
-      "version": "0.13.0",
-      "distTag": "latest",
-      "publishedAt": "2026-12-27T19:28:08.646Z",
-      "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.13.0.tgz",
-      "sha256": "0ee89b0a78f0e5445f207bd113d0eab0eb5dcf3fbb0f8d359c7874fede75d994",
-      "integrity": "sha512-GL3J8ksjN+pxsRrobdZmX3+p+CsENPm+acbaDXOhbixQArMQZ8R8njihkFXGHugIza0nWUGUbf5WRsm8mHWECA==",
-      "provenance": "Provenance attestation present in the registry metadata for mcp-v0.13.0 (https://www.npmjs.com/package/@sess.si/mcp/v/0.13.0)",
-      "sourceCommit": "1a2322c93e42a2ea200405daafbb30144f6420cf",
-      "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/52159070687",
-      "toolSchema": "sess-mcp-tools/14",
-      "sessSdk": "0.12.1 (registry)",
-      "sessSdkVersion": "0.12.1",
-      "mcpName": "si.sess/sess",
-      "readBack": "2026-12-27: the release workflow checked integrity, the latest dist-tag and provenance. The registry archive matched the tested archive by SHA-256."
+      "readBack": "2026-12-27: the registry archive matched the tested archive by SHA-256 and integrity. The release workflow verified the latest dist-tag, integrity and provenance."
     },
     "earlier": [
+      {
+        "version": "0.13.0",
+        "distTag": "latest",
+        "publishedAt": "2026-12-27T19:28:08.646Z",
+        "tarball": "https://registry.npmjs.org/@sess.si/mcp/-/mcp-0.13.0.tgz",
+        "sha256": "0ee89b0a78f0e5445f207bd113d0eab0eb5dcf3fbb0f8d359c7874fede75d994",
+        "integrity": "sha512-GL3J8ksjN+pxsRrobdZmX3+p+CsENPm+acbaDXOhbixQArMQZ8R8njihkFXGHugIza0nWUGUbf5WRsm8mHWECA==",
+        "provenance": "Provenance attestation present in the registry metadata for mcp-v0.13.0 (https://www.npmjs.com/package/@sess.si/mcp/v/0.13.0)",
+        "sourceCommit": "1a2322c93e42a2ea200405daafbb30144f6420cf",
+        "releaseRun": "https://github.com/w1991e/sess-sdk/actions/runs/52159070687",
+        "toolSchema": "sess-mcp-tools/14",
+        "sessSdk": "0.12.1 (registry)",
+        "sessSdkVersion": "0.12.1",
+        "mcpName": "si.sess/sess",
+        "readBack": "2026-12-27: the release workflow checked integrity, the latest dist-tag and provenance. The registry archive matched the tested archive by SHA-256."
+      },
       {
         "version": "0.12.1",
         "distTag": "latest",

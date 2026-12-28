@@ -2,6 +2,8 @@
 
 ## 0.5.0
 
+Prepared, not yet published.
+
 - Sess's refusal because a receipt is restricted or was deleted is now that refusal,
   `EVIDENCE_RESTRICTED` or `EVIDENCE_DELETED`, not retryable. A read was `UNAVAILABLE`, and a publish
   or complete was `MUTATION_OUTCOME_UNKNOWN`; both said the call could be repeated. A refused read

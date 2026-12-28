@@ -204,10 +204,16 @@ describe('the 0.12.0 release versions', () => {
     const template = json('create-agent/template/package.json').dependencies['@sess.si/sdk'];
     // Always the published pin, never a range or an unpublished version.
     expect(template).toBe(pin.version);
+    const readme = text('create-agent/README.md');
+    expect(readme).toContain('npm create @sess.si/agent@latest my-agent');
+    expect(readme).toContain('`@sess.si/create-agent@0.3.3`. Its generated agent uses `@sess.si/sdk@0.9.0`');
+    expect(readme).toContain(
+      `\`${initializer.version}\` candidate generates an agent using \`@sess.si/sdk@${template}\` and is not yet published`,
+    );
   });
 
   // Changed expectation: the patch 0.13.1 keeps the published SDK pin and tool schema of 0.13.0.
-  it('@sess.si/mcp is 0.13.1, prepared on the SDK 0.12.1, and depends exactly on the published pin', () => {
+  it('@sess.si/mcp is 0.13.1, published on the SDK 0.12.1, and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
     expect(mcp.version).toBe('0.13.1');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
@@ -215,9 +221,8 @@ describe('the 0.12.0 release versions', () => {
     expect([server.version, server.packages[0].version]).toEqual([mcp.version, mcp.version]);
     const compatibility = json('adapters/mcp/compatibility.json');
     expect(compatibility.package.version).toBe(mcp.version);
-    const entry = [compatibility.release.prepared, compatibility.release.published].find(
-      (e) => e?.version === mcp.version,
-    );
+    const entry = compatibility.release.published;
+    expect(entry.version).toBe(mcp.version);
     expect(entry.toolSchema).toBe('sess-mcp-tools/14');
     expect(entry.sessSdkVersion).toBe('0.12.1');
     expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
@@ -512,34 +517,27 @@ describe('the 0.12.0 release versions', () => {
     ).toEqual([]);
   });
 
-  // Changed expectation (0.5.0): the README is packed, so it installs and names the version it is
-  // packed in, on that version's own SDK, prepared or published. It named the published release while
-  // a later version was prepared, and that version's npm page would have installed the one before.
-  // The record still says which version is published and which is only prepared.
-  it('the openclaw README installs and names the version it is packed in, on the SDK it depends on', () => {
+  // The manifest can be ahead of npm. Only the recorded publication is installable.
+  it('the OpenClaw install command and current SDK match the published adapter', () => {
     const manifest = json('adapters/openclaw/package.json');
     const compatibility = json('adapters/openclaw/compatibility.json');
     const published = compatibility.publication.version as string;
-    if (published !== manifest.version)
-      expect(compatibility.status).toContain(`${manifest.version} was prepared for npm dist-tag latest`);
     const readme = text('adapters/openclaw/README.md');
     const installs = [...readme.matchAll(/npm:@sess\.si\/openclaw@(\S+)/g)].map((m) => m[1]);
-    expect(installs.length).toBeGreaterThan(0);
-    for (const version of installs) expect(version).toBe(manifest.version);
+    expect(installs).toEqual([published]);
     const status = readme.split('\n').find((line) => line.startsWith('> **Status:**'))!;
-    expect(status).toContain(`\`${manifest.version}\` is the current release`);
+    expect(status).toContain(`\`${published}\` is the current release`);
     const publishedSdk = /^(\d+\.\d+\.\d+) \(registry\)$/.exec(compatibility.publication.sessSdk)?.[1];
     expect(publishedSdk).toBeDefined();
-    // Changed expectation (the SDK 0.11.0 registry transition): openclaw is not bumped in this
-    // release, and `npm run pin:update` moves every consumer to the published pin, so the published
-    // version's dependency is its published SDK or, once a later SDK is published and pinned, that
-    // pin (as at the 0.6.0, 0.7.0 and 0.8.0 transitions, with 0.3.0 unbumped); never anything else.
-    // The README names the SDK of the version it names: the published release's own, or the prepared
-    // version's dependency.
-    if (published === manifest.version)
+    expect(status).toContain(`It depends on \`@sess.si/sdk@${publishedSdk}\`.`);
+    if (published === manifest.version) {
       expect([publishedSdk, pin.version]).toContain(manifest.dependencies['@sess.si/sdk']);
-    const namedSdk = published === manifest.version ? publishedSdk : manifest.dependencies['@sess.si/sdk'];
-    expect(status).toContain(`It depends on \`@sess.si/sdk@${namedSdk}\`.`);
+    } else {
+      expect(compatibility.status).toContain(`${manifest.version} was prepared for npm dist-tag latest`);
+      expect(readme).toContain(
+        `\`${manifest.version}\` candidate depends on \`@sess.si/sdk@${manifest.dependencies['@sess.si/sdk']}\` and is not yet published`,
+      );
+    }
   });
 
   // The README's "Check a receipt" lines (signed 2026-12-03): each runs the SDK at

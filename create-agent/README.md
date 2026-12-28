@@ -9,6 +9,9 @@ forecast.
 weather services, then prints a Sess link.
 Answer two questions on your phone and your plan prints in the terminal with a verified receipt.
 
+The `latest` command installs `@sess.si/create-agent@0.3.3`. Its generated agent uses `@sess.si/sdk@0.9.0`.
+The `0.3.4` candidate generates an agent using `@sess.si/sdk@0.12.1` and is not yet published.
+
 ## Details
 
 The command writes the agent into `my-agent`, installs it (`npm install --ignore-scripts`) and runs it
