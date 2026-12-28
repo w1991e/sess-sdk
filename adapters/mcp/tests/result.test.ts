@@ -26,7 +26,7 @@ import {
 } from './helpers.js';
 
 /**
- * Changed expectation (unreleased, after 0.13.0): the length messages end with the shorten rule's
+ * Changed expectation (in 0.13.0): the length messages end with the shorten rule's
  * signed approval exception.
  */
 const APPROVE =

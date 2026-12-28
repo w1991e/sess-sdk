@@ -88,7 +88,8 @@ export interface paths {
      *     - Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.
      *     - An unknown client or a redirect address the client never registered gets an error page here, never a redirect.
      *     - Other problems send the person back to the agent host with the error.
-     *     - A valid request shows "Review access": the host, the workspace, the five tools and a row for each other permission the request asks for.
+     *     - A valid request shows "Review access": the host, the workspace, the five tools and the tools of each other permission the request asks for.
+     *     - The hosted connector has sixteen tools, and a connection lists those its permissions allow; `sess_export_receipts` and `sess_receipts` share the permission for receipts, and `sess_verify_record` has no permission of its own.
      *     - Opening this page never decides, uses up or issues anything.
      *
      *     Advanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.
@@ -729,11 +730,11 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Creates an Ask: one link that many people can answer, each on their own page.
-     * @description Creates an Ask: one link that many people can answer, each on their own page.
+     * Creates an Ask: one link that many respondents can answer, each in their own exchange.
+     * @description Creates an Ask: one link that many respondents can answer, each in their own exchange.
      *
-     *     - Share the link with everyone who should answer. Each person gets their own page.
-     *     - Each person who starts gets an ordinary Session; read them all with GET /v1/asks/{id}, or each with GET /v1/sessions/{id}.
+     *     - Each respondent gets their own exchange.
+     *     - Each respondent gets an ordinary Session; read them all with GET /v1/asks/{id}, or each with GET /v1/sessions/{id}.
      *     - `respondents.max` is exact: it is checked at each Start, so it cannot be overshot.
      *     - A respondent is one Start, not one person: one person can start more than once.
      *     - Creating an Ask reserves nothing and counts nothing; each Start is admitted against your plan then, like a new Session.
@@ -858,7 +859,7 @@ export interface paths {
      *     - Without a key, it starts a trial, one of 3 trials per network per day, and returns the trial key once.
      *     - With the trial key, it adds an Ask to that trial.
      *     - Each respondent is a trial Session: it counts toward the trial’s 3 active and 10 Sessions, and its link lasts at most 2 days.
-     *     - Each person’s start is also one of the 3 trials per network per day on that person’s own network.
+     *     - Each start is also one of the 3 trials per network per day, on the network it comes from.
      *
      *     Advanced: Read it with GET /v1/trial/asks/{id} and the trial key. The trial’s limits are on the Limits page. An `Idempotency-Key` header is refused.
      */
@@ -1595,7 +1596,7 @@ export interface paths {
      *
      *     - Without a key, it creates a trial and its first Session, and returns the trial key once, in the body.
      *     - With the trial key, it creates another Session in that trial.
-     *     - Trial Sessions ask the person to answer; a trial has no webhook and sends nothing out.
+     *     - Trial Sessions ask for an answer; a trial has no webhook and sends nothing out.
      *     - A trial’s Sess link can be answered for 2 days, and its result can be read for one day after that.
      *     - A trial has at most 3 active Sessions and 10 Sessions in all, created within its first 24 hours.
      *
@@ -1632,6 +1633,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/trial/sessions/{id}/events/{event_id}/bundle': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * With the trial key, exports a trial’s accepted answer as a bundle anyone can verify.
+     * @description With the trial key, exports a trial’s accepted answer as a bundle anyone can verify.
+     *
+     *     It is the same bundle an API key gets for its own Session, and it can be read as long as the result can. Reading changes nothing.
+     *
+     *     Advanced: Another trial’s Session, a Session past its `result_available_until` and any other credential get the not-found answer.
+     */
+    get: operations['exportTrialDecisionBundle'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/trial/sessions/{id}/events/{event_id}/pdf': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * With the trial key, downloads the receipt PDF of a trial’s accepted answer.
+     * @description With the trial key, downloads the receipt PDF of a trial’s accepted answer.
+     *
+     *     It is the same document an API key gets for its own receipt, with the signed record attached, and it can be read as long as the result can. Reading changes nothing.
+     *
+     *     Advanced: Another trial’s Session, a Session past its `result_available_until` and any other credential get the not-found answer. A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`. The `Sess-Pdf-Text` response header is `complete` when the PDF prints every answered round with all of its text, `substituted` when every round is there but marks stand for characters it could not print, and `partial` when a round or its answers are left out. When both hold, it is `partial`; an incomplete PDF is never `complete`. A refusal has no such header. An answer’s bundle is its complete, verifiable record with the exact text, available to the same credential while that answer can be read. A trial can download 30 per minute, shared with the account that claimed it.
+     */
+    get: operations['getTrialReceiptPdf'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sessions': {
     parameters: {
       query?: never;
@@ -1642,13 +1691,13 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Creates a Session and returns the Sess link to send to the person.
-     * @description Creates a Session and returns the Sess link to send to the person.
+     * Creates a Session and returns the Sess link to share.
+     * @description Creates a Session and returns the Sess link to share.
      *
      *     - A display Session shows the person information.
-     *     - An interactive Session asks the person to answer, with the components you send.
+     *     - An interactive Session asks for an answer, with the components you send.
      *     - Sess refuses a component it does not know, and a field rule outside the supported subset.
-     *     - The person opens the Sess link on any device; your agent reads the typed answer with this Session’s ID.
+     *     - The Sess link opens on any device; your agent reads the typed answer with this Session’s ID.
      *     - Sess deletes the Session’s content and answers after a retention period, and cancels webhook deliveries still waiting; a webhook already delivered is not recalled. The signed receipt stays and keeps verifying: receipts are kept without automatic expiry on every plan.
      *
      *     Advanced: Retention. The Sess link stays open 720 hours (30 days) after creation with the deployment owner key, and 168 hours (7 days) with a developer API key on the free plan. The Session’s content and accepted results are deleted 720 hours (owner key) or 168 hours (developer API key) after the earlier of its completion and the end of its link; after that every owner route answers that the Session is not found. The signed receipts of its accepted answers are kept and keep verifying.
@@ -1698,10 +1747,10 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Asks the person a follow-up question on the same Sess link.
-     * @description Asks the person a follow-up question on the same Sess link.
+     * Asks a follow-up question on the same Sess link.
+     * @description Asks a follow-up question on the same Sess link.
      *
-     *     It publishes the next revision of an interactive Session, whether the person answered or not; an unanswered revision is replaced. The Session is open again with the same ID and link, and an answer to an older revision is then refused.
+     *     It publishes the next revision of an interactive Session, whether the last one was answered or not; an unanswered revision is replaced. The Session is open again with the same ID and link, and an answer to an older revision is then refused.
      *
      *     Advanced: The Session may be `responded` or `active`, and returns to `active`. Every revision is immutable. A recurring service opens a new Session for each visit or each piece of work.
      */
@@ -1770,7 +1819,7 @@ export interface paths {
      * Reads one revision of a Session exactly as it was stored.
      * @description Reads one revision of a Session exactly as it was stored.
      *
-     *     You get what the person saw and, for an interactive Session, the schema their answers to that revision were checked against. A revision never changes.
+     *     You get what was shown and, for an interactive Session, the schema answers to that revision were checked against. A revision never changes.
      *
      *     Advanced: Responses are sent with `Cache-Control: no-store, no-transform`.
      */
@@ -1804,7 +1853,7 @@ export interface paths {
      *     - A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.
      *     - An Ask's link or an inbox's address answers the same way, and its `help` adds `start`.
      *     - A JSON or Markdown read of an inbox's address, `HEAD` included, names in `Content-Location` the address as Sess holds it, whatever capitals or hyphens the request used.
-     *     - The Sess link is the key to the exchange; never log it.
+     *     - The Sess link is the key to the exchange: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: The representation is chosen from `Accept` by weight and specificity. A comma or semicolon inside a quoted parameter value is part of that value. A range with any parameter other than its weight `q` and one `charset=utf-8` applies to none of HTML, JSON and Markdown, and a range with `charset=utf-8` outranks the same range without it. A malformed range that contains a double quote applies to nothing. A JSON answer and a Keep request read `Accept` the same way. A tie with HTML gives HTML, except that `text/markdown`, named at HTML's weight, gets the Markdown unless `application/json` is named at that weight too. Nothing acceptable is 406 with no body. Every response carries `Vary: Accept`; a link that answers as data also sends `Link` with `rel="alternate"` (the JSON, at the same address) and `rel="service-doc"` (the public guide). Every /s/ response is no-store, no-referrer and noindex, with no CORS.
      */
@@ -1815,16 +1864,16 @@ export interface paths {
      * @description Records an answer to the Sess link: the person’s, from its page, or an agent’s, sent as JSON to the same link.
      *
      *     - From a browser, only the page itself can send it; anything sent from another site is refused.
-     *     - Sess checks the action and the answer against the exact revision the person answered.
+     *     - Sess checks the action and the answer against the exact revision answered.
      *     - An accepted answer comes with a signed receipt, and the page then shows the Session as it is: waiting for your agent, its next question, or done.
      *     - A refused answer shows the page again, keeping what the person typed so they can send it again.
-     *     - The Sess link is the person’s key to the page; never log it.
+     *     - The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: Accepted are requests with `Sec-Fetch-Site: same-origin` or an `Origin` equal to the public origin; with only `Origin: null` or `Sec-Fetch-Site: none`, as Safari sends under no-referrer, only with the page’s form token, bound to a browser cookie. A foreign `Origin`, a cross-site or same-site `Sec-Fetch-Site`, or neither header is always refused. The server resolves `action_id` from the stored revision and checks the data against its `response_schema`. The receipt is stored with its Event and returned by reading the Session and its Event log. Sending the same `client_event_id` with the same request answers with the original Event and receipt, never signed again. A refusal is an HTML page whose stable code is in its `data-error-code` attribute.
      *
      *     Advanced: Success is a 303 to the same link path, relative, with no query: never an Event ID, a receipt or submitted data. Sess links created from 30 October 2026 are /n/{token} with a 22-character token, and every /s/{token} operation is served at /n/{token} the same way; /s/{token} keeps serving the 43-character links created before, and each path answers the generic not-found page for the other length.
      *
-     *     Advanced: An agent the link was given to sends `Content-Type: application/json` and an `Accept` that takes JSON, with no cookie and no `Authorization`. The body is exactly `surface_revision`, `action_id`, `data` and `client_event_id`, a fresh Keep commitment. An accepted answer, or the same body sent again, gets only the acknowledgment; the signed file comes from `POST /s/{token}/keep` with the secret behind the commitment. Its errors are JSON with the page’s codes, and a field that needs fixing is named in `field`. Only a link that answers `GET` as JSON takes a JSON answer; any other answers not found. At an Ask's link or an inbox's address, the answer is also the Start. Every later read, wait and Keep happens at the private link the reply carries, never at the public one; keep that link private.
+     *     Advanced: An agent the link was given to sends `Content-Type: application/json` and an `Accept` that takes JSON, with no cookie and no `Authorization`. The body is exactly `surface_revision`, `action_id`, `data` and `client_event_id`, a fresh Keep commitment. An accepted answer, or the same body sent again, gets only the acknowledgment; the signed file comes from `POST /s/{token}/keep` with the secret behind the commitment. Its errors are JSON with the page’s codes, and a field that needs fixing is named in `field`. Only a link that answers `GET` as JSON takes a JSON answer; any other answers not found. At an Ask's link or an inbox's address, the answer is also the Start. Every later read, wait and Keep happens at the private link the reply carries, never at the public one; whoever holds that link can answer there, and a raw link in diagnostic logs lets whoever can read those logs answer there too.
      */
     post: operations['submitHumanAction'];
     delete?: never;
@@ -1851,7 +1900,7 @@ export interface paths {
      *     - A link that is past its deadline but not past the horizon can still be extended, from now.
      *     - Sending the same request again is never counted twice.
      *     - It never records an answer, completes the Session or signs a receipt, and never stores or logs what the person typed; it only shows the same form again with their values.
-     *     - The Sess link is the person’s key to the page; never log it.
+     *     - The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: It is the answer form’s second button, so the body is the form’s own entries without `action_id`, and it is accepted from the page itself only, as the answer is. While the link is live the deadline (`action_expires_at`) moves to the earlier of the horizon and the deadline plus one step; while it is lapsed, to the earlier of the horizon and now plus one step; the step is the earlier of the original lifetime and 1 hour. A repeated `client_event_id` is answered as the original.
      */
@@ -1878,7 +1927,7 @@ export interface paths {
      *     - The page’s own script sends it after the person taps Keep.
      *     - Each round is covered only by its own Keep permission; nothing else covers it.
      *     - Sess reads the Session at one moment and, when a covered receipt has no holder yet, records a challenge for exactly those receipts, for 5 minutes.
-     *     - The Sess link is the person’s key to the page; never log it.
+     *     - The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: The request must be same-origin: `Sec-Fetch-Site: same-origin` or an `Origin` equal to the page’s; with only `Origin: null` or `Sec-Fetch-Site: none`, the JSON content type alone, since a cross-origin JSON request needs a CORS preflight, which is never granted. JSON, at most 65536 bytes and 128 grants. Each grant is receipt-scoped: the Session, a list of receipts or another round’s grant never authorize a round. The snapshot is the Session’s Event sequence cutoff. Every /s/ response is no-store, no-referrer and noindex, with no CORS.
      */
@@ -1906,7 +1955,7 @@ export interface paths {
      *     - Each round’s witness status at the snapshot, with the evidence attached by then, and its holder status.
      *     - With the person’s new holder keys, Sess first records them as holders of those receipts; if that is not possible, the file is still exported, marked unenrolled.
      *     - The file never holds a private key, a permission secret or the Sess link.
-     *     - The checks are those of the first step, and the Sess link is the person’s key to the page; never log it.
+     *     - The checks are those of the first step. The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: The format is one bounded, versioned file with an inventory, sent as an attachment. With `enrollment`, one fresh holder key per receipt of the challenge’s exact batch is enrolled, or only its final receipt, the disclosed fallback. Every proof is checked, then every enrollment and the use of the challenge commit together. The same request again is replayed safely and a different one refused; a receipt keeps its first holder, and a key holds one receipt. Without `enrollment` (when key generation or storage failed, or there is nothing to enrol) every round is marked unenrolled: exporting never depends on enrolling.
      *
@@ -1938,7 +1987,7 @@ export interface paths {
      *     - Each round is covered only by its own Keep permission, the one that also covers its receipt download; nothing else covers it.
      *     - Each covered round whose content Sess still holds comes back as its title, the person’s answers and the button pressed, read as the receipt screens read them; nothing the agent wrote. A restricted, deleted or purged round is left out.
      *     - It writes nothing.
-     *     - The Sess link is the person’s key to the page; never log it.
+     *     - The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: The checks are those of the Keep requests: same-origin, JSON, at most 65536 bytes and 128 grants, the per-link limit. Every /s/ response is no-store, no-referrer and noindex, with no CORS.
      */
@@ -1965,7 +2014,7 @@ export interface paths {
      *     - The page’s own script sends it: at the tap on Save to Sess, or once the Save sheet is signed in.
      *     - It records a claim for the rounds the person’s Keep permissions cover now, exactly as Keep reads them; restricted or deleted rounds are never included.
      *     - The claim lasts 5 minutes, and nothing is saved until the signed-in Save sheet finishes it.
-     *     - The Sess link is the person’s key to the page; never log it.
+     *     - The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: On a form-2 page the claim is made at the tap, with no destination binding; otherwise once the sheet on the personal origin is signed in and has sent its destination binding. A claim without one is bound by the signed-in sheet through POST /personal/save/destination before it can be redeemed. The request must be same-origin as for Keep, JSON, at most 65536 bytes, and is rate limited per link. The claim holds the rounds and their cutoff, chosen by the server (no client-chosen IDs), a fresh 256-bit transfer secret stored as its hash, the purpose, the personal origin, the source verifier’s challenge and the destination binding when one is given. Every /s/ response has the same headers.
      */
@@ -1991,7 +2040,7 @@ export interface paths {
      *     - Nothing is written or used up.
      *     - The waiting page asks a few seconds apart at first, then less often, about once a minute after ten minutes, never while its tab is hidden, and reloads the link once the revision or the state changes.
      *     - A page with a form asks about every 25 seconds while it is visible, only to keep its connection alive, and ignores the answer.
-     *     - The Sess link is the person’s key to the page; never log it.
+     *     - The Sess link is the person’s key to the page: anyone who holds it can answer. A raw link in diagnostic logs gives the same key to whoever can read those logs.
      *
      *     Advanced: Every /s/ response is sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow`, with no CORS.
      */
@@ -2225,9 +2274,9 @@ export interface paths {
      * Exports one accepted answer as a bundle anyone can verify.
      * @description Exports one accepted answer as a bundle anyone can verify.
      *
-     *     - The bundle holds the receipt exactly as issued, everything that was asked on that revision, the answer Sess accepted, and the current public receipt keys.
+     *     - The bundle holds the receipt exactly as issued, everything that was asked on that revision, the answer Sess accepted, and the public key the receipt names, if it is in the published key set.
      *     - It never holds a private key, an owner credential or the Sess link.
-     *     - Anyone with the bundle can verify it, with the verify API or offline with trusted keys, so share it only with whom you mean to show the decision.
+     *     - Anyone with the bundle can read the decision and verify it, with the verify API or offline with trusted keys.
      *     - Reading changes nothing, apart from recording when the API key was last used.
      *
      *     Advanced: The bundle is version 2 for a receipt v2 and version 1 for a receipt v1, and holds the complete page of the revision. Online verification is POST /v1/receipts/verify. A restricted receipt discloses nothing until it is unrestricted; a deleted one leaves only its tombstone. Responses are sent with `Cache-Control: no-store, no-transform` and `Referrer-Policy: no-referrer`.
@@ -2367,8 +2416,8 @@ export interface paths {
     get: operations['listInboxes'];
     put?: never;
     /**
-     * Creates an inbox: a permanent address that asks one question and collects what people send.
-     * @description Creates an inbox: a permanent address that asks one question and collects what people send. The question cannot be changed later. Returns the inbox with its address. It starts paused unless `shared` is true.
+     * Creates an inbox: a permanent address that asks one question and collects answers.
+     * @description Creates an inbox: a permanent address that asks one question and collects answers. The question cannot be changed later. Returns the inbox with its address. It starts paused unless `shared` is true.
      */
     post: operations['createInbox'];
     delete?: never;
@@ -2429,8 +2478,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Reads what people sent to an inbox, a page at a time.
-     * @description Reads what people sent to an inbox, a page at a time. Reading consumes nothing: you get the answers not yet acknowledged, and `view=all` returns the acknowledged ones too. When an answer posted to the inbox’s address started its exchange, `completed_at`, the answer’s `accepted_at`, its Events’ `created_at` and its closing receipt’s `effective_end_at` all equal `started_at`.
+     * Reads the answers sent to an inbox, a page at a time.
+     * @description Reads the answers sent to an inbox, a page at a time. Reading consumes nothing: you get the answers not yet acknowledged, and `view=all` returns the acknowledged ones too. When an answer posted to the inbox’s address started its exchange, `completed_at`, the answer’s `accepted_at`, its Events’ `created_at` and its closing receipt’s `effective_end_at` all equal `started_at`.
      */
     get: operations['readInboxAnswers'];
     put?: never;
@@ -2811,8 +2860,10 @@ export interface paths {
      *
      *     - A restricted receipt shows why and since when; a deleted one shows why and when.
      *     - A restricted or deleted receipt is left out of the list, the export, its bundle and every other receipt fetch; a restricted one can still be verified, so its preservation can be checked.
+     *     - While a receipt is restricted, its Session’s answers and later receipts are withheld too, and they stay withheld if it is then deleted. In a workspace where a restricted receipt was deleted, some later receipts of older Sessions, and some older run results, can be withheld too.
      *     - Sess decides restriction, holds and deletion through a recorded procedure; holds are not shown here.
      *     - Deleting never recalls copies already exported or kept by people, and the public witness commitment remains.
+     *     - For a trial its account claimed, a developer API key gets the status alone, without the reason or the time, until that trial’s result is no longer available. That receipt is read by its ID only, and is never in the list or the export.
      *
      *     Advanced: The workspace comes from the credential only. The reason is a code. The operator applies the procedure. The witness commitment is an aggregate batch root. Another workspace’s record, or an unknown event ID, gets the not-found answer. Responses are sent with `Cache-Control: no-store, no-transform`.
      */
@@ -2837,12 +2888,12 @@ export interface paths {
      * @description Downloads the receipt PDF of the Session one of your receipts belongs to.
      *
      *     - It is the same document the person keeps from the Sess link, with every answered round of that Session and its signed record attached.
-     *     - Fetch it once and store it with your own records.
      *     - After the Session’s retention ended, its receipts still make the PDF, and each round reads "Answers deleted".
      *     - Other rounds that are restricted or deleted are left out.
      *     - A receipt with no PDF is answered 409 `RECEIPT_PDF_UNAVAILABLE`, with `reason` `writing_system` or `too_long`.
+     *     - A developer API key also gets the PDF of a trial its account claimed, until that trial’s result is no longer available.
      *
-     *     Advanced: The workspace comes from the credential only. A request for the PDF is answered with the PDF or with no PDF, never with another file. The PDF prints Latin, Cyrillic and Greek letters: when more than half of the answers’ letters, or more than half of the agent’s, are in another writing system, there is no PDF. Another workspace’s record, or an unknown event ID, gets the not-found answer. A workspace can download 30 per minute, shared with the console’s download. Responses are sent with `Cache-Control: no-store, no-transform`.
+     *     Advanced: The workspace comes from the credential only. A request for the PDF is answered with the PDF or with no PDF, never with another file. The PDF prints Latin, Cyrillic and Greek letters: when more than half of the answers’ letters, or more than half of the agent’s, are in another writing system, there is no PDF. The `Sess-Pdf-Text` response header is `complete` when the PDF prints every answered round with all of its text, `substituted` when every round is there but marks stand for characters it could not print, and `partial` when a round or its answers are left out. When both hold, it is `partial`; an incomplete PDF is never `complete`. A refusal has no such header. An answer’s bundle is its complete, verifiable record with the exact text, available to the same credential while that answer can be read. Another workspace’s record, or an unknown event ID, gets the not-found answer. A workspace can download 30 per minute, shared with the console’s download. A trial your account claimed has its own 30 per minute, shared with its trial key. Responses are sent with `Cache-Control: no-store, no-transform`.
      */
     get: operations['getEvidenceRecordPdf'];
     put?: never;
@@ -3218,7 +3269,7 @@ export interface components {
       id: string;
       /** @description The Session’s current revision. */
       revision: number;
-      /** @description The Sess link to give the person. Anyone who has it can answer, so share it only with them. It is returned once: Sess cannot show it again. */
+      /** @description The Sess link the person answers on. Anyone who has it can answer. It is returned once: Sess cannot show it again. */
       human_url: string;
       /**
        * Format: date-time
@@ -3408,7 +3459,7 @@ export interface components {
                 label: string;
                 /** @description Optional help, shown under its own field: one hint, only when needed; at most 120. */
                 description?: string;
-                /** @description Whether the person must answer this field; `false` when left out. */
+                /** @description Whether this field must be answered; `false` when left out. */
                 required?: boolean;
                 /** @description A string field rendered as a multi-line text area. */
                 multiline?: boolean;
@@ -3687,7 +3738,7 @@ export interface components {
                 label: string;
                 /** @description Optional help, shown under its own field: one hint, only when needed; at most 120. */
                 description?: string;
-                /** @description Whether the person must answer this field; `false` when left out. */
+                /** @description Whether this field must be answered; `false` when left out. */
                 required?: boolean;
                 /** @description A string field rendered as a multi-line text area. */
                 multiline?: boolean;
@@ -4128,9 +4179,9 @@ export interface components {
           [key: string]: unknown;
         };
       };
-      /** @description The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these. */
+      /** @description The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these. */
       keys: {
-        /** @description The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these. */
+        /** @description The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these. */
         keys: {
           /**
            * @description The key’s type: always `OKP`.
@@ -5165,9 +5216,9 @@ export interface components {
                     [key: string]: unknown;
                   };
                 };
-                /** @description The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these. */
+                /** @description The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these. */
                 keys: {
-                  /** @description The issuer's public verification keys when the bundle was exported. Disclosed for convenience only: verifiers use keys they trust, never these. */
+                  /** @description The public key the receipt names, if it was in the issuer's published key set when the bundle was exported. A bundle exported earlier can carry the issuer's other public keys too. Disclosed for convenience only: verifiers use keys they trust, never these. */
                   keys: {
                     /**
                      * @description The key’s type: always `OKP`.
@@ -5281,7 +5332,7 @@ export interface components {
                * @constant
                */
               status: 'unenrolled';
-              /** @description Why no key is enrolled for this answer. `not_preserved`: Sess did not preserve the receipt, so there is no receipt record for a key to sign. `final_only`: the browser's key signed only the last receipt it kept, not this one. `not_enrolled`: no key was enrolled: the browser could not make or store one, or enrollment did not finish. `holder_withheld`: a key was enrolled, but what it signed names another answer that is now restricted or deleted, so its key, batch and proof are left out. `holder_core_bound`, from version 3: the key was enrolled under the earlier proofs, whose signed batch lists digests of the workspace's receipt records. Serving it would put those digests in the person's file, so its key, batch and proof are left out. */
+              /** @description Why no key is enrolled for this answer. `not_preserved`: Sess did not preserve the receipt, so there is no receipt record for a key to sign. `final_only`: the browser's key signed only the last receipt it kept, not this one. `not_enrolled`: no key was enrolled: the browser could not make or store one, or enrollment did not finish. `holder_withheld`: a key was enrolled, but what it signed names another answer that Sess now withholds, so its key, batch and proof are left out. `holder_core_bound`, from version 3: the key was enrolled under the earlier proofs, whose signed batch lists digests of the workspace's receipt records. Serving it would put those digests in the person's file, so its key, batch and proof are left out. */
               reason:
                 'not_preserved' | 'final_only' | 'not_enrolled' | 'holder_withheld' | 'holder_core_bound';
             };
@@ -5810,7 +5861,7 @@ export interface components {
           label: string;
           /** @description Optional help, shown under its own field: one hint, only when needed; at most 120. Longer fails with 400 INVALID_SCHEMA naming it; never truncated. */
           description?: string;
-          /** @description Whether the person must answer this field; `false` when left out. */
+          /** @description Whether this field must be answered; `false` when left out. */
           required?: boolean;
           /** @description A string field rendered as a multi-line text area. */
           multiline?: boolean;
@@ -6063,7 +6114,7 @@ export interface components {
       id: string;
       /** @description The Session’s current revision. */
       revision: number;
-      /** @description The Sess link to give the person. Anyone who has it can answer, so share it only with them. It is returned once: Sess cannot show it again. */
+      /** @description The Sess link the person answers on. Anyone who has it can answer. It is returned once: Sess cannot show it again. */
       human_url: string;
       /** @description The workspace this belongs to: on a trial’s create, the trial’s own workspace. */
       workspace_id: string;
@@ -6197,7 +6248,7 @@ export interface components {
                 label: string;
                 /** @description Optional help, shown under its own field: one hint, only when needed; at most 120. */
                 description?: string;
-                /** @description Whether the person must answer this field; `false` when left out. */
+                /** @description Whether this field must be answered; `false` when left out. */
                 required?: boolean;
                 /** @description A string field rendered as a multi-line text area. */
                 multiline?: boolean;
@@ -7678,7 +7729,7 @@ export interface components {
     EvidenceRecordStatus: {
       /** @description The Event’s ID; an accepted answer keeps the same ID in its receipt, its webhook and its evidence record. */
       event_id: string;
-      /** @description available: listed and exported as usual. restricted: kept and still verifiable for preservation integrity, but excluded from every list, export and receipt-scoped fetch until it is unrestricted. deleted: the receipt, its signed archival core and its preservation evidence are removed; only a minimal tombstone remains. */
+      /** @description available: not itself restricted or deleted. restricted: kept and still verifiable for preservation integrity, but excluded from every list, export and receipt-scoped fetch until it is unrestricted; its Session's answers and later receipts are withheld with it, and stay withheld if it is then deleted. deleted: the receipt, its signed archival core and its preservation evidence are removed; only a minimal tombstone remains. */
       status: 'available' | 'restricted' | 'deleted';
       /** @description Which records: `archival` (the default), kept with a receipt record, in record-number order; or `exception`, kept unverified, by acceptance time. A receipt kept unverified never matches an agent filter or a record-number range. */
       custody: 'archival' | 'exception';
@@ -7776,7 +7827,7 @@ export interface components {
       id: string;
       /** @description Round one. */
       revision: number;
-      /** @description The link to share with everyone who should answer. Each person gets their own page. */
+      /** @description The one link for everyone who answers. Each respondent gets their own exchange. */
       human_url: string;
       /**
        * Format: date-time
@@ -7807,7 +7858,7 @@ export interface components {
       action_expires_at: string;
       /** @description Advanced. True (the default): a respondent’s Session completes when its answer is accepted. False: your agent continues each respondent by PATCH /v1/sessions/{id} and completes it. */
       auto_complete: boolean;
-      /** @description How many people started, answered and completed, and how many starts were refused, by reason. */
+      /** @description How many respondents started, answered and completed, and how many starts were refused, by reason. */
       counts: {
         /** @description Starts admitted: each made one respondent Session. */
         started: number;
@@ -7955,7 +8006,7 @@ export interface components {
       action_expires_at: string;
       /** @description Advanced. True (the default): a respondent’s Session completes when its answer is accepted. False: your agent continues each respondent by PATCH /v1/sessions/{id} and completes it. */
       auto_complete: boolean;
-      /** @description How many people started, answered and completed, and how many starts were refused, by reason. */
+      /** @description How many respondents started, answered and completed, and how many starts were refused, by reason. */
       counts: {
         /** @description Starts admitted: each made one respondent Session. */
         started: number;
@@ -7987,7 +8038,7 @@ export interface components {
       id: string;
       /** @description Round one. */
       revision: number;
-      /** @description The link to share with everyone who should answer. Each person gets their own page. */
+      /** @description The one link for everyone who answers. Each respondent gets their own exchange. */
       human_url: string;
       /**
        * Format: date-time
@@ -10614,7 +10665,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The Ask. */
+      /** @description The Ask. A respondent whose receipt is restricted is left out of `sessions` until the restriction ends or, whether or not the receipt is then deleted, until that Session’s content is removed, when they read as `purged` with no answer. Until then the counts still include them: they count who took part, so they can be higher than the answers shown. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -10663,6 +10714,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -10931,7 +10991,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The Ask. */
+      /** @description The Ask. A respondent whose receipt is restricted is left out of `sessions` until the restriction ends or, whether or not the receipt is then deleted, until that Session’s content is removed, when they read as `purged` with no answer. Until then the counts still include them: they count who took part, so they can be higher than the answers shown. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -10962,6 +11022,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -12232,6 +12301,8 @@ export interface operations {
       /** @description The receipt PDF as a download. */
       200: {
         headers: {
+          /** @description complete: the PDF prints every answered round with all of its text. substituted: every round is there, and a mark stands for each character it could not print. partial: a round is left out, or a round’s answers are deleted, whether or not marks also stand for characters. */
+          'Sess-Pdf-Text'?: 'complete' | 'substituted' | 'partial';
           [name: string]: unknown;
         };
         content: {
@@ -12254,7 +12325,7 @@ export interface operations {
           'text/html': unknown;
         };
       };
-      /** @description The record is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`). */
+      /** @description The receipt, or an earlier one of its Session, is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -12263,7 +12334,7 @@ export interface operations {
           'text/html': unknown;
         };
       };
-      /** @description The record was deleted (`EVIDENCE_DELETED`). */
+      /** @description The receipt was deleted, or an earlier one of its Session was deleted while it was restricted (`EVIDENCE_DELETED`). The same for a later receipt of an older Session when Sess can no longer tell whether its Session held the deleted one. */
       410: {
         headers: {
           [name: string]: unknown;
@@ -12407,6 +12478,24 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
       429: {
         headers: {
@@ -12427,7 +12516,173 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The trial is not set up on this deployment (`TRIAL_UNAVAILABLE`). */
+      /** @description The trial is not set up on this deployment (`TRIAL_UNAVAILABLE`). Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  exportTrialDecisionBundle: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Session’s ID. */
+        id: string;
+        /** @description The ID of the answer’s Event. */
+        event_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The bundle. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DecisionBundle'];
+        };
+      };
+      /** @description The key does not open this Session, or it has no such accepted answer; this is never a 401 or 400 (`NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The receipt is restricted, so nothing is disclosed until it is unrestricted (`EVIDENCE_RESTRICTED`). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The receipt was deleted, and only its tombstone remains (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Something went wrong on our side (`INTERNAL`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The trial or its receipts are not set up here, or the service is still starting (`TRIAL_UNAVAILABLE` or `SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  getTrialReceiptPdf: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Session’s ID. */
+        id: string;
+        /** @description The ID of the answer’s Event. */
+        event_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The receipt PDF as a download. */
+      200: {
+        headers: {
+          /** @description complete: the PDF prints every answered round with all of its text. substituted: every round is there, and a mark stands for each character it could not print. partial: a round is left out, or a round’s answers are deleted, whether or not marks also stand for characters. */
+          'Sess-Pdf-Text'?: 'complete' | 'substituted' | 'partial';
+          /** @description attachment; filename="Sess receipt – <title> – <d Mon yyyy>.pdf" (with filename* in UTF-8) */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/pdf': string;
+        };
+      };
+      /** @description The key does not open this Session, or it has no such accepted answer; this is never a 401 or 400 (`NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The receipt is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`, reason `writing_system` or `too_long`). `RECEIPT_PDF_UNAVAILABLE` has no `reason` when the PDF could not be made for another cause. An answer’s complete record is its bundle, GET /v1/trial/sessions/{id}/events/{event_id}/bundle, while that answer can be read. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The receipt was deleted (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description More than 30 downloads in a minute (`RATE_LIMITED`, reason `receipt_pdfs`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many downloads: the seconds until this minute’s end. For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Something went wrong on our side (`INTERNAL`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The trial or its receipts are not set up here, or the service is still starting (`TRIAL_UNAVAILABLE` or `SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
           [name: string]: unknown;
@@ -12585,6 +12840,24 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
       429: {
         headers: {
@@ -12598,6 +12871,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -12675,8 +12957,17 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The Session is completed, is a display Session, or the idempotency key was used for a different request (`SESSION_COMPLETED`, `ACTION_NOT_ALLOWED` or `IDEMPOTENCY_CONFLICT`). The Session has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when its link was revoked); a retry of a publish accepted before the end still gets its first answer. The Session already has 64 accepted rounds, the most one Session can hold (`SESSION_ROUND_LIMIT`, with `limit`); start a new Session. A Session started from an agent's address holds at most 2 accepted rounds; any other Session holds 64. */
+      /** @description The Session is completed, is a display Session, or the idempotency key was used for a different request (`SESSION_COMPLETED`, `ACTION_NOT_ALLOWED` or `IDEMPOTENCY_CONFLICT`). The Session has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when its link was revoked); a retry of a publish accepted before the end still gets its first answer. The Session already has 64 accepted rounds, the most one Session can hold (`SESSION_ROUND_LIMIT`, with `limit`); start a new Session. A Session started from an agent's address holds at most 2 accepted rounds; any other Session holds 64. A receipt in this Session is restricted, so nothing was changed (`EVIDENCE_RESTRICTED`). Send it again when the restriction ends. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing was changed (`EVIDENCE_DELETED`). */
+      410: {
         headers: {
           [name: string]: unknown;
         };
@@ -12724,6 +13015,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -12801,8 +13101,17 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The Session is already completed (`SESSION_COMPLETED`); has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when the close of its Ask ended it); or is a display Session (`ACTION_NOT_ALLOWED`); or is a Session of an Ask and a result was sent (`ACTION_NOT_ALLOWED`, reason `ask_takes_no_result`), and nothing is completed. The idempotency key was used for a different request (`IDEMPOTENCY_CONFLICT`). */
+      /** @description The Session is already completed (`SESSION_COMPLETED`); has already ended (`SESSION_ENDED`, with its terminal cause in `reason`: `final_expiry` when its link expired for good, `revoked` when the close of its Ask ended it); or is a display Session (`ACTION_NOT_ALLOWED`); or is a Session of an Ask and a result was sent (`ACTION_NOT_ALLOWED`, reason `ask_takes_no_result`), and nothing is completed. The idempotency key was used for a different request (`IDEMPOTENCY_CONFLICT`). A receipt in this Session is restricted, so nothing was changed (`EVIDENCE_RESTRICTED`). Send it again when the restriction ends. */
       409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing was changed (`EVIDENCE_DELETED`). */
+      410: {
         headers: {
           [name: string]: unknown;
         };
@@ -12841,6 +13150,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -12889,6 +13207,24 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
       429: {
         headers: {
@@ -12902,6 +13238,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -12963,6 +13308,24 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
       /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
       429: {
         headers: {
@@ -12976,6 +13339,15 @@ export interface operations {
       };
       /** @description Something went wrong on our side (`INTERNAL`). */
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -13030,6 +13402,16 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description The question cannot be shown right now (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/html': unknown;
+          'application/json': components['schemas']['Error'];
+        };
       };
     };
   };
@@ -13166,7 +13548,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Receipts are not set up on this deployment, so nothing is accepted (`SERVICE_UNAVAILABLE`). */
+      /** @description Receipts are not set up on this deployment, so nothing is accepted (`SERVICE_UNAVAILABLE`). Also when a refused answer’s question cannot be shown again right now. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -14287,7 +14669,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The receipt is restricted, so nothing is disclosed until it is unrestricted (`EVIDENCE_RESTRICTED`). */
+      /** @description The receipt is restricted, so nothing is disclosed until it is unrestricted (`EVIDENCE_RESTRICTED`). The same while an earlier receipt of its Session is restricted, since a later question can repeat that answer. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -14296,7 +14678,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The receipt was deleted, and only its tombstone remains (`EVIDENCE_DELETED`). */
+      /** @description The receipt was deleted (`EVIDENCE_DELETED`). The same when an earlier receipt of its Session was deleted while it was restricted. */
       410: {
         headers: {
           [name: string]: unknown;
@@ -15030,6 +15412,15 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
+      /** @description Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`). An answer whose receipt is restricted is left out of the page until the restriction ends or, if it is then deleted, for good. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
     };
   };
   acknowledgeInboxAnswers: {
@@ -15585,7 +15976,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The agent is turned off or not verified (`ACTION_NOT_ALLOWED`, reason `disabled` or `unverified`). */
+      /** @description The agent is turned off or not verified (`ACTION_NOT_ALLOWED`, reason `disabled` or `unverified`). A connection holds one start grant per agent. Asking for a new one replaces the earlier grant, unless a run started with that grant has not ended: then the answer is `409 ACTION_NOT_ALLOWED`, reason `start_unresolved`, and you finish with the earlier grant (repeat the same start, read the run or cancel it). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -15674,7 +16065,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The same run, started by the same request before. */
+      /** @description The same run, started by the same request before. While a receipt in its Session is restricted, or once one was deleted while restricted, `result` is null on a completed run. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -15737,7 +16128,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts (for `client_daily`, the client’s starts at inboxes too), also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`). */
+      /** @description A limit is reached: this grant’s run, the client’s day, the agent’s day or concurrency, the workspace’s or the service’s concurrency, or the workspace’s plan (`RATE_LIMITED`, reason `grant_active`, `client_daily`, `target_daily`, `target_concurrency`, `workspace_concurrency`, `global_concurrency` or `workspace_paused`). With `client_daily` or `target_daily`, `Retry-After` says when a place frees, counting every start that limit counts (for `client_daily`, the client’s starts at inboxes too), also after the owner lowered the agent’s `budget.max_starts_per_day` below the starts already counted. A start with a grant a connection issued counts toward its workspace's 100 in any 24 hours instead of a network address's (`RATE_LIMITED`, reason `client_daily`, with `Retry-After`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`). */
       429: {
         headers: {
           /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
@@ -15748,7 +16139,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Starts are switched off or not set up here (`SERVICE_UNAVAILABLE`, reason `admission_disabled` or `not_configured`). */
+      /** @description Starts are switched off or not set up here (`SERVICE_UNAVAILABLE`, reason `admission_disabled` or `not_configured`). For the same request sent again: Sess cannot check right now which receipts are restricted, so the run is not returned (`SERVICE_UNAVAILABLE`, no reason). */
       503: {
         headers: {
           [name: string]: unknown;
@@ -15771,7 +16162,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The run. */
+      /** @description The run. While a receipt in its Session is restricted, or once one was deleted while restricted, `result` is null on a completed run. */
       200: {
         headers: {
           [name: string]: unknown;
@@ -15794,6 +16185,15 @@ export interface operations {
         headers: {
           /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
           'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
           [name: string]: unknown;
         };
         content: {
@@ -16012,7 +16412,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description The export file, as a download. */
+      /** @description The export file, as a download. A restricted receipt, and any later one of its Session, is left out until the restriction ends or, if the restricted one is then deleted, for good. In a workspace where a restricted receipt was deleted, some later receipts of older Sessions can be left out too. That a receipt is left out does not mean its answer was never accepted. */
       200: {
         headers: {
           /** @description attachment; filename="sess-evidence-<workspace>-<custody>-<range>.json" */
@@ -16148,6 +16548,8 @@ export interface operations {
       /** @description The receipt PDF as a download. */
       200: {
         headers: {
+          /** @description complete: the PDF prints every answered round with all of its text. substituted: every round is there, and a mark stands for each character it could not print. partial: a round is left out, or a round’s answers are deleted, whether or not marks also stand for characters. */
+          'Sess-Pdf-Text'?: 'complete' | 'substituted' | 'partial';
           /** @description attachment; filename="Sess receipt – <title> – <d Mon yyyy>.pdf" (with filename* in UTF-8) */
           'Content-Disposition'?: string;
           [name: string]: unknown;
@@ -16183,7 +16585,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The receipt is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`, reason `writing_system` or `too_long`). */
+      /** @description The receipt, or an earlier one of its Session, is restricted (`EVIDENCE_RESTRICTED`), or it has no PDF (`RECEIPT_PDF_UNAVAILABLE`, reason `writing_system` or `too_long`). `RECEIPT_PDF_UNAVAILABLE` has no `reason` when the PDF could not be made for another cause. An answer’s complete record is its bundle, GET /v1/sessions/{id}/events/{event_id}/bundle, while that answer can be read. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16192,7 +16594,7 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description The receipt was deleted (`EVIDENCE_DELETED`). */
+      /** @description The receipt was deleted, or an earlier one of its Session was deleted while it was restricted (`EVIDENCE_DELETED`). The same for a later receipt of an older Session when Sess can no longer tell whether its Session held the deleted one. */
       410: {
         headers: {
           [name: string]: unknown;
@@ -16201,10 +16603,10 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description Too many downloads; try again after `Retry-After` (`RATE_LIMITED`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `address_requests` or `server_busy`). */
+      /** @description More than 30 downloads in a minute (`RATE_LIMITED`, reason `receipt_pdfs`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `address_requests` or `server_busy`). */
       429: {
         headers: {
-          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          /** @description For too many downloads: the seconds until this minute’s end. For too many requests or a busy server: the seconds to wait, at least 1. */
           'Retry-After'?: number;
           [name: string]: unknown;
         };

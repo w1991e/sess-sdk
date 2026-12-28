@@ -22,13 +22,8 @@ be published.
 The SDK version is independent of HTTP API
 `info.version` 0.1.0 and the runtime's Git commit.
 
-The reviewed snapshot includes authenticated workspace context on owner create/retrieve from runtime
-commit `6007a406ff0a64fe0fdfe484a0a568e49e97f0b0`. Its SHA-256 is
-`68acc8dfe74c2f33b266e06536405d3c8c7cca49787d62e0e3d1c6cf5a191ce5`; exact provenance and generator
-version are in [contract-lock.json](../contract/contract-lock.json). That companion change is under
-review, not asserted deployed. Existing baseline `31ce5d557e6c6dd14972c8e8923f68ea294ce9b3` works with
-an explicit trusted expected workspace. The original snapshot SHA-256 was
-`8d4c04593b1137cc9730e3836b77173c463e03c7fe1b6cc53a0d51de5890cc65`.
+The reviewed contract snapshot is [openapi.json](../contract/openapi.json). Its source commit,
+SHA-256 and generator version are in [contract-lock.json](../contract/contract-lock.json).
 
 | Consumer                    | Support / verification boundary                               |
 | --------------------------- | ------------------------------------------------------------- |

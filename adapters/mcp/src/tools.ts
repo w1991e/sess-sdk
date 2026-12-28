@@ -104,12 +104,14 @@ const RATING_LINE = [
 /**
  * Versioned tool contract. Changing any input or output schema requires a new version. Titles and
  * annotations are host hints, not part of the versioned schemas; listing.json artifacts copy them.
+ * Releases declared /2 to /10 and /14. /11, /12 and /13 were steps between 0.12.1 (/10) and 0.13.0
+ * (/14) that no release declared; 0.13.1 kept /14.
  * sess-mcp-tools/4: Sess's length limits for what a person reads (title 80, button 24, labels 60,
  * help 160, description 280, heading 60, record key 40 and value 200), with a purpose, style and
  * examples on every such field.
  * sess-mcp-tools/5: the rating field (Sess P2-24(h)): sess_ask's `type: 'rating'` with `max` (2–10,
  * default 5), `low` and `high`; sess_request's field `rating: { low?, high? }`. In the same
- * unreleased version, the Ask (Sess P2-24(d)): sess_ask's Advanced `respondents`, a result's
+ * version, the Ask (Sess P2-24(d)): sess_ask's Advanced `respondents`, a result's
  * `interaction.ask` and the state `closed`.
  * sess-mcp-tools/6: Sess's tighter length limits (title 60, description 200, heading 40, labels
  * 40, help 120, options 30, button 16, record key 24); every other limit is unchanged.
@@ -132,7 +134,7 @@ const RATING_LINE = [
  * and START_NOT_MADE. sess_answer takes the optional `submission_id` (an inbox address only): one
  * named submission per ID, bound through its read, answer, continuation and file; absent, every
  * call is as in sess-mcp-tools/9. The six other earlier tools change only by the version their
- * meta names. In the same unreleased version, a tenth tool: sess_verify (VERIFY_TOOL), a read-only
+ * meta names. In the same version, a tenth tool: sess_verify (VERIFY_TOOL), a read-only
  * check of a receipt the user supplies, listed wherever the SDK has checkReceiptFile (0.12.0); it needs
  * no scope beyond INTERACT_SCOPE and uses no workspace credential. And an eleventh: sess_receipts
  * (RECEIPTS_TOOL: list, status, bundle, pdf, export; read-only; listed only where reading receipts
@@ -149,7 +151,7 @@ const RATING_LINE = [
  * Also in it: sess_response's `recent` selector (with `cursor`) and its `recent` result, this
  * connection's exchanges and group Asks from its own handle store, metadata only, each with its
  * `cached_state`; sess_response stays read-only and idempotent.
- * sess-mcp-tools/11 (unreleased): the question returned with a recovered answer.
+ * sess-mcp-tools/11 (a step to /14, first shipped with it): the question returned with a recovered answer.
  * sess_response's result for a private exchange in state `answered` or `completed`, and
  * sess_complete's for a private completion, gain `interaction.question` (the answer's own revision:
  * its title, description, field labels with the chosen options' labels, and the buttons with the one
@@ -160,7 +162,7 @@ const RATING_LINE = [
  * `interaction.response_unavailable` (the same values but `too_large`). sess_response's and sess_complete's descriptions gain their
  * sentences. Every input schema, sess_response's `recent` and the other tools are unchanged except
  * for the version their meta names.
- * sess-mcp-tools/12 (unreleased): sess_agent only. Its input schema takes Sess's contract bounds
+ * sess-mcp-tools/12 (a step to /14, first shipped with it): sess_agent only. Its input schema takes Sess's contract bounds
  * for register, update and share (AGENT_CONTRACT: one to eight distinct origins, a grant lifetime
  * of 60 to 86,400 seconds, 1 to 100 runs at once and 1 to 100,000 a day, the capability's name and
  * version patterns, the share name's pattern and length, and a description and attribution counted
@@ -168,14 +170,14 @@ const RATING_LINE = [
  * ask_again, enabled and grant. Its one-agent result (status and every action that returns one
  * agent) gains `description`, `attribution`, `ask_again` and `default_expires_in`, as Sess names
  * them; list is unchanged. The other tools change only by the version their meta names.
- * sess-mcp-tools/13 (unreleased): reads and writes are separate tools. sess_read_link (a link
+ * sess-mcp-tools/13 (a step to /14, first shipped with it): reads and writes are separate tools. sess_read_link (a link
  * alone, and `submission_id`), sess_read_agent (list, status) and sess_read_run (list, run) are new,
  * read-only and listed with their writer's scope; sess_answer now takes link, revision, action and
  * data together, sess_agent register, verify, update, share and unshare, and sess_invoke
  * allow_start, revoke_start, start and cancel. A read sent to a writer, or a write to a reader, is
  * refused before anything is sent, naming the other tool. No alias: the old read shapes are gone.
  * The descriptions and lines that named a read change with it; results are unchanged.
- * sess-mcp-tools/14 (unreleased): sixteen tools. sess_export_receipts (EXPORT_RECEIPTS_TOOL) is
+ * sess-mcp-tools/14 (first shipped in 0.13.0): sixteen tools. sess_export_receipts (EXPORT_RECEIPTS_TOOL) is
  * sess_receipts' export on its own: a range is required, there is no operation, and it is listed
  * and allowed with RECEIPTS_SCOPE; sess_receipts keeps list, status, bundle and pdf. Each refuses
  * the other's call before anything is sent, naming the other tool. Results are unchanged. And
@@ -2050,7 +2052,7 @@ export const READ_RUN_TOOL = {
   _meta: meta,
 } as const;
 
-// ---- sess_verify (sess-mcp-tools/10, the same unreleased version) ------------------------------
+// ---- sess_verify (sess-mcp-tools/10) -----------------------------------------------------------
 
 const genuineSchema = { enum: ['yes', 'no', 'not_checked'] };
 const eligibleSchema = { enum: ['yes', 'expired', 'no', 'not_applicable', 'not_checked'] };

@@ -12,7 +12,8 @@ links, package secret boundaries, and the actual packed consumer. No production 
 Package smoke installs dependencies offline from the cache populated by `npm ci`.
 
 To update the public contract, first inspect the runtime change, replace the reviewed snapshot and
-provenance lock together, and run `npm run generate`. Do not download schemas on import or installation.
+provenance lock together, and run `npm run generate`. A maintainer does all three with
+`node scripts/copy-from-sess.mjs contract --sess <checkout> --commit <sha>`. Do not download schemas on import or installation.
 Use `npx --no-install prettier --write .` only after the locked dependency installation.
 
 `npm run check:package` records npm pack's actual tarball filename in
