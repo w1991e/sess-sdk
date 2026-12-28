@@ -38,9 +38,10 @@ export const OPENAI_DIR = 'listings/openai-plugin';
 const OPENAI_MANIFEST = `${OPENAI_DIR}/.codex-plugin/plugin.json`;
 const OPENAI_SERVERS = `${OPENAI_DIR}/.mcp.json`;
 /**
- * Claude's plugin icon: a byte-for-byte copy of the primary icon at the path Anthropic's plugin
- * directory looks for. The OpenAI and Cursor manifests keep naming the icons in assets/.
+ * The Claude plugin uses the 85% mark. Its source sits outside the bundle so the
+ * manifest's existing path and the shared assets for other listings stay stable.
  */
+const CLAUDE_ICON_SOURCE = 'listings/claude-plugin-85.png';
 const CLAUDE_ICON = `${PLUGIN_DIR}/.claude-plugin/icon.png`;
 const PRINT_WIDTH = 110;
 /** The store bundles whose manifests carry the connection marker, each with its own value. */
@@ -413,7 +414,7 @@ function claudePluginJson({ listing, manifest }) {
     repository: listing.repository.url,
     license: listing.license,
     keywords: listing.providers.claudePlugin.keywords,
-    icon: primaryIcon(listing) ? bundlePath({ path: CLAUDE_ICON }) : undefined,
+    icon: bundlePath({ path: CLAUDE_ICON }),
     privacyPolicyUrl: url(listing.urls.privacy),
     mcpServers: {
       [listing.name]: {
@@ -1077,7 +1078,7 @@ export function pngSize(bytes) {
 /**
  * The committed icon PNGs (`icons.files`): each exists, is a square PNG of its stated size (read
  * from the IHDR) and has its recorded SHA-256. Claude's copy (`.claude-plugin/icon.png`) has
- * exactly the primary icon's bytes: its recorded SHA-256.
+ * the same bytes as its dedicated source in providers.claudePlugin.icon.
  * @param {(path: string) => Uint8Array | undefined} read the bytes at a path relative to adapters/mcp
  */
 export function checkIconFiles(listing, read) {
@@ -1085,7 +1086,12 @@ export function checkIconFiles(listing, read) {
   const cline = listing.providers.cline.icon;
   if (cline && cline.size !== ICON.cline)
     errors.push(`providers.cline.icon must be ${ICON.cline}x${ICON.cline}, not ${cline.size}x${cline.size}`);
-  for (const file of [...iconFiles(listing), ...(cline ? [cline] : [])]) {
+  const claude = listing.providers.claudePlugin.icon;
+  if (claude?.path !== CLAUDE_ICON_SOURCE || claude.size !== 512)
+    errors.push(`providers.claudePlugin.icon must name the 512px ${CLAUDE_ICON_SOURCE}`);
+  const sources = [...iconFiles(listing), ...(cline ? [cline] : [])];
+  if (claude?.path === CLAUDE_ICON_SOURCE) sources.push(claude);
+  for (const file of sources) {
     const bytes = read(file.path);
     if (!bytes) {
       errors.push(`icon ${file.path} is missing`);
@@ -1099,12 +1105,11 @@ export function checkIconFiles(listing, read) {
       );
     if (sha256(bytes) !== file.sha256) errors.push(`icon ${file.path} does not match its recorded SHA-256`);
   }
-  const primary = primaryIcon(listing);
-  if (primary) {
+  if (claude?.path === CLAUDE_ICON_SOURCE) {
     const copy = read(CLAUDE_ICON);
     if (!copy) errors.push(`icon ${CLAUDE_ICON} is missing; run npm run listing`);
-    else if (sha256(copy) !== primary.sha256)
-      errors.push(`icon ${CLAUDE_ICON} differs from the primary icon ${primary.path}; run npm run listing`);
+    else if (sha256(copy) !== claude.sha256)
+      errors.push(`icon ${CLAUDE_ICON} differs from ${CLAUDE_ICON_SOURCE}; run npm run listing`);
   }
   return errors;
 }
@@ -1680,8 +1685,8 @@ export function validate(inputs, files, schemaTexts) {
     errors.push(
       `${PLUGIN_DIR}/README.md must carry listing.json's tryIt prompts, each naming Sess, after Connect and just before Tools`,
     );
-  if (!primaryIcon(listing) || claudeManifest.icon !== bundlePath({ path: CLAUDE_ICON }))
-    errors.push('Claude plugin.json icon must be ./.claude-plugin/icon.png, the copy of the primary icon');
+  if (claudeManifest.icon !== bundlePath({ path: CLAUDE_ICON }))
+    errors.push('Claude plugin.json icon must be ./.claude-plugin/icon.png');
   const openai = plugin.extensions['com.openai'];
   const ui = plugin.interface ?? {};
   const limit = (field, max) => {
@@ -2001,8 +2006,7 @@ async function main(mode) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), content);
     }
-    const primary = primaryIcon(inputs.listing);
-    if (primary) writeFileSync(join(root, CLAUDE_ICON), readFileSync(join(root, primary.path)));
+    writeFileSync(join(root, CLAUDE_ICON), readFileSync(join(root, CLAUDE_ICON_SOURCE)));
     for (const [from, to] of bundleCopies(inputs.listing)) {
       mkdirSync(dirname(join(root, to)), { recursive: true });
       writeFileSync(join(root, to), readFileSync(join(root, from)));
@@ -2024,7 +2028,7 @@ async function main(mode) {
   const icons = new Set(
     [...iconFiles(inputs.listing), inputs.listing.providers.cline.icon].filter(Boolean).map((f) => f.path),
   );
-  if (primaryIcon(inputs.listing)) icons.add(CLAUDE_ICON);
+  icons.add(CLAUDE_ICON);
   // The signed skills are committed, not generated; checkSkillFiles pins their bytes. Nothing else
   // ships in the bundle: the plugin's eval suite lives beside it (listings/plugin-evals), not in it.
   const skills = new Set(skillFiles(inputs.listing).map((s) => s.path));

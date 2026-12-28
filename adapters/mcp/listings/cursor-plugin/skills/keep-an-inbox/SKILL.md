@@ -52,7 +52,7 @@ Read:
 
 Each of these is `sess_inbox` with the `action` and the `name`.
 
-- `pause` stops new answers and keeps the ones it has. `share` opens the address again.
+- `pause`: Pausing stops new starts. Anyone who already started can still answer. Existing answers are kept. `share` opens the address again.
 - `retire` closes the inbox for good and frees a place on the user's plan. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead.
 
 To see the user's inboxes, call `sess_response` with `list_inboxes: true`. To read answers again after they were marked read, add `view: "all"` to the read. Marking read deletes nothing.
@@ -65,7 +65,7 @@ To see the user's inboxes, call `sess_response` with `list_inboxes: true`. To re
 - Anyone who has the address can answer. Never open or answer an address you created.
 - A receipt records what was shown and chosen, not who answered. If the user needs to tell answers apart, add a field for the person's name when you create the inbox.
 - Sess keeps answers for the user's plan's period from the day they were sent, then removes them. Reading or marking read does not keep them longer. An answer with status `purged` has been removed: its content is gone.
-- Each answer you collect counts toward the user's plan's exchanges. Pausing stops new answers.
+- Each answer you collect counts toward the user's plan's exchanges. Pausing stops new starts.
 - Sess cannot wake you: it does not tell you when answers come. A read works at any time while Sess keeps the answers, on a schedule too.
 - When a tool returns an error, its message says what happened and what can be repeated. If it says this connection is not allowed to use inboxes, the user connects Sess again and allows inboxes on the page that opens.
 - A value over its limit is refused, naming the field and the limit: shorten that wording and call again, unless it is something people must approve: put that unchanged in `details`, which holds up to 4,000 characters.

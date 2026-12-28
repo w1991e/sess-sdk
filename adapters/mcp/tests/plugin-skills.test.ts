@@ -105,7 +105,9 @@ const SIGNED = {
   // can be proposed (was 38b6d7719097a6e3…).
   // Changed expectation (signed wording, 27 December 2026): its last rule no longer shortens what people
   // must approve; that goes unchanged in `details` (was 72ca53214cd3eb6c…).
-  'keep-an-inbox': '224c43a5f2ecab7c3bd6d786f83bd52448e8edb25e6adf2eedd85f7c77c3ecb2',
+  // Changed expectation (signed wording, 28 December 2026): pausing stops new starts, not new answers:
+  // anyone who already started can still answer (was 224c43a5f2ecab7c…).
+  'keep-an-inbox': '32c091473e27378ba1b0e64b3c54a50b6a0574291f806043f6b23ee8d2229e98',
   // The receiving skill, for sess_answer (signed 2026-12-14), its file taken exactly.
   // Changed expectation: connector-only (it works through sess_answer and nothing else; no route
   // without the connector), signed 2026-12-16 (was 81c35f94…).
@@ -153,7 +155,7 @@ const SIGNED = {
  * The link handoff's two skills waited here until they were signed on 25 December 2026. Changed
  * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
  * 26 and 27 December 2026): none. All five revised 0.13.1 skills were signed at 20:51 UTC
- * on 27 December 2026.
+ * on 27 December 2026; keep-an-inbox's two passages on pausing were signed on 28 December 2026.
  */
 const PROPOSED: readonly string[] = [];
 
