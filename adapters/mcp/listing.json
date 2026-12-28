@@ -249,7 +249,7 @@
                 "production": "skills/ask-a-person-with-sess/SKILL.md"
               },
               "digests": {
-                "production": "sha256:4c997edbf670ea535d89b244cef7ef4b39723e1efc7109bffb4ab581c57d7733"
+                "production": "sha256:a81d0f9d68868572a46d49f2f22a517d96c55209aad788a509776e36a23d9934"
               }
             }
           },
@@ -259,8 +259,13 @@
             "sha256": "8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65",
             "published": {
               "name": "ask-a-group-with-sess",
-              "on": [],
-              "awaiting": ["production", "preview"]
+              "on": ["production", "preview"],
+              "copies": {
+                "production": "skills/ask-a-group-with-sess/SKILL.md"
+              },
+              "digests": {
+                "production": "sha256:c59f236ba275e9ed736b2900f162ed8583500466516b24ef9d205807c1760efa"
+              }
             }
           },
           {
@@ -269,8 +274,13 @@
             "sha256": "32c091473e27378ba1b0e64b3c54a50b6a0574291f806043f6b23ee8d2229e98",
             "published": {
               "name": "keep-an-inbox-with-sess",
-              "on": [],
-              "awaiting": ["production", "preview"]
+              "on": ["production", "preview"],
+              "copies": {
+                "production": "skills/keep-an-inbox-with-sess/SKILL.md"
+              },
+              "digests": {
+                "production": "sha256:22c9d0363e19fd4c346b5b81badce1ef29af1e638986b81bc312835dc51c69fd"
+              }
             }
           },
           {
@@ -284,7 +294,7 @@
                 "production": "skills/answer-a-link-with-sess/SKILL.md"
               },
               "digests": {
-                "production": "sha256:94e7b75447503794e4d2622bbd7799ff6b19a200db5196cc50f863f83fadf767"
+                "production": "sha256:c9ff591df9d002344d8dff30cccf0fe27ee7f4446d689c4fd9e34f0116cedbbf"
               }
             }
           },
@@ -294,8 +304,13 @@
             "sha256": "1bc16b7505ae25e90eef173b4d0a7704ee2d4b73e0699802197cd66cd73749fb",
             "published": {
               "name": "connect-and-run-an-agent-with-sess",
-              "on": [],
-              "awaiting": ["production", "preview"]
+              "on": ["production", "preview"],
+              "copies": {
+                "production": "skills/connect-and-run-an-agent-with-sess/SKILL.md"
+              },
+              "digests": {
+                "production": "sha256:f52d6edcc9b9ac779e94ff92bdbea152806281aacf91ffae869724c6fab2736e"
+              }
             }
           }
         ]
