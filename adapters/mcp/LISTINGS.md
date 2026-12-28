@@ -15,6 +15,7 @@ any word not yet signed is named in `copy.proposed.items`, each an owner blocker
 The 0.13.1 short label, shared one-liner and `sess_request` title were approved on 27 December 2026.
 All 24 remaining entries were approved as written at 20:51 UTC, including provider copy, keywords,
 prompts, all five pinned skills and the connector's instructions, tool descriptions and messages.
+The keep-an-inbox skill's two sentences on pausing were approved on 28 December 2026.
 Three additional receipt sentences were approved that day for connections without verification.
 The full catalog retains its signed receipt text. Three more lines were approved that day at about
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
@@ -242,7 +243,7 @@ https://modelcontextprotocol.io/registry/authentication.
 | `listings/cline-issue.md`                                      | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
 | `listings/mcpso-submission.md`                                 | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
 | `listings/awesome-<owner>-<repo>.md` (three)                   | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/plugin/assets/` (the icons)                          | Every store that takes an icon upload                                                 | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
+| `listings/plugin/assets/` (the icons)                          | Every store that takes an icon upload, except Claude's plugin directory               | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
 
 Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
 the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
@@ -296,8 +297,8 @@ Their HTTPS URLs, which the MCP Registry and Docker need, are
 `image/png` on 2026-11-04, with the SHA-256s above, so `icons.status` is `live`.
 
 The Claude plugin uses `listings/claude-plugin-85.png` for both the draft upload and the
-bundle. The Sess icon generator rendered the original mark with `iconPixels(CORE_MARK_D, 512,
-'tile', 0.85)`. The source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
+bundle. The Sess icon generator rendered it: the original mark at 85% of a 512 px tile. The
+source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
 `npm run listing` copies the PNG into `.claude-plugin/icon.png`. The portal accepts square PNG
 or JPEG files from 512 to 2048 px, up to 10 MB. The standalone connector retains the shared tile.
 
