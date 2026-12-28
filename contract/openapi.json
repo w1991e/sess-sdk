@@ -12755,10 +12755,10 @@
               "type": "string"
             },
             "uniqueItems": true,
-            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
+            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
             "x-sess-feature-else": {
               "feature": "inboxes",
-              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and may list others. Accept names you do not know."
+              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and may list others. Accept names you do not know."
             },
             "type": "array",
             "items": {
@@ -12818,10 +12818,10 @@
               "type": "string"
             },
             "uniqueItems": true,
-            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
+            "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know.",
             "x-sess-feature-else": {
               "feature": "inboxes",
-              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and may list others. Accept names you do not know."
+              "description": "The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and may list others. Accept names you do not know."
             },
             "type": "array",
             "items": {
@@ -19330,7 +19330,7 @@
         ],
         "summary": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).",
         "operationId": "protectedResourceMetadata",
-        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
+        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the tools every connection lists. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
         "responses": {
           "200": {
             "description": "The metadata.",
@@ -19390,7 +19390,7 @@
         ],
         "summary": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).",
         "operationId": "protectedResourceMetadataForPath",
-        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
+        "description": "Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).\n\nIt names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the tools every connection lists. The same metadata is served at the root and with the resource path appended.\n\nAdvanced: Hosted MCP only; served on the MCP host.",
         "responses": {
           "200": {
             "description": "The metadata.",
@@ -19510,7 +19510,7 @@
         ],
         "summary": "Shows the person the page where they allow an agent host to use Sess for their workspace.",
         "operationId": "authorizeAgentHost",
-        "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the five tools and the tools of each other permission the request asks for.\n- The hosted connector has sixteen tools, and a connection lists those its permissions allow; `sess_export_receipts` and `sess_receipts` share the permission for receipts, and `sess_verify_record` has no permission of its own.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.",
+        "description": "Shows the person the page where they allow an agent host to use Sess for their workspace.\n\n- Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.\n- An unknown client or a redirect address the client never registered gets an error page here, never a redirect.\n- Other problems send the person back to the agent host with the error.\n- A valid request shows \"Review access\": the host, the workspace, the tools every connection lists and the tools of each other permission the request asks for.\n- The hosted connector has sixteen tools, and a connection lists those its permissions allow; `sess_export_receipts` and `sess_receipts` share the permission for receipts, and `sess_verify_record` has no permission of its own.\n- Opening this page never decides, uses up or issues anything.\n\nAdvanced: The query takes `response_type=code`; `client_id`, a registered ID or the https address of a client ID metadata document; `redirect_uri`, required, exactly one of the client’s registered addresses; `code_challenge` and `code_challenge_method=S256`, both required; `state`, optional, at most 512 characters; `scope`, optional, permissions from `scopes_supported`, always including `sess:interact` (an unknown scope beside it is ignored; a `scope` that names permissions without `sess:interact`, is only spaces, is longer than 256 characters or holds a character outside printable ASCII, a double quote or a backslash is refused as `invalid_scope`); and `resource`, optional, the MCP resource, its scheme and host in any letter case. With no `scope`, or an empty one, the request asks for the default permissions: `sess:interact`, `sess:inboxes` and any others this deployment gives by default. Any other permission is given only when `scope` names it. A metadata document is fetched only from public addresses, on port 443, with no redirects, at most 16 KiB within 5 seconds, and is reused for 5 minutes. A redirect back to the host carries the error, the state and the issuer. Hosted MCP only.",
         "x-sess-feature-else": [
           {
             "feature": "inboxes",

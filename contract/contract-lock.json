@@ -1,8 +1,8 @@
 {
-  "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess master; the blob last changed at dc8fdcf4)",
-  "source_runtime_commit": "dc8fdcf42e202ba689b7f39ab35deebb32fc89dd",
-  "source_git_blob_sha1": "1615c70c1e5611be1908284ccb36f2200ab65169",
-  "snapshot_sha256": "7953b76a812fc52db540bcd92b62f10c8a6819d3719975ae4eb9e0a02b3ae5b7",
+  "source": "Sess runtime packages/spec/openapi.json at source_runtime_commit (w1991e/sess master; the blob last changed at cd6991ae)",
+  "source_runtime_commit": "cd6991ae2121c6fdb5868289a0cecca88adb2acb",
+  "source_git_blob_sha1": "36efa9bcb1993cb2b39d6c9a388ac382b5dadbc6",
+  "snapshot_sha256": "77a4253b2ccf0f2df081b281c84f1562fa8a9c59443877e004a941a5b2b51243",
   "generator": "openapi-typescript",
   "generator_version": "7.13.0",
   "recorded_at": "2026-12-28",

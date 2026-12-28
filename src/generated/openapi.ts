@@ -10,7 +10,7 @@ export interface paths {
      * Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      * @description Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      *
-     *     It names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.
+     *     It names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the tools every connection lists. The same metadata is served at the root and with the resource path appended.
      *
      *     Advanced: Hosted MCP only; served on the MCP host.
      */
@@ -34,7 +34,7 @@ export interface paths {
      * Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      * @description Describes the hosted MCP server to an agent host that connects to it (RFC 9728 metadata).
      *
-     *     It names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the five Sess tools. The same metadata is served at the root and with the resource path appended.
+     *     It names the MCP resource, its one authorization server and the permissions it offers, always including `sess:interact`, which covers the tools every connection lists. The same metadata is served at the root and with the resource path appended.
      *
      *     Advanced: Hosted MCP only; served on the MCP host.
      */
@@ -88,7 +88,7 @@ export interface paths {
      *     - Someone who has not signed in within the last 12 hours is asked to sign in again first; until then nothing is checked or fetched.
      *     - An unknown client or a redirect address the client never registered gets an error page here, never a redirect.
      *     - Other problems send the person back to the agent host with the error.
-     *     - A valid request shows "Review access": the host, the workspace, the five tools and the tools of each other permission the request asks for.
+     *     - A valid request shows "Review access": the host, the workspace, the tools every connection lists and the tools of each other permission the request asks for.
      *     - The hosted connector has sixteen tools, and a connection lists those its permissions allow; `sess_export_receipts` and `sess_receipts` share the permission for receipts, and `sess_verify_record` has no permission of its own.
      *     - Opening this page never decides, uses up or issues anything.
      *
@@ -6791,7 +6791,7 @@ export interface components {
       /** @description The MCP resource (RFC 8707): the deployment’s MCP endpoint, the /mcp path on its MCP host. */
       resource: string;
       authorization_servers: string[];
-      /** @description The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know. */
+      /** @description The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know. */
       scopes_supported: string[];
       bearer_methods_supported: 'header'[];
       resource_name: string;
@@ -6802,7 +6802,7 @@ export interface components {
       token_endpoint: string;
       registration_endpoint: string;
       revocation_endpoint: string;
-      /** @description The permissions this deployment offers. It always lists `sess:interact`, for the five Sess tools, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know. */
+      /** @description The permissions this deployment offers. It always lists `sess:interact`, for the tools every connection lists, and `sess:inboxes`, for inboxes, and may list others. Accept names you do not know. */
       scopes_supported: string[];
       response_types_supported: 'code'[];
       response_modes_supported: 'query'[];
