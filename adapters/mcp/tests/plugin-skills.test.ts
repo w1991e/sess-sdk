@@ -589,7 +589,9 @@ describe('the plugin skills', () => {
     expect(new Set(examples.map(({ prompt }) => prompt)).size).toBe(56);
     for (const example of examples) {
       expect(example.prompt.trim()).not.toBe('');
-      expect(Object.keys(example).every((key) => ['id', 'prompt', 'context'].includes(key))).toBe(true);
+      expect(
+        Object.keys(example).every((key) => ['id', 'name', 'observe', 'prompt', 'context'].includes(key)),
+      ).toBe(true);
     }
   });
 
