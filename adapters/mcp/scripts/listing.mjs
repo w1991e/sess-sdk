@@ -195,9 +195,9 @@ function emit(value, indent, prefix, trailing = 0) {
 
 /**
  * Every scope the catalog's tools name (inputs.tools, from src/tools.ts TOOL_CATALOG), in catalog
- * order. Used twice: the scopes in Claude's connector submission form (claude-connector.json), and
- * the grant whose full hosted list the form and the plugin evals show (inputs.hosted). No plugin manifest
- * declares it.
+ * order. Used three times: the scopes in Claude's connector submission form (claude-connector.json),
+ * the grant whose full hosted list the form and the plugin evals show (inputs.hosted), and the
+ * baseScopes of OpenAI's server file (openaiAuth). No plugin manifest declares it.
  */
 export const toolScopes = (tools) => [...new Set(tools.flatMap((t) => t.scopes ?? []))];
 
@@ -495,9 +495,11 @@ function claudePluginJson({ listing, manifest }) {
 /**
  * OpenAI's auth declaration for the one remote server (providers.agentPlugin.openaiAuth), from the
  * hosted server's OAuth facts (remote.auth). The packaging layer only: no other manifest carries it.
- * `client` (and dcr's registrationUrl) only once an owner has chosen the mode.
+ * `client` (and dcr's registrationUrl) only once an owner has chosen the mode. `baseScopes`, the
+ * scopes OpenAI includes on every OAuth request, is every scope the catalog's tools name (toolScopes).
+ * It decides only what the host asks for; the server grants what the person allows.
  */
-export function openaiAuth(listing) {
+export function openaiAuth(listing, tools) {
   const auth = listing.remote.auth;
   const mode = listing.providers.agentPlugin.openaiAuth?.clientMode ?? null;
   return defined({
@@ -507,16 +509,17 @@ export function openaiAuth(listing) {
     registrationUrl: mode === 'dcr' ? `${auth.issuer}${auth.registrationPath}` : undefined,
     resource: listing.remote.url,
     client: mode === null ? undefined : { mode },
+    baseScopes: toolScopes(tools),
   });
 }
 
 /** The Codex format's server file (.mcp.json): no $schema and no transport type. */
-function codexMcpJson({ listing }) {
+function codexMcpJson({ listing, tools }) {
   return {
     mcpServers: {
       [listing.name]: {
         url: listing.remote.url,
-        extensions: { 'com.openai': { auth: openaiAuth(listing) } },
+        extensions: { 'com.openai': { auth: openaiAuth(listing, tools) } },
       },
     },
   };
@@ -1367,9 +1370,10 @@ const SECRET_KEY = /secret|token(?!Url$|EndpointAuthMethod$)|password|api.?key|b
  * extensions holds `com.openai` only, with `auth` only; type oauth; HTTPS endpoints with no
  * credentials or fragment; the resource is the server's URL; client absent (an owner blocker) or
  * one of the modes, dcr with registrationUrl, cimd with nothing else; no secret, token or key.
+ * baseScopes is exactly `scopes`, in order; defaultScopes is not declared.
  * @returns {string[]} errors
  */
-export function checkOpenaiAuth(extensions, serverUrl) {
+export function checkOpenaiAuth(extensions, serverUrl, scopes) {
   const errors = [];
   const keys = (value) => (value && typeof value === 'object' ? Object.keys(value) : []);
   if (
@@ -1396,7 +1400,19 @@ export function checkOpenaiAuth(extensions, serverUrl) {
     if (!cleanHttps(auth[field]))
       errors.push(`.mcp.json OpenAI auth.${field} must be HTTPS, with no credentials or fragment`);
   if (auth.resource !== serverUrl) errors.push('.mcp.json OpenAI auth.resource must be the server URL');
-  const allowed = ['type', 'authorizationUrl', 'tokenUrl', 'registrationUrl', 'resource', 'client'];
+  if (JSON.stringify(auth.baseScopes) !== JSON.stringify(scopes))
+    errors.push(
+      ".mcp.json OpenAI auth.baseScopes must be the tool catalog's scopes, all of them, in its order",
+    );
+  const allowed = [
+    'type',
+    'authorizationUrl',
+    'tokenUrl',
+    'registrationUrl',
+    'resource',
+    'client',
+    'baseScopes',
+  ];
   for (const k of keys(auth))
     if (!allowed.includes(k)) errors.push(`.mcp.json OpenAI auth must not carry ${k}`);
   const client = auth.client;
@@ -1466,7 +1482,7 @@ const insidePackage = (path) =>
  * ./-prefixed.
  * @returns {string[]} errors
  */
-function checkCodexFormat(plugin, mcp, { listing, manifest, packaged }) {
+function checkCodexFormat(plugin, mcp, { listing, manifest, tools, packaged }) {
   const errors = [];
   const extra = (value, allowed) => Object.keys(value ?? {}).filter((k) => !allowed.includes(k));
   for (const [root, why] of [
@@ -1530,11 +1546,11 @@ function checkCodexFormat(plugin, mcp, { listing, manifest, packaged }) {
     if ('headers' in s) errors.push('.mcp.json server must not carry headers');
     for (const k of extra(s, ['url', 'extensions', 'headers']))
       errors.push(`.mcp.json server must not carry ${k}`);
-    const auth = checkOpenaiAuth(s.extensions, s.url);
+    const auth = checkOpenaiAuth(s.extensions, s.url, toolScopes(tools));
     errors.push(...auth);
     if (
       auth.length === 0 &&
-      JSON.stringify(s.extensions['com.openai'].auth) !== JSON.stringify(openaiAuth(listing))
+      JSON.stringify(s.extensions['com.openai'].auth) !== JSON.stringify(openaiAuth(listing, tools))
     )
       errors.push(".mcp.json OpenAI auth must be listing.json's, whole");
   }
@@ -1665,7 +1681,7 @@ export function validate(inputs, files, schemaTexts) {
   const packaged = [...files.keys(), ...openaiCopies(listing).map(([, to]) => to)]
     .filter((path) => path.startsWith(`${OPENAI_DIR}/`))
     .map((path) => `.${path.slice(OPENAI_DIR.length)}`);
-  errors.push(...checkCodexFormat(plugin, json(OPENAI_SERVERS), { listing, manifest, packaged }));
+  errors.push(...checkCodexFormat(plugin, json(OPENAI_SERVERS), { listing, manifest, tools, packaged }));
   if ((ap.openaiAuth?.clientMode ?? null) === null)
     blockers.push(
       'OpenAI: the auth client mode (dcr or cimd; Sess supports both) is not chosen; .mcp.json declares no client until it is',
