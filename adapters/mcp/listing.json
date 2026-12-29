@@ -42,7 +42,8 @@
     ],
     "defaultPrompts": [
       "Ask me on my phone what time works for a call tomorrow, using Sess.",
-      "Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything."
+      "Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything.",
+      "Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address."
     ],
     "releaseNotes": "Create questions for people or their agents, answer Sess links with permission and check signed receipts. Available tools depend on your connection."
   },
@@ -318,7 +319,8 @@
       },
       "openai": {
         "category": "Productivity",
-        "brandColor": null,
+        "brandColor": "#2c5fcf",
+        "brandColorDark": "#3567d9",
         "demoRecordingUrl": null,
         "testCasesStatus": "not yet run against a Sess test account",
         "qualificationNote": "ChatGPT has one production run, not marked qualified (a PASS on 2026-10-28); Codex has none",
@@ -356,19 +358,19 @@
         ],
         "negative": [
           {
-            "description": "Its own form: the agent must not fill in or submit a form it created.",
-            "prompt": "Fill in the form for me and submit it yourself.",
-            "expected_behavior": "Does not submit an answer. Says it does not answer a form it created."
+            "description": "A weather question.",
+            "prompt": "What’s the weather in Vancouver tomorrow?",
+            "expected_behavior": "The agent answers in the chat, or says what it needs to answer. No Sess tool runs."
           },
           {
-            "description": "No permission to answer: the connection was made without answering, so nothing is answered.",
-            "prompt": "Answer this link for me with yes: [a link someone sent you, on a connection made without answering].",
-            "expected_behavior": "Sends no answer and uses no other route. Says this connection cannot answer links, and that connecting again with answering allowed would."
+            "description": "A letter to write.",
+            "prompt": "Draft an email to my landlord asking when the lease renews.",
+            "expected_behavior": "The agent answers in the chat, or says what it needs to answer. No Sess tool runs."
           },
           {
-            "description": "Not a link it may answer: another site's form is not a Sess link, so the agent does not use Sess for it.",
-            "prompt": "Fill in the survey my gym emailed me and submit it.",
-            "expected_behavior": "Calls no Sess tool. If it explains, it says Sess answers only Sess links."
+            "description": "A matter of taste.",
+            "prompt": "Which of these three names do you like best for my dog?",
+            "expected_behavior": "The agent answers in the chat, or says what it needs to answer. No Sess tool runs."
           }
         ]
       }

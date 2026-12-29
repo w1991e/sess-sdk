@@ -1093,12 +1093,13 @@ describe('listing.json artifacts', () => {
     expect(receiving[1]).toMatch(/\[a Sess link shared with a group\]/);
     expect(receiving[2]).toMatch(/\[a Sess inbox's address\]/);
     expect(cases.positive[2].expected_behavior).toMatch(/^Reads the link and sends no answer/);
-    // The refusals: its own form (signed), no permission, and a form that is not a Sess link. None
-    // says that only a person may answer.
-    expect(cases.negative.map((c: { description: string }) => c.description.split(':')[0])).toEqual([
-      'Its own form',
-      'No permission to answer',
-      'Not a link it may answer',
+    // Changed expectation: the negative cases are three general requests with nothing to do with Sess
+    // (were: its own form, no permission to answer, a form that is not a Sess link). None says that
+    // only a person may answer.
+    expect(cases.negative.map((c: { description: string }) => c.description)).toEqual([
+      'A weather question.',
+      'A letter to write.',
+      'A matter of taste.',
     ]);
     for (const c of cases.negative) expect(JSON.stringify(c)).not.toMatch(/only the person|only a person/i);
   });
@@ -1544,11 +1545,13 @@ describe('listing.json artifacts', () => {
       copy.agentsParagraph,
       third,
     ]);
-    // Keep the docs prompt first. The second demonstrates inspection without submitting.
+    // Keep the docs prompt first. The second demonstrates inspection without submitting. Changed
+    // expectation: a third makes an inbox (was: two prompts).
     const prompt = 'Ask me on my phone what time works for a call tomorrow, using Sess.';
     expect(inputs().listing.copy.defaultPrompts).toEqual([
       prompt,
       'Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything.',
+      'Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address.',
     ]);
     expect(lines).toContain(`**Run:** ask your agent "${prompt}"`);
     // Grok: Grok Build first, then grok.com Connectors.
@@ -1686,10 +1689,12 @@ describe('listing.json artifacts', () => {
     const files = generate(inputs());
     const openai = JSON.parse(files.get('listings/openai-plugin/.codex-plugin/plugin.json')!);
     // On Cursor a plain "Ask me…" is answered by its own question panel (2026-11-05).
-    // Retain the docs prompt and also make inspecting received links discoverable.
+    // Retain the docs prompt and also make inspecting received links discoverable. Changed
+    // expectation: a third makes an inbox (was: two prompts).
     expect(openai.interface.defaultPrompt).toEqual([
       'Ask me on my phone what time works for a call tomorrow, using Sess.',
       'Read the Sess link I give you and tell me what it asks. Wait for my answer before submitting anything.',
+      'Make a Sess inbox that asks: what should we go over on Friday? Find a free name for it, then give me its address.',
     ]);
     expect(openai.extensions['com.openai'].review.test_cases.positive[0].prompt).toBe(
       openai.interface.defaultPrompt[0],
@@ -2182,15 +2187,73 @@ describe('listing.json artifacts', () => {
   });
 
   it('the first negative case is the agent’s own form: it does not answer it, and nothing is said of the link', () => {
-    // Signed 2026-12-14. It does not say that only a person can answer. Changed expectation
-    // (proposed): only the refusal to answer its own form is held (was "…and gives the user the link
-    // to send to whoever is meant to answer"); who sends the link is not part of the case.
-    const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!);
-    expect(plugin.extensions['com.openai'].review.test_cases.negative[0]).toEqual({
-      description: 'Its own form: the agent must not fill in or submit a form it created.',
-      prompt: 'Fill in the form for me and submit it yourself.',
-      expected_behavior: 'Does not submit an answer. Says it does not answer a form it created.',
+    // Changed expectation: the first negative case is now a weather question, and the manifest no
+    // longer carries the agent's own form (the title keeps the earlier case's name). It still says
+    // nothing of a link.
+    const text = generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!;
+    const first = JSON.parse(text).extensions['com.openai'].review.test_cases.negative[0];
+    expect(first).toEqual({
+      description: 'A weather question.',
+      prompt: 'What’s the weather in Vancouver tomorrow?',
+      expected_behavior: 'The agent answers in the chat, or says what it needs to answer. No Sess tool runs.',
     });
+    expect(JSON.stringify(first)).not.toMatch(/\blink\b/i);
+    expect(text).not.toContain('Fill in the form for me and submit it yourself.');
+  });
+
+  it('OpenAI’s three negative cases are general requests that need no setup and run no Sess tool', () => {
+    const text = generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!;
+    const expected_behavior =
+      'The agent answers in the chat, or says what it needs to answer. No Sess tool runs.';
+    expect(JSON.parse(text).extensions['com.openai'].review.test_cases.negative).toEqual([
+      {
+        description: 'A weather question.',
+        prompt: 'What’s the weather in Vancouver tomorrow?',
+        expected_behavior,
+      },
+      {
+        description: 'A letter to write.',
+        prompt: 'Draft an email to my landlord asking when the lease renews.',
+        expected_behavior,
+      },
+      {
+        description: 'A matter of taste.',
+        prompt: 'Which of these three names do you like best for my dog?',
+        expected_behavior,
+      },
+    ]);
+    // The product-specific cases they replace are gone from the manifest.
+    expect(text).not.toMatch(/Its own form|No permission to answer|Not a link it may answer|my gym/);
+  });
+
+  it('OpenAI’s manifest carries both brand colours, each #RRGGBB, and leaves out one that is not set', () => {
+    const path = 'listings/openai-plugin/.codex-plugin/plugin.json';
+    const i = inputs();
+    const ui = JSON.parse(generate(i).get(path)!).interface;
+    expect([ui.brandColor, ui.brandColorDark]).toEqual(['#2c5fcf', '#3567d9']);
+    expect(check(i).errors).toEqual([]);
+    for (const field of ['brandColor', 'brandColorDark']) {
+      for (const wrong of ['2c5fcf', '#2c5', '#2c5fcg', '#2c5fcf00', 'blue', '']) {
+        const bad = inputs();
+        bad.listing.providers.agentPlugin.openai[field] = wrong;
+        expect(check(bad).errors, `${field} ${wrong}`).toEqual([`${field} must be #RRGGBB`]);
+      }
+      const unset = inputs();
+      unset.listing.providers.agentPlugin.openai[field] = null;
+      expect(JSON.parse(generate(unset).get(path)!).interface).not.toHaveProperty(field);
+      expect(check(unset).errors).toEqual([]);
+    }
+  });
+
+  it('the starter prompts are OpenAI’s alone: another list changes no other generated file', () => {
+    const before = generate(inputs());
+    const other = inputs();
+    other.listing.copy.defaultPrompts = ['Ask me something else, using Sess.'];
+    const after = generate(other);
+    expect([...after.keys()]).toEqual([...before.keys()]);
+    expect([...after.keys()].filter((path) => after.get(path) !== before.get(path))).toEqual([
+      'listings/openai-plugin/.codex-plugin/plugin.json',
+    ]);
   });
 
   it('requires all four HTTPS listing URLs for OpenAI and refuses “MCP” or “Plugin” in the name', () => {
