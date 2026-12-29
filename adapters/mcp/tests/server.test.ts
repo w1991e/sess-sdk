@@ -1512,7 +1512,10 @@ describe('MCP server', () => {
     // check a receipt record on its own, the connector sends that whole record to Sess's public
     // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
-      // Renewed once more (proposed), three: never guessing is said of an existing inbox (sess_response,
+      // Renewed (signed 29 December 2026) for one constant alone, RESTRICTED_DATA, what a Sess form is
+      // not for, in the four tools that write one (restricted-data.test.ts). Were: sess_request bc2690aee69a1020…,
+      // sess_publish f938c08b0b64a2aa…, sess_ask c0d678834d5aae98… and sess_inbox 8def94863c38a63d….
+      // Before that (proposed), three: never guessing is said of an existing inbox (sess_response,
       // was c37c6ac8020d9dfb…); "in or outside this chat" (sess_ask, was a805af281698fc49…); and
       // sess_verify_record's first sentence and a comma (was 3644517edc137dc4…).
       // Before that (proposed), seven: what each tool suits, with no word on when to use Sess or when
@@ -1529,19 +1532,19 @@ describe('MCP server', () => {
       // rule on who gets a private link (were 620e890d44283aa7… and 2f2343057d89e6e7…);
       // sess_response and sess_publish for "receipt-checked" in place of "verified" (were
       // ddee53bdbfb015fb… and e0a6e7e0e9e81899…).
-      sess_request: 'bc2690aee69a1020839875da138cdef88c57756ac6e1e889a2deea0caeacc0e7',
+      sess_request: '181b50fd6eb60e30cedcfaf2164be310b3ac5b36566ecd3d9d88eb837d55f393',
       // Renewed: the copy kept for the next step, "marks none read", and the listing sentence removed
       // (signed 25 December 2026); was cb4d5b6db7786fb0…. Renewed (proposed): a clause for each of
       // the two reasons a receipt gives, "restricted" and "deleted"; was 942fd88559579934….
       // Renewed for those two clauses alone, "and a later call gives the same" as the reasons beside
       // them; was e4359a7b43fb8a08….
       sess_response: '662443319cef4f4574618db3dbaecc5168811be87d8bff987b9649efc805e5d1',
-      sess_publish: 'f938c08b0b64a2aad38cc08f8372742fd6e91b15f26fc357c714a90ffbaee832',
+      sess_publish: '32c70033716ebdce40d0e871427ad76b84fa8c927515199ad756aab802820ea4',
       // Renewed: what a confirmed completion drops and keeps (signed 25 December 2026); was
       // 215f665ce3691b91….
       sess_complete: 'f0a14ac49a376224645bbca35bd365d49bdde2fd374e30a065cfad4606d75c47',
-      sess_ask: 'c0d678834d5aae98d1a77fb4d993e02aba4c605314eb1ae750218610bbb18d3e',
-      sess_inbox: '8def94863c38a63d223950187f3bdb504ea364f98939acd74adea310ae596873',
+      sess_ask: '3d8173e23893d6bcc8627277e61dd023f9863cfde93f07023ab1341e4d0fbe56',
+      sess_inbox: '4fc858a66db0951ba98fc8a86f8548397a95e8ebaca263fd8640e4594410b071',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
       // 2026); was 7bbb099a0d064258…. Both renewed for rule 4's first sentence, what the signed file
       // records (proposed, 26 December 2026); were f3e040cc6a6c0ea7… and c2185b609070c0e4….
