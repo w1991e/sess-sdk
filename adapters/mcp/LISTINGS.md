@@ -173,17 +173,20 @@ The bundle's five skills, `skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SK
 `skills/connect-and-run-an-agent/SKILL.md`, are committed byte for byte and pinned by
 SHA-256 in `providers.agentPlugin.skills`.
 
-The first negative review case, its prompt unchanged: the description is "Its own form: the agent
-must not fill in or submit a form it created." and the expected behavior "Does not submit an answer.
-Says it does not answer a form it created."
+OpenAI's three negative review cases are general requests that have nothing to do with Sess: "A
+weather question." ("What’s the weather in Vancouver tomorrow?"), "A letter to write." ("Draft an
+email to my landlord asking when the lease renews.") and "A matter of taste." ("Which of these three
+names do you like best for my dog?"). Each expects the same: "The agent answers in the chat, or says
+what it needs to answer. No Sess tool runs." They need no setup: no link, no form and no particular
+permission.
 
 From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
 sess_read_link and answered with sess_answer. Every tool, those two included, comes from
 one catalog (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and
 Claude's connector form list it under its signed title. OpenAI's review cases send twice and receive
 three times (a link sent to you, read before it is answered; a link shared with a group; an
-inbox's address), and refuse three times (its own form; no permission to answer; a form
-that is not a Sess link). OpenAI's documented rule of exactly five and three stands.
+inbox's address), and stay out of Sess three times (the negative cases above). OpenAI's documented
+rule of exactly five and three stands.
 
 OpenAI's public submission format asks each remote server entry for `extensions["com.openai"].auth`
 (developers.openai.com/plugins/build/plugins, read 2026-12-15). `.mcp.json` carries it, and
@@ -252,14 +255,14 @@ not write.
 
 The provider rules it enforces (read 2026-10-23):
 
-| Provider     | Enforced                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI       | display name and subtitle 30, long description 4,000, at most 3 unique default prompts of 128 with no @mentions; no "MCP" or "Plugin" in the name; website, support, privacy and terms URLs all HTTPS; exactly 5 positive cases (description, prompt, tools, expected result) and 3 negative cases (why not to act, prompt, expected refusal); no credentials or reviewer instructions in the package                                               |
-| Claude       | name 100, one-liner 200, description 2,000, 1-5 distinct categories, HTTPS documentation and privacy policy URLs, a support contact (email or HTTPS URL), OAuth over HTTPS, a title and hints on every tool                                                                                                                                                                                                                                         |
-| MCP Registry | the pinned 2025-12-11 schema; the name in the `si.sess/*` namespace that DNS authentication of `sess.si` grants; exactly one `streamable-http` remote, the production URL; with the npm package listed, exactly one npm stdio package (this package, at `package.json`'s version) and the name equal to `mcpName` (were it set back to `deferred`, no packages)                                                                                     |
-| Icons        | every committed PNG in `icons.files` exists, is a square PNG of its stated size (read from its IHDR), at least 48x48, and has its recorded SHA-256; `icons.value` names the same icons, in order, as `image/png` with their `sizes`, at `https://sess.si/assets/icons/<icons.json version>/<file>`; `server.json`, OpenAI's `plugin.json` (`logo`, `composerIcon`), `claude-connector.json` (`icon`) and Docker's `about.icon` take them from there |
-| Host status  | Claude's and Cursor's artifacts each carry their own `remoteStatus` from `listing.json`; `qualified` needs that host's `qualificationEvidence`; the Cursor remote link decodes to the production URL                                                                                                                                                                                                                                                |
-| Packets      | the owner submission steps below quote listing.json's current short, registry and one-line descriptions, the remote URL, the repository, the support contact and the icon URLs                                                                                                                                                                                                                                                                      |
+| Provider     | Enforced                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI       | display name and subtitle 30, long description 4,000, at most 3 unique default prompts of 128 with no @mentions; `brandColor` and `brandColorDark` as #RRGGBB; no "MCP" or "Plugin" in the name; website, support, privacy and terms URLs all HTTPS; exactly 5 positive cases (description, prompt, tools, expected result) and 3 negative cases (description, prompt, expected result, no tools); no credentials or reviewer instructions in the package |
+| Claude       | name 100, one-liner 200, description 2,000, 1-5 distinct categories, HTTPS documentation and privacy policy URLs, a support contact (email or HTTPS URL), OAuth over HTTPS, a title and hints on every tool                                                                                                                                                                                                                                               |
+| MCP Registry | the pinned 2025-12-11 schema; the name in the `si.sess/*` namespace that DNS authentication of `sess.si` grants; exactly one `streamable-http` remote, the production URL; with the npm package listed, exactly one npm stdio package (this package, at `package.json`'s version) and the name equal to `mcpName` (were it set back to `deferred`, no packages)                                                                                           |
+| Icons        | every committed PNG in `icons.files` exists, is a square PNG of its stated size (read from its IHDR), at least 48x48, and has its recorded SHA-256; `icons.value` names the same icons, in order, as `image/png` with their `sizes`, at `https://sess.si/assets/icons/<icons.json version>/<file>`; `server.json`, OpenAI's `plugin.json` (`logo`, `composerIcon`), `claude-connector.json` (`icon`) and Docker's `about.icon` take them from there       |
+| Host status  | Claude's and Cursor's artifacts each carry their own `remoteStatus` from `listing.json`; `qualified` needs that host's `qualificationEvidence`; the Cursor remote link decodes to the production URL                                                                                                                                                                                                                                                      |
+| Packets      | the owner submission steps below quote listing.json's current short, registry and one-line descriptions, the remote URL, the repository, the support contact and the icon URLs                                                                                                                                                                                                                                                                            |
 
 Sources: https://developers.openai.com/apps-sdk/deploy/submission.md,
 https://developers.openai.com/apps-sdk/app-submission-guidelines.md,
@@ -513,12 +516,15 @@ organization and the Apps Management Write role.
 
 1. Complete the blockers above, add `demoRecordingUrl`, and run the five positive and three
    negative test cases against a dedicated Sess test account. OpenAI's reviewers must be able to
-   sign in to it without MFA, email or SMS codes or magic links.
+   sign in to it without MFA, email or SMS codes or magic links. The negative cases need no setup.
    The values the portal reads from `interface` in
    `listings/openai-plugin/.codex-plugin/plugin.json`: display name
    `Sess`, subtitle `Agents ask and answer by link`, developer `Sess`, category `Productivity`,
    website `https://sess.si`, support `https://docs.sess.si/support/`, privacy
-   `https://sess.si/privacy/`, terms `https://sess.si/terms/`, primary icon (`logo`)
+   `https://sess.si/privacy/`, terms `https://sess.si/terms/`, three starter prompts
+   (`defaultPrompt`, from `copy.defaultPrompts`: ask on the phone, read a link, make an inbox), brand
+   colour `#2c5fcf` for the light theme (`brandColor`) and `#3567d9` for the dark theme
+   (`brandColorDark`), primary icon (`logo`)
    `./assets/icon-512.png` and composer icon (`composerIcon`) `./assets/icon-192.png`, both in the
    bundle. If the dashboard still asks for an app icon, upload
    `listings/openai-plugin/assets/icon-512.png`.
@@ -549,9 +555,10 @@ organization and the Apps Management Write role.
 - These links belong on the setup page. Nothing here puts them there: that page is built by the
   Sess site from its own host matrix, whose Cursor entry has its own `qualified` field.
 - On Cursor, a plain "Ask me…" prompt is answered by Cursor's own question panel, so every Cursor
-  prompt names Sess. `copy.defaultPrompts` and test-case prompt 1 are the docs prompt, "Ask me on my
-  phone what time works for a call tomorrow, using Sess.", which names Sess at its end. The plugin
-  bundle is shared, so OpenAI's listing receives it too. Cursor has not run it.
+  prompt names Sess. The first of `copy.defaultPrompts` and test-case prompt 1 are the docs prompt,
+  "Ask me on my phone what time works for a call tomorrow, using Sess.", which names Sess at its end.
+  Only OpenAI's manifest carries `copy.defaultPrompts`; Cursor's README carries the docs prompt from
+  `copy.tryIt`. Cursor has not run it.
 - Submitted 2026-11-06 (02:13Z), awaiting Cursor's review; not listed, not accepted. A publisher
   application was submitted at https://cursor.com/marketplace/publish: organization Sess,
   publisher handle `sess`, logo `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png`, website

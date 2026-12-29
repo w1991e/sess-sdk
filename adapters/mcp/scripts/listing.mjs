@@ -321,8 +321,8 @@ function serverJson({ listing, manifest }) {
  */
 function codexPluginJson({ listing, manifest, tools }) {
   const openai = listing.providers.agentPlugin.openai;
-  // A negative case's description says why the plugin should not act; its expected_behavior is the
-  // expected refusal or safe fallback.
+  // A negative case is a request the plugin should not act on; its expected_behavior is the expected
+  // refusal or safe fallback.
   const cases = (list, positive) =>
     list.map((c) =>
       defined({
@@ -354,7 +354,9 @@ function codexPluginJson({ listing, manifest, tools }) {
       privacyPolicyURL: url(listing.urls.privacy),
       termsOfServiceURL: url(listing.urls.terms),
       defaultPrompt: listing.copy.defaultPrompts,
+      // OpenAI: brandColor for the light theme, brandColorDark for the dark one.
       brandColor: openai.brandColor ?? undefined,
+      brandColorDark: openai.brandColorDark ?? undefined,
       // OpenAI: logo is the primary listing icon, composerIcon the composer's; both ./ paths in
       // the bundle, square and at least 48x48.
       composerIcon: bundlePath(smallIcon(listing)),
@@ -1409,6 +1411,7 @@ const CODEX_INTERFACE_KEYS = [
   'termsOfServiceURL',
   'defaultPrompt',
   'brandColor',
+  'brandColorDark',
   'composerIcon',
   'logo',
 ];
@@ -1821,8 +1824,9 @@ export function validate(inputs, files, schemaTexts) {
   for (const field of ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL'])
     if (!httpsUrl(ui[field]) || ui[field].length > OPENAI.url)
       errors.push(`plugin.json interface.${field} must be an HTTPS URL of at most 1024 characters`);
-  if (ui.brandColor !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(ui.brandColor))
-    errors.push('brandColor must be #RRGGBB');
+  for (const field of ['brandColor', 'brandColorDark'])
+    if (ui[field] !== undefined && !/^#[0-9A-Fa-f]{6}$/.test(ui[field]))
+      errors.push(`${field} must be #RRGGBB`);
   const review = openai.review;
   for (const key of ['test_credentials', 'reviewer_instructions'])
     if (key in review) errors.push(`plugin.json review must not contain ${key}`);
