@@ -226,10 +226,10 @@ not write.
   plugin's signed skills, which are committed rather than generated: each file has its pinned
   SHA-256, its header holds `name` and `description` only (the name its folder's, the description
   1-1,024 characters), every `sess_*` tool it names is the server's, its prose passes the same word
-  scan (fenced JSON examples aside), and no other file sits in the bundle. It fails too when a skill
-  folder of the plugin has no public web skill in `providers.agentPlugin.skills` (`published`), or a
-  published one has no copy under `skills/`. It then prints the open submission blockers; those never
-  fail the check.
+  scan (fenced JSON examples aside), and no other file sits in the bundle. Nor may any file but the
+  three store icons sit in `listings/assets/`. It fails too when a skill folder of the plugin has no
+  public web skill in `providers.agentPlugin.skills` (`published`), or a published one has no copy
+  under `skills/`. It then prints the open submission blockers; those never fail the check.
 - `node scripts/check-skill.mjs production`, from the repository root, compares the public web skills
   with what production serves. One that is mapped and not yet served is reported as "mapped, not yet
   published" and the run as not complete. Once production serves them,
@@ -246,10 +246,12 @@ not write.
 - `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-<version>.zip`: Claude's directory's
   contents at the ZIP's root, so `.claude-plugin/plugin.json` is one directory deep (a test holds
   its file list to the directory's, with no root `plugin.json` or `mcp.json`). With `--openai` it
-  builds `.artifacts/sess-openai-plugin-<version>.zip`, OpenAI's bundle. With the same `zip`
-  tool, the same files give the same ZIP, whatever their times and the time zone. It refuses a
-  symbolic link, and any file but the two manifests and the skills and icons `listing.json` names; a
-  `.DS_Store` is left out.
+  builds `.artifacts/sess-openai-plugin-<version>.zip`, OpenAI's bundle. Each ZIP holds exactly
+  its bundle's listed files and no directory entries: for Claude the manifest, its icon, the
+  `README.md` and the skills; for OpenAI the two manifests, the skills and the icons. A file that is
+  not listed, a listed file that is missing and a symbolic link are each refused by name; a
+  `.DS_Store` is left out. With the same `zip` tool, the same files give the same ZIP, whatever their
+  times and the time zone.
 - `scripts/plugin-evals.sh` runs a subset of the adapter tests locally. Its fixtures and sample
   prompts live in `listings/plugin-evals/`, outside the plugin. It makes no model calls.
 
@@ -316,12 +318,12 @@ at the remote URL unchanged (no query). Cursor's adds one constant header, `Sess
 (`remote.bundleHeader.name`), with the value `cursor-plugin` (`providers.cursorPlugin.bundleValue`).
 It only labels the connection for the metrics count; the hosted connector allows, refuses or limits
 nothing by it, and counts a missing or unknown value as not stated. Claude's manifest declares no
-header: on 28 December 2026 Claude on the web refused to add the plugin's connector, because the
-Claude app refuses a custom header name it has not approved. OpenAI's `.mcp.json` carries none
-either, so connections from both bundles count as not stated. `check:listing` refuses any header in
-Claude's or OpenAI's bundle, any other header in Cursor's, a header name not beginning `Sess-`, and
-a URL that is not the remote URL itself. It also holds `copy.markerSentences`, the two sentences
-about the label, to Cursor's `README.md` alone.
+header: on 28 December 2026 Claude on the web refused to add the plugin's connector because it had
+not approved the header's name. This was seen once, on that one surface; no other Claude surface was
+tried. OpenAI's `.mcp.json` carries none either, so connections from both bundles count as not
+stated. `check:listing` refuses any header in Claude's or OpenAI's bundle, any other header in
+Cursor's, a header name not beginning `Sess-`, and a URL that is not the remote URL itself. It also
+holds `copy.markerSentences`, the two sentences about the label, to Cursor's `README.md` alone.
 
 ## Icon
 
@@ -411,7 +413,11 @@ First, `node scripts/check-skill.mjs production --complete`, from the repository
 fails until every plugin skill is also a public skill that production serves, with the bytes of its
 copy here, and lists in its skills index and both catalogs.
 
-`npm run check:listing` lists what is still open. Today:
+`npm run check:listing` must pass too. It holds the one-icon rule (`checkClaudeImages`): Claude's
+directory accepts no image or font in a plugin except the declared icon, so store images live in
+`listings/assets/`, outside the bundle.
+
+`npm run check:listing` also lists what is still open. Today:
 
 - for every submission: each public skill that production does not serve yet, by name and address;
 - for Cursor: `https://mcp.sess.si/mcp` passed on claude.ai (see
@@ -640,12 +646,16 @@ The saved plugin draft follows the `claude-plugin` tag. Publishing `mcp-v0.13.1`
 
 Before the tag moves:
 
-1. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
+1. Read the portal's automatic-publication setting and record it, before any move of the
+   `claude-plugin` tag. With it off, a moved tag is scanned and waits for a press of Publish. With it
+   on, a version that passes goes live with no further press. Either way a tag move is a release step
+   and is not made for a documentation or records reason.
+2. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
    fails, stop: do not move the tag or submit. `npm run check:listing` and `npx vitest run` pass; the
    latter includes `tests/plugin-skills.test.ts`, every JSON example in a skill against the
    connector's validator.
-2. `claude plugin validate --strict --profile directory listings/plugin` passes.
-   The adapter tests in step 1 exercise the hosted catalog, grants, request and result schemas,
+3. `claude plugin validate --strict --profile directory listings/plugin` passes.
+   The adapter tests in step 2 exercise the hosted catalog, grants, request and result schemas,
    read/write separation, receipt scope and recovery using synthetic data. They do not score
    skill selection, tool choice, the order or number of reads, or how the host asks questions.
    For example, a metadata list and a decision bundle are independent reads. Each must respect
@@ -659,15 +669,15 @@ Before the tag moves:
    [Directory validation](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate)
    needs Claude Code 2.1.305 or later. Record installed-client evidence separately.
 
-3. In the owning organization, use Validate on the exact public commit and
+4. In the owning organization, use Validate on the exact public commit and
    `adapters/mcp/listings/plugin` in an unsaved tab. Confirm the commit, five skills,
    one remote server and all findings. Stop for a mismatch, a blocking finding, a policy
-   hold or a refusal. Check automatic publication before the owner authorizes changing
-   `claude-plugin`. After the tag moves, use Re-validate on the same saved draft and
-   check the resolved commit and findings again. Neither check includes saving or submitting.
+   hold or a refusal. Check that automatic publication is still set as step 1 recorded before the
+   owner authorizes changing `claude-plugin`. After the tag moves, use Re-validate on the same saved
+   draft and check the resolved commit and findings again. Neither check includes saving or submitting.
    The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
-4. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
-   (see [Artifacts](#artifacts)). `npm run check:listing`, in step 1, refuses one.
+5. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
+   (see [Artifacts](#artifacts)). `npm run check:listing`, in step 2, refuses one.
 
 #### Optional plugin diagnostics
 

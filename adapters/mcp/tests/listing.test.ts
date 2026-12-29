@@ -23,6 +23,7 @@ import {
   checkOneSource,
   checkPackets,
   checkSkillFiles,
+  checkUnlistedFiles,
   cursorDeeplink,
   CURSOR_DIR,
   cursorCopies,
@@ -290,7 +291,8 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
       'a.woff2',
     ])
       expect(checkClaudeImages([...paths, `${PLUGIN_DIR}/${name}`]), name).toEqual([
-        `${PLUGIN_DIR}/${name}: the Claude plugin may hold no image or font but its declared icon; keep it in ${ASSETS_DIR}/`,
+        // Changed expectation: the message says whose rule it is (was "the Claude plugin may hold …").
+        `${PLUGIN_DIR}/${name}: Claude's directory accepts no image or font in a plugin except the declared icon; remove it (store images live in ${ASSETS_DIR}/)`,
       ]);
     // The other bundles keep the icons their manifests name.
     expect(checkClaudeImages([...walk(CURSOR_DIR), ...walk(OPENAI_DIR), ...walk(ASSETS_DIR)])).toEqual([]);
@@ -298,6 +300,48 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     const inside = inputs();
     inside.listing.icons.files[0].path = `${PLUGIN_DIR}/assets/icon-512.png`;
     expect(check(inside).errors).toContain(`icons.files[0] must be a PNG under ${ASSETS_DIR}/`);
+  });
+
+  it('a second image in Claude’s directory is refused in every common format, by name and by the rule', () => {
+    const formats =
+      'png apng jpg jpeg jpe jfif gif svg svgz webp avif bmp tif tiff heic heif ico cur icns jxl jp2 AVIF';
+    for (const extension of formats.split(' ')) {
+      const path = `${PLUGIN_DIR}/skills/ask-a-person/second.${extension}`;
+      const errors = checkClaudeImages([...walk(PLUGIN_DIR), path]);
+      expect(errors, extension).toHaveLength(1);
+      expect(errors[0]).toContain(
+        `${path}: Claude's directory accepts no image or font in a plugin except the declared icon`,
+      );
+    }
+  });
+
+  it('a font in Claude’s directory is refused in every common format, by name and by the rule', () => {
+    for (const extension of 'woff woff2 ttf otf eot ttc otc EOT'.split(' ')) {
+      const path = `${PLUGIN_DIR}/fonts/text.${extension}`;
+      const errors = checkClaudeImages([...walk(PLUGIN_DIR), path]);
+      expect(errors, extension).toHaveLength(1);
+      expect(errors[0]).toContain(
+        `${path}: Claude's directory accepts no image or font in a plugin except the declared icon`,
+      );
+    }
+  });
+
+  it('a stray file beside the store icons or in a bundle is reported; the three declared icons are not', () => {
+    const i = inputs();
+    const generated = [...generate(i).keys()];
+    expect(relativeTo(ASSETS_DIR, walk(ASSETS_DIR))).toEqual([
+      'icon-192.png',
+      'icon-400.png',
+      'icon-512.png',
+    ]);
+    expect(checkUnlistedFiles(i.listing, generated, walk)).toEqual([]);
+    for (const dir of [ASSETS_DIR, PLUGIN_DIR, OPENAI_DIR, CURSOR_DIR]) {
+      const stray = `${dir}/icon-1024.png`;
+      const withStray = (at: string) => [...walk(at), ...(at === dir ? [stray] : [])];
+      expect(checkUnlistedFiles(i.listing, generated, withStray), dir).toEqual([
+        `${stray} is neither generated from listing.json nor a listed icon or signed skill; remove it`,
+      ]);
+    }
   });
 
   it('each upload zip has its bundle at its root, exactly its files, each with the bundle’s bytes', () => {
@@ -309,7 +353,8 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
       execFileSync('bash', [join(base, 'scripts/plugin-zip.sh'), ...args, out], { stdio: 'pipe' });
       const entries = execFileSync('unzip', ['-Z1', out], { encoding: 'utf8' })
         .split('\n')
-        .filter((e) => e !== '' && !e.endsWith('/'));
+        // Changed expectation: directory entries are no longer set aside, because neither ZIP has any.
+        .filter((e) => e !== '');
       expect(entries.sort(), dir).toEqual([...list]);
       for (const entry of entries)
         expect(
@@ -380,6 +425,51 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     expect(old.status).toBe(2);
     expect(old.stderr).toContain('Use --openai');
     expect(existsSync(old.out)).toBe(false);
+  });
+
+  it('Claude’s ZIP is the same bytes whatever the file times, the time zone and an empty folder, and refuses a root manifest, a stray or missing file and a link, leaving no ZIP', () => {
+    const copy = mkdtempSync(join(tmpdir(), 'sess-claude-zip-'));
+    const bundle = join(copy, PLUGIN_DIR);
+    mkdirSync(join(copy, 'scripts'));
+    cpSync(join(base, 'scripts/plugin-zip.sh'), join(copy, 'scripts/plugin-zip.sh'));
+    cpSync(join(base, 'listing.json'), join(copy, 'listing.json'));
+    cpSync(join(base, PLUGIN_DIR), bundle, { recursive: true });
+    const build = (TZ = 'UTC') => {
+      const out = join(mkdtempSync(join(tmpdir(), 'sess-claude-zip-out-')), 'bundle.zip');
+      const run = spawnSync('bash', [join(copy, 'scripts/plugin-zip.sh'), out], {
+        encoding: 'utf8',
+        env: { ...process.env, TZ },
+      });
+      return { ...run, digest: run.status === 0 ? sha(readFileSync(out)) : undefined, out };
+    };
+    const first = build();
+    expect(first.status, first.stderr).toBe(0);
+    const later = new Date('2031-03-04T05:06:08Z');
+    for (const path of CLAUDE_DIRECTORY) utimesSync(join(bundle, path), later, later);
+    mkdirSync(join(bundle, 'assets'));
+    expect(build('Pacific/Auckland').digest).toBe(first.digest);
+    const refused = (message: string) => {
+      const run = build();
+      expect(run.status, message).toBe(1);
+      expect(run.stderr).toContain(message);
+      expect(existsSync(run.out), message).toBe(false);
+    };
+    for (const [extra, message] of [
+      ['plugin.json', 'a root plugin.json, which Claude'],
+      ['mcp.json', 'a root mcp.json, which Claude'],
+      ['.mcp.json', 'a root .mcp.json, which Claude'],
+      ['assets/icon-512.png', '> assets/icon-512.png'],
+      ['skills/ask-a-person/notes.md', '> skills/ask-a-person/notes.md'],
+    ] as const) {
+      writeFileSync(join(bundle, extra), '{}');
+      refused(message);
+      rmSync(join(bundle, extra));
+    }
+    const readme = join(bundle, 'README.md');
+    rmSync(readme);
+    refused('< README.md');
+    symlinkSync(join(base, PLUGIN_DIR, 'README.md'), readme);
+    refused('the bundle holds a symbolic link');
   });
 
   it('OpenAI’s bundle carries its OAuth extension, from the same listing.json, beside byte copies of the signed skills and icons', () => {

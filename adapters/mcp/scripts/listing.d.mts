@@ -37,6 +37,12 @@ export function pngSize(bytes: Uint8Array | undefined): { width: number; height:
 export function checkIconFiles(listing: any, read: (path: string) => Uint8Array | undefined): string[];
 /** An error for each image or font of Claude's directory other than its declared icon. */
 export function checkClaudeImages(paths: readonly string[]): string[];
+/** An error for each file of the bundles, ASSETS_DIR and Docker's folder that listing.json does not account for. */
+export function checkUnlistedFiles(
+  listing: any,
+  generated: Iterable<string>,
+  list: (dir: string) => readonly string[],
+): string[];
 export function skillFiles(listing: any): {
   name: string;
   path: string;
@@ -51,7 +57,7 @@ export function skillFiles(listing: any): {
     digests?: Record<string, string>;
   };
 }[];
-/** Claude's directory (also Cursor's copy). */
+/** Claude's directory: its manifest and declared icon, the README and the signed skills. */
 export const PLUGIN_DIR: string;
 /** The icons every other store takes, outside Claude's directory. */
 export const ASSETS_DIR: string;
