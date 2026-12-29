@@ -95,7 +95,7 @@
       }
     ],
     "status": "live",
-    "note": "A read-only GET of each URL returned 200 with image/png on production on 2026-11-04 at 20:19Z, and the bytes matched the SHA-256s in icons.files. The site serves the icon set under /assets/icons/<icons.json version>/. The same PNGs are committed under listings/plugin/assets/ for the stores that take an upload.",
+    "note": "A read-only GET of each URL returned 200 with image/png on production on 2026-11-04 at 20:19Z, and the bytes matched the SHA-256s in icons.files. The site serves the icon set under /assets/icons/<icons.json version>/. The same PNGs are committed under listings/assets/ for the stores that take an upload.",
     "source": {
       "name": "the Sess logo masters",
       "iconSetVersion": "24eb73d4a4d9",
@@ -103,12 +103,12 @@
     },
     "files": [
       {
-        "path": "listings/plugin/assets/icon-512.png",
+        "path": "listings/assets/icon-512.png",
         "size": 512,
         "sha256": "423a61419cf7988e51afb858e671a23bffea8593eb7529345cce854073d6ae90"
       },
       {
-        "path": "listings/plugin/assets/icon-192.png",
+        "path": "listings/assets/icon-192.png",
         "size": 192,
         "sha256": "7c22cd45d39dd0b57d5dc61282952b77724f345614e763d08e74b34d57c1e862"
       }
@@ -510,7 +510,7 @@
       "retrieved": "2026-11-04",
       "rechecked": "2026-11-09: the template's blob is still 48d6e184c68f21558a89677d6369f7d1e50eae49",
       "icon": {
-        "path": "listings/plugin/assets/icon-400.png",
+        "path": "listings/assets/icon-400.png",
         "size": 400,
         "sha256": "77fbaa16ce8416d629983211c0c9dba495dd2f303cb1b76245ffd3072df56b4d",
         "source": {
@@ -522,7 +522,7 @@
         "urlRead": "a read-only GET on 2026-11-09 at 21:38Z returned 200 with image/png and the SHA-256 above (also at 20:46Z); the Cline issue's Logo Image carries it",
         "note": "Copied byte for byte from the Sess logo masters, icon set version 00c368f1dadd: the mark drawn from its vector master on the same tile, at the same mark scale and padding as icon-512 and icon-192, not a resized copy. Not in icons.files: only the Cline issue names it."
       },
-      "iconNote": "it is committed at listings/plugin/assets/icon-400.png and served at providers.cline.icon.url",
+      "iconNote": "it is committed at listings/assets/icon-400.png and served at providers.cline.icon.url",
       "note": "Text for a submission issue; the owner opens it after the 400x400 icon is merged and deployed. Nothing here opens an issue."
     },
     "glama": {
