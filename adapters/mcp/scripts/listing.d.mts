@@ -35,6 +35,8 @@ export function validate(
 ): { errors: string[]; blockers: string[] };
 export function pngSize(bytes: Uint8Array | undefined): { width: number; height: number } | undefined;
 export function checkIconFiles(listing: any, read: (path: string) => Uint8Array | undefined): string[];
+/** An error for each image or font of Claude's directory other than its declared icon. */
+export function checkClaudeImages(paths: readonly string[]): string[];
 export function skillFiles(listing: any): {
   name: string;
   path: string;
@@ -51,11 +53,13 @@ export function skillFiles(listing: any): {
 }[];
 /** Claude's directory (also Cursor's copy). */
 export const PLUGIN_DIR: string;
+/** The icons every other store takes, outside Claude's directory. */
+export const ASSETS_DIR: string;
 /** OpenAI's bundle, in its Codex format. */
 export const OPENAI_DIR: string;
 /** Cursor's plugin, the root of its public repository. */
 export const CURSOR_DIR: string;
-/** OpenAI's byte copies of Claude's directory's signed skills and icons, [from, to]. */
+/** OpenAI's byte copies of the signed skills and of the icons in ASSETS_DIR, [from, to]. */
 export function openaiCopies(listing: any): [string, string][];
 /** Cursor's byte copies of the same files, [from, to]. */
 export function cursorCopies(listing: any): [string, string][];

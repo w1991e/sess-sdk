@@ -280,7 +280,10 @@ https://modelcontextprotocol.io/registry/authentication.
 | `listings/cline-issue.md`                                      | The text of a submission issue in `cline/mcp-marketplace` (drafted, not posted)       | generated only; `OWNER:` lines mark what is not yet true or known              |
 | `listings/mcpso-submission.md`                                 | Values for mcp.so's Remote Server submission form (drafted, not posted)               | generated only; `OWNER:` lines mark what is not yet true or known              |
 | `listings/awesome-<owner>-<repo>.md` (three)                   | An entry for each of the three largest awesome MCP server lists (drafted, not posted) | generated only; `OWNER:` lines mark what is not yet true or known              |
-| `listings/plugin/assets/` (the icons)                          | Every store that takes an icon upload, except Claude's plugin directory               | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
+| `listings/assets/` (the icons)                                 | Every store that takes an icon upload, except Claude's plugin directory               | PNG IHDR size and pinned SHA-256 (all three copied from the Sess logo masters) |
+
+`listings/assets/` sits outside the Claude plugin folder because Claude's plugin directory accepts no
+image but the plugin's declared icon.
 
 Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
 the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
@@ -302,7 +305,7 @@ an inbox; its paragraph just before Connect, `copy.runsLine`, says the plugin ru
 computer; its "Try it" section after Connect gives `copy.tryIt`), five skills,
 `skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`, `skills/keep-an-inbox/SKILL.md`,
 `skills/answer-a-link/SKILL.md` and `skills/connect-and-run-an-agent/SKILL.md` (signed bytes, not
-generated), and the icons in `assets/`. No hooks,
+generated). `check:listing` refuses any image or font in it but the declared icon. No hooks,
 commands or agents. No ZIP is checked in; build one when submitting (`scripts/plugin-zip.sh`).
 
 The connection marker: Claude's and Cursor's manifests each declare their own hosted server inline,
@@ -323,10 +326,10 @@ The icon is the Sess icon set's solid tile, from the Sess logo masters (icon set
 `24eb73d4a4d9`). Nothing is drawn by hand. The two PNGs are the set's `icon-512.png` and
 `icon-192.png`, copied byte for byte.
 
-| File                                  | Size    | SHA-256                                                            |
-| ------------------------------------- | ------- | ------------------------------------------------------------------ |
-| `listings/plugin/assets/icon-512.png` | 512x512 | `423a61419cf7988e51afb858e671a23bffea8593eb7529345cce854073d6ae90` |
-| `listings/plugin/assets/icon-192.png` | 192x192 | `7c22cd45d39dd0b57d5dc61282952b77724f345614e763d08e74b34d57c1e862` |
+| File                           | Size    | SHA-256                                                            |
+| ------------------------------ | ------- | ------------------------------------------------------------------ |
+| `listings/assets/icon-512.png` | 512x512 | `423a61419cf7988e51afb858e671a23bffea8593eb7529345cce854073d6ae90` |
+| `listings/assets/icon-192.png` | 192x192 | `7c22cd45d39dd0b57d5dc61282952b77724f345614e763d08e74b34d57c1e862` |
 
 Their HTTPS URLs, which the MCP Registry and Docker need, are
 `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png` and
@@ -340,12 +343,12 @@ source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
 or JPEG files from 512 to 2048 px, up to 10 MB. The standalone connector retains the shared tile.
 
 OpenAI uses the 512 px primary icon and 192 px composer icon. The MCP Registry takes any size named in `sizes`.
-Docker takes a URL. **Cline asks for 400x400.** It is `listings/plugin/assets/icon-400.png`,
+Docker takes a URL. **Cline asks for 400x400.** It is `listings/assets/icon-400.png`,
 `listing.json` `providers.cline.icon`, kept out of `icons.files` so that no host list names it:
 
-| File                                  | Size    | SHA-256                                                            |
-| ------------------------------------- | ------- | ------------------------------------------------------------------ |
-| `listings/plugin/assets/icon-400.png` | 400x400 | `77fbaa16ce8416d629983211c0c9dba495dd2f303cb1b76245ffd3072df56b4d` |
+| File                           | Size    | SHA-256                                                            |
+| ------------------------------ | ------- | ------------------------------------------------------------------ |
+| `listings/assets/icon-400.png` | 400x400 | `77fbaa16ce8416d629983211c0c9dba495dd2f303cb1b76245ffd3072df56b4d` |
 
 It is not a resized copy of another icon. It is the set's `icon-400.png`, from the Sess logo
 masters (icon set version `00c368f1dadd`): the mark drawn from its vector master on the same tile,
@@ -573,7 +576,7 @@ tool has a title and read-only/destructive hints. The five positive test cases p
 as a custom connector at the hosted endpoint, on 2026-11-04. The form is at claude.ai/directory/manage (Submit new,
 MCP connector), filled in with the values in `listings/claude-connector.json`: name, one-liner, description,
 categories, documentation and privacy policy URLs, support contact `ask@sess.si`, and the icon
-`listings/plugin/assets/icon-512.png` (its `icon` field). The edit form's icon field takes a square
+`listings/assets/icon-512.png` (its `icon` field). The edit form's icon field takes a square
 HTTPS image address instead: `iconUrl`, the same file as served. A published listing is changed by
 an edit of the same listing, from the same values: the file also gives each tool's title,
 description, permission, hints and parameters, as a hosted connection with every permission lists
@@ -785,7 +788,7 @@ Source: https://github.com/cline/mcp-marketplace (README and the template
 `cline/mcp-marketplace` with the "MCP Server Submission" template, not a pull request. The exact
 text is `listings/cline-issue.md`; resolve its `OWNER:` lines.
 
-1. The 400x400 PNG is `listings/plugin/assets/icon-400.png`, generated from the mark (see
+1. The 400x400 PNG is `listings/assets/icon-400.png`, generated from the mark (see
    [Icon](#icon)), served at `https://sess.si/assets/icons/00c368f1dadd/icon-400.png` (200,
    `image/png`, the pinned SHA-256, read 2026-11-09 21:38Z). Logo Image carries that URL.
    Drafted, not posted.

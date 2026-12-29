@@ -16,7 +16,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ASSETS_DIR,
   catalogTools,
+  checkClaudeImages,
   checkIconFiles,
   checkOneSource,
   checkPackets,
@@ -171,15 +173,13 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
   const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
   const relativeTo = (dir: string, paths: string[]) => paths.map((p) => p.slice(dir.length + 1)).sort();
   // Exactly these files in Claude's directory: its own manifest with its inline hosted server, the
-  // README, the signed skills and the icons. No root plugin.json or mcp.json, and no other
-  // provider's manifest. Changed expectation: Cursor's manifest moved to its own bundle.
+  // README, the signed skills and its declared icon. No root plugin.json or mcp.json, and no other
+  // provider's manifest. Changed expectation: Cursor's manifest moved to its own bundle, and the
+  // other stores' icons to listings/assets.
   const CLAUDE_DIRECTORY = [
     '.claude-plugin/icon.png',
     '.claude-plugin/plugin.json',
     'README.md',
-    'assets/icon-192.png',
-    'assets/icon-400.png',
-    'assets/icon-512.png',
     'skills/answer-a-link/SKILL.md',
     'skills/ask-a-group/SKILL.md',
     'skills/ask-a-person/SKILL.md',
@@ -267,6 +267,37 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     const claude = JSON.parse(read(`${PLUGIN_DIR}/.claude-plugin/plugin.json`));
     // Changed expectation: type and url alone (was with the connection marker's header).
     expect(Object.values(claude.mcpServers)).toEqual([{ type: 'http', url: 'https://mcp.sess.si/mcp' }]);
+  });
+
+  it('Claude’s directory holds one image, the icon its manifest declares, and no font; the check refuses any other', () => {
+    const media = /\.(png|jpg|jpeg|gif|svg|webp|ico|ttf|otf|woff|woff2)$/i;
+    const paths = walk(PLUGIN_DIR);
+    const { icon } = JSON.parse(read(`${PLUGIN_DIR}/.claude-plugin/plugin.json`));
+    expect(paths.filter((p) => media.test(p))).toEqual([`${PLUGIN_DIR}/${icon.replace(/^\.\//, '')}`]);
+    expect(checkClaudeImages(paths)).toEqual([]);
+    for (const name of [
+      'assets/icon-512.png',
+      'a.PNG',
+      'a.jpg',
+      'a.jpeg',
+      'a.gif',
+      'a.svg',
+      'a.webp',
+      'a.ico',
+      'skills/ask-a-person/a.ttf',
+      'a.otf',
+      'a.woff',
+      'a.woff2',
+    ])
+      expect(checkClaudeImages([...paths, `${PLUGIN_DIR}/${name}`]), name).toEqual([
+        `${PLUGIN_DIR}/${name}: the Claude plugin may hold no image or font but its declared icon; keep it in ${ASSETS_DIR}/`,
+      ]);
+    // The other bundles keep the icons their manifests name.
+    expect(checkClaudeImages([...walk(CURSOR_DIR), ...walk(OPENAI_DIR), ...walk(ASSETS_DIR)])).toEqual([]);
+    // An icon that listing.json names inside Claude's directory is refused as well.
+    const inside = inputs();
+    inside.listing.icons.files[0].path = `${PLUGIN_DIR}/assets/icon-512.png`;
+    expect(check(inside).errors).toContain(`icons.files[0] must be a PNG under ${ASSETS_DIR}/`);
   });
 
   it('each upload zip has its bundle at its root, exactly its files, each with the bundle’s bytes', () => {
@@ -358,8 +389,8 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     expect(relativeTo(OPENAI_DIR, walk(OPENAI_DIR))).toEqual(OPENAI_BUNDLE);
     const mcp = JSON.parse(read(`${OPENAI_DIR}/.mcp.json`));
     expect(mcp.mcpServers.sess.extensions['com.openai'].auth).toMatchObject({ type: 'oauth' });
-    // One source: every copy is the byte-identical file of Claude's directory, and every signed skill
-    // and committed icon has its copy.
+    // One source: every copy is the byte-identical skill of Claude's directory or icon of
+    // listings/assets, and every signed skill and committed icon has its copy.
     const copies = openaiCopies(i.listing);
     expect(copies.map(([, to]) => to.slice(OPENAI_DIR.length + 1)).sort()).toEqual(
       OPENAI_BUNDLE.filter((p) => p.startsWith('assets/') || p.startsWith('skills/')),
@@ -371,7 +402,7 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
         skill.sha256,
       );
     for (const icon of i.listing.icons.files)
-      expect(sha(readFileSync(join(base, `${OPENAI_DIR}${icon.path.slice(PLUGIN_DIR.length)}`)))).toBe(
+      expect(sha(readFileSync(join(base, `${OPENAI_DIR}/assets${icon.path.slice(ASSETS_DIR.length)}`)))).toBe(
         icon.sha256,
       );
     // The manifests both bundles name come from the one listing.json: the same name and version.
@@ -2064,7 +2095,7 @@ describe('listing.json artifacts', () => {
       ['interface.logo', (p: any, v: string) => (p.interface.logo = v)],
       ['interface.composerIcon', (p: any, v: string) => (p.interface.composerIcon = v)],
     ] as const)
-      for (const path of ['assets/icon-512.png', './../plugin/assets/icon-512.png', './missing.png', '/etc'])
+      for (const path of ['assets/icon-512.png', './../assets/icon-512.png', './missing.png', '/etc'])
         expect(
           plugin((p) => set(p, path)),
           `${field} ${path}`,
@@ -2434,12 +2465,12 @@ describe('listing icons', () => {
     });
     expect(icons.files).toEqual([
       {
-        path: 'listings/plugin/assets/icon-512.png',
+        path: 'listings/assets/icon-512.png',
         size: 512,
         sha256: '423a61419cf7988e51afb858e671a23bffea8593eb7529345cce854073d6ae90',
       },
       {
-        path: 'listings/plugin/assets/icon-192.png',
+        path: 'listings/assets/icon-192.png',
         size: 192,
         sha256: '7c22cd45d39dd0b57d5dc61282952b77724f345614e763d08e74b34d57c1e862',
       },
@@ -2453,7 +2484,7 @@ describe('listing icons', () => {
     const listing = inputs().listing;
     const icon = listing.providers.cline.icon;
     expect(icon).toMatchObject({
-      path: 'listings/plugin/assets/icon-400.png',
+      path: 'listings/assets/icon-400.png',
       size: 400,
       sha256: '77fbaa16ce8416d629983211c0c9dba495dd2f303cb1b76245ffd3072df56b4d',
     });
@@ -2476,11 +2507,11 @@ describe('listing icons', () => {
     // A wrong size, a wrong stated size or changed bytes fail the check.
     expect(
       checkIconFiles(listing, (p) =>
-        p === icon.path ? readBytes('listings/plugin/assets/icon-512.png') : readBytes(p),
+        p === icon.path ? readBytes('listings/assets/icon-512.png') : readBytes(p),
       ),
     ).toEqual([
-      'icon listings/plugin/assets/icon-400.png is 512x512, not the stated 400x400',
-      'icon listings/plugin/assets/icon-400.png does not match its recorded SHA-256',
+      'icon listings/assets/icon-400.png is 512x512, not the stated 400x400',
+      'icon listings/assets/icon-400.png does not match its recorded SHA-256',
     ]);
     const restated = inputs().listing;
     restated.providers.cline.icon.size = 512;
@@ -2491,28 +2522,26 @@ describe('listing icons', () => {
 
   it('refuses a missing icon, a non-PNG, a wrong size and changed bytes', () => {
     const listing = inputs().listing;
-    const real = readBytes('listings/plugin/assets/icon-512.png')!;
+    const real = readBytes('listings/assets/icon-512.png')!;
     const swapped = (path: string) =>
-      path.endsWith('icon-512.png') ? readBytes('listings/plugin/assets/icon-192.png') : readBytes(path);
+      path.endsWith('icon-512.png') ? readBytes('listings/assets/icon-192.png') : readBytes(path);
     expect(checkIconFiles(listing, (p) => (p.endsWith('icon-512.png') ? undefined : readBytes(p)))).toEqual([
-      'icon listings/plugin/assets/icon-512.png is missing',
+      'icon listings/assets/icon-512.png is missing',
     ]);
     expect(checkIconFiles(listing, swapped)).toEqual([
-      'icon listings/plugin/assets/icon-512.png is 192x192, not the stated 512x512',
-      'icon listings/plugin/assets/icon-512.png does not match its recorded SHA-256',
+      'icon listings/assets/icon-512.png is 192x192, not the stated 512x512',
+      'icon listings/assets/icon-512.png does not match its recorded SHA-256',
     ]);
     const notPng = (p: string) =>
       p.endsWith('icon-512.png') ? Buffer.from('GIF89a not a png') : readBytes(p);
-    expect(checkIconFiles(listing, notPng)).toContain(
-      'icon listings/plugin/assets/icon-512.png is not a PNG',
-    );
+    expect(checkIconFiles(listing, notPng)).toContain('icon listings/assets/icon-512.png is not a PNG');
     // One changed byte after the header: same IHDR, different SHA-256.
     const tampered = Buffer.from(real);
     const at = tampered.length - 20;
     tampered[at] = tampered[at]! ^ 1;
     expect(createHash('sha256').update(tampered).digest('hex')).not.toBe(listing.icons.files[0].sha256);
     expect(checkIconFiles(listing, (p) => (p.endsWith('icon-512.png') ? tampered : readBytes(p)))).toEqual([
-      'icon listings/plugin/assets/icon-512.png does not match its recorded SHA-256',
+      'icon listings/assets/icon-512.png does not match its recorded SHA-256',
     ]);
   });
 
@@ -2527,7 +2556,7 @@ describe('listing icons', () => {
     expect(checkIconFiles(wrongSize, readBytes)).toContain(
       `providers.claudePlugin.icon must name the 512px ${source}`,
     );
-    const previous = readBytes('listings/plugin/assets/icon-512.png')!;
+    const previous = readBytes('listings/assets/icon-512.png')!;
     expect(Buffer.compare(copy, readBytes(source)!)).toBe(0);
     expect(Buffer.compare(copy, previous)).not.toBe(0);
     expect(checkIconFiles(listing, (p) => (p === source ? undefined : readBytes(p)))).toContain(
@@ -2541,7 +2570,7 @@ describe('listing icons', () => {
     // A stale or hand-edited copy (here, the 192 or one changed byte) and a missing copy fail.
     const tampered = Buffer.from(copy);
     tampered[tampered.length - 20] = tampered[tampered.length - 20]! ^ 1;
-    for (const bytes of [previous, readBytes('listings/plugin/assets/icon-192.png'), tampered])
+    for (const bytes of [previous, readBytes('listings/assets/icon-192.png'), tampered])
       expect(checkIconFiles(listing, (p) => (p === copyPath ? bytes : readBytes(p)))).toEqual([
         `icon ${copyPath} differs from ${source}; run npm run listing`,
       ]);
@@ -2560,7 +2589,7 @@ describe('listing icons', () => {
     const ui = JSON.parse(files.get('listings/openai-plugin/.codex-plugin/plugin.json')!).interface;
     expect([ui.logo, ui.composerIcon]).toEqual(['./assets/icon-512.png', './assets/icon-192.png']);
     expect(JSON.parse(files.get('listings/claude-connector.json')!).icon).toBe(
-      'listings/plugin/assets/icon-512.png',
+      'listings/assets/icon-512.png',
     );
     expect(files.get('listings/docker/server.yaml')).toContain(`  icon: ${ICON_URL}/icon-512.png\n`);
   });
@@ -2622,7 +2651,7 @@ describe('listing icons', () => {
       delete p.interface.logo;
     });
     files = edit(files, 'listings/claude-connector.json', (c) => {
-      c.icon = 'listings/plugin/assets/other.png';
+      c.icon = 'listings/assets/other.png';
     });
     const { errors } = check(i, files);
     expect(errors).toContain('server.json icons drift from listing.json icons.value');

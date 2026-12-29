@@ -54,7 +54,7 @@ if [ "$openai" = 1 ]; then
   expected="$(node -e "
     const p = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));
     const named = [...p.providers.agentPlugin.skills.files, ...p.icons.files];
-    const copies = named.map((f) => f.path.replace(/^listings\/plugin\//, ''));
+    const copies = named.map((f) => f.path.replace(/^listings\/(plugin\/)?/, ''));
     console.log(['.codex-plugin/plugin.json', '.mcp.json', ...copies].join('\n'));
   " "$here/listing.json" | LC_ALL=C sort)"
   found="$(cd "$bundle" && find . ! -type d ! -name .DS_Store | sed 's|^\./||' | LC_ALL=C sort)"

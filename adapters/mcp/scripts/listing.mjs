@@ -18,10 +18,15 @@ import {
 export const LISTING_SCHEMA = 'sess-mcp-listing/1';
 /**
  * Claude's directory: `.claude-plugin/` with its own inline server, the README, the signed skills
- * and the icons. Nothing in it names another provider's server: Claude's directory validation
- * restricts another provider's server configuration there.
+ * and its one declared icon. Nothing in it names another provider's server: Claude's directory
+ * validation restricts another provider's server configuration there.
  */
 export const PLUGIN_DIR = 'listings/plugin';
+/**
+ * The icons every other store takes. They sit beside Claude's directory, not in it: that directory
+ * accepts no image or font in a new plugin but its declared icon (checkClaudeImages).
+ */
+export const ASSETS_DIR = 'listings/assets';
 /**
  * Cursor's plugin, the root of its public repository: `.cursor-plugin/plugin.json` with its own
  * inline server, the README, and byte copies of the signed skills and the icons (bundleCopies).
@@ -223,11 +228,19 @@ const iconFiles = (listing) => (listing.icons.value === null ? [] : (listing.ico
 const primaryIcon = (listing) => [...iconFiles(listing)].sort((a, b) => b.size - a.size)[0];
 const smallIcon = (listing) => [...iconFiles(listing)].sort((a, b) => a.size - b.size)[0];
 /**
- * A plugin-bundle file as the ./-prefixed path relative to its bundle's root: the same in Claude's
- * directory and in OpenAI's bundle, which carries byte copies at the same places (openaiCopies).
+ * Where a committed file sits in a bundle, relative to the bundle's root: a file of Claude's
+ * directory at its own place, an icon of ASSETS_DIR in the bundle's assets/. Undefined for any other.
  */
-const bundlePath = (file) =>
-  file && file.path.startsWith(`${PLUGIN_DIR}/`) ? `./${file.path.slice(PLUGIN_DIR.length + 1)}` : undefined;
+const placeInBundle = (path) => {
+  if (path.startsWith(`${PLUGIN_DIR}/`)) return path.slice(PLUGIN_DIR.length + 1);
+  if (path.startsWith(`${ASSETS_DIR}/`)) return `assets/${path.slice(ASSETS_DIR.length + 1)}`;
+  return undefined;
+};
+/** A plugin-bundle file as the ./-prefixed path relative to its bundle's root (placeInBundle). */
+const bundlePath = (file) => {
+  const place = file && placeInBundle(file.path);
+  return place && `./${place}`;
+};
 /** The HTTPS URL of a committed icon: the published site's versioned icon directory. */
 const iconUrl = (listing, file) =>
   `${new URL(listing.homepage).origin}/assets/icons/${listing.icons.source?.iconSetVersion}/${basename(file.path)}`;
@@ -569,9 +582,9 @@ function pluginReadme({ listing, tools }, provider) {
 /** The bundle's skills (`providers.agentPlugin.skills.files`): committed signed bytes, not generated. */
 export const skillFiles = (listing) => listing.providers.agentPlugin.skills?.files ?? [];
 /**
- * OpenAI's byte copies, [from, to]: each signed skill and each committed icon of
- * Claude's directory at the same place under OPENAI_DIR, so that both bundles carry one source's
- * bytes. Written by `write`, compared byte for byte by `check`; never edited by hand.
+ * OpenAI's byte copies, [from, to]: each signed skill of Claude's directory at the same place under
+ * OPENAI_DIR, and each committed icon of ASSETS_DIR in its assets/, so that the bundles carry one
+ * source's bytes. Written by `write`, compared byte for byte by `check`; never edited by hand.
  */
 export const openaiCopies = (listing) => copiesInto(listing, OPENAI_DIR);
 /** Cursor's byte copies, [from, to], made the same way into CURSOR_DIR. */
@@ -581,8 +594,8 @@ export const bundleCopies = (listing) => [...openaiCopies(listing), ...cursorCop
 function copiesInto(listing, dir) {
   return [...skillFiles(listing), ...iconFiles(listing)]
     .map((f) => f.path)
-    .filter((path) => path.startsWith(`${PLUGIN_DIR}/`))
-    .map((from) => [from, `${dir}${from.slice(PLUGIN_DIR.length)}`]);
+    .filter((path) => placeInBundle(path) !== undefined)
+    .map((from) => [from, `${dir}/${placeInBundle(from)}`]);
 }
 
 /** A skill's prose: its text without fenced code blocks (examples are data, not listing copy). */
@@ -1156,6 +1169,20 @@ export function checkIconFiles(listing, read) {
       errors.push(`icon ${CLAUDE_ICON} differs from ${CLAUDE_ICON_SOURCE}; run npm run listing`);
   }
   return errors;
+}
+
+/**
+ * Claude's plugin directory accepts no image or font in a new plugin but its declared icon.
+ * @param {readonly string[]} paths the files on disk, relative to adapters/mcp
+ */
+export function checkClaudeImages(paths) {
+  return paths
+    .filter((path) => path.startsWith(`${PLUGIN_DIR}/`) && path !== CLAUDE_ICON)
+    .filter((path) => /\.(png|jpe?g|gif|svg|webp|ico|ttf|otf|woff2?)$/i.test(path))
+    .map(
+      (path) =>
+        `${path}: the Claude plugin may hold no image or font but its declared icon; keep it in ${ASSETS_DIR}/`,
+    );
 }
 
 /**
@@ -1973,8 +2000,8 @@ export function validate(inputs, files, schemaTexts) {
           errors.push(`icons.value[${i}] must be image/png with sizes ["${file.size}x${file.size}"]`);
         if (!Number.isInteger(file.size) || file.size < ICON.min)
           errors.push(`icons.files[${i}] must be at least ${ICON.min}x${ICON.min}`);
-        if (!bundlePath(file) || !/^\.\/assets\/[a-z0-9-]+\.png$/.test(bundlePath(file)))
-          errors.push(`icons.files[${i}] must be a PNG under ${PLUGIN_DIR}/assets/`);
+        if (dirname(file.path) !== ASSETS_DIR || !/^[a-z0-9-]+\.png$/.test(basename(file.path)))
+          errors.push(`icons.files[${i}] must be a PNG under ${ASSETS_DIR}/`);
         if (!/^[0-9a-f]{64}$/.test(file.sha256 ?? '')) errors.push(`icons.files[${i}] needs its SHA-256`);
       });
   }
@@ -2165,6 +2192,11 @@ async function main(mode) {
           `${path} is neither generated from listing.json nor a listed icon or signed skill; remove it`,
         );
     }
+  problems.push(
+    ...checkClaudeImages(
+      walk(join(root, PLUGIN_DIR)).map((full) => relative(root, full).split(sep).join('/')),
+    ),
+  );
   const { errors, blockers } = validate(inputs, files, readSchemas(inputs.listing));
   problems.push(...errors);
   problems.push(
