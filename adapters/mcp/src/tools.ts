@@ -321,6 +321,14 @@ const SUITED_TO =
 const RECEIPT_LIMIT = 'A receipt records what was shown and chosen, not who answered.';
 
 /**
+ * What a Sess form is not for, in the description of each tool that writes a form: sess_request,
+ * sess_ask, sess_publish and sess_inbox. It states a limit; no form is checked or refused for it.
+ */
+export const RESTRICTED_DATA =
+  'A Sess form is not for collecting payment card details, government ID numbers, medical information, passwords, API keys, sign-in codes or other authentication secrets. ' +
+  'Anyone who holds the link can open the page.';
+
+/**
  * Sess copy CD-07 with its short form R21-I2, signed, at the end of the sess_response description:
  * any agent can check a receipt, and how to check one without Sess. The same two sentences are the
  * package description's (CD-09).
@@ -969,6 +977,7 @@ export const INBOX_DESCRIPTION = [
     "sess_response's check_names says which names are free. " +
     'The question is shaped as in sess_ask and cannot be changed later. ' +
     'Anyone with the address can answer. ' +
+    `${RESTRICTED_DATA} ` +
     'share turns the address on and pause turns it off; a paused inbox keeps what it has. ' +
     // Signed 2026-12-15: the retire sentences.
     'retire closes the inbox for good and frees a place on the plan. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +
@@ -1146,6 +1155,7 @@ export const TOOLS = [
       `${LINK_RULE} ` +
       `${RECEIPT_LIMIT} ` +
       'sess_response reads the answer with the handle and revision, on this connection, in this run or a later one. A second sess_request makes a second exchange and leaves the first open. ' +
+      `${RESTRICTED_DATA} ` +
       // Sess LE-10 (signed 2026-11-25 21:07Z): the choice label's limit named too.
       `Keep it short: a title of about 40 characters (at most ${L.title}), button labels a verb of 1-3 words (at most ${L.actionLabel}), field labels at most ${L.label}, choice labels at most ${L.optionLabel}, help one hint (at most ${L.help}). ` +
       TOO_LONG,
@@ -1241,6 +1251,7 @@ export const TOOLS = [
     title: 'Show the next Sess step',
     description:
       'Show a follow-up to the person or agent who answered, on the same private link. Group replies each finish separately. ' +
+      `${RESTRICTED_DATA} ` +
       'Requires the receipt-checked answer for expected_revision. If the outcome is unknown, repeat the identical call.',
     inputSchema: {
       type: 'object',
@@ -1312,6 +1323,7 @@ export const TOOLS = [
       'Without respondents, it returns a private link (interaction.humanUrl) and a handle, in state "waiting". It never waits and never returns an answer. ' +
       `${LINK_RULE} ` +
       'sess_response reads the answer with the handle and revision, on this connection, in this run or a later one. A second sess_ask makes a second exchange and leaves the first open. ' +
+      `${RESTRICTED_DATA} ` +
       `Keep it short: the question is a short heading, about 40 characters (at most ${L.title}); the button a verb of 1-3 words (at most ${L.actionLabel}); labels at most ${L.label}, options at most ${L.optionLabel}. ` +
       TOO_LONG +
       ' Advanced: to ask a group, add respondents with max. Each respondent answers in a separate exchange. Read their answers with sess_response.' +

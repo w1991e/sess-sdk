@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The descriptions of `sess_request`, `sess_ask`, `sess_publish` and `sess_inbox` now say what a Sess
+  form is not for: collecting payment card details, government ID numbers, medical information,
+  passwords, API keys, sign-in codes or other authentication secrets. Sess does not check a form
+  for these: what the tools accept is unchanged, and so are the tool schemas (`sess-mcp-tools/14`).
+
 ## 0.13.1
 
 - The tool list explains how to ask people or their agents by link, read replies and answer links
