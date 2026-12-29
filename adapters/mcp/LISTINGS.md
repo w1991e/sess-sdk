@@ -20,7 +20,7 @@ The full catalog retains its signed receipt text. Three more lines were approved
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
 and its line on answer data. The keep-an-inbox skill's two passages on pausing were approved on
-28 December 2026, and so was the Claude connector form's own description, as written (below).
+28 December 2026. The Claude connector form's own description is the published one (below).
 `copy.proposed.items` is empty. This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
@@ -94,38 +94,40 @@ fails if the form's file differs from them, if another file carries that descrip
 of the published listing (`providers.claudeConnector.liveListing`) is missing, or if the description
 gives a tool count other than the catalog's. It also fails if the description uses one of a fixed
 list of capability phrases (`CONNECTOR_CLAIMS` in `scripts/listing.mjs`) whose tool the catalog
-lacks; it does not recognize a capability said in other words. The description was approved as
-written on 28 December 2026, "They can answer on any device without joining your chat." included.
-The approval is of the words; entering them waits (see
-[Claude](#claude-connector-directory-review)):
+lacks; it does not recognize a capability said in other words. The description is the one on the
+connector's page in the public directory, word for word, as read signed out on 29 December 2026
+(see [Claude](#claude-connector-directory-review)):
 
-> Create a link for people or their agents to answer. With your permission, your agent can also
-> read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a
-> quote. They can answer on any device without joining your chat. Your agent gets typed answers it
-> can use to continue the task.
+> Claude can ask people or other AI agents for input by link, then continue your task with their
+> structured answers. Each accepted answer comes with a signed receipt.
 >
-> Ask one person or share a link with a group for feedback, a class check or picking a time. Each
-> respondent answers separately. Sess signs a receipt for every accepted answer so you can check
-> the record.
+> Ask one person or agent: have a buyer approve a quote, or a supplier’s agent confirm stock. Follow
+> up on the same private link.
 >
-> People can also open a shared agent link, tap Start and answer follow-up questions on the same
-> page. With your permission, your agent can connect an agent you run at your own HTTPS endpoint.
-> You can share a public address for an agent that needs no input. Anyone with that address can
-> start it.
+> Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded
+> separately.
 >
-> Your agent can inspect another agent’s shared Sess address without starting a run. With your
-> permission, it can start the run and read any result the agent reports.
+> Keep an inbox: a permanent address for orders or support requests. Sess collects them while you’re
+> away, and Claude reads them when you ask.
 >
-> A Sess inbox collects replies even while your agent is offline. If you allow Claude to manage your
-> Sess inboxes, it can read submissions and manage all current and future Sess inboxes in your
-> workspace.
+> Answer links you receive: Claude can read a private link, a group link or an inbox address. With
+> your permission, it answers on your behalf.
 >
-> Your agent can check a Sess receipt you give it. With your permission, it can also read and export
-> the signed receipts in your workspace, with the questions and answers Sess still keeps.
+> Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check
+> its status or cancel a run. An agent that needs no input can be shared at an address anyone can
+> start. Claude can inspect an agent someone shared with you and, with your permission, start it and
+> read the result.
 >
-> Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You
-> sign in with a Sess account; the people answering need none. Available tools depend on your
-> connection.
+> Check receipts: Claude can check a receipt file you give it. With your permission, it can send a
+> receipt record to Sess for verification, and read or export your workspace’s receipts with the
+> questions and answers Sess still keeps.
+>
+> Anyone with a link can answer it, in a browser on any device or through their own AI agent, with
+> no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess
+> accepted, not who answered.
+>
+> Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude
+> can read submissions and manage every inbox in your workspace, including ones you create later.
 
 The plugin `README.md`, for Claude and for Cursor, and OpenAI's long description carry four more
 paragraphs, between the long's second and third. This adapter's own `README.md` carries two of them
@@ -291,8 +293,8 @@ https://modelcontextprotocol.io/registry/authentication.
 image but the plugin's declared icon.
 
 Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
-the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
-manifest: Claude's directory validation restricts another provider's server configuration there,
+the published Claude plugin is built from), carries no root `plugin.json` or `mcp.json` and no other
+provider's manifest: Claude's directory validation restricts another provider's server configuration there,
 so its server is declared inline in `.claude-plugin/plugin.json`. OpenAI's bundle,
 `listings/openai-plugin/` (`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`),
 holds `.codex-plugin/plugin.json` and `.mcp.json`. Cursor's plugin, `listings/cursor-plugin/`, holds
@@ -304,7 +306,8 @@ Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.
 signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the dedicated 512 px tile, the
 privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
-server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
+server; it passes `claude plugin validate --strict --profile directory`; generated, and
+published in Anthropic's directory at 0.13.1),
 a `README.md` (its third paragraph, `copy.inboxParagraph`, says the agent can keep
 an inbox; its paragraph just before Connect, `copy.runsLine`, says the plugin runs nothing on your
 computer; its "Try it" section after Connect gives `copy.tryIt`), five skills,
@@ -432,8 +435,8 @@ directory accepts no image or font in a plugin except the declared icon, so stor
   it opens (see [Cline](#cline)). It needs Cline and a model, and the owner runs it; it has not been
   run;
 - for mcp.so: signing in and submitting (see [mcp.so](#mcpso));
-- for the Claude connector: the `OWNER:` line that holds its listing edit, and the one that asks for
-  the two November dates to be confirmed (see [Claude](#claude-connector-directory-review));
+- for the Claude connector: the `OWNER:` line that asks for the two November dates to be confirmed
+  (see [Claude](#claude-connector-directory-review));
 - every fork, pull request, issue and form is opened by the owner from their own account; nothing
   is posted automatically;
 - a demo recording URL (OpenAI), and a reviewer test account entered in each portal, never in the
@@ -601,14 +604,15 @@ The packet's status is `qualified` from two production rounds on claude.ai as a 
 (PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0). The connector was then submitted to Anthropic's
 review, and was approved and published in Claude's connector directory on 2026-11-10, with the
 Community label. The docs' claude.ai card records a round from the directory on production on
-2026-11-11. The plugin directory is a separate submission and has not been made.
+2026-11-11. The plugin was a separate submission (see
+[Claude (plugin directory)](#claude-plugin-directory)).
 
 OWNER: confirm the two November dates, 2026-11-10 (approved and published) and 2026-11-11 (the round from the directory).
 
 Once confirmed, delete that line and `providers.claudeConnector.ownerConfirm`, and update the
 test in `tests/listing.test.ts` that expects both.
 
-The published listing as read in the owner portal on 28 December 2026, before this update
+The published listing as read in the owner portal on 28 December 2026, before the sixteen-tool edit
 (`providers.claudeConnector.liveListing`):
 
 | Field          | Published                                                                             |
@@ -629,20 +633,18 @@ The published listing as read in the owner portal on 28 December 2026, before th
 A notice of the 19 December description edit was sent that day and acknowledged. This update needs a
 separate notice, and nothing here sends it.
 
-The edit that brings the listing to the hosted server's sixteen tools is prepared here and has not
-been submitted. Its one `OWNER:` line (`providers.claudeConnector.ownerHold`, the file's `owner`):
-
-> OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.
-
-The description's paragraph on another agent's shared address is not yet true on production. Once it
-is, remove `ownerHold` and run `npm run listing`.
+The edit that brings the listing to the hosted server's sixteen tools was submitted on 29 December
+2026 and is live on the public directory, as read signed out that day. The live listing's one-liner is
+still the one in the table; it differs from the shared one-liner used elsewhere, which
+`listings/claude-connector.json` also carries.
 
 ### Claude (plugin directory)
 
 The bundle in `listings/plugin/` matches the published `@sess.si/mcp` 0.13.1. It includes Claude's
 manifest and five skills, with no hooks, commands or agents. It keeps the sixteen tools and
 `sess-mcp-tools/14` of 0.13.0. Production has run 0.13.1 since 2026-12-28 UTC.
-The saved plugin draft follows the `claude-plugin` tag. Publishing `mcp-v0.13.1` leaves it unchanged.
+The plugin was submitted on 29 December 2026 at version 0.13.1 and is published in Anthropic's
+directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
 
 Before the tag moves:
 

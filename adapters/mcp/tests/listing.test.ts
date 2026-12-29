@@ -555,14 +555,18 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC, and the connector
-    // form's own description on 28 December 2026.
+    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. The connector form's
+    // own description is the published one.
     // Exercise both kinds of blocker below with synthetic changes only.
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);
-    // The connector's words are approved; entering them waits on production.
-    expect(blockers).toContain(
-      "Claude connector: listings/claude-connector.json: OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.",
+    // Changed expectation: the connector's edit is live since 29 December 2026, so nothing holds it (it
+    // waited on production). A hold in the source is still listed as a blocker.
+    expect(text).not.toMatch(/Claude connector: listings\/claude-connector\.json/);
+    const held = inputs();
+    held.listing.providers.claudeConnector.ownerHold = 'OWNER: do not enter this edit yet.';
+    expect(check(held).blockers).toContain(
+      'Claude connector: listings/claude-connector.json: OWNER: do not enter this edit yet.',
     );
     // The two November dates await the owner, in the same words here and in LISTINGS.md.
     const { ownerConfirm } = inputs().listing.providers.claudeConnector;
@@ -727,18 +731,19 @@ describe('listing.json artifacts', () => {
     ].join('\n\n');
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    // Changed expectation: the connector form has a description of its own (it was the shared long
-    // with one paragraph after it). It keeps the shared opening, the group paragraph and the limits,
-    // and adds the approval example, starting a shared agent, inboxes and receipts.
+    // Changed expectation: the connector form's own description is the published listing's, word for
+    // word, as read on the public directory on 29 December 2026. It shares no paragraph with the long.
     const connector = JSON.parse(read('listings/claude-connector.json'));
     const own = [
-      'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a quote. They can answer on any device without joining your chat. Your agent gets typed answers it can use to continue the task.',
-      signed.split('\n\n')[1],
-      'People can also open a shared agent link, tap Start and answer follow-up questions on the same page. With your permission, your agent can connect an agent you run at your own HTTPS endpoint. You can share a public address for an agent that needs no input. Anyone with that address can start it.',
-      'Your agent can inspect another agent’s shared Sess address without starting a run. With your permission, it can start the run and read any result the agent reports.',
-      'A Sess inbox collects replies even while your agent is offline. If you allow Claude to manage your Sess inboxes, it can read submissions and manage all current and future Sess inboxes in your workspace.',
-      listing.copy.receiptsParagraph,
-      `${signed.split('\n\n')[2]} Available tools depend on your connection.`,
+      'Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.',
+      'Ask one person or agent: have a buyer approve a quote, or a supplier’s agent confirm stock. Follow up on the same private link.',
+      'Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.',
+      'Keep an inbox: a permanent address for orders or support requests. Sess collects them while you’re away, and Claude reads them when you ask.',
+      'Answer links you receive: Claude can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.',
+      'Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Claude can inspect an agent someone shared with you and, with your permission, start it and read the result.',
+      'Check receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace’s receipts with the questions and answers Sess still keeps.',
+      'Anyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.',
+      'Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude can read submissions and manage every inbox in your workspace, including ones you create later.',
     ];
     expect(connector.description).toBe(own.join('\n\n'));
     expect(listing.providers.claudeConnector).not.toHaveProperty('descriptionAddition');
@@ -748,7 +753,8 @@ describe('listing.json artifacts', () => {
     const claude = JSON.parse(read('listings/plugin/.claude-plugin/plugin.json'));
     const opening =
       'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive.';
-    for (const description of [connector.description, claude.description, openai.interface.longDescription]) {
+    // Changed expectation: the published connector description has an opening of its own.
+    for (const description of [claude.description, openai.interface.longDescription]) {
       expect(description.startsWith(opening)).toBe(true);
     }
     expect(openai.interface.shortDescription).toBe(listing.copy.short);
@@ -757,7 +763,7 @@ describe('listing.json artifacts', () => {
     );
     for (const [path, text] of generate(inputs()))
       if (path !== 'listings/claude-connector.json')
-        for (const only of [own[2], own[4], 'approve a quote']) expect(text, path).not.toContain(only);
+        for (const only of [...own, 'approve a quote']) expect(text, path).not.toContain(only);
     const [first, second, third] = signed.split('\n\n');
     // Changed expectation (signed 26 December 2026): OpenAI's longDescription is the long with the
     // inbox, answer, agents and receipts paragraphs after its second paragraph (was the answer
@@ -2496,17 +2502,20 @@ describe('listing.json artifacts', () => {
     expect(check(i, noIcon).errors).toEqual([
       'claude-connector.json icon must be the 512x512 PNG, with its served URL',
     ]);
-    // The owner's hold stays in the file until the source drops it, and is never an error by itself.
-    const unheld = edit(generate(i), path, (c) => {
+    // An owner's hold stays in the file until the source drops it, and is never an error by itself.
+    // Changed expectation: the source has none since the edit went live, so the hold here is synthetic.
+    const held = inputs();
+    held.listing.providers.claudeConnector.ownerHold = 'OWNER: do not enter this edit yet.';
+    expect(check(held).errors).toEqual([]);
+    const unheld = edit(generate(held), path, (c) => {
       delete c.owner;
     });
-    expect(check(i, unheld).errors).toEqual([
+    expect(check(held, unheld).errors).toEqual([
       'claude-connector.json owner must be providers.claudeConnector.ownerHold, an OWNER: line',
     ]);
-    const lifted = inputs();
-    delete lifted.listing.providers.claudeConnector.ownerHold;
-    expect(check(lifted).errors).toEqual([]);
-    expect(check(lifted).blockers.join('\n')).not.toMatch(/do not enter this edit/);
+    expect(JSON.parse(read(path))).not.toHaveProperty('owner');
+    expect(check(i).errors).toEqual([]);
+    expect(check(i).blockers.join('\n')).not.toMatch(/do not enter this edit/);
     const elsewhere = generate(i);
     elsewhere.set(
       'listings/mcpso-submission.md',
@@ -2525,12 +2534,20 @@ describe('listing.json artifacts', () => {
     const right = inputs();
     right.listing.providers.claudeConnector.description += ' Sixteen tools.';
     expect(check(right).errors).toEqual([]);
-    const smaller = inputs();
-    smaller.tools = smaller.tools.filter((t) => t.name !== 'sess_agent');
-    smaller.hosted = smaller.hosted.filter((t) => t.name !== 'sess_agent');
-    expect(check(smaller).errors).toContain(
-      'claude-connector.json description names something sess_agent does, which is not in the catalog',
-    );
+    const without = (name: string, added = '') => {
+      const smaller = inputs();
+      smaller.tools = smaller.tools.filter((t) => t.name !== name);
+      smaller.hosted = smaller.hosted.filter((t) => t.name !== name);
+      smaller.listing.providers.claudeConnector.description += added;
+      return check(smaller).errors;
+    };
+    const missingTool = (name: string) =>
+      `claude-connector.json description names something ${name} does, which is not in the catalog`;
+    // Changed expectation: the published words name inboxes and exports in the phrases the check knows,
+    // and connecting an agent in others, so sess_agent's phrase is added here.
+    expect(without('sess_inbox')).toContain(missingTool('sess_inbox'));
+    expect(without('sess_export_receipts')).toContain(missingTool('sess_export_receipts'));
+    expect(without('sess_agent', ' It can connect an agent.')).toContain(missingTool('sess_agent'));
   });
 
   it('keeps the registry name in the si.sess namespace that DNS authentication of sess.si grants', () => {
