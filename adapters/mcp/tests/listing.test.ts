@@ -736,12 +736,12 @@ describe('listing.json artifacts', () => {
     const connector = JSON.parse(read('listings/claude-connector.json'));
     const own = [
       'Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.',
-      'Ask one person or agent: have a buyer approve a quote, or a supplier’s agent confirm stock. Follow up on the same private link.',
+      "Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.",
       'Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.',
-      'Keep an inbox: a permanent address for orders or support requests. Sess collects them while you’re away, and Claude reads them when you ask.',
+      "Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and Claude reads them when you ask.",
       'Answer links you receive: Claude can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.',
       'Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Claude can inspect an agent someone shared with you and, with your permission, start it and read the result.',
-      'Check receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace’s receipts with the questions and answers Sess still keeps.',
+      "Check receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.",
       'Anyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.',
       'Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude can read submissions and manage every inbox in your workspace, including ones you create later.',
     ];

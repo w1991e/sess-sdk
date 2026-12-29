@@ -101,13 +101,13 @@ connector's page in the public directory, word for word, as read signed out on 2
 > Claude can ask people or other AI agents for input by link, then continue your task with their
 > structured answers. Each accepted answer comes with a signed receipt.
 >
-> Ask one person or agent: have a buyer approve a quote, or a supplier’s agent confirm stock. Follow
+> Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow
 > up on the same private link.
 >
 > Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded
 > separately.
 >
-> Keep an inbox: a permanent address for orders or support requests. Sess collects them while you’re
+> Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're
 > away, and Claude reads them when you ask.
 >
 > Answer links you receive: Claude can read a private link, a group link or an inbox address. With
@@ -119,7 +119,7 @@ connector's page in the public directory, word for word, as read signed out on 2
 > read the result.
 >
 > Check receipts: Claude can check a receipt file you give it. With your permission, it can send a
-> receipt record to Sess for verification, and read or export your workspace’s receipts with the
+> receipt record to Sess for verification, and read or export your workspace's receipts with the
 > questions and answers Sess still keeps.
 >
 > Anyone with a link can answer it, in a browser on any device or through their own AI agent, with
@@ -418,7 +418,9 @@ copy here, and lists in its skills index and both catalogs.
 
 `npm run check:listing` must pass too. It holds the one-icon rule (`checkClaudeImages`): Claude's
 directory accepts no image or font in a plugin except the declared icon, so store images live in
-`listings/assets/`, outside the bundle.
+`listings/assets/`, outside the bundle. That is the rule for a new plugin. For an update the same
+refusal says to keep every image and font, the icon included, as it is in the live version, or to
+remove them all. So the declared icon does not change between versions without an appeal.
 
 `npm run check:listing` also lists what is still open. Today:
 
@@ -633,7 +635,8 @@ The published listing as read in the owner portal on 28 December 2026, before th
 | Pending edit   | none                                                                                  |
 
 A notice of the 19 December description edit was sent that day and acknowledged. As of
-28 December 2026 this update needs a separate notice, and nothing here sends it.
+28 December 2026 this update needs a separate notice, and nothing here sends it. On 29 December 2026
+the operator reported that no notice had been sent.
 
 The edit that brings the listing to the hosted server's sixteen tools was submitted on 29 December
 2026 and is live on the public directory, as read signed out that day. The live listing's one-liner is
@@ -651,9 +654,10 @@ directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
 Before the tag moves:
 
 1. Read the portal's automatic-publication setting and record it, not in this repository, before any
-   move of the `claude-plugin` tag. With it off, a moved tag is scanned and waits for a press of
-   Publish. With it on, a version that passes goes live with no further press. Either way a tag move is
-   a release step and is not made for a documentation or records reason.
+   move of the `claude-plugin` tag. With it off, a moved tag is scanned, can wait for an
+   Anthropic reviewer, and then waits for a press of Publish. With it on, a version that passes goes
+   live with no further press, unless it is held for a reviewer. Either way a tag move is a release
+   step and is not made for a documentation or records reason.
 2. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
    fails, stop: do not move the tag or submit. `npm run check:listing` and `npx vitest run` pass; the
    latter includes `tests/plugin-skills.test.ts`, every JSON example in a skill against the
@@ -683,12 +687,15 @@ Before the tag moves:
 5. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
    (see [Artifacts](#artifacts)). `npm run check:listing`, in step 2, refuses one.
 
-After the tag moves, read back in the portal the commit it resolved, the version and the findings:
+While the GitHub app is connected the portal picks up the moved tag within minutes; Submit latest
+version asks for it at once. After the tag moves, read back in the portal the commit it resolved, the
+version and the findings:
 
-- With automatic publication off, the moved tag's version is scanned and is not yet live. Once the
-  readback matches step 4, the listing's owner presses Publish in the portal.
-- With automatic publication on, a version that passes goes live when the tag moves. The readback then
-  records what is live; it gates nothing.
+- With automatic publication off, the moved tag's version is scanned, can wait for an Anthropic
+  reviewer, and is not yet live. Once any review has ended and the readback matches step 4, the
+  listing's owner presses Publish in the portal.
+- With automatic publication on, a version that passes goes live when the tag moves, unless it is held
+  for a reviewer. The readback then records what is live; it gates nothing.
 
 #### Optional plugin diagnostics
 
