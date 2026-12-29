@@ -1512,9 +1512,8 @@ describe('MCP server', () => {
     // check a receipt record on its own, the connector sends that whole record to Sess's public
     // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
-      // Renewed (signed by Fable, messages 1182 item 1 and 1184 item 1, 29 December 2026) for one
-      // constant alone, RESTRICTED_DATA, what a Sess form is not for, in the four tools that write one
-      // (restricted-data.test.ts). Were: sess_request bc2690aee69a1020…,
+      // Renewed (signed 29 December 2026) for one constant alone, RESTRICTED_DATA, what a Sess form is
+      // not for, in the four tools that write one (restricted-data.test.ts). Were: sess_request bc2690aee69a1020…,
       // sess_publish f938c08b0b64a2aa…, sess_ask c0d678834d5aae98… and sess_inbox 8def94863c38a63d….
       // Before that (proposed), three: never guessing is said of an existing inbox (sess_response,
       // was c37c6ac8020d9dfb…); "in or outside this chat" (sess_ask, was a805af281698fc49…); and
