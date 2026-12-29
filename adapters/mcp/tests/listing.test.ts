@@ -1151,10 +1151,7 @@ describe('listing.json artifacts', () => {
       );
       for (const [other, text] of files)
         if (![readmePath, cursorPath, openaiPath].includes(other))
-          // Changed expectation: the connector form's own description takes the receipts paragraph
-          // too, word for word, and none of the other three.
-          if (other !== 'listings/claude-connector.json' || paragraph !== i.listing.copy.receiptsParagraph)
-            expect(text, other).not.toContain(paragraph);
+          expect(text, other).not.toContain(paragraph);
       // Dropped from the README or from OpenAI's, or moved after the long's third paragraph: each fails.
       const message = `the ${ordinal} paragraph of ${readmePath} and of OpenAI's longDescription must be listing.json's ${field}`;
       const dropped = readme.replace(`${paragraph}\n\n`, '');
@@ -2534,20 +2531,29 @@ describe('listing.json artifacts', () => {
     const right = inputs();
     right.listing.providers.claudeConnector.description += ' Sixteen tools.';
     expect(check(right).errors).toEqual([]);
-    const without = (name: string, added = '') => {
+    // Changed expectation: the published description, unmodified, fails without any one of the tools its
+    // phrases need (was sess_agent alone, on the earlier description).
+    for (const name of [
+      'sess_inbox',
+      'sess_response',
+      'sess_read_link',
+      'sess_answer',
+      'sess_agent',
+      'sess_read_run',
+      'sess_invoke',
+      'sess_verify',
+      'sess_verify_record',
+      'sess_receipts',
+      'sess_export_receipts',
+    ]) {
       const smaller = inputs();
       smaller.tools = smaller.tools.filter((t) => t.name !== name);
       smaller.hosted = smaller.hosted.filter((t) => t.name !== name);
-      smaller.listing.providers.claudeConnector.description += added;
-      return check(smaller).errors;
-    };
-    const missingTool = (name: string) =>
-      `claude-connector.json description names something ${name} does, which is not in the catalog`;
-    // Changed expectation: the published words name inboxes and exports in the phrases the check knows,
-    // and connecting an agent in others, so sess_agent's phrase is added here.
-    expect(without('sess_inbox')).toContain(missingTool('sess_inbox'));
-    expect(without('sess_export_receipts')).toContain(missingTool('sess_export_receipts'));
-    expect(without('sess_agent', ' It can connect an agent.')).toContain(missingTool('sess_agent'));
+      expect(smaller.tools, name).toHaveLength(15);
+      expect(check(smaller).errors, name).toContain(
+        `claude-connector.json description names something ${name} does, which is not in the catalog`,
+      );
+    }
   });
 
   it('keeps the registry name in the si.sess namespace that DNS authentication of sess.si grants', () => {

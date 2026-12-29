@@ -344,8 +344,8 @@ Their HTTPS URLs, which the MCP Registry and Docker need, are
 `https://sess.si/assets/icons/24eb73d4a4d9/icon-192.png`. A GET of each returned 200 with
 `image/png` on 2026-11-04, with the SHA-256s above, so `icons.status` is `live`.
 
-The Claude plugin uses `listings/claude-plugin-85.png` for both the draft upload and the
-bundle. The Sess icon generator rendered it: the original mark at 85% of a 512 px tile. The
+The Claude plugin uses `listings/claude-plugin-85.png` for both the icon uploaded in the portal and
+the bundle. The Sess icon generator rendered it: the original mark at 85% of a 512 px tile. The
 source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
 `npm run listing` copies the PNG into `.claude-plugin/icon.png`. The portal accepts square PNG
 or JPEG files from 512 to 2048 px, up to 10 MB. The standalone connector retains the shared tile.
@@ -369,8 +369,8 @@ returned 200 with `image/png`, 11,995 bytes, with the SHA-256 above, and again a
 carries it; `check:listing` refuses a URL that is not HTTPS or not `icon-400.png`. It is in no host
 icon list. The same day a GET of each `24eb73d4a4d9` URL above still returned the SHA-256s above.
 
-The published Claude connector shows no icon of its own yet. The address proposed for its icon field
-is the 512 above, `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png` (`iconUrl` in
+As of 28 December 2026 the published Claude connector shows no icon of its own yet. The address
+proposed for its icon field is the 512 above, `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png` (`iconUrl` in
 `listings/claude-connector.json`). A read-only GET of it on 2026-12-28 at 07:19Z returned 200 with
 `image/png`, 16,181 bytes, 512x512 in its IHDR, with the SHA-256 above.
 
@@ -596,8 +596,10 @@ categories, documentation and privacy policy URLs, support contact `ask@sess.si`
 HTTPS image address instead: `iconUrl`, the same file as served. A published listing is changed by
 an edit of the same listing, from the same values: the file also gives each tool's title,
 description, permission, hints and parameters, as a hosted connection with every permission lists
-them. Add the permanent slug (the owner's choice), a test account with every step, the data-handling answers and the acknowledgements in the
-portal.
+them. The one-liner is the exception: until the two are brought together, enter the live one, recorded
+in `providers.claudeConnector.liveListing.oneLiner`, not the shared one in the generated file. Add
+the permanent slug (the owner's choice), a test account with every step, the data-handling answers and
+the acknowledgements in the portal.
 
 The packet's status is `qualified` from two production rounds on claude.ai as a custom connector:
 2026-10-28 (PASS on the second prompt, recorded as a pass with one re-orientation) and 2026-11-01
@@ -630,8 +632,8 @@ The published listing as read in the owner portal on 28 December 2026, before th
 | Tools          | six, `sess_inbox` among them; the portal last read their metadata on 18 December 2026 |
 | Pending edit   | none                                                                                  |
 
-A notice of the 19 December description edit was sent that day and acknowledged. This update needs a
-separate notice, and nothing here sends it.
+A notice of the 19 December description edit was sent that day and acknowledged. As of
+28 December 2026 this update needs a separate notice, and nothing here sends it.
 
 The edit that brings the listing to the hosted server's sixteen tools was submitted on 29 December
 2026 and is live on the public directory, as read signed out that day. The live listing's one-liner is
@@ -648,10 +650,10 @@ directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
 
 Before the tag moves:
 
-1. Read the portal's automatic-publication setting and record it, before any move of the
-   `claude-plugin` tag. With it off, a moved tag is scanned and waits for a press of Publish. With it
-   on, a version that passes goes live with no further press. Either way a tag move is a release step
-   and is not made for a documentation or records reason.
+1. Read the portal's automatic-publication setting and record it, not in this repository, before any
+   move of the `claude-plugin` tag. With it off, a moved tag is scanned and waits for a press of
+   Publish. With it on, a version that passes goes live with no further press. Either way a tag move is
+   a release step and is not made for a documentation or records reason.
 2. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
    fails, stop: do not move the tag or submit. `npm run check:listing` and `npx vitest run` pass; the
    latter includes `tests/plugin-skills.test.ts`, every JSON example in a skill against the
@@ -674,12 +676,19 @@ Before the tag moves:
 4. In the owning organization, use Validate on the exact public commit and
    `adapters/mcp/listings/plugin` in an unsaved tab. Confirm the commit, five skills,
    one remote server and all findings. Stop for a mismatch, a blocking finding, a policy
-   hold or a refusal. Check that automatic publication is still set as step 1 recorded before the
-   owner authorizes changing `claude-plugin`. After the tag moves, use Re-validate on the same saved
-   draft and check the resolved commit and findings again. Neither check includes saving or submitting.
-   The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
+   hold or a refusal. This check includes no saving or submitting. Check that automatic publication is
+   still set as step 1 recorded before the owner authorizes changing `claude-plugin`. Every check that
+   must gate publication is made before the tag moves, because with automatic publication on the move
+   itself can publish. The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
 5. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
    (see [Artifacts](#artifacts)). `npm run check:listing`, in step 2, refuses one.
+
+After the tag moves, read back in the portal the commit it resolved, the version and the findings:
+
+- With automatic publication off, the moved tag's version is scanned and is not yet live. Once the
+  readback matches step 4, the listing's owner presses Publish in the portal.
+- With automatic publication on, a version that passes goes live when the tag moves. The readback then
+  records what is live; it gates nothing.
 
 #### Optional plugin diagnostics
 

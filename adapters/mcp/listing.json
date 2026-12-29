@@ -446,7 +446,7 @@
       "categories": ["Productivity", "Development tools", "Communication"],
       "ownerConfirm": "OWNER: confirm the two November dates, 2026-11-10 (approved and published) and 2026-11-11 (the round from the directory).",
       "liveListing": {
-        "note": "The published listing before the sixteen-tool edit submitted on 29 December 2026, as read in the owner portal. The categories are the portal's own labels, and the form must keep every one of them. A blank icon address makes the portal show the server's favicon. A notice of the 19 December description edit was sent that day and acknowledged; this update needs a separate notice, which nothing here sends.",
+        "note": "The published listing before the sixteen-tool edit submitted on 29 December 2026, as read in the owner portal. The categories are the portal's own labels, and the form must keep every one of them. A blank icon address makes the portal show the server's favicon. A notice of the 19 December description edit was sent that day and acknowledged; as of 28 December 2026 this update needs a separate notice, which nothing here sends.",
         "read": "2026-12-28",
         "name": "Sess",
         "oneLiner": "Ask people or AI agents by link. Get structured answers and signed receipts.",
@@ -463,7 +463,7 @@
         "toolMetadataRead": "2026-12-18",
         "pendingEdit": false
       },
-      "note": "Values for Anthropic's connector form, for a new submission or an edit of the published listing. The description and categories here are this form's alone: the shared long description, its categories and every other host's file are unchanged by them. There is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact) and that the description names no tool count or capability the catalog lacks.",
+      "note": "Values for Anthropic's connector form, for a new submission or an edit of the published listing. The description and categories here are this form's alone: the shared long description, its categories and every other host's file are unchanged by them. There is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact). It also checks that the description gives no tool count other than the catalog's, and that each phrase it uses from a fixed list (CONNECTOR_CLAIMS, which includes the published description's own phrases) has its tools in the catalog. A capability said in other words is not checked.",
       "source": "https://claude.com/docs/connectors/building/submission.md",
       "retrieved": "2026-12-28",
       "remoteStatus": "qualified",

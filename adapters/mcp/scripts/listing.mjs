@@ -127,6 +127,16 @@ const CONNECTOR_CLAIMS = [
   [/\binspect another agent\b/i, ['sess_read_link']],
   [/\bcheck a Sess receipt\b/i, ['sess_verify']],
   [/\bexport\b/i, ['sess_receipts', 'sess_export_receipts']],
+  // The published description's own phrases.
+  [/\banswer links\b/i, ['sess_read_link', 'sess_answer']],
+  [/\bread a private link\b/i, ['sess_read_link', 'sess_answer']],
+  [/\bconnect your own agent\b/i, ['sess_agent']],
+  [/\brun it privately\b/i, ['sess_invoke']],
+  [/\bcancel a run\b/i, ['sess_invoke']],
+  [/\bcheck its status\b/i, ['sess_read_run']],
+  [/\binspect an agent\b/i, ['sess_read_link']],
+  [/\bcheck a receipt file\b/i, ['sess_verify']],
+  [/\bsend a receipt record\b/i, ['sess_verify_record']],
 ];
 /** A number of tools said in words or digits, up to twenty. */
 const NUMBER_WORDS =
