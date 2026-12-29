@@ -127,6 +127,16 @@ const CONNECTOR_CLAIMS = [
   [/\binspect another agent\b/i, ['sess_read_link']],
   [/\bcheck a Sess receipt\b/i, ['sess_verify']],
   [/\bexport\b/i, ['sess_receipts', 'sess_export_receipts']],
+  // The published description's own phrases.
+  [/\banswer links\b/i, ['sess_read_link', 'sess_answer']],
+  [/\bread a private link\b/i, ['sess_read_link', 'sess_answer']],
+  [/\bconnect your own agent\b/i, ['sess_agent']],
+  [/\brun it privately\b/i, ['sess_invoke']],
+  [/\bcancel a run\b/i, ['sess_invoke']],
+  [/\bcheck its status\b/i, ['sess_read_run']],
+  [/\binspect an agent\b/i, ['sess_read_link']],
+  [/\bcheck a receipt file\b/i, ['sess_verify']],
+  [/\bsend a receipt record\b/i, ['sess_verify_record']],
 ];
 /** A number of tools said in words or digits, up to twenty. */
 const NUMBER_WORDS =
@@ -1173,17 +1183,45 @@ export function checkIconFiles(listing, read) {
   return errors;
 }
 
+const IMAGE_FILE = /\.(png|apng|jpe?g|jpe|jfif|gif|svgz?|webp|avif|bmp|tiff?|hei[cf]|ico|cur|icns|jxl|jp2)$/i;
+const FONT_FILE = /\.(ttf|otf|ttc|otc|woff2?|eot)$/i;
 /**
- * Claude's plugin directory accepts no image or font in a new plugin but its declared icon.
+ * Claude's plugin directory accepts no image or font in a new plugin but its declared icon. An image
+ * or a font is told by its extension.
  * @param {readonly string[]} paths the files on disk, relative to adapters/mcp
  */
 export function checkClaudeImages(paths) {
   return paths
     .filter((path) => path.startsWith(`${PLUGIN_DIR}/`) && path !== CLAUDE_ICON)
-    .filter((path) => /\.(png|jpe?g|gif|svg|webp|ico|ttf|otf|woff2?)$/i.test(path))
+    .filter((path) => IMAGE_FILE.test(path) || FONT_FILE.test(path))
     .map(
       (path) =>
-        `${path}: the Claude plugin may hold no image or font but its declared icon; keep it in ${ASSETS_DIR}/`,
+        `${path}: Claude's directory accepts no image or font in a plugin except the declared icon; remove it (store images live in ${ASSETS_DIR}/)`,
+    );
+}
+
+/**
+ * Every file on disk in the three bundles, the store icons' folder and Docker's files is one that
+ * listing.json accounts for: generated, a listed icon, a signed skill, or a bundle's byte copy.
+ * @param {Iterable<string>} generated the paths generate() writes
+ * @param {(dir: string) => readonly string[]} list the files under a folder, relative to adapters/mcp
+ * @returns {string[]} errors
+ */
+export function checkUnlistedFiles(listing, generated, list) {
+  const known = new Set([
+    ...generated,
+    ...[...iconFiles(listing), listing.providers.cline.icon].filter(Boolean).map((f) => f.path),
+    CLAUDE_ICON,
+    // The signed skills are committed, not generated; checkSkillFiles pins their bytes. Nothing else
+    // ships in the bundle: the plugin's eval suite lives beside it (listings/plugin-evals), not in it.
+    ...skillFiles(listing).map((s) => s.path),
+    ...bundleCopies(listing).map(([, to]) => to),
+  ]);
+  return [PLUGIN_DIR, OPENAI_DIR, CURSOR_DIR, ASSETS_DIR, listing.providers.docker.output]
+    .flatMap((dir) => list(dir))
+    .filter((path) => !known.has(path))
+    .map(
+      (path) => `${path} is neither generated from listing.json nor a listed icon or signed skill; remove it`,
     );
 }
 
@@ -2180,27 +2218,9 @@ async function main(mode) {
         problems.push(`${path} is out of date; run npm run listing`);
     }
   }
-  const icons = new Set(
-    [...iconFiles(inputs.listing), inputs.listing.providers.cline.icon].filter(Boolean).map((f) => f.path),
-  );
-  icons.add(CLAUDE_ICON);
-  // The signed skills are committed, not generated; checkSkillFiles pins their bytes. Nothing else
-  // ships in the bundle: the plugin's eval suite lives beside it (listings/plugin-evals), not in it.
-  const skills = new Set(skillFiles(inputs.listing).map((s) => s.path));
-  for (const [, to] of bundleCopies(inputs.listing)) skills.add(to);
-  for (const dir of [PLUGIN_DIR, OPENAI_DIR, CURSOR_DIR, inputs.listing.providers.docker.output])
-    for (const full of walk(join(root, dir))) {
-      const path = relative(root, full).split(sep).join('/');
-      if (!files.has(path) && !icons.has(path) && !skills.has(path))
-        problems.push(
-          `${path} is neither generated from listing.json nor a listed icon or signed skill; remove it`,
-        );
-    }
-  problems.push(
-    ...checkClaudeImages(
-      walk(join(root, PLUGIN_DIR)).map((full) => relative(root, full).split(sep).join('/')),
-    ),
-  );
+  const onDisk = (dir) => walk(join(root, dir)).map((full) => relative(root, full).split(sep).join('/'));
+  problems.push(...checkUnlistedFiles(inputs.listing, files.keys(), onDisk));
+  problems.push(...checkClaudeImages(onDisk(PLUGIN_DIR)));
   const { errors, blockers } = validate(inputs, files, readSchemas(inputs.listing));
   problems.push(...errors);
   problems.push(

@@ -20,7 +20,7 @@ The full catalog retains its signed receipt text. Three more lines were approved
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
 and its line on answer data. The keep-an-inbox skill's two passages on pausing were approved on
-28 December 2026, and so was the Claude connector form's own description, as written (below).
+28 December 2026. The Claude connector form's own description is the published one (below).
 `copy.proposed.items` is empty. This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
@@ -94,38 +94,40 @@ fails if the form's file differs from them, if another file carries that descrip
 of the published listing (`providers.claudeConnector.liveListing`) is missing, or if the description
 gives a tool count other than the catalog's. It also fails if the description uses one of a fixed
 list of capability phrases (`CONNECTOR_CLAIMS` in `scripts/listing.mjs`) whose tool the catalog
-lacks; it does not recognize a capability said in other words. The description was approved as
-written on 28 December 2026, "They can answer on any device without joining your chat." included.
-The approval is of the words; entering them waits (see
-[Claude](#claude-connector-directory-review)):
+lacks; it does not recognize a capability said in other words. The description is the one on the
+connector's page in the public directory, word for word, as read signed out on 29 December 2026
+(see [Claude](#claude-connector-directory-review)):
 
-> Create a link for people or their agents to answer. With your permission, your agent can also
-> read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a
-> quote. They can answer on any device without joining your chat. Your agent gets typed answers it
-> can use to continue the task.
+> Claude can ask people or other AI agents for input by link, then continue your task with their
+> structured answers. Each accepted answer comes with a signed receipt.
 >
-> Ask one person or share a link with a group for feedback, a class check or picking a time. Each
-> respondent answers separately. Sess signs a receipt for every accepted answer so you can check
-> the record.
+> Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow
+> up on the same private link.
 >
-> People can also open a shared agent link, tap Start and answer follow-up questions on the same
-> page. With your permission, your agent can connect an agent you run at your own HTTPS endpoint.
-> You can share a public address for an agent that needs no input. Anyone with that address can
-> start it.
+> Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded
+> separately.
 >
-> Your agent can inspect another agent’s shared Sess address without starting a run. With your
-> permission, it can start the run and read any result the agent reports.
+> Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're
+> away, and Claude reads them when you ask.
 >
-> A Sess inbox collects replies even while your agent is offline. If you allow Claude to manage your
-> Sess inboxes, it can read submissions and manage all current and future Sess inboxes in your
-> workspace.
+> Answer links you receive: Claude can read a private link, a group link or an inbox address. With
+> your permission, it answers on your behalf.
 >
-> Your agent can check a Sess receipt you give it. With your permission, it can also read and export
-> the signed receipts in your workspace, with the questions and answers Sess still keeps.
+> Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check
+> its status or cancel a run. An agent that needs no input can be shared at an address anyone can
+> start. Claude can inspect an agent someone shared with you and, with your permission, start it and
+> read the result.
 >
-> Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You
-> sign in with a Sess account; the people answering need none. Available tools depend on your
-> connection.
+> Check receipts: Claude can check a receipt file you give it. With your permission, it can send a
+> receipt record to Sess for verification, and read or export your workspace's receipts with the
+> questions and answers Sess still keeps.
+>
+> Anyone with a link can answer it, in a browser on any device or through their own AI agent, with
+> no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess
+> accepted, not who answered.
+>
+> Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude
+> can read submissions and manage every inbox in your workspace, including ones you create later.
 
 The plugin `README.md`, for Claude and for Cursor, and OpenAI's long description carry four more
 paragraphs, between the long's second and third. This adapter's own `README.md` carries two of them
@@ -226,10 +228,10 @@ not write.
   plugin's signed skills, which are committed rather than generated: each file has its pinned
   SHA-256, its header holds `name` and `description` only (the name its folder's, the description
   1-1,024 characters), every `sess_*` tool it names is the server's, its prose passes the same word
-  scan (fenced JSON examples aside), and no other file sits in the bundle. It fails too when a skill
-  folder of the plugin has no public web skill in `providers.agentPlugin.skills` (`published`), or a
-  published one has no copy under `skills/`. It then prints the open submission blockers; those never
-  fail the check.
+  scan (fenced JSON examples aside), and no other file sits in the bundle. Nor may any file but the
+  three store icons sit in `listings/assets/`. It fails too when a skill folder of the plugin has no
+  public web skill in `providers.agentPlugin.skills` (`published`), or a published one has no copy
+  under `skills/`. It then prints the open submission blockers; those never fail the check.
 - `node scripts/check-skill.mjs production`, from the repository root, compares the public web skills
   with what production serves. One that is mapped and not yet served is reported as "mapped, not yet
   published" and the run as not complete. Once production serves them,
@@ -246,10 +248,12 @@ not write.
 - `scripts/plugin-zip.sh` builds `.artifacts/sess-plugin-<version>.zip`: Claude's directory's
   contents at the ZIP's root, so `.claude-plugin/plugin.json` is one directory deep (a test holds
   its file list to the directory's, with no root `plugin.json` or `mcp.json`). With `--openai` it
-  builds `.artifacts/sess-openai-plugin-<version>.zip`, OpenAI's bundle. With the same `zip`
-  tool, the same files give the same ZIP, whatever their times and the time zone. It refuses a
-  symbolic link, and any file but the two manifests and the skills and icons `listing.json` names; a
-  `.DS_Store` is left out.
+  builds `.artifacts/sess-openai-plugin-<version>.zip`, OpenAI's bundle. Each ZIP holds exactly
+  its bundle's listed files and no directory entries: for Claude the manifest, its icon, the
+  `README.md` and the skills; for OpenAI the two manifests, the skills and the icons. A file that is
+  not listed, a listed file that is missing and a symbolic link are each refused by name; a
+  `.DS_Store` is left out. With the same `zip` tool, the same files give the same ZIP, whatever their
+  times and the time zone.
 - `scripts/plugin-evals.sh` runs a subset of the adapter tests locally. Its fixtures and sample
   prompts live in `listings/plugin-evals/`, outside the plugin. It makes no model calls.
 
@@ -289,8 +293,8 @@ https://modelcontextprotocol.io/registry/authentication.
 image but the plugin's declared icon.
 
 Three bundles come from the one `listing.json`. Claude's directory, `listings/plugin/` (the path
-the saved Claude draft names), carries no root `plugin.json` or `mcp.json` and no other provider's
-manifest: Claude's directory validation restricts another provider's server configuration there,
+the published Claude plugin is built from), carries no root `plugin.json` or `mcp.json` and no other
+provider's manifest: Claude's directory validation restricts another provider's server configuration there,
 so its server is declared inline in `.claude-plugin/plugin.json`. OpenAI's bundle,
 `listings/openai-plugin/` (`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`),
 holds `.codex-plugin/plugin.json` and `.mcp.json`. Cursor's plugin, `listings/cursor-plugin/`, holds
@@ -302,7 +306,8 @@ Claude's directory holds Claude Code's `.claude-plugin/plugin.json` (`providers.
 signed description and keywords, the icon at `.claude-plugin/icon.png`, a copy of the dedicated 512 px tile, the
 privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
-server; it passes `claude plugin validate --strict --profile directory`; generated, not submitted),
+server; it passes `claude plugin validate --strict --profile directory`; generated, and
+published in Anthropic's directory at 0.13.1),
 a `README.md` (its third paragraph, `copy.inboxParagraph`, says the agent can keep
 an inbox; its paragraph just before Connect, `copy.runsLine`, says the plugin runs nothing on your
 computer; its "Try it" section after Connect gives `copy.tryIt`), five skills,
@@ -316,12 +321,12 @@ at the remote URL unchanged (no query). Cursor's adds one constant header, `Sess
 (`remote.bundleHeader.name`), with the value `cursor-plugin` (`providers.cursorPlugin.bundleValue`).
 It only labels the connection for the metrics count; the hosted connector allows, refuses or limits
 nothing by it, and counts a missing or unknown value as not stated. Claude's manifest declares no
-header: on 28 December 2026 Claude on the web refused to add the plugin's connector, because the
-Claude app refuses a custom header name it has not approved. OpenAI's `.mcp.json` carries none
-either, so connections from both bundles count as not stated. `check:listing` refuses any header in
-Claude's or OpenAI's bundle, any other header in Cursor's, a header name not beginning `Sess-`, and
-a URL that is not the remote URL itself. It also holds `copy.markerSentences`, the two sentences
-about the label, to Cursor's `README.md` alone.
+header: on 28 December 2026 Claude on the web refused to add the plugin's connector because it had
+not approved the header's name. This was seen once, on that one surface; no other Claude surface was
+tried. OpenAI's `.mcp.json` carries none either, so connections from both bundles count as not
+stated. `check:listing` refuses any header in Claude's or OpenAI's bundle, any other header in
+Cursor's, a header name not beginning `Sess-`, and a URL that is not the remote URL itself. It also
+holds `copy.markerSentences`, the two sentences about the label, to Cursor's `README.md` alone.
 
 ## Icon
 
@@ -339,8 +344,8 @@ Their HTTPS URLs, which the MCP Registry and Docker need, are
 `https://sess.si/assets/icons/24eb73d4a4d9/icon-192.png`. A GET of each returned 200 with
 `image/png` on 2026-11-04, with the SHA-256s above, so `icons.status` is `live`.
 
-The Claude plugin uses `listings/claude-plugin-85.png` for both the draft upload and the
-bundle. The Sess icon generator rendered it: the original mark at 85% of a 512 px tile. The
+The Claude plugin uses `listings/claude-plugin-85.png` for both the icon uploaded in the portal and
+the bundle. The Sess icon generator rendered it: the original mark at 85% of a 512 px tile. The
 source and its SHA-256 are pinned in `providers.claudePlugin.icon`.
 `npm run listing` copies the PNG into `.claude-plugin/icon.png`. The portal accepts square PNG
 or JPEG files from 512 to 2048 px, up to 10 MB. The standalone connector retains the shared tile.
@@ -364,8 +369,8 @@ returned 200 with `image/png`, 11,995 bytes, with the SHA-256 above, and again a
 carries it; `check:listing` refuses a URL that is not HTTPS or not `icon-400.png`. It is in no host
 icon list. The same day a GET of each `24eb73d4a4d9` URL above still returned the SHA-256s above.
 
-The published Claude connector shows no icon of its own yet. The address proposed for its icon field
-is the 512 above, `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png` (`iconUrl` in
+As of 28 December 2026 the published Claude connector shows no icon of its own yet. The address
+proposed for its icon field is the 512 above, `https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png` (`iconUrl` in
 `listings/claude-connector.json`). A read-only GET of it on 2026-12-28 at 07:19Z returned 200 with
 `image/png`, 16,181 bytes, 512x512 in its IHDR, with the SHA-256 above.
 
@@ -411,7 +416,13 @@ First, `node scripts/check-skill.mjs production --complete`, from the repository
 fails until every plugin skill is also a public skill that production serves, with the bytes of its
 copy here, and lists in its skills index and both catalogs.
 
-`npm run check:listing` lists what is still open. Today:
+`npm run check:listing` must pass too. It holds the one-icon rule (`checkClaudeImages`): Claude's
+directory accepts no image or font in a plugin except the declared icon, so store images live in
+`listings/assets/`, outside the bundle. That is the rule for a new plugin. For an update the same
+refusal says to keep every image and font, the icon included, as it is in the live version, or to
+remove them all. So the declared icon does not change between versions without an appeal.
+
+`npm run check:listing` also lists what is still open. Today:
 
 - for every submission: each public skill that production does not serve yet, by name and address;
 - for Cursor: `https://mcp.sess.si/mcp` passed on claude.ai (see
@@ -426,8 +437,8 @@ copy here, and lists in its skills index and both catalogs.
   it opens (see [Cline](#cline)). It needs Cline and a model, and the owner runs it; it has not been
   run;
 - for mcp.so: signing in and submitting (see [mcp.so](#mcpso));
-- for the Claude connector: the `OWNER:` line that holds its listing edit, and the one that asks for
-  the two November dates to be confirmed (see [Claude](#claude-connector-directory-review));
+- for the Claude connector: the `OWNER:` line that asks for the two November dates to be confirmed
+  (see [Claude](#claude-connector-directory-review));
 - every fork, pull request, issue and form is opened by the owner from their own account; nothing
   is posted automatically;
 - a demo recording URL (OpenAI), and a reviewer test account entered in each portal, never in the
@@ -587,22 +598,25 @@ categories, documentation and privacy policy URLs, support contact `ask@sess.si`
 HTTPS image address instead: `iconUrl`, the same file as served. A published listing is changed by
 an edit of the same listing, from the same values: the file also gives each tool's title,
 description, permission, hints and parameters, as a hosted connection with every permission lists
-them. Add the permanent slug (the owner's choice), a test account with every step, the data-handling answers and the acknowledgements in the
-portal.
+them. The one-liner is the exception: until the two are brought together, enter the live one, recorded
+in `providers.claudeConnector.liveListing.oneLiner`, not the shared one in the generated file. Add
+the permanent slug (the owner's choice), a test account with every step, the data-handling answers and
+the acknowledgements in the portal.
 
 The packet's status is `qualified` from two production rounds on claude.ai as a custom connector:
 2026-10-28 (PASS on the second prompt, recorded as a pass with one re-orientation) and 2026-11-01
 (PASS, the hosted `/mcp` at `@sess.si/mcp` 0.1.0). The connector was then submitted to Anthropic's
 review, and was approved and published in Claude's connector directory on 2026-11-10, with the
 Community label. The docs' claude.ai card records a round from the directory on production on
-2026-11-11. The plugin directory is a separate submission and has not been made.
+2026-11-11. The plugin was a separate submission (see
+[Claude (plugin directory)](#claude-plugin-directory)).
 
 OWNER: confirm the two November dates, 2026-11-10 (approved and published) and 2026-11-11 (the round from the directory).
 
 Once confirmed, delete that line and `providers.claudeConnector.ownerConfirm`, and update the
 test in `tests/listing.test.ts` that expects both.
 
-The published listing as read in the owner portal on 28 December 2026, before this update
+The published listing as read in the owner portal on 28 December 2026, before the sixteen-tool edit
 (`providers.claudeConnector.liveListing`):
 
 | Field          | Published                                                                             |
@@ -620,32 +634,36 @@ The published listing as read in the owner portal on 28 December 2026, before th
 | Tools          | six, `sess_inbox` among them; the portal last read their metadata on 18 December 2026 |
 | Pending edit   | none                                                                                  |
 
-A notice of the 19 December description edit was sent that day and acknowledged. This update needs a
-separate notice, and nothing here sends it.
+A notice of the 19 December description edit was sent that day and acknowledged. As of
+28 December 2026 this update needs a separate notice, and nothing here sends it. On 29 December 2026
+the operator reported that no notice had been sent.
 
-The edit that brings the listing to the hosted server's sixteen tools is prepared here and has not
-been submitted. Its one `OWNER:` line (`providers.claudeConnector.ownerHold`, the file's `owner`):
-
-> OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.
-
-The description's paragraph on another agent's shared address is not yet true on production. Once it
-is, remove `ownerHold` and run `npm run listing`.
+The edit that brings the listing to the hosted server's sixteen tools was submitted on 29 December
+2026 and is live on the public directory, as read signed out that day. The live listing's one-liner is
+still the one in the table; it differs from the shared one-liner used elsewhere, which
+`listings/claude-connector.json` also carries.
 
 ### Claude (plugin directory)
 
 The bundle in `listings/plugin/` matches the published `@sess.si/mcp` 0.13.1. It includes Claude's
 manifest and five skills, with no hooks, commands or agents. It keeps the sixteen tools and
 `sess-mcp-tools/14` of 0.13.0. Production has run 0.13.1 since 2026-12-28 UTC.
-The saved plugin draft follows the `claude-plugin` tag. Publishing `mcp-v0.13.1` leaves it unchanged.
+The plugin was submitted on 29 December 2026 at version 0.13.1 and is published in Anthropic's
+directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
 
 Before the tag moves:
 
-1. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
+1. Read the portal's automatic-publication setting and record it, not in this repository, before any
+   move of the `claude-plugin` tag. With it off, a moved tag is scanned, can wait for an
+   Anthropic reviewer, and then waits for a press of Publish. With it on, a version that passes goes
+   live with no further press, unless it is held for a reviewer. Either way a tag move is a release
+   step and is not made for a documentation or records reason.
+2. `node scripts/check-skill.mjs production --complete`, from the repository root, passes. If it
    fails, stop: do not move the tag or submit. `npm run check:listing` and `npx vitest run` pass; the
    latter includes `tests/plugin-skills.test.ts`, every JSON example in a skill against the
    connector's validator.
-2. `claude plugin validate --strict --profile directory listings/plugin` passes.
-   The adapter tests in step 1 exercise the hosted catalog, grants, request and result schemas,
+3. `claude plugin validate --strict --profile directory listings/plugin` passes.
+   The adapter tests in step 2 exercise the hosted catalog, grants, request and result schemas,
    read/write separation, receipt scope and recovery using synthetic data. They do not score
    skill selection, tool choice, the order or number of reads, or how the host asks questions.
    For example, a metadata list and a decision bundle are independent reads. Each must respect
@@ -659,15 +677,25 @@ Before the tag moves:
    [Directory validation](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate)
    needs Claude Code 2.1.305 or later. Record installed-client evidence separately.
 
-3. In the owning organization, use Validate on the exact public commit and
+4. In the owning organization, use Validate on the exact public commit and
    `adapters/mcp/listings/plugin` in an unsaved tab. Confirm the commit, five skills,
    one remote server and all findings. Stop for a mismatch, a blocking finding, a policy
-   hold or a refusal. Check automatic publication before the owner authorizes changing
-   `claude-plugin`. After the tag moves, use Re-validate on the same saved draft and
-   check the resolved commit and findings again. Neither check includes saving or submitting.
-   The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
-4. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
-   (see [Artifacts](#artifacts)). `npm run check:listing`, in step 1, refuses one.
+   hold or a refusal. This check includes no saving or submitting. Check that automatic publication is
+   still set as step 1 recorded before the owner authorizes changing `claude-plugin`. Every check that
+   must gate publication is made before the tag moves, because with automatic publication on the move
+   itself can publish. The local ZIP from `scripts/plugin-zip.sh` is a separate artifact.
+5. The bundle's server declares no header: the connection marker came out of it on 28 December 2026
+   (see [Artifacts](#artifacts)). `npm run check:listing`, in step 2, refuses one.
+
+While the GitHub app is connected the portal picks up the moved tag within minutes; Submit latest
+version asks for it at once. After the tag moves, read back in the portal the commit it resolved, the
+version and the findings:
+
+- With automatic publication off, the moved tag's version is scanned, can wait for an Anthropic
+  reviewer, and is not yet live. Once any review has ended and the readback matches step 4, the
+  listing's owner presses Publish in the portal.
+- With automatic publication on, a version that passes goes live when the tag moves, unless it is held
+  for a reviewer. The readback then records what is live; it gates nothing.
 
 #### Optional plugin diagnostics
 

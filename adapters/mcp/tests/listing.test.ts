@@ -23,6 +23,7 @@ import {
   checkOneSource,
   checkPackets,
   checkSkillFiles,
+  checkUnlistedFiles,
   cursorDeeplink,
   CURSOR_DIR,
   cursorCopies,
@@ -290,7 +291,8 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
       'a.woff2',
     ])
       expect(checkClaudeImages([...paths, `${PLUGIN_DIR}/${name}`]), name).toEqual([
-        `${PLUGIN_DIR}/${name}: the Claude plugin may hold no image or font but its declared icon; keep it in ${ASSETS_DIR}/`,
+        // Changed expectation: the message says whose rule it is (was "the Claude plugin may hold …").
+        `${PLUGIN_DIR}/${name}: Claude's directory accepts no image or font in a plugin except the declared icon; remove it (store images live in ${ASSETS_DIR}/)`,
       ]);
     // The other bundles keep the icons their manifests name.
     expect(checkClaudeImages([...walk(CURSOR_DIR), ...walk(OPENAI_DIR), ...walk(ASSETS_DIR)])).toEqual([]);
@@ -298,6 +300,48 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     const inside = inputs();
     inside.listing.icons.files[0].path = `${PLUGIN_DIR}/assets/icon-512.png`;
     expect(check(inside).errors).toContain(`icons.files[0] must be a PNG under ${ASSETS_DIR}/`);
+  });
+
+  it('a second image in Claude’s directory is refused in every common format, by name and by the rule', () => {
+    const formats =
+      'png apng jpg jpeg jpe jfif gif svg svgz webp avif bmp tif tiff heic heif ico cur icns jxl jp2 AVIF';
+    for (const extension of formats.split(' ')) {
+      const path = `${PLUGIN_DIR}/skills/ask-a-person/second.${extension}`;
+      const errors = checkClaudeImages([...walk(PLUGIN_DIR), path]);
+      expect(errors, extension).toHaveLength(1);
+      expect(errors[0]).toContain(
+        `${path}: Claude's directory accepts no image or font in a plugin except the declared icon`,
+      );
+    }
+  });
+
+  it('a font in Claude’s directory is refused in every common format, by name and by the rule', () => {
+    for (const extension of 'woff woff2 ttf otf eot ttc otc EOT'.split(' ')) {
+      const path = `${PLUGIN_DIR}/fonts/text.${extension}`;
+      const errors = checkClaudeImages([...walk(PLUGIN_DIR), path]);
+      expect(errors, extension).toHaveLength(1);
+      expect(errors[0]).toContain(
+        `${path}: Claude's directory accepts no image or font in a plugin except the declared icon`,
+      );
+    }
+  });
+
+  it('a stray file beside the store icons or in a bundle is reported; the three declared icons are not', () => {
+    const i = inputs();
+    const generated = [...generate(i).keys()];
+    expect(relativeTo(ASSETS_DIR, walk(ASSETS_DIR))).toEqual([
+      'icon-192.png',
+      'icon-400.png',
+      'icon-512.png',
+    ]);
+    expect(checkUnlistedFiles(i.listing, generated, walk)).toEqual([]);
+    for (const dir of [ASSETS_DIR, PLUGIN_DIR, OPENAI_DIR, CURSOR_DIR]) {
+      const stray = `${dir}/icon-1024.png`;
+      const withStray = (at: string) => [...walk(at), ...(at === dir ? [stray] : [])];
+      expect(checkUnlistedFiles(i.listing, generated, withStray), dir).toEqual([
+        `${stray} is neither generated from listing.json nor a listed icon or signed skill; remove it`,
+      ]);
+    }
   });
 
   it('each upload zip has its bundle at its root, exactly its files, each with the bundle’s bytes', () => {
@@ -309,7 +353,8 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
       execFileSync('bash', [join(base, 'scripts/plugin-zip.sh'), ...args, out], { stdio: 'pipe' });
       const entries = execFileSync('unzip', ['-Z1', out], { encoding: 'utf8' })
         .split('\n')
-        .filter((e) => e !== '' && !e.endsWith('/'));
+        // Changed expectation: directory entries are no longer set aside, because neither ZIP has any.
+        .filter((e) => e !== '');
       expect(entries.sort(), dir).toEqual([...list]);
       for (const entry of entries)
         expect(
@@ -380,6 +425,51 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     expect(old.status).toBe(2);
     expect(old.stderr).toContain('Use --openai');
     expect(existsSync(old.out)).toBe(false);
+  });
+
+  it('Claude’s ZIP is the same bytes whatever the file times, the time zone and an empty folder, and refuses a root manifest, a stray or missing file and a link, leaving no ZIP', () => {
+    const copy = mkdtempSync(join(tmpdir(), 'sess-claude-zip-'));
+    const bundle = join(copy, PLUGIN_DIR);
+    mkdirSync(join(copy, 'scripts'));
+    cpSync(join(base, 'scripts/plugin-zip.sh'), join(copy, 'scripts/plugin-zip.sh'));
+    cpSync(join(base, 'listing.json'), join(copy, 'listing.json'));
+    cpSync(join(base, PLUGIN_DIR), bundle, { recursive: true });
+    const build = (TZ = 'UTC') => {
+      const out = join(mkdtempSync(join(tmpdir(), 'sess-claude-zip-out-')), 'bundle.zip');
+      const run = spawnSync('bash', [join(copy, 'scripts/plugin-zip.sh'), out], {
+        encoding: 'utf8',
+        env: { ...process.env, TZ },
+      });
+      return { ...run, digest: run.status === 0 ? sha(readFileSync(out)) : undefined, out };
+    };
+    const first = build();
+    expect(first.status, first.stderr).toBe(0);
+    const later = new Date('2031-03-04T05:06:08Z');
+    for (const path of CLAUDE_DIRECTORY) utimesSync(join(bundle, path), later, later);
+    mkdirSync(join(bundle, 'assets'));
+    expect(build('Pacific/Auckland').digest).toBe(first.digest);
+    const refused = (message: string) => {
+      const run = build();
+      expect(run.status, message).toBe(1);
+      expect(run.stderr).toContain(message);
+      expect(existsSync(run.out), message).toBe(false);
+    };
+    for (const [extra, message] of [
+      ['plugin.json', 'a root plugin.json, which Claude'],
+      ['mcp.json', 'a root mcp.json, which Claude'],
+      ['.mcp.json', 'a root .mcp.json, which Claude'],
+      ['assets/icon-512.png', '> assets/icon-512.png'],
+      ['skills/ask-a-person/notes.md', '> skills/ask-a-person/notes.md'],
+    ] as const) {
+      writeFileSync(join(bundle, extra), '{}');
+      refused(message);
+      rmSync(join(bundle, extra));
+    }
+    const readme = join(bundle, 'README.md');
+    rmSync(readme);
+    refused('< README.md');
+    symlinkSync(join(base, PLUGIN_DIR, 'README.md'), readme);
+    refused('the bundle holds a symbolic link');
   });
 
   it('OpenAI’s bundle carries its OAuth extension, from the same listing.json, beside byte copies of the signed skills and icons', () => {
@@ -465,14 +555,18 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC, and the connector
-    // form's own description on 28 December 2026.
+    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. The connector form's
+    // own description is the published one.
     // Exercise both kinds of blocker below with synthetic changes only.
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);
-    // The connector's words are approved; entering them waits on production.
-    expect(blockers).toContain(
-      "Claude connector: listings/claude-connector.json: OWNER: do not enter this edit until production serves a shared agent's address to a connected agent.",
+    // Changed expectation: the connector's edit is live since 29 December 2026, so nothing holds it (it
+    // waited on production). A hold in the source is still listed as a blocker.
+    expect(text).not.toMatch(/Claude connector: listings\/claude-connector\.json/);
+    const held = inputs();
+    held.listing.providers.claudeConnector.ownerHold = 'OWNER: do not enter this edit yet.';
+    expect(check(held).blockers).toContain(
+      'Claude connector: listings/claude-connector.json: OWNER: do not enter this edit yet.',
     );
     // The two November dates await the owner, in the same words here and in LISTINGS.md.
     const { ownerConfirm } = inputs().listing.providers.claudeConnector;
@@ -637,18 +731,19 @@ describe('listing.json artifacts', () => {
     ].join('\n\n');
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    // Changed expectation: the connector form has a description of its own (it was the shared long
-    // with one paragraph after it). It keeps the shared opening, the group paragraph and the limits,
-    // and adds the approval example, starting a shared agent, inboxes and receipts.
+    // Changed expectation: the connector form's own description is the published listing's, word for
+    // word, as read on the public directory on 29 December 2026. It shares no paragraph with the long.
     const connector = JSON.parse(read('listings/claude-connector.json'));
     const own = [
-      'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Keep a human in the loop by asking someone to approve a quote. They can answer on any device without joining your chat. Your agent gets typed answers it can use to continue the task.',
-      signed.split('\n\n')[1],
-      'People can also open a shared agent link, tap Start and answer follow-up questions on the same page. With your permission, your agent can connect an agent you run at your own HTTPS endpoint. You can share a public address for an agent that needs no input. Anyone with that address can start it.',
-      'Your agent can inspect another agent’s shared Sess address without starting a run. With your permission, it can start the run and read any result the agent reports.',
-      'A Sess inbox collects replies even while your agent is offline. If you allow Claude to manage your Sess inboxes, it can read submissions and manage all current and future Sess inboxes in your workspace.',
-      listing.copy.receiptsParagraph,
-      `${signed.split('\n\n')[2]} Available tools depend on your connection.`,
+      'Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.',
+      "Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.",
+      'Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.',
+      "Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and Claude reads them when you ask.",
+      'Answer links you receive: Claude can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.',
+      'Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Claude can inspect an agent someone shared with you and, with your permission, start it and read the result.',
+      "Check receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.",
+      'Anyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.',
+      'Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude can read submissions and manage every inbox in your workspace, including ones you create later.',
     ];
     expect(connector.description).toBe(own.join('\n\n'));
     expect(listing.providers.claudeConnector).not.toHaveProperty('descriptionAddition');
@@ -658,7 +753,8 @@ describe('listing.json artifacts', () => {
     const claude = JSON.parse(read('listings/plugin/.claude-plugin/plugin.json'));
     const opening =
       'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive.';
-    for (const description of [connector.description, claude.description, openai.interface.longDescription]) {
+    // Changed expectation: the published connector description has an opening of its own.
+    for (const description of [claude.description, openai.interface.longDescription]) {
       expect(description.startsWith(opening)).toBe(true);
     }
     expect(openai.interface.shortDescription).toBe(listing.copy.short);
@@ -667,7 +763,7 @@ describe('listing.json artifacts', () => {
     );
     for (const [path, text] of generate(inputs()))
       if (path !== 'listings/claude-connector.json')
-        for (const only of [own[2], own[4], 'approve a quote']) expect(text, path).not.toContain(only);
+        for (const only of [...own, 'approve a quote']) expect(text, path).not.toContain(only);
     const [first, second, third] = signed.split('\n\n');
     // Changed expectation (signed 26 December 2026): OpenAI's longDescription is the long with the
     // inbox, answer, agents and receipts paragraphs after its second paragraph (was the answer
@@ -1055,10 +1151,7 @@ describe('listing.json artifacts', () => {
       );
       for (const [other, text] of files)
         if (![readmePath, cursorPath, openaiPath].includes(other))
-          // Changed expectation: the connector form's own description takes the receipts paragraph
-          // too, word for word, and none of the other three.
-          if (other !== 'listings/claude-connector.json' || paragraph !== i.listing.copy.receiptsParagraph)
-            expect(text, other).not.toContain(paragraph);
+          expect(text, other).not.toContain(paragraph);
       // Dropped from the README or from OpenAI's, or moved after the long's third paragraph: each fails.
       const message = `the ${ordinal} paragraph of ${readmePath} and of OpenAI's longDescription must be listing.json's ${field}`;
       const dropped = readme.replace(`${paragraph}\n\n`, '');
@@ -2406,17 +2499,20 @@ describe('listing.json artifacts', () => {
     expect(check(i, noIcon).errors).toEqual([
       'claude-connector.json icon must be the 512x512 PNG, with its served URL',
     ]);
-    // The owner's hold stays in the file until the source drops it, and is never an error by itself.
-    const unheld = edit(generate(i), path, (c) => {
+    // An owner's hold stays in the file until the source drops it, and is never an error by itself.
+    // Changed expectation: the source has none since the edit went live, so the hold here is synthetic.
+    const held = inputs();
+    held.listing.providers.claudeConnector.ownerHold = 'OWNER: do not enter this edit yet.';
+    expect(check(held).errors).toEqual([]);
+    const unheld = edit(generate(held), path, (c) => {
       delete c.owner;
     });
-    expect(check(i, unheld).errors).toEqual([
+    expect(check(held, unheld).errors).toEqual([
       'claude-connector.json owner must be providers.claudeConnector.ownerHold, an OWNER: line',
     ]);
-    const lifted = inputs();
-    delete lifted.listing.providers.claudeConnector.ownerHold;
-    expect(check(lifted).errors).toEqual([]);
-    expect(check(lifted).blockers.join('\n')).not.toMatch(/do not enter this edit/);
+    expect(JSON.parse(read(path))).not.toHaveProperty('owner');
+    expect(check(i).errors).toEqual([]);
+    expect(check(i).blockers.join('\n')).not.toMatch(/do not enter this edit/);
     const elsewhere = generate(i);
     elsewhere.set(
       'listings/mcpso-submission.md',
@@ -2435,12 +2531,29 @@ describe('listing.json artifacts', () => {
     const right = inputs();
     right.listing.providers.claudeConnector.description += ' Sixteen tools.';
     expect(check(right).errors).toEqual([]);
-    const smaller = inputs();
-    smaller.tools = smaller.tools.filter((t) => t.name !== 'sess_agent');
-    smaller.hosted = smaller.hosted.filter((t) => t.name !== 'sess_agent');
-    expect(check(smaller).errors).toContain(
-      'claude-connector.json description names something sess_agent does, which is not in the catalog',
-    );
+    // Changed expectation: the published description, unmodified, fails without any one of the tools its
+    // phrases need (was sess_agent alone, on the earlier description).
+    for (const name of [
+      'sess_inbox',
+      'sess_response',
+      'sess_read_link',
+      'sess_answer',
+      'sess_agent',
+      'sess_read_run',
+      'sess_invoke',
+      'sess_verify',
+      'sess_verify_record',
+      'sess_receipts',
+      'sess_export_receipts',
+    ]) {
+      const smaller = inputs();
+      smaller.tools = smaller.tools.filter((t) => t.name !== name);
+      smaller.hosted = smaller.hosted.filter((t) => t.name !== name);
+      expect(smaller.tools, name).toHaveLength(15);
+      expect(check(smaller).errors, name).toContain(
+        `claude-connector.json description names something ${name} does, which is not in the catalog`,
+      );
+    }
   });
 
   it('keeps the registry name in the si.sess namespace that DNS authentication of sess.si grants', () => {
