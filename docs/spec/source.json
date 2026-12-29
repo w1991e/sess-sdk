@@ -6,7 +6,8 @@
     {
       "path": "docs/spec/closing-receipt-v1.md",
       "source": "DOCS/spec/closing-receipt-v1.md",
-      "sha256": "4da502c354a76268c17a50ca606ff6808d37cb90dc38d1ed71382fdc7dcffce0"
+      "sha256": "b6304215d8f9eaac210da8d94d3bb4d51419a821ffb958522810761e86dbd14d",
+      "commit": "df1458ef54e39ce5e78158eb040549cf3535c143"
     },
     {
       "path": "tests/fixtures/bundle/closing-receipt-v1-corpus.json",
@@ -16,7 +17,8 @@
     {
       "path": "docs/spec/receipt-v1.md",
       "source": "DOCS/spec/receipt-v1.md",
-      "sha256": "ebfc1bab873ed5b1d3a72a64bccc6863520199efbb10f18f67c5b1d261b59d99"
+      "sha256": "c10275478a8f91e3c18229030709e89eb10ec85ca99f63e4be3ef9e0bbd3d8d6",
+      "commit": "df1458ef54e39ce5e78158eb040549cf3535c143"
     },
     {
       "path": "docs/spec/bundle-v1.md",
@@ -32,13 +34,14 @@
     {
       "path": "docs/spec/receipt-v2.md",
       "source": "DOCS/spec/receipt-v2.md",
-      "sha256": "29871e776b83cdb422f41dbf9b291b6e3492442ad21f1034076c996b866024aa"
+      "sha256": "62c7af0d0340531d8275926307f1f78a34b23a6eb5bb00cd7eb2416b2382a406",
+      "commit": "df1458ef54e39ce5e78158eb040549cf3535c143"
     },
     {
       "path": "docs/spec/bundle-v2.md",
       "source": "DOCS/spec/bundle-v2.md",
-      "sha256": "5e5a8a95bdb51551ea4b4920b6c46e6fcfb2c271e2e88acd9b8c83a79ca94a4a",
-      "commit": "dc8fdcf42e202ba689b7f39ab35deebb32fc89dd"
+      "sha256": "88ebc97daa014b5cf125d15cb117d229a6723ed92f96456e434225fdb677c1bf",
+      "commit": "df1458ef54e39ce5e78158eb040549cf3535c143"
     },
     {
       "path": "tests/fixtures/bundle/bundle-v2-corpus.json",

@@ -1,6 +1,6 @@
 # Sess decision receipt, version 2 (receipt-v2)
 
-**Status:** published format. Read and verified by every Sess face from the readers release on; issued by the Sess runtime for every human response accepted from the issuance release on (see §10, Cut-over). It is self-contained so that it can be copied verbatim into public distributions. [receipt-v1](receipt-v1.md) is unchanged: version 1 receipts issued before receipt v2 keep verifying exactly as written there. The formats that wrap a receipt v2 are [bundle-v2](bundle-v2.md), [keep-v2](keep-v2.md) and the archival envelope version 2 of [archival-core-v2](archival-core-v2.md).
+**Status:** published format. Read and verified by every Sess face from the readers release on; issued by the Sess runtime for every human response accepted from the issuance release on (see §10, Cut-over). It is self-contained so that it can be copied verbatim into public distributions. [receipt-v1](receipt-v1.md) is unchanged: version 1 receipts issued before receipt v2 keep verifying exactly as written there. The formats that wrap a receipt v2 are [bundle-v2](bundle-v2.md), keep-v2 and the archival envelope version 2 of archival-core-v2.
 
 A receipt is the issuer's signed statement of what it **accepted**: which revision of which interface was shown, which declared action was taken, and a hash of the validated input, by someone holding the human link, at a time. A receipt v2 also commits to the **revision envelope**: the record of how that revision was published (when, by which of the owning workspace's API keys, from which registered address or Ask, and under which titles its owner chose). It is not proof of who that person is, that they understood the content, that anything was executed afterwards, or who runs the publishing key.
 
@@ -14,7 +14,7 @@ A receipt is a JWS in compact serialization (RFC 7515): `BASE64URL(header) "." B
 
 ## 2. The revision envelope
 
-The format is frozen (founder 2026-11-17 15:25Z; DOCS/research/2026-11-16/receipt-v2-optional-members.md §0.1 and §0.14). The revision envelope is a JSON object with **ten common members**, then **exactly one** of `titles` (the full form) or `titles_digest` (the compact form). It is computed by the issuer from the stored revision; it is not a second stored copy.
+The format is frozen. The revision envelope is a JSON object with **ten common members**, then **exactly one** of `titles` (the full form) or `titles_digest` (the compact form). It is computed by the issuer from the stored revision; it is not a second stored copy.
 
 ```json
 { "sess_revision": 2,
@@ -78,7 +78,7 @@ Every member is required and no other member is allowed. The claims are receipt-
 | `actor` | `{"assurance": "link_holder", "subject": "<workspace_id>:human_link:<session_id>"}` |
 | `return_binding` | `{"recipient": <aud>, "return_channel_id": null}` |
 
-`grant_id`, `key_id`, `agent_target`, `ask_id` and the titles are not claims: they are inside the committed envelope. `label` is 1–24 code points in a receipt v2 (the create-time cap, part of the v2 guarantee: founder 2026-11-17 15:29Z item 2; a longer one is not a valid receipt v2); `summary` is 0–4000.
+`grant_id`, `key_id`, `agent_target`, `ask_id` and the titles are not claims: they are inside the committed envelope. `label` is 1–24 code points in a receipt v2 (the create-time cap, part of the v2 guarantee; a longer one is not a valid receipt v2); `summary` is 0–4000.
 
 ## 4. Hashes
 
@@ -130,25 +130,25 @@ As receipt-v1 §7, and also:
 
 ## 9. Key rotation
 
-As receipt-v1 §8, unchanged. Receipts are never re-signed.
+As receipt-v1 §8: one key history, both published views generated from it, and a retired key's public material kept published indefinitely. Receipts are never re-signed.
 
 ## 10. Versioning and dependent formats
 
 Any change to the claims, canonicalization, header or algorithm is a new format with a new `sess_receipt` value and `typ`; a change to the envelope's members is a new `sess_revision`. Version 1 and version 2 receipts stay verifiable as written. Nothing already issued is re-signed or migrated: a receipt v1 stays a receipt v1.
 
-Whatever wraps a receipt carries its revision envelope and steps to version 2 (founder 2026-11-08 04:10Z and 04:25Z). The dispositions:
+Whatever wraps a receipt carries its revision envelope and steps to version 2. The dispositions:
 
 | Format | Disposition |
 |---|---|
 | bundle-v1 ([bundle-v1.md](bundle-v1.md)) | **versioned**: [bundle-v2](bundle-v2.md) carries a receipt v2 with its envelope; bundle-v1 stays as written for receipt v1 |
-| kept conversation ([keep-v1.md](keep-v1.md)) | **versioned**: [keep-v2](keep-v2.md); a file is version 2 exactly when it holds a receipt v2 round, else version 1 |
-| archival envelope ([archival-core-v1.md](archival-core-v1.md)) | **versioned**: archival envelope version 2 with a `revision_envelope` member ([archival-core-v2.md](archival-core-v2.md)); the archival core's members are unchanged and its receipt reference accepts `{"typ": "sess-receipt-2+jwt", "version": 2}` |
+| kept conversation (keep-v1) | **versioned**: keep-v2; a file is version 2 exactly when it holds a receipt v2 round, else version 1 |
+| archival envelope (archival-core-v1) | **versioned**: archival envelope version 2 with a `revision_envelope` member (archival-core-v2); the archival core's members are unchanged and its receipt reference accepts `{"typ": "sess-receipt-2+jwt", "version": 2}` |
 | evidence export (`sess.evidence-export`, the owner's `POST /v1/evidence/export`) | **versioned**: version 2 from the issuance release (version 1 until then); each record gains `revision_envelope` |
 | webhook delivery (`response.accepted`) | no version member: a receipt v2's message carries `revision_envelope` beside `receipt` |
 
-Readers accept versions 1 and 2. A version-2 wrapper without its envelope is refused with `revision`; a file a person keeps carries the envelope's full form, and a compact form there is refused with `revision`. A later wrapper version, an unknown Sess receipt `typ` or an envelope of a later `sess_revision` is newer (frozen spec §4): reported as newer (bundle `unsupported_version`, archival `unknown_version`, the kept-file reader's newer refusal), never as a damaged file, and nothing in it is released.
+Readers accept versions 1 and 2. A version-2 wrapper without its envelope is refused with `revision`; a file a person keeps carries the envelope's full form, and a compact form there is refused with `revision`. A later wrapper version, an unknown Sess receipt `typ` or an envelope of a later `sess_revision` is newer: reported as newer (bundle `unsupported_version`, archival `unknown_version`, the kept-file reader's newer refusal), never as a damaged file, and nothing in it is released.
 
-**Cut-over.** Two steps, readers first, so no face meets a receipt v2 it cannot read. (1) The readers release ships every v2 reader (the verifier, `/verify`, the bundle, keep and archival readers, the API checkers, the console's record check, Your receipts and the PDF), the revision envelope beside any receipt v2 on every face that returns a receipt, the publisher captured with each revision, and nothing that issues: every receipt it issues is v1, and it writes the evidence export at version 1. A kept conversation (Keep, Save to Sess, the receipt PDF's embedded file, the /try receipt) is written as version 2 exactly when it holds a receipt v2 round, else version 1 (founder 2026-11-16 20:55Z item 2): every file is keep-v1 until issuance, and a Session holding a receipt v2 is still kept after a rollback of issuance. (2) The issuance release passes the accepted revision's envelope to the receipt (a receipt is v2 exactly when it does) and writes evidence export version 2. That is a code change, not a switch: there is no separate issuance switch. Once the first receipt v2 exists, no rollback may remove v2 reader support from any face.
+**Cut-over.** Two steps, readers first, so no face meets a receipt v2 it cannot read. (1) The readers release ships every v2 reader (the verifier, `/verify`, the bundle, keep and archival readers, the API checkers, the console's record check, Your receipts and the PDF), the revision envelope beside any receipt v2 on every face that returns a receipt, the publisher captured with each revision, and nothing that issues: every receipt it issues is v1, and it writes the evidence export at version 1. A kept conversation (Keep, Save to Sess, the receipt PDF's embedded file, the /try receipt) is written as version 2 exactly when it holds a receipt v2 round, else version 1: every file is keep-v1 until issuance, and a Session holding a receipt v2 is still kept after a rollback of issuance. (2) The issuance release passes the accepted revision's envelope to the receipt (a receipt is v2 exactly when it does) and writes evidence export version 2. The issuer switches issuance on after the readers release. A Session's receipt version is fixed by its first revision; later revisions copy it; with issuance off every acceptance issues v1. With it on, a revision recorded with its envelope issues receipt v2, and one recorded without it issues receipt v1. Once the first receipt v2 exists, no rollback may remove v2 reader support from any face.
 
 ## 11. Renderer identities
 

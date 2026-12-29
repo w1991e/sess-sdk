@@ -83,7 +83,13 @@ A holder of the accepted content additionally checks that `surface.revision`, `s
 
 ## 8. Key rotation
 
-The issuer signs with one active key and keeps publishing retired public keys for an overlap. A retired key remains in the published set for longer than the longest receipt lifetime after it stopped signing (Sess hosted: more than 1,440 hours), so every unexpired receipt keeps verifying. After the overlap its receipts fail with `unknown_kid`. Receipts are never re-signed.
+The issuer signs with one active key. Every key it has used is an entry of its receipt key history, with its status (active, retired or compromised) and dates (Sess hosted: a file in its source, changed only by a reviewed change). The published key set and the historical key-status document (`<iss>/.well-known/sess-receipt-key-history.json`) are both generated from it; no key's status is set on a server.
+
+- A retired key stops signing; its public material stays in the published set indefinitely, whether or not the issuer still holds anything it signed. Its entry, with its dates, stays in the key-status document.
+- A retired key's material is not marked withdrawn. A verifier that meets a key-status document in which one is still reads it: the entry has no public key, so it cannot establish verification.
+- A compromised key is never in the published set; its entry stays in the key-status document.
+
+Receipts are never re-signed.
 
 ## 9. Versioning
 
@@ -91,7 +97,7 @@ Any change to the claims, canonicalization, header or algorithm is a new format 
 
 ## 10. Renderer identities
 
-`surface.renderer_version` names how the issuer showed the accepted revision to the person (Decision 0009 Amendment 13). Each revision records the identity it renders under, and every receipt accepted on it binds that identity. The issuer publishes the identities it signs receipts under at `<iss>/.well-known/sess-renderer-identities.json`:
+`surface.renderer_version` names how the issuer showed the accepted revision to the person. Each revision records the identity it renders under, and every receipt accepted on it binds that identity. The issuer publishes the identities it signs receipts under at `<iss>/.well-known/sess-renderer-identities.json`:
 
 - one JWS signed with a receipt key of §4, in the RFC 7515 flattened JSON serialization `{"protected", "payload", "signature"}` (joined with `.` they are its compact form);
 - its protected header is `{"alg": "EdDSA", "kid", "typ": "sess-renderer-identities+jwt"}`;
