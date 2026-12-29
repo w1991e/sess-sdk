@@ -1512,8 +1512,9 @@ describe('MCP server', () => {
     // check a receipt record on its own, the connector sends that whole record to Sess's public
     // verification service." (local was 2699b5fb494f93cd…, hosted f1d7f2e18d82ecc6…).
     const PINNED: Readonly<Record<string, string>> = {
-      // Renewed (proposed) for one constant alone, RESTRICTED_DATA, what a Sess form is not for, in the
-      // four tools that write one (restricted-data.test.ts). Were: sess_request bc2690aee69a1020…,
+      // Renewed (signed by Fable, messages 1182 item 1 and 1184 item 1, 29 December 2026) for one
+      // constant alone, RESTRICTED_DATA, what a Sess form is not for, in the four tools that write one
+      // (restricted-data.test.ts). Were: sess_request bc2690aee69a1020…,
       // sess_publish f938c08b0b64a2aa…, sess_ask c0d678834d5aae98… and sess_inbox 8def94863c38a63d….
       // Before that (proposed), three: never guessing is said of an existing inbox (sess_response,
       // was c37c6ac8020d9dfb…); "in or outside this chat" (sess_ask, was a805af281698fc49…); and
@@ -1544,7 +1545,7 @@ describe('MCP server', () => {
       // 215f665ce3691b91….
       sess_complete: 'f0a14ac49a376224645bbca35bd365d49bdde2fd374e30a065cfad4606d75c47',
       sess_ask: '3d8173e23893d6bcc8627277e61dd023f9863cfde93f07023ab1341e4d0fbe56',
-      sess_inbox: '5eceec286ace04d2d1458582d6edcc6eae7acf462b112fc1d0457b5952a1ce9c',
+      sess_inbox: '4fc858a66db0951ba98fc8a86f8548397a95e8ebaca263fd8640e4594410b071',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
       // 2026); was 7bbb099a0d064258…. Both renewed for rule 4's first sentence, what the signed file
       // records (proposed, 26 December 2026); were f3e040cc6a6c0ea7… and c2185b609070c0e4….

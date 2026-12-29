@@ -976,8 +976,8 @@ export const INBOX_DESCRIPTION = [
   'create makes an inbox from a name and one question, and returns its address. ' +
     "sess_response's check_names says which names are free. " +
     'The question is shaped as in sess_ask and cannot be changed later. ' +
-    `${RESTRICTED_DATA} ` +
     'Anyone with the address can answer. ' +
+    `${RESTRICTED_DATA} ` +
     'share turns the address on and pause turns it off; a paused inbox keeps what it has. ' +
     // Signed 2026-12-15: the retire sentences.
     'retire closes the inbox for good and frees a place on the plan. Its name stays taken: a new inbox needs another available name. To use the address again later, pause instead. ' +

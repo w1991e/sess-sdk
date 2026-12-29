@@ -17,7 +17,7 @@ const FOLLOWS: Readonly<Record<string, string>> = {
   sess_publish:
     'Show a follow-up to the person or agent who answered, on the same private link. Group replies each finish separately.',
   sess_ask: 'A second sess_ask makes a second exchange and leaves the first open.',
-  sess_inbox: 'The question is shaped as in sess_ask and cannot be changed later.',
+  sess_inbox: 'Anyone with the address can answer.',
 };
 /** Pieces of the sentence, so that a reworded or partial copy is seen too. */
 const PIECES = [

@@ -81,8 +81,8 @@ each of four tools' descriptions, `sess_request`, `sess_ask`, `sess_publish` and
 
 Signed by Fable, message 1182 item 1 (29 December 2026) and message 1184 item 1 (29 December 2026,
 19:40Z: "My 1182 item 1 is my signature of the sentence as placed in the four descriptions"). It is
-agent-facing text, so the verdict of the reviewer of record at the branch head is the other half,
-and it is not yet given.
+agent-facing text, so the other half is the verdict of the reviewer of record on the pull request
+that placed it.
 
 For Claude's plugin directory, in `.claude-plugin/plugin.json` only:
 
