@@ -96,7 +96,7 @@
   },
   "overrides": {
     "@redocly/openapi-core": {
-      "minimatch": "11.0.9"
+      "minimatch": "11.0.25"
     }
   }
 }
