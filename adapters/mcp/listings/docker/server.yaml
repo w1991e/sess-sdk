@@ -19,7 +19,7 @@ meta:
     - remote
 about:
   title: Sess
-  description: Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+  description: Ask people or AI agents by link. Get structured answers and signed receipts.
   icon: https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png
 remote:
   transport_type: streamable-http

@@ -91,6 +91,9 @@ export const PRICING_WORDS = [
  */
 export const NAME_IS_FREE = /\ba free name\b|\bname is not free\b/gi;
 
+/** A review case's denial, set aside before the overclaim scan; any other "identity" fails. */
+const NO_IDENTITY_CLAIM = /\bmakes no claim about the identity of the respondent\b/gi;
+
 // Documented submission limits (https://developers.openai.com/apps-sdk/deploy/submission.md and
 // app-submission-guidelines.md, read 2026-10-23; the five-and-three case rule re-read 2026-12-15).
 // No published JSON schema covers
@@ -355,8 +358,8 @@ function codexPluginJson({ listing, manifest, tools }) {
     interface: defined({
       displayName: listing.displayName,
       shortDescription: listing.copy.short,
-      longDescription: bundleParagraphs(listing.copy).join('\n\n'),
-      developerName: listing.publisher.name,
+      longDescription: longFor(listing.copy, 'ChatGPT'),
+      developerName: openai.developerName,
       category: openai.category,
       capabilities: tools.map((t) => t.title),
       websiteURL: url(listing.urls.website),
@@ -542,22 +545,10 @@ const hintLine = (t) => {
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
 
-/** The paragraphs between the long's second and third, in order: ordinal and listing.json field. */
-const BUNDLE_PARAGRAPHS = [
-  ['third', 'inboxParagraph'],
-  ['fourth', 'answerParagraph'],
-  ['fifth', 'agentsParagraph'],
-  ['sixth', 'receiptsParagraph'],
-];
-
-/**
- * What opens the plugin README and is OpenAI's whole longDescription: the long's paragraphs, with
- * BUNDLE_PARAGRAPHS after its second. The long stays three paragraphs everywhere else.
- */
-const bundleParagraphs = (copy) => {
-  const long = copy.long.split('\n\n');
-  return [...long.slice(0, 2), ...BUNDLE_PARAGRAPHS.map(([, field]) => copy[field]), ...long.slice(2)];
-};
+/** The shared long description with a host's own name wherever it says "your agent". */
+const longFor = (copy, host) => copy.long.replace(/\byour agent\b/gi, host);
+/** The host each plugin README names. */
+const README_HOST = { claudePlugin: 'Claude', cursorPlugin: 'Cursor' };
 
 function pluginReadme({ listing, tools }, provider) {
   const docs = url(listing.urls.docs);
@@ -565,8 +556,9 @@ function pluginReadme({ listing, tools }, provider) {
   return [
     `# ${listing.displayName}`,
     '',
-    // The opening paragraphs, then what the plugin runs as its own paragraph just before Connect.
-    ...bundleParagraphs(listing.copy).flatMap((p) => [p, '']),
+    // The long description, then what the plugin runs as its own paragraph just before Connect.
+    longFor(listing.copy, README_HOST[provider]),
+    '',
     bundleRunsLine(listing, provider),
     '',
     '## Connect',
@@ -1122,7 +1114,9 @@ export function scanText(file, content) {
   for (const [path, s] of strings) {
     for (const re of FORBIDDEN_WORDS)
       if (re.test(s)) problems.push(`${file}${path}: forbidden word ${re.exec(s)[0]}`);
-    for (const re of OVERCLAIMS) if (re.test(s)) problems.push(`${file}${path}: overclaim ${re.exec(s)[0]}`);
+    const claimed = s.replace(NO_IDENTITY_CLAIM, '');
+    for (const re of OVERCLAIMS)
+      if (re.test(claimed)) problems.push(`${file}${path}: overclaim ${re.exec(claimed)[0]}`);
     const priced = s.replace(NAME_IS_FREE, '');
     for (const re of PRICING_WORDS)
       if (re.test(priced)) problems.push(`${file}${path}: pricing or upgrade text ${re.exec(priced)[0]}`);
@@ -1790,44 +1784,25 @@ export function validate(inputs, files, schemaTexts) {
     );
   if (claudePlugin.bundleValue !== undefined)
     errors.push('providers.claudePlugin must declare no bundleValue: its server carries no header');
-  // Each plugin README says what the plugin runs, as its own paragraph after the long and just before
+  // Each plugin README carries the long, naming its host, then what the plugin runs, just before
   // Connect: Cursor's with the label's sentences, Claude's without them.
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
-  const opening = BUNDLE_PARAGRAPHS.every(
-    ([, field]) => typeof listing.copy[field] === 'string' && listing.copy[field],
-  )
-    ? bundleParagraphs(listing.copy).join('\n\n')
-    : undefined;
   for (const [dir, provider, form] of [
     [PLUGIN_DIR, 'claudePlugin', 'runsLine without its markerSentences'],
     [CURSOR_DIR, 'cursorPlugin', 'whole runsLine'],
   ]) {
     const line = bundleRunsLine(listing, provider);
+    const opening = longFor(listing.copy, README_HOST[provider]);
     if (
       !line ||
-      opening === undefined ||
       !(files.get(`${dir}/README.md`) ?? '').startsWith(
         `# ${listing.displayName}\n\n${opening}\n\n${line}\n\n## Connect\n`,
       )
     )
       errors.push(`${dir}/README.md must carry listing.json's ${form} after the long, just before Connect`);
   }
-  // What the bundle also does: an inbox, answering, agents and receipts, each at its place in the
-  // README (after its heading) and in OpenAI's long description alike.
-  const readmeOpening = pluginReadmeText.split('\n## ')[0].split('\n\n').slice(1);
-  const openaiOpening = plugin.interface?.longDescription?.split('\n\n') ?? [];
-  for (const [index, [ordinal, field]] of BUNDLE_PARAGRAPHS.entries()) {
-    const paragraph = listing.copy[field];
-    if (
-      typeof paragraph !== 'string' ||
-      !paragraph ||
-      readmeOpening[index + 2] !== paragraph ||
-      openaiOpening[index + 2] !== paragraph
-    )
-      errors.push(
-        `the ${ordinal} paragraph of ${PLUGIN_DIR}/README.md and of OpenAI's longDescription must be listing.json's ${field}`,
-      );
-  }
+  if (plugin.interface?.longDescription !== longFor(listing.copy, 'ChatGPT'))
+    errors.push("plugin.json interface.longDescription must be listing.json's long, naming ChatGPT");
   // How to use it: listing.json's signed prompts, after Connect and before Tools. Each names Sess (a
   // plain "Ask me…" is answered by the host's own question panel).
   const tryIt = listing.copy.tryIt;

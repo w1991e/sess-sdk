@@ -1,7 +1,7 @@
 {
   "name": "sess",
   "version": "0.13.1",
-  "description": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
+  "description": "Ask people or AI agents by link. Get structured answers and signed receipts.",
   "author": { "name": "Sess" },
   "homepage": "https://sess.si",
   "repository": "https://github.com/w1991e/sess-cursor-plugin",

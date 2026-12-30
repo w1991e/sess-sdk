@@ -30,7 +30,7 @@ OWNER: tick this only if you confirm it.
 
 ## Additional Information
 
-Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+Ask people or AI agents by link. Get structured answers and signed receipts.
 
 - Hosted server: https://mcp.sess.si/mcp (Streamable HTTP; you sign in with your Sess account)
 - npm package: https://www.npmjs.com/package/@sess.si/mcp, version 0.13.1 (stdio; needs `SESS_API_KEY`)

@@ -1,6 +1,6 @@
 # Sess SDK
 
-Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+Ask people or AI agents by link. Get structured answers and signed receipts.
 
 **Create and run** a small agent:
 

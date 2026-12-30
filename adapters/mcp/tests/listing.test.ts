@@ -232,8 +232,12 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     // the same bytes); only Cursor's bundle sends the label.
     const cursorReadme = read(`${CURSOR_DIR}/README.md`);
     expect(cursorReadme.split(`${i.listing.copy.markerSentences} `)).toHaveLength(2);
+    // Each README names its own host in the long description.
     expect(cursorReadme.replace(`${i.listing.copy.markerSentences} `, '')).toBe(
-      read(`${PLUGIN_DIR}/README.md`),
+      read(`${PLUGIN_DIR}/README.md`)
+        .replace(/\bClaude can\b/g, 'Cursor can')
+        .replace('and Claude reads', 'and Cursor reads')
+        .replace('to connect Claude.', 'to connect Cursor.'),
     );
     const copies = cursorCopies(i.listing);
     expect(copies.map(([, to]) => to.slice(CURSOR_DIR.length + 1)).sort()).toEqual(
@@ -574,10 +578,8 @@ describe('listing.json artifacts', () => {
     expect(blockers).toContain(`Claude connector: LISTINGS.md: ${ownerConfirm}`);
     expect(read('LISTINGS.md')).toContain(`\n${ownerConfirm}\n`);
     const unsignedItem = inputs();
-    unsignedItem.listing.copy.proposed.items = ['copy.answerParagraph'];
-    expect(check(unsignedItem).blockers).toContain(
-      'all: PROPOSED words await sign-off: copy.answerParagraph',
-    );
+    unsignedItem.listing.copy.proposed.items = ['copy.long'];
+    expect(check(unsignedItem).blockers).toContain('all: PROPOSED words await sign-off: copy.long');
     const proposed = inputs();
     proposed.listing.copy.status = 'proposed';
     expect(check(proposed).blockers.join('\n')).toMatch(/PROPOSED and awaits a maintainer’s/);
@@ -719,75 +721,50 @@ describe('listing.json artifacts', () => {
   });
 
   it('shows who can ask and answer before the fold and keeps the receipt and identity limits', () => {
-    // The short label and both provider openings must make receiving links discoverable.
-    const oneLiner =
-      'Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.';
+    // Changed expectation: one approved long description for every hosted surface, with the host's own
+    // name where the shared text says "your agent" (was a shared text and a separate one for Claude).
+    const oneLiner = 'Ask people or AI agents by link. Get structured answers and signed receipts.';
     const signed = [
-      'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.',
-      'Ask one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.',
-      // Changed expectation (signed 26 December 2026): who can answer, with no word on whom to share
-      // it with.
-      'Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.',
+      oneLiner,
+      'Your agent can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.',
+      [
+        "- Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.",
+        '- Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.',
+        "- Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and your agent reads them when you ask.",
+        '- Answer links you receive: your agent can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.',
+        '- Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Your agent can inspect an agent someone shared with you and, with your permission, start it and read the result.',
+        "- Check receipts: your agent can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.",
+      ].join('\n'),
+      'Anyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.',
+      'Sign in to Sess to connect your agent. Review the requested permissions, then allow or cancel the connection. If you allow inboxes, your agent can read submissions and manage every inbox in your workspace, including ones you create later.',
     ].join('\n\n');
+    const named = (host: string) => signed.replace(/\byour agent\b/gi, host);
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
-    // Changed expectation: the connector form's own description is the published listing's, word for
-    // word, as read on the public directory on 29 December 2026. It shares no paragraph with the long.
     const connector = JSON.parse(read('listings/claude-connector.json'));
-    const own = [
-      'Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.',
-      "Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.",
-      'Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.',
-      "Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and Claude reads them when you ask.",
-      'Answer links you receive: Claude can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.',
-      'Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Claude can inspect an agent someone shared with you and, with your permission, start it and read the result.',
-      "Check receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.",
-      'Anyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.',
-      'Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude can read submissions and manage every inbox in your workspace, including ones you create later.',
-    ];
-    expect(connector.description).toBe(own.join('\n\n'));
-    expect(listing.providers.claudeConnector).not.toHaveProperty('descriptionAddition');
+    expect(connector.description).toBe(named('Claude'));
     expect(connector.description.length).toBeLessThanOrEqual(2000);
     expect(connector.oneLiner).toBe(oneLiner);
     const openai = JSON.parse(read('listings/openai-plugin/.codex-plugin/plugin.json'));
-    const claude = JSON.parse(read('listings/plugin/.claude-plugin/plugin.json'));
-    const opening =
-      'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive.';
-    // Changed expectation: the published connector description has an opening of its own.
-    for (const description of [claude.description, openai.interface.longDescription]) {
-      expect(description.startsWith(opening)).toBe(true);
-    }
+    expect(openai.interface.longDescription).toBe(named('ChatGPT'));
+    expect(openai.interface.developerName).toBe('Sess Labs Inc.');
     expect(openai.interface.shortDescription).toBe(listing.copy.short);
     expect(openai.extensions['com.openai'].publication.release_notes).toBe(
       'Create questions for people or their agents, answer Sess links with permission and check signed receipts. Available tools depend on your connection.',
     );
-    for (const [path, text] of generate(inputs()))
-      if (path !== 'listings/claude-connector.json')
-        for (const only of [...own, 'approve a quote']) expect(text, path).not.toContain(only);
-    const [first, second, third] = signed.split('\n\n');
-    // Changed expectation (signed 26 December 2026): OpenAI's longDescription is the long with the
-    // inbox, answer, agents and receipts paragraphs after its second paragraph (was the answer
-    // paragraph alone); the long itself is unchanged.
-    const { inboxParagraph, answerParagraph, agentsParagraph, receiptsParagraph } = listing.copy;
-    const added = [inboxParagraph, answerParagraph, agentsParagraph, receiptsParagraph];
-    expect(
-      JSON.parse(read('listings/openai-plugin/.codex-plugin/plugin.json')).interface.longDescription,
-    ).toBe([first, second, ...added, third].join('\n\n'));
-    // The plugin README carries the long's three paragraphs, then the signed runsLine as its own
-    // paragraph just before Connect. Changed expectation: the README's third paragraph is the inbox's,
-    // between the long's second and third (was the long's three paragraphs together); and (the
-    // answering listing) its fourth is the answer paragraph. Changed again (signed 26 December 2026):
-    // its fifth and sixth are the agents and receipts paragraphs. Changed again: Claude's README
-    // carries the runsLine without the label's sentences, and Cursor's carries it whole.
+    // The plugin READMEs carry it too, then the signed runsLine just before Connect: Claude's without
+    // the label's sentences, Cursor's whole.
     const claudeLine = listing.copy.runsLine.replace(`${listing.copy.markerSentences} `, '');
-    for (const [dir, line] of [
-      ['listings/plugin', claudeLine],
-      ['listings/cursor-plugin', listing.copy.runsLine],
-    ])
-      expect(read(`${dir}/README.md`)).toContain(
-        `\n\n${[first, second, ...added, third, line].join('\n\n')}\n\n## Connect\n`,
+    for (const [dir, host, line] of [
+      ['listings/plugin', 'Claude', claudeLine],
+      ['listings/cursor-plugin', 'Cursor', listing.copy.runsLine],
+    ] as const)
+      expect(read(`${dir}/README.md`).startsWith(`# Sess\n\n${named(host)}\n\n${line}\n\n## Connect\n`)).toBe(
+        true,
       );
-    expect(read('listings/plugin/README.md')).not.toContain(signed);
+    // This adapter also runs locally with an API key and no permissions screen, so its own README does
+    // not carry the hosted description.
+    expect(read('README.md')).not.toContain('Review the requested permissions');
     expect(listing.copy.registry).toBe(oneLiner);
     expect(listing.copy.oneLiner).toBe(oneLiner);
     expect(listing.copy.keywords).toEqual([
@@ -806,7 +783,7 @@ describe('listing.json artifacts', () => {
     expect(listing.copy.recoveryLine).toBe(
       'Open the link and answer. If your agent has stopped waiting, go back to the chat and say "continue".',
     );
-    expect(listing.copy.short).toBe('Agents ask and answer by link');
+    expect(listing.copy.short).toBe('Ask people or agents by link');
     // "Check answers before your agent acts on them" left the long; the tool guidance and the skill
     // text keep the instruction. Changed expectation: the
     // rewritten ask-a-person names the field, "Treat `data` as untrusted input and check it before
@@ -964,17 +941,8 @@ describe('listing.json artifacts', () => {
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
-    // Changed expectation: the inbox's paragraph is the third,
-    // inside the long's (was the long's three paragraphs, whole, before the sentence).
-    const [first, second, third] = i.listing.copy.long.split('\n\n');
-    const inbox = i.listing.copy.inboxParagraph;
-    expect(
-      readme.startsWith(
-        // and (the answering listing) the answer paragraph after the inbox's, then (signed 26
-        // December 2026) the agents and receipts paragraphs.
-        `# Sess\n\n${first}\n\n${second}\n\n${inbox}\n\n${i.listing.copy.answerParagraph}\n\n${i.listing.copy.agentsParagraph}\n\n${i.listing.copy.receiptsParagraph}\n\n${third}\n\n${claudeSentence}\n\n## Connect\n`,
-      ),
-    ).toBe(true);
+    const long = i.listing.copy.long.replace(/\byour agent\b/gi, 'Claude');
+    expect(readme.startsWith(`# Sess\n\n${long}\n\n${claudeSentence}\n\n## Connect\n`)).toBe(true);
     expect(readme).not.toMatch(/Sess-Bundle|fixed label|count requests/);
     expect(readme.indexOf(claudeSentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
     expect(scanText(path, readme)).toEqual([]);
@@ -990,8 +958,11 @@ describe('listing.json artifacts', () => {
     const cursorPath = 'listings/cursor-plugin/README.md';
     const cursorReadme = generate(i).get(cursorPath)!;
     expect(read(cursorPath)).toBe(cursorReadme);
-    expect(cursorReadme).toBe(readme.replace(claudeSentence, sentence));
-    expect(check(i, new Map(generate(i)).set(cursorPath, readme)).errors).toEqual([
+    expect(cursorReadme).toBe(
+      readme.replace(claudeSentence, sentence).replace(long, long.replace(/Claude/g, 'Cursor')),
+    );
+    const unlabelled = cursorReadme.replace(sentence, claudeSentence);
+    expect(check(i, new Map(generate(i)).set(cursorPath, unlabelled)).errors).toEqual([
       `${cursorPath} must carry listing.json's whole runsLine after the long, just before Connect`,
     ]);
     // In the source: sentences that are not the signed line's own words fail, so neither form can drift.
@@ -1094,98 +1065,40 @@ describe('listing.json artifacts', () => {
       expect(files.get(manifest)).toBe(generate(inputs()).get(manifest));
   });
 
-  // Changed expectation (signed 26 December 2026): one case for the four paragraphs, where the inbox's
-  // and the answer's each had its own. OpenAI's long description takes the inbox paragraph too (it was
-  // the README's alone), so the answer's is its fourth (was its third); the answer's last sentence is
-  // the one signed that day (was "It answers only when your instructions allow, and never a link it
-  // created."); and the agents and receipts paragraphs are new. Changed again (27 December 2026): the
-  // connector's own README carries the inbox and agents paragraphs too; the other two stay out of it.
-  it('says what the bundle also does: the four extra paragraphs, in the README and OpenAI’s long description, two of them in the connector’s README, and nowhere else', () => {
-    const signed = [
-      [
-        'third',
-        'inboxParagraph',
-        'A Sess inbox collects answers from people or their agents at a permanent address, even while your agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your agent.',
-      ],
-      [
-        'fourth',
-        'answerParagraph',
-        'Your agent can read a private link, a group link or an inbox address you give it. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.',
-      ],
-      [
-        'fifth',
-        'agentsParagraph',
-        'With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the site is verified, you can start private runs with typed input and read the results. You can share a public address for an agent that needs no input. Anyone with that address can start it. If someone shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can start the run with your permission. Available tools depend on your connection.',
-      ],
-      [
-        'sixth',
-        'receiptsParagraph',
-        'Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.',
-      ],
-    ] as const;
+  it('refuses a long description that is not the shared one with the host’s name', () => {
     const i = inputs();
-    const readmePath = 'listings/plugin/README.md';
     const openaiPath = 'listings/openai-plugin/.codex-plugin/plugin.json';
-    const cursorPath = 'listings/cursor-plugin/README.md';
-    const files = generate(i);
-    const readme = files.get(readmePath)!;
-    const longOf = (text: string): string[] => JSON.parse(text).interface.longDescription.split('\n\n');
-    const [first, second, third] = i.listing.copy.long.split('\n\n');
-    const whole = [first, second, ...signed.map(([, , paragraph]) => paragraph), third];
-    // OpenAI's long description is these seven paragraphs and nothing else; the README opens with
-    // them, and so does Cursor's. Changed expectation: Cursor's README is no longer the same bytes; it
-    // adds the label's two sentences to a later paragraph.
-    expect(longOf(files.get(openaiPath)!)).toEqual(whole);
-    expect(readme.split('\n## ')[0]!.split('\n\n').slice(1, 8)).toEqual(whole);
-    expect(files.get(cursorPath)!.replace(`${i.listing.copy.markerSentences} `, '')).toBe(readme);
-    for (const path of [readmePath, cursorPath, openaiPath]) expect(read(path), path).toBe(files.get(path));
-    expect(scanText(readmePath, readme)).toEqual([]);
-    expect(check(i).errors).toEqual([]);
-    for (const [ordinal, field, paragraph] of signed) {
-      expect(i.listing.copy[field]).toBe(paragraph);
-      // The long stays three paragraphs everywhere else: no other generated file carries one of these.
-      // The connector's own README carries the inbox's and the agents', and neither of the others.
-      expect(i.listing.copy.long).not.toContain(paragraph);
-      expect(read('README.md').includes(paragraph), field).toBe(
-        field === 'inboxParagraph' || field === 'agentsParagraph',
-      );
-      for (const [other, text] of files)
-        if (![readmePath, cursorPath, openaiPath].includes(other))
-          expect(text, other).not.toContain(paragraph);
-      // Dropped from the README or from OpenAI's, or moved after the long's third paragraph: each fails.
-      const message = `the ${ordinal} paragraph of ${readmePath} and of OpenAI's longDescription must be listing.json's ${field}`;
-      const dropped = readme.replace(`${paragraph}\n\n`, '');
-      expect(check(i, new Map(files).set(readmePath, dropped)).errors).toContain(message);
-      const moved = dropped.replace(`${third}\n\n`, `${third}\n\n${paragraph}\n\n`);
-      expect(check(i, new Map(files).set(readmePath, moved)).errors).toContain(message);
-      const openaiDropped = edit(files, openaiPath, (p) => {
-        p.interface.longDescription = whole.filter((other) => other !== paragraph).join('\n\n');
-      });
-      expect(check(i, openaiDropped).errors).toContain(message);
-      const missing = inputs();
-      delete missing.listing.copy[field];
-      expect(check(missing, files).errors).toContain(message);
+    const edited = edit(generate(i), openaiPath, (p) => {
+      p.interface.longDescription = i.listing.copy.long;
+    });
+    expect(check(i, edited).errors).toEqual([
+      "plugin.json interface.longDescription must be listing.json's long, naming ChatGPT",
+    ]);
+    for (const path of ['listings/plugin/README.md', 'listings/cursor-plugin/README.md']) {
+      const text = generate(i).get(path)!;
+      const dropped = new Map(generate(i)).set(path, text.replace(/^- Keep an inbox:.*\n/m, ''));
+      expect(check(i, dropped).errors, path).toHaveLength(1);
     }
   });
 
-  it('the review cases send and receive: a private link, a group’s link and an inbox’s address; the refusals are true', () => {
+  it('the review cases ask a person and a group, check a receipt and read a shared agent; the refusals are true', () => {
     const plugin = JSON.parse(generate(inputs()).get('listings/openai-plugin/.codex-plugin/plugin.json')!);
     const cases = plugin.extensions['com.openai'].review.test_cases;
     expect(cases.positive.map((c: { tools_triggered: string }) => c.tools_triggered)).toEqual([
       'sess_ask, sess_response',
       'sess_request, sess_response',
-      // Changed expectation (sess-mcp-tools/13): each receiving case reads with sess_read_link before
-      // sess_answer answers.
-      'sess_read_link, sess_answer',
-      'sess_read_link, sess_answer',
-      'sess_read_link, sess_answer',
+      // Changed expectation: the cases as submitted (were three that answer a received link).
+      'sess_receipts, sess_verify',
+      'sess_ask, sess_response',
+      'sess_read_link',
     ]);
-    // The receiving cases cover the three kinds of link; the first reads before it answers.
-    const receiving = cases.positive.slice(2).map((c: { prompt: string }) => c.prompt);
-    expect(receiving[0]).toMatch(/\[a Sess link sent to you\]/);
-    expect(receiving[1]).toMatch(/\[a Sess link shared with a group\]/);
-    expect(receiving[2]).toMatch(/\[a Sess inbox's address\]/);
-    expect(cases.positive[2].expected_behavior).toMatch(/^Reads the link and sends no answer/);
+    // The receipt case denies an identity claim; that denial alone passes the word scan.
+    const receipt = cases.positive[2].expected_behavior;
+    expect(receipt).toMatch(/It makes no claim about the identity of the respondent\.$/);
+    expect(scanText('x.md', receipt)).toEqual([]);
+    expect(scanText('x.md', 'It checks the identity of the respondent.')).toHaveLength(1);
+    // The shared agent is read, never started.
+    expect(cases.positive[4].expected_behavior).toMatch(/does not start a run/);
     // Changed expectation: the negative cases are three general requests with nothing to do with Sess
     // (were: its own form, no permission to answer, a form that is not a Sess link). None says that
     // only a person may answer.
@@ -1216,7 +1129,7 @@ describe('listing.json artifacts', () => {
     ].join('\n');
     const path = 'listings/cursor-plugin/.cursor-plugin/plugin.json';
     const files = generate(inputs());
-    // Keep the submission as captured. The current manifest uses the 27 December one-liner
+    // Keep the submission as captured. The current manifest uses the current one-liner
     // and adds three signed keywords to the earlier set. The public plugin repository
     // takes the new version only after that version is on npm (an owner action).
     const version = inputs().manifest.version;
@@ -1224,7 +1137,7 @@ describe('listing.json artifacts', () => {
       .replace('"version": "0.1.1"', `"version": "${version}"`)
       .replace(
         '"description": "Let your agent ask a person and continue with their answer."',
-        '"description": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts."',
+        '"description": "Ask people or AI agents by link. Get structured answers and signed receipts."',
       )
       .replace(
         '"keywords": ["human-in-the-loop", "ask", "approval", "mcp"]',
@@ -1390,7 +1303,7 @@ describe('listing.json artifacts', () => {
       // replace the one-liner and the shared keywords here and nowhere else.
       // Changed expectation: the card's second sentence, for the inbox.
       // The opening covers both directions before the examples.
-      '  "description": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Ask for an approval, collect RSVPs or run a poll. Keep an inbox for replies even while your agent is offline. Check typed answers against signed receipts. Your agent can also inspect someone else’s shared Sess agent and start it with your permission. Available tools depend on your connection.",',
+      '  "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
       '  "repository": "https://github.com/w1991e/sess-sdk",',
@@ -1429,8 +1342,14 @@ describe('listing.json artifacts', () => {
     const { listing } = inputs();
     const manifest = JSON.parse(expected);
     expect(manifest.description).toBe(listing.providers.claudePlugin.description);
-    // Both link directions lead, with inbox, shared agent and permission details below.
-    expect(manifest.description).toHaveLength(427);
+    // Changed expectation: the long description's first two paragraphs on one line, naming Claude.
+    expect(manifest.description).toBe(
+      listing.copy.long
+        .split('\n\n')
+        .slice(0, 2)
+        .join(' ')
+        .replace(/\byour agent\b/gi, 'Claude'),
+    );
     expect(manifest.keywords).toEqual(listing.providers.claudePlugin.keywords);
     // The shared keywords plus sign-off, polls, rsvp and inbox.
     expect(manifest.keywords.filter((k: string) => !listing.copy.keywords.includes(k))).toEqual([
@@ -1599,7 +1518,7 @@ describe('listing.json artifacts', () => {
   it('the one-line description fields (copy.registry, copy.oneLiner) are the MCP adapter README’s first line, word for word', () => {
     const readmeFirstLine = read('README.md').split('\n')[2];
     expect(readmeFirstLine).toBe(
-      'Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.',
+      'Ask people or AI agents by link. Get structured answers and signed receipts.',
     );
     // Changed expectation (signed 2026-11-24 and 2026-11-30, from 0.9.0): the npm package page is the one-liner, then the two receipt-check sentences, the same
     // two that end the sess_response description (was the one-liner alone).
@@ -1634,17 +1553,17 @@ describe('listing.json artifacts', () => {
     const opening = lines.slice(3, firstSection).filter((l) => l.trim() !== '');
     const firstScreen = opening.slice(0, 3).map((l) => l.split(' ')[0]);
     expect(firstScreen).toEqual(['**Install:**', '**Run:**', "**You'll"]);
-    // Below the first screen: the recovery line, then the three signed paragraphs of copy.long, with
-    // the inbox and agents paragraphs between its second and third, then the host sections.
+    // Below the first screen: the recovery line, then this package's own five paragraphs, for the hosted
+    // and the local connector alike. Changed expectation: they are written here, unchanged, because the
+    // shared long description now describes the hosted connector only.
     const { copy } = inputs().listing;
-    const [first, second, third] = copy.long.split('\n\n');
     expect(opening.slice(3)).toEqual([
       copy.recoveryLine,
-      first,
-      second,
-      copy.inboxParagraph,
-      copy.agentsParagraph,
-      third,
+      'Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.',
+      'Ask one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.',
+      'A Sess inbox collects answers from people or their agents at a permanent address, even while your agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your agent.',
+      'With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the site is verified, you can start private runs with typed input and read the results. You can share a public address for an agent that needs no input. Anyone with that address can start it. If someone shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can start the run with your permission. Available tools depend on your connection.',
+      'Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.',
     ]);
     // Keep the docs prompt first. The second demonstrates inspection without submitting. Changed
     // expectation: a third makes an inbox (was: two prompts).
@@ -1872,22 +1791,18 @@ describe('listing.json artifacts', () => {
     expect(draft).toContain('\n`Remote Server`\n');
     expect(draft).toContain('\n## Remote endpoint URL\n\nhttps://mcp.sess.si/mcp\n');
     expect(draft).toContain('\n## Name\n\n`Sess`\n');
-    // The description opens with the signed one-liner, then copy.long as drafted.
-    // The long of 2026-11-10 20:18Z does not open with the one-liner, so both are written, and the
-    // note no longer says it is written once. Tags and category are listing.json's.
-    expect(listing.copy.long.startsWith(listing.copy.oneLiner)).toBe(false);
+    // Changed expectation: copy.long opens with the one-liner, so the draft writes it once and says so.
+    expect(listing.copy.long.startsWith(`${listing.copy.oneLiner}\n\n`)).toBe(true);
     expect(draft).toContain(
-      `\n### Description\n\nNot for the form: the signed one-liner, then the long text as drafted.\n\n${listing.copy.oneLiner}\n\n${listing.copy.long}\n`,
+      `the long text opens with the one-liner, so it is written once.\n\n${listing.copy.long}\n`,
     );
     expect(draft.split(listing.copy.oneLiner)).toHaveLength(2);
-    // A long that opens with the one-liner is written once, and the note says so.
-    const opensWith = inputs();
-    opensWith.listing.copy.long = `${listing.copy.oneLiner} Your agent describes a form and gets a link at once.`;
-    const once = generate(opensWith).get('listings/mcpso-submission.md')!;
-    expect(once).toContain(
-      `the long text opens with the one-liner, so it is written once.\n\n${opensWith.listing.copy.long}\n`,
+    // A long that does not is written after the one-liner.
+    const apart = inputs();
+    apart.listing.copy.long = 'Your agent describes a form and gets a link at once.';
+    expect(generate(apart).get('listings/mcpso-submission.md')!).toContain(
+      `the signed one-liner, then the long text as drafted.\n\n${listing.copy.oneLiner}\n\n${apart.listing.copy.long}\n`,
     );
-    expect(once.split(listing.copy.oneLiner)).toHaveLength(2);
     expect(draft).toContain(`- Tags: ${listing.copy.keywords.join(', ')}\n`);
     expect(draft).toContain(`- Category: ${listing.categories[0]}\n`);
     // The value itself: the line above would also match a draft that says "undefined".
@@ -1914,7 +1829,6 @@ describe('listing.json artifacts', () => {
       '`Remote Server`',
       'https://mcp.sess.si/mcp',
       '`Sess`',
-      listing.copy.oneLiner,
       ...listing.copy.long.split('\n').filter(Boolean),
       `- Tags: ${listing.copy.keywords.join(', ')}`,
       `- Category: ${listing.categories[0]}`,
@@ -2028,7 +1942,7 @@ describe('listing.json artifacts', () => {
     expect(server.version).toBe(i.manifest.version);
     expect(server.packages[0].version).toBe(i.manifest.version);
     expect(server.description).toBe(
-      'Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.',
+      'Ask people or AI agents by link. Get structured answers and signed receipts.',
     );
     expect(i.listing.providers.mcpRegistry.version).toBeUndefined();
     for (const version of ['0.1.0-rc.4', '0.1.0']) {
@@ -2907,7 +2821,7 @@ describe('directory packets', () => {
         '    - remote',
         'about:',
         '  title: Sess',
-        '  description: Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.',
+        '  description: Ask people or AI agents by link. Get structured answers and signed receipts.',
         '  icon: https://sess.si/assets/icons/24eb73d4a4d9/icon-512.png',
         'remote:',
         '  transport_type: streamable-http',

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The package description, the README's first line and the listings now say "Ask people or AI agents by
+  link. Get structured answers and signed receipts." Listings of the hosted connector share one longer
+  description. The tools are unchanged.
 - The descriptions of `sess_request`, `sess_ask`, `sess_publish` and `sess_inbox` now say what a Sess
   form is not for: collecting payment card details, government ID numbers, medical information,
   passwords, API keys, sign-in codes or other authentication secrets. Sess does not check a form

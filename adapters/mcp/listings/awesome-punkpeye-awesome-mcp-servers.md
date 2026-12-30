@@ -17,7 +17,7 @@ Every OWNER: line is for the owner to do, then delete.
 ## Entry
 
 ```markdown
-- [w1991e/sess-sdk](https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp) 🎖️ 📇 ☁️ - Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+- [w1991e/sess-sdk](https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp) 🎖️ 📇 ☁️ - Ask people or AI agents by link. Get structured answers and signed receipts.
 ```
 
 The markers are the Legend's, in the order 🎖️ 📇 ☁️ (🎖️ the vendor's own implementation; 📇 TypeScript; ☁️ talks to a remote API, Sess). No operating-system marker is set; the package runs wherever Node runs. The list takes servers you install and run yourself: this entry is the npm stdio package @sess.si/mcp (version 0.13.1 on npm). The hosted endpoint is the awesome-remote-mcp-servers draft.
@@ -31,7 +31,7 @@ Title: `Add w1991e/sess-sdk`
 Body:
 
 ```markdown
-Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+Ask people or AI agents by link. Get structured answers and signed receipts.
 
 - Repository: https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp
 - npm package: https://www.npmjs.com/package/@sess.si/mcp

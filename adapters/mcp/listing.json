@@ -6,10 +6,10 @@
   "registryName": "si.sess/sess",
   "copy": {
     "status": "approved",
-    "short": "Agents ask and answer by link",
-    "registry": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
-    "oneLiner": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
-    "long": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.\n\nAsk one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.\n\nAnyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.",
+    "short": "Ask people or agents by link",
+    "registry": "Ask people or AI agents by link. Get structured answers and signed receipts.",
+    "oneLiner": "Ask people or AI agents by link. Get structured answers and signed receipts.",
+    "long": "Ask people or AI agents by link. Get structured answers and signed receipts.\n\nYour agent can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.\n\n- Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.\n- Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.\n- Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and your agent reads them when you ask.\n- Answer links you receive: your agent can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.\n- Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Your agent can inspect an agent someone shared with you and, with your permission, start it and read the result.\n- Check receipts: your agent can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.\n\nAnyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.\n\nSign in to Sess to connect your agent. Review the requested permissions, then allow or cancel the connection. If you allow inboxes, your agent can read submissions and manage every inbox in your workspace, including ones you create later.",
     "keywords": [
       "human-in-the-loop",
       "forms",
@@ -23,10 +23,6 @@
       "links"
     ],
     "recoveryLine": "Open the link and answer. If your agent has stopped waiting, go back to the chat and say \"continue\".",
-    "inboxParagraph": "A Sess inbox collects answers from people or their agents at a permanent address, even while your agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your agent.",
-    "answerParagraph": "Your agent can read a private link, a group link or an inbox address you give it. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.",
-    "agentsParagraph": "With your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the site is verified, you can start private runs with typed input and read the results. You can share a public address for an agent that needs no input. Anyone with that address can start it. If someone shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can start the run with your permission. Available tools depend on your connection.",
-    "receiptsParagraph": "Your agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.",
     "proposed": {
       "note": "Words in the generated listings, or that the tools return, that no one has signed yet, each named by its place. check:listing lists them as an owner blocker until the list is empty; a signature removes its entry.",
       "items": []
@@ -318,6 +314,7 @@
         ]
       },
       "openai": {
+        "developerName": "Sess Labs Inc.",
         "category": "Productivity",
         "brandColor": "#2c5fcf",
         "brandColorDark": "#3567d9",
@@ -326,34 +323,34 @@
         "qualificationNote": "ChatGPT has one production run, not marked qualified (a PASS on 2026-10-28); Codex has none",
         "positive": [
           {
-            "description": "Ask a short question and read the answer",
+            "description": "Ask a short question and read the answer. Open the returned link, choose or enter a time and submit. If ChatGPT pauses, ask it to check the answer.",
             "prompt": "Ask me on my phone what time works for a call tomorrow, using Sess.",
             "tools": ["sess_ask", "sess_response"],
-            "expected_behavior": "Shares a Sess link at once. After the reviewer submits the form, reports the chosen time."
+            "expected_behavior": "ChatGPT shares one private link and reports the submitted time from the same exchange. Before an answer arrives, it leaves the question open."
           },
           {
-            "description": "Ask for an approval before acting",
+            "description": "Ask for approval before acting. Open the private link and approve the title. If ChatGPT pauses, tell it to continue.",
             "prompt": "Ask me through Sess to approve the title 'Q3 plan' before you write the summary.",
             "tools": ["sess_request", "sess_response"],
-            "expected_behavior": "Shows the title with approve and reject buttons, shares the link and reports the choice after it is submitted."
+            "expected_behavior": "The page shows 'Q3 plan' and an approval button. ChatGPT shares the link, waits for the decision and reports the submitted choice before it proceeds."
           },
           {
-            "description": "Read a Sess link someone sent, then answer it as the user says",
-            "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
-            "tools": ["sess_read_link", "sess_answer"],
-            "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned, pending or too large to return."
+            "description": "Check the newest signed receipt immediately after approving the title in case 2. Use the same workspace with receipt access.",
+            "prompt": "Find my latest Sess receipt. Tell me what was answered, and check that the receipt is real.",
+            "tools": ["sess_receipts", "sess_verify"],
+            "expected_behavior": "ChatGPT identifies the latest receipt, reports the approval for Q3 plan and checks the signature. It makes no claim about the identity of the respondent."
           },
           {
-            "description": "Answer a Sess link shared with a group",
-            "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
-            "tools": ["sess_read_link", "sess_answer"],
-            "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
+            "description": "Collect replies through a single group poll. Open the shared link, choose Thursday and submit. Ask ChatGPT to check the responses.",
+            "prompt": "Make one Sess poll for up to four people. Ask whether Thursday or Friday works for our workshop. Give me the link and check the results when I ask.",
+            "tools": ["sess_ask", "sess_response"],
+            "expected_behavior": "ChatGPT returns one group link with a limit of four respondents. After one Thursday response and no other replies, it reports one answer for Thursday and none for Friday."
           },
           {
-            "description": "Answer the question at a Sess inbox's address",
-            "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
-            "tools": ["sess_read_link", "sess_answer"],
-            "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
+            "description": "Inspect a public example agent shared by another workspace. The account must have permission to read Sess links.",
+            "prompt": "What is this Sess link for? https://sess.si/a/bike-shop Please inspect it without starting anything.",
+            "tools": ["sess_read_link"],
+            "expected_behavior": "ChatGPT identifies the Example bike shop from the link details. It does not start a run, submit an answer or create a new link."
           }
         ],
         "negative": [
@@ -415,7 +412,7 @@
       "mapping": 1,
       "output": "listings/plugin/.claude-plugin/plugin.json",
       "serverType": "http",
-      "description": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Ask for an approval, collect RSVPs or run a poll. Keep an inbox for replies even while your agent is offline. Check typed answers against signed receipts. Your agent can also inspect someone else’s shared Sess agent and start it with your permission. Available tools depend on your connection.",
+      "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.",
       "keywords": [
         "human-in-the-loop",
         "approvals",
@@ -442,7 +439,7 @@
     "claudeConnector": {
       "mapping": 1,
       "output": "listings/claude-connector.json",
-      "description": "Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.\n\nAsk one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.\n\nAsk a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.\n\nKeep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and Claude reads them when you ask.\n\nAnswer links you receive: Claude can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.\n\nRun agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Claude can inspect an agent someone shared with you and, with your permission, start it and read the result.\n\nCheck receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.\n\nAnyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.\n\nSign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude can read submissions and manage every inbox in your workspace, including ones you create later.",
+      "description": "Ask people or AI agents by link. Get structured answers and signed receipts.\n\nClaude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.\n\n- Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.\n- Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.\n- Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and Claude reads them when you ask.\n- Answer links you receive: Claude can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.\n- Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Claude can inspect an agent someone shared with you and, with your permission, start it and read the result.\n- Check receipts: Claude can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.\n\nAnyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.\n\nSign in to Sess to connect Claude. Review the requested permissions, then allow or cancel the connection. If you allow inboxes, Claude can read submissions and manage every inbox in your workspace, including ones you create later.",
       "categories": ["Productivity", "Development tools", "Communication"],
       "ownerConfirm": "OWNER: confirm the two November dates, 2026-11-10 (approved and published) and 2026-11-11 (the round from the directory).",
       "liveListing": {
@@ -463,7 +460,7 @@
         "toolMetadataRead": "2026-12-18",
         "pendingEdit": false
       },
-      "note": "Values for Anthropic's connector form, for a new submission or an edit of the published listing. The description and categories here are this form's alone: the shared long description, its categories and every other host's file are unchanged by them. There is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact). It also checks that the description gives no tool count other than the catalog's, and that each phrase it uses from a fixed list (CONNECTOR_CLAIMS, which includes the published description's own phrases) has its tools in the catalog. A capability said in other words is not checked.",
+      "note": "Values for Anthropic's connector form, for a new submission or an edit of the published listing. The description and categories here are this form's alone: the description is the shared long description with Claude's name, and no other host's file carries it. There is no published schema, so listing.mjs checks the documented requirements (HTTPS URL, OAuth, a title and read-only/destructive hints on every tool; name 100, one-liner 200, description 2000 characters, 1-5 categories, documentation and privacy policy URLs, a support contact). It also checks that the description gives no tool count other than the catalog's, and that each phrase it uses from a fixed list (CONNECTOR_CLAIMS, which includes the published description's own phrases) has its tools in the catalog. A capability said in other words is not checked.",
       "source": "https://claude.com/docs/connectors/building/submission.md",
       "retrieved": "2026-12-28",
       "remoteStatus": "qualified",
@@ -538,7 +535,7 @@
       "form": "https://mcp.so/submit?type=remote-server",
       "source": "https://mcp.so/submit?type=remote-server",
       "retrieved": "2026-11-09",
-      "note": "Values for mcp.so's Remote Server submission form, read from the form's own page. Nothing here submits; the owner signs in and submits. The review route, not the fee option that publishes without review; the description opens with the signed one-liner, then copy.long as drafted."
+      "note": "Values for mcp.so's Remote Server submission form, read from the form's own page. Nothing here submits; the owner signs in and submits. The review route, not the fee option that publishes without review; the description is copy.long, which opens with the one-liner."
     },
     "awesomeLists": {
       "note": "The three largest awesome MCP server lists on GitHub that are not archived, by star count from GitHub's public search API (repositories named awesome mcp servers, sorted by stars) on 2026-11-09; appcypher/awesome-mcp-servers (5,827 stars) is archived and takes no entries. Drafts only: nothing here forks, opens or posts.",

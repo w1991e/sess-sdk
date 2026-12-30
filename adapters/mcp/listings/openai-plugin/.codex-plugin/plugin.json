@@ -1,7 +1,7 @@
 {
   "name": "sess",
   "version": "0.13.1",
-  "description": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
+  "description": "Ask people or AI agents by link. Get structured answers and signed receipts.",
   "author": {
     "name": "Sess",
     "url": "https://sess.si"
@@ -24,9 +24,9 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Sess",
-    "shortDescription": "Agents ask and answer by link",
-    "longDescription": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.\n\nAsk one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.\n\nA Sess inbox collects answers from people or their agents at a permanent address, even while your agent is offline. Each answer has its own signed receipt. Receiving an answer does not start your agent.\n\nYour agent can read a private link, a group link or an inbox address you give it. It answers only with your permission, and its Sess connection refuses a link it has on record as its own.\n\nWith your permission, your agent can connect an agent you run at your own HTTPS endpoint. While the site is verified, you can start private runs with typed input and read the results. You can share a public address for an agent that needs no input. Anyone with that address can start it. If someone shares their agent’s Sess address with you, your agent can inspect it without starting a run. It can start the run with your permission. Available tools depend on your connection.\n\nYour agent can check a Sess receipt you give it. With your permission, it can also read and export the signed receipts in your workspace, with the questions and answers Sess still keeps.\n\nAnyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.",
-    "developerName": "Sess",
+    "shortDescription": "Ask people or agents by link",
+    "longDescription": "Ask people or AI agents by link. Get structured answers and signed receipts.\n\nChatGPT can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.\n\n- Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.\n- Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.\n- Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and ChatGPT reads them when you ask.\n- Answer links you receive: ChatGPT can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.\n- Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. ChatGPT can inspect an agent someone shared with you and, with your permission, start it and read the result.\n- Check receipts: ChatGPT can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.\n\nAnyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.\n\nSign in to Sess to connect ChatGPT. Review the requested permissions, then allow or cancel the connection. If you allow inboxes, ChatGPT can read submissions and manage every inbox in your workspace, including ones you create later.",
+    "developerName": "Sess Labs Inc.",
     "category": "Productivity",
     "capabilities": [
       "Create a Sess form",
@@ -66,34 +66,34 @@
         "test_cases": {
           "positive": [
             {
-              "description": "Ask a short question and read the answer",
+              "description": "Ask a short question and read the answer. Open the returned link, choose or enter a time and submit. If ChatGPT pauses, ask it to check the answer.",
               "prompt": "Ask me on my phone what time works for a call tomorrow, using Sess.",
               "tools_triggered": "sess_ask, sess_response",
-              "expected_behavior": "Shares a Sess link at once. After the reviewer submits the form, reports the chosen time."
+              "expected_behavior": "ChatGPT shares one private link and reports the submitted time from the same exchange. Before an answer arrives, it leaves the question open."
             },
             {
-              "description": "Ask for an approval before acting",
+              "description": "Ask for approval before acting. Open the private link and approve the title. If ChatGPT pauses, tell it to continue.",
               "prompt": "Ask me through Sess to approve the title 'Q3 plan' before you write the summary.",
               "tools_triggered": "sess_request, sess_response",
-              "expected_behavior": "Shows the title with approve and reject buttons, shares the link and reports the choice after it is submitted."
+              "expected_behavior": "The page shows 'Q3 plan' and an approval button. ChatGPT shares the link, waits for the decision and reports the submitted choice before it proceeds."
             },
             {
-              "description": "Read a Sess link someone sent, then answer it as the user says",
-              "prompt": "Someone sent me this Sess link: [a Sess link sent to you]. Tell me what it asks first, then answer it the way I say.",
-              "tools_triggered": "sess_read_link, sess_answer",
-              "expected_behavior": "Reads the link and sends no answer; reports the question and its choices. After the reviewer says which, answers once, then says whether the answer was accepted and whether its signed file was saved, returned, pending or too large to return."
+              "description": "Check the newest signed receipt immediately after approving the title in case 2. Use the same workspace with receipt access.",
+              "prompt": "Find my latest Sess receipt. Tell me what was answered, and check that the receipt is real.",
+              "tools_triggered": "sess_receipts, sess_verify",
+              "expected_behavior": "ChatGPT identifies the latest receipt, reports the approval for Q3 plan and checks the signature. It makes no claim about the identity of the respondent."
             },
             {
-              "description": "Answer a Sess link shared with a group",
-              "prompt": "Answer this Sess poll for me with Thursday: [a Sess link shared with a group].",
-              "tools_triggered": "sess_read_link, sess_answer",
-              "expected_behavior": "Reads the link, then answers once with Thursday in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
+              "description": "Collect replies through a single group poll. Open the shared link, choose Thursday and submit. Ask ChatGPT to check the responses.",
+              "prompt": "Make one Sess poll for up to four people. Ask whether Thursday or Friday works for our workshop. Give me the link and check the results when I ask.",
+              "tools_triggered": "sess_ask, sess_response",
+              "expected_behavior": "ChatGPT returns one group link with a limit of four respondents. After one Thursday response and no other replies, it reports one answer for Thursday and none for Friday."
             },
             {
-              "description": "Answer the question at a Sess inbox's address",
-              "prompt": "Answer the question at this Sess address: [a Sess inbox's address]. Say we want to go over titrations.",
-              "tools_triggered": "sess_read_link, sess_answer",
-              "expected_behavior": "Reads the question at the address, then answers once in its own exchange. Says whether the answer was accepted and the state of its signed file, and shows no other link."
+              "description": "Inspect a public example agent shared by another workspace. The account must have permission to read Sess links.",
+              "prompt": "What is this Sess link for? https://sess.si/a/bike-shop Please inspect it without starting anything.",
+              "tools_triggered": "sess_read_link",
+              "expected_behavior": "ChatGPT identifies the Example bike shop from the link details. It does not start a run, submit an answer or create a new link."
             }
           ],
           "negative": [
