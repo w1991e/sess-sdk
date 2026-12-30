@@ -1451,7 +1451,7 @@ describe('listing.json artifacts', () => {
     expect(manifest.mcpServers).toEqual({ sess: { type: 'http', url: listing.remote.url } });
     // OpenAI's .mcp.json: the url and OpenAI's whole auth declaration, its packaging layer alone; the
     // Claude and Cursor manifests carry none. Changed expectation: no type, which the Codex format
-    // does not take (was streamable-http).
+    // does not take (was streamable-http). Changed expectation: the declaration names baseScopes.
     expect(Object.values(JSON.parse(read('listings/openai-plugin/.mcp.json')).mcpServers)).toEqual([
       {
         url: 'https://mcp.sess.si/mcp',
@@ -1463,6 +1463,14 @@ describe('listing.json artifacts', () => {
               tokenUrl: 'https://mcp.sess.si/oauth/token',
               resource: 'https://mcp.sess.si/mcp',
               client: { mode: 'cimd' },
+              baseScopes: [
+                'sess:interact',
+                'sess:inboxes',
+                'sess:answer',
+                'sess:agents',
+                'sess:invoke',
+                'sess:receipts',
+              ],
             },
           },
         },
@@ -2229,11 +2237,48 @@ describe('listing.json artifacts', () => {
     expect(mcp((m) => delete m.mcpServers.sess.extensions['com.openai'].auth.client)).toEqual([
       ".mcp.json OpenAI auth must be listing.json's, whole",
     ]);
-    // Scopes stay undeclared.
-    for (const field of ['baseScopes', 'defaultScopes'])
-      expect(mcp((m) => (m.mcpServers.sess.extensions['com.openai'].auth[field] = ['x']))).toEqual([
-        `.mcp.json OpenAI auth must not carry ${field}`,
+    // Changed expectation: baseScopes is declared, so that a host asks for every permission the tools
+    // need. It is the catalog's scopes in the catalog's order: missing, short, reordered, longer or
+    // not a list, it fails. defaultScopes stays undeclared.
+    const six = toolScopes(i.tools);
+    expect(six).toHaveLength(6);
+    const baseScopes = (value: unknown) =>
+      mcp((m) => (m.mcpServers.sess.extensions['com.openai'].auth.baseScopes = value));
+    expect(baseScopes(six)).toEqual([]);
+    for (const value of [
+      undefined,
+      [],
+      six.slice(0, 1),
+      six.slice(0, 5),
+      [...six].reverse(),
+      [...six, 'sess:x'],
+      [...six, six[0]],
+      six.join(' '),
+    ])
+      expect(baseScopes(value), JSON.stringify(value)).toEqual([
+        ".mcp.json OpenAI auth.baseScopes must be the tool catalog's scopes, all of them, in its order",
       ]);
+    expect(
+      mcp((m) => (m.mcpServers.sess.extensions['com.openai'].auth.defaultScopes = ['sess:interact'])),
+    ).toEqual(['.mcp.json OpenAI auth must not carry defaultScopes']);
+  });
+
+  it('OpenAI’s bundle names the six permissions, generated and committed alike, and no other bundle does', () => {
+    const six = [
+      'sess:interact',
+      'sess:inboxes',
+      'sess:answer',
+      'sess:agents',
+      'sess:invoke',
+      'sess:receipts',
+    ];
+    const SERVERS = 'listings/openai-plugin/.mcp.json';
+    const files = generate(inputs());
+    for (const text of [files.get(SERVERS)!, read(SERVERS)])
+      expect(JSON.parse(text).mcpServers.sess.extensions['com.openai'].auth.baseScopes).toEqual(six);
+    // The same list, in the same order, as the connector form's; both come from the tool catalog.
+    expect(JSON.parse(files.get('listings/claude-connector.json')!).authentication.scopes).toEqual(six);
+    for (const [path, text] of files) if (path !== SERVERS) expect(text, path).not.toContain('baseScopes');
   });
 
   it('refuses a vendored schema that does not match its pinned SHA-256', () => {
