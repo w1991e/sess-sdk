@@ -559,8 +559,8 @@ describe('listing.json artifacts', () => {
     expect(text).not.toMatch(/Cursor remote/);
     expect(text).not.toMatch(/Claude remote/);
     expect(text).not.toMatch(/production host qualification pending/);
-    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. The connector form's
-    // own description is the published one.
+    // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. The one-liner,
+    // short label and long description, which the connector form's description is, were approved later.
     // Exercise both kinds of blocker below with synthetic changes only.
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);
@@ -1299,10 +1299,8 @@ describe('listing.json artifacts', () => {
       '  "name": "sess",',
       '  "displayName": "Sess",',
       `  "version": "${version}",`,
-      // Changed expectation (this manifest only): Claude's own description and keywords, which
-      // replace the one-liner and the shared keywords here and nowhere else.
-      // Changed expectation: the card's second sentence, for the inbox.
-      // The opening covers both directions before the examples.
+      // This manifest only: the long description's first two paragraphs on one line, naming Claude, and
+      // Claude's own keywords.
       '  "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',

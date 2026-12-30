@@ -527,7 +527,7 @@
       "server": "w1991e/sess-sdk",
       "connector": "si.sess/sess",
       "serverLine": "Runs as a stdio MCP server from npm (@sess.si/mcp); the hosted connector is listed separately.",
-      "note": "Glama has two entries, both made by the owner on Glama's own forms; nothing is generated for Glama. The server listing (w1991e/sess-sdk, runs from source) carries copy.oneLiner, then serverLine. The connector si.sess/sess carries copy.oneLiner, with \"Use Glama listing details as the source of truth\" on. Both were reported live with these words on 2026-11-10 at 20:28Z. check:listing checks that LISTINGS.md quotes serverLine (checkPackets)."
+      "note": "Glama has two entries, both made by the owner on Glama's own forms; nothing is generated for Glama. The server listing (w1991e/sess-sdk, runs from source) takes copy.oneLiner, then serverLine. The connector si.sess/sess takes copy.oneLiner, with \"Use Glama listing details as the source of truth\" on. Both were reported live on 2026-11-10 at 20:28Z with the one-liner of that date; they take the new one at their next update. check:listing checks that LISTINGS.md quotes serverLine (checkPackets)."
     },
     "mcpso": {
       "mapping": 1,

@@ -189,7 +189,9 @@ not write.
 - `npm run check:listing` (also part of `npm run check`) fails when an artifact is missing, stale or
   hand-edited, fails its pinned schema or the documented provider rules, or uses a forbidden word
   ("marketplace", "directory", "app store", "catalog"), an overclaim (guarantees, identity or
-  proof claims) or pricing, plan, trial, discount, promotion or upgrade text. It also checks the
+  proof claims; the one exempt phrase is a review case's denial, "makes no claim about the identity
+  of the respondent", `NO_IDENTITY_CLAIM`) or pricing, plan, trial, discount, promotion or upgrade
+  text. It also checks the
   plugin's signed skills, which are committed rather than generated: each file has its pinned
   SHA-256, its header holds `name` and `description` only (the name its folder's, the description
   1-1,024 characters), every `sess_*` tool it names is the server's, its prose passes the same word
@@ -615,7 +617,8 @@ The bundle in `listings/plugin/` matches the published `@sess.si/mcp` 0.13.1. It
 manifest and five skills, with no hooks, commands or agents. It keeps the sixteen tools and
 `sess-mcp-tools/14` of 0.13.0. Production has run 0.13.1 since 2026-12-28 UTC.
 The plugin was submitted on 29 December 2026 at version 0.13.1 and is published in Anthropic's
-directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
+directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags. The bundle's manifest
+description and `README.md` differ from the published ones until that tag next moves.
 
 Before the tag moves:
 
@@ -725,9 +728,9 @@ connector page.
 - **The server listing's description** (`w1991e/sess-sdk`, runs from source): the one-liner, then
   its own line, `providers.glama.serverLine`:
   `Runs as a stdio MCP server from npm (@sess.si/mcp); the hosted connector is listed separately.`
-  Both Glama entries were reported live with these words on 2026-11-10 at 20:28Z: the server
-  listing with the one-liner and that line, and the connector `si.sess/sess` with the one-liner
-  ("Use Glama listing details as the source of truth" on).
+  Both Glama entries were reported live on 2026-11-10 at 20:28Z with the one-liner of that date: the
+  server listing with it and that line, and the connector `si.sess/sess` with it alone ("Use Glama
+  listing details as the source of truth" on). Both take the new one-liner at their next update.
 - **Dockerfile for Glama's safety scan, prepared, not submitted; the owner submits.** The server
   was submitted on Glama as "Runs from source" (`w1991e/sess-sdk`), next to the
   claimed connector (2026-11-10; status "submitted" until Glama's own
