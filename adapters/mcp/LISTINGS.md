@@ -203,11 +203,11 @@ rule of exactly five and three stands.
 OpenAI's public submission format asks each remote server entry for `extensions["com.openai"].auth`
 (developers.openai.com/plugins/build/plugins, read 2026-12-15). `.mcp.json` carries it, and
 only `.mcp.json` (the packaging layer): type `oauth`, the authorization URL on the account host, the
-token URL and the resource, from `remote.auth` (the hosted server's metadata). No scopes are declared:
-the package leaves the choice to the client. When a client's request names no scope, Sess grants its
-default permissions only, which the Allow page shows; managing agents, invoking agents, and reading
-and exporting workspace receipts are granted only when the request names them (`sess:agents`,
-`sess:invoke`, `sess:receipts`). The client mode is `cimd`, the client
+token URL and the resource, from `remote.auth` (the hosted server's metadata). The package lists
+all six Sess permissions in baseScopes. You choose which to allow. When a client's request names no
+scope, Sess grants its default permissions only, which the Allow page shows; managing agents, invoking
+agents, and reading and exporting workspace receipts are granted only when the request names them
+(`sess:agents`, `sess:invoke`, `sess:receipts`). The client mode is `cimd`, the client
 carrying only its mode (chosen 2026-12-15): ChatGPT authorized through its own client ID metadata
 document on preview and on production (the production run of 2026-10-28), the proven path; dynamic
 registration (`dcr`) is supported by Sess but unproven with ChatGPT. The owner confirms it at the
