@@ -2,7 +2,7 @@
   "name": "sess",
   "displayName": "Sess",
   "version": "0.13.1",
-  "description": "Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. Ask for an approval, collect RSVPs or run a poll. Keep an inbox for replies even while your agent is offline. Check typed answers against signed receipts. Your agent can also inspect someone else’s shared Sess agent and start it with your permission. Available tools depend on your connection.",
+  "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt. Sess’s free plan includes 500 completed exchanges a month. Answering a Sess link is always free.",
   "author": { "name": "Sess", "url": "https://sess.si" },
   "homepage": "https://sess.si",
   "repository": "https://github.com/w1991e/sess-sdk",

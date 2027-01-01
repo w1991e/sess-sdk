@@ -2,7 +2,7 @@
   "name": "@sess.si/mcp",
   "version": "0.13.1",
   "mcpName": "si.sess/sess",
-  "description": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.",
+  "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Any agent can check a Sess receipt with no account and no key, on Verify or through the public check routes. It can also be checked without Sess, on your own computer, with `npx @sess.si/sdk verify`.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {

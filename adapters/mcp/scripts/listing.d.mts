@@ -27,7 +27,7 @@ export function checkOpenaiAuth(extensions: any, serverUrl: string, scopes: read
 export function formatJson(value: unknown): string;
 export function cursorDeeplink(name: string, config: unknown): string;
 export function generate(inputs: ListingInputs): Map<string, string>;
-export function scanText(file: string, content: string): string[];
+export function scanText(file: string, content: string, freePlan?: string): string[];
 export function validate(
   inputs: ListingInputs,
   files: Map<string, string>,

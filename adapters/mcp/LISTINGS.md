@@ -20,23 +20,26 @@ The full catalog retains its signed receipt text. Three more lines were approved
 21:58 UTC, as written: an answer's data in a result, the receipt check's answer data, and
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
 and its line on answer data. The keep-an-inbox skill's two passages on pausing were approved on
-28 December 2026. The Claude connector form's own description is the published one (below).
+28 December 2026. The one-liner, the short label and the long description below were approved on
+30 December 2026 for the next release, with OpenAI's five positive review cases as submitted.
 `copy.proposed.items` is empty. This approval covers wording only.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries
-the one-liner alone. OpenAI's long description carries the long description, and Claude's connector
-form has its own (below); mcp.so takes the one-liner, then the long description (see [mcp.so](#mcpso)).
+the one-liner alone. OpenAI's long description, Claude's connector form, the two plugin READMEs and
+mcp.so carry the long description, which opens with the one-liner (see [mcp.so](#mcpso)).
 Signed words are not a run test: the claude.ai run is recorded under
 [Claude (connector directory review)](#claude-connector-directory-review), and OpenAI's run has not
 happened.
 
-The one-liner, the three-paragraph long description, the keywords and the first-run recovery line
-are generated into every one-line field, the plugin `README.md`, OpenAI's long description and the
-mcp.so draft, and written by hand in this adapter's `README.md` (first line,
-recovery line and the three paragraphs below the first screen, with the inbox and agents paragraphs
-between the second and third) and `package.json` (`description`, `keywords`). The short label is "Agents ask and answer by link". The long description does not open
-with the one-liner, so the mcp.so draft writes the one-liner, then the long description.
+The one-liner, the long description, the keywords and the first-run recovery line are generated into
+those fields. This adapter's `README.md` carries the one-liner and the recovery line by hand, and
+`package.json` the one-liner (in `description`) and the keywords. The short label, only for OpenAI's
+30-character subtitle, is "Ask people or agents by link".
+
+The long description describes the hosted connector: you sign in and review permissions. The local
+connector uses an API key and has no permissions screen, so this adapter's `README.md`, which covers
+both, keeps its own paragraphs below the first screen.
 `npm run check:listing` fails if the README's first line, `package.json`'s description or any
 generated one-liner differs from `copy.oneLiner`, if the README lacks `copy.recoveryLine`, or if
 `package.json`'s keywords or a provider keyword list (the plugin, Cursor, Docker, mcp.so) lacks one
@@ -44,21 +47,39 @@ of `copy.keywords`.
 
 One-liner (`copy.oneLiner`, `copy.registry`):
 
-> Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+> Ask people or AI agents by link. Get structured answers and signed receipts.
 
-Description (`copy.long`):
+Description (`copy.long`), with "your agent" replaced by the host's name on Claude's, ChatGPT's and
+Cursor's surfaces:
 
-> Create a link for people or their agents to answer. With your permission, your agent can also
-> read and answer Sess links you receive. People can make a choice, correct a detail or give
-> approval on any device without joining your chat. Your agent gets typed answers it can use to
-> continue the task.
+> Ask people or AI agents by link. Get structured answers and signed receipts.
 >
-> Ask one person or share a link with a group for feedback, a class check or picking a time. Each
-> respondent answers separately. Sess signs a receipt for every accepted answer so you can check
-> the record.
+> Your agent can ask people or other AI agents for input by link, then continue your task with
+> their structured answers. Each accepted answer comes with a signed receipt.
 >
-> Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You
-> sign in with a Sess account; the people answering need none.
+> - Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock.
+>   Follow up on the same private link.
+> - Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded
+>   separately.
+> - Keep an inbox: a permanent address for orders or support requests. Sess collects them while
+>   you're away, and your agent reads them when you ask.
+> - Answer links you receive: your agent can read a private link, a group link or an inbox address.
+>   With your permission, it answers on your behalf.
+> - Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input,
+>   check its status or cancel a run. An agent that needs no input can be shared at an address
+>   anyone can start. Your agent can inspect an agent someone shared with you and, with your
+>   permission, start it and read the result.
+> - Check receipts: your agent can check a receipt file you give it. With your permission, it can
+>   send a receipt record to Sess for verification, and read or export your workspace's receipts
+>   with the questions and answers Sess still keeps.
+>
+> Anyone with a link can answer it, in a browser on any device or through their own AI agent, with
+> no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess
+> accepted, not who answered.
+>
+> Sign in to Sess to connect your agent. Review the requested permissions, then allow or cancel the
+> connection. If you allow inboxes, your agent can read submissions and manage every inbox in your
+> workspace, including ones you create later.
 
 First-run recovery line (`copy.recoveryLine`):
 
@@ -84,89 +105,30 @@ half is the review of the pull request that placed it.
 
 For Claude's plugin directory, in `.claude-plugin/plugin.json` only:
 
-- Claude's description (`providers.claudePlugin.description`): "Create a link for people or their
-  agents to answer. With your permission, your agent can also read and answer Sess links you
-  receive. Ask for an approval, collect RSVPs or run a poll. Keep an inbox for replies even while
-  your agent is offline. Check typed answers against signed receipts. Your agent can also inspect
-  someone else’s shared Sess agent and start it with your permission. Available tools depend on
-  your connection."
+- Claude's description (`providers.claudePlugin.description`): the long description's first two
+  paragraphs, naming Claude.
 - Claude's keywords (`providers.claudePlugin.keywords`): the shared ten, and `sign-off`, `polls`,
   `rsvp` and `inbox`.
 
-The one-liner and the shared keywords stay everywhere else: `check:listing` fails if Claude's
+The shared keywords stay everywhere else: `check:listing` fails if Claude's
 manifest carries anything but its own description and keywords, or if any other file carries that
 description or the keywords Claude's list adds.
 
-Claude's connector form has a description and categories of its own
+Claude's connector form has its own description and categories
 (`providers.claudeConnector.description` and `.categories`: Productivity, Development tools and
 Communication, the portal's own labels; the shared list keeps "Developer Tools"). `check:listing`
-fails if the form's file differs from them, if another file carries that description, if a category
+fails if the form's file differs from them, if another JSON file carries that description, if a category
 of the published listing (`providers.claudeConnector.liveListing`) is missing, or if the description
 gives a tool count other than the catalog's. It also fails if the description uses one of a fixed
 list of capability phrases (`CONNECTOR_CLAIMS` in `scripts/listing.mjs`) whose tool the catalog
-lacks; it does not recognize a capability said in other words. The description is the one on the
-connector's page in the public directory, word for word, as read signed out on 29 December 2026
-(see [Claude](#claude-connector-directory-review)):
+lacks; it does not recognize a capability said in other words. The description is the long
+description above, naming Claude.
 
-> Claude can ask people or other AI agents for input by link, then continue your task with their
-> structured answers. Each accepted answer comes with a signed receipt.
->
-> Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow
-> up on the same private link.
->
-> Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded
-> separately.
->
-> Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're
-> away, and Claude reads them when you ask.
->
-> Answer links you receive: Claude can read a private link, a group link or an inbox address. With
-> your permission, it answers on your behalf.
->
-> Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check
-> its status or cancel a run. An agent that needs no input can be shared at an address anyone can
-> start. Claude can inspect an agent someone shared with you and, with your permission, start it and
-> read the result.
->
-> Check receipts: Claude can check a receipt file you give it. With your permission, it can send a
-> receipt record to Sess for verification, and read or export your workspace's receipts with the
-> questions and answers Sess still keeps.
->
-> Anyone with a link can answer it, in a browser on any device or through their own AI agent, with
-> no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess
-> accepted, not who answered.
->
-> Sign in to Sess to connect Claude. Each permission is yours to allow. If you allow inboxes, Claude
-> can read submissions and manage every inbox in your workspace, including ones you create later.
-
-The plugin `README.md`, for Claude and for Cursor, and OpenAI's long description carry four more
-paragraphs, between the long's second and third. This adapter's own `README.md` carries two of them
-there, the inbox's and the agents'. The long stays three paragraphs everywhere else.
-
-- the third paragraph (`copy.inboxParagraph`)
-
-  > A Sess inbox collects answers from people or their agents at a permanent address, even while
-  > your agent is offline. Each answer has its own signed receipt. Receiving an answer does not
-  > start your agent.
-
-- the fourth paragraph (`copy.answerParagraph`)
-
-  > Your agent can read a private link, a group link or an inbox address you give it. It answers
-  > only with your permission, and its Sess connection refuses a link it has on record as its own.
-
-- the fifth paragraph (`copy.agentsParagraph`)
-
-  > With your permission, your agent can connect an agent you run at your own HTTPS endpoint.
-  > While the site is verified, you can start private runs with typed input and read the results.
-  > You can share a public address for an agent that needs no input. Anyone with that address can
-  > start it. If someone shares their agent’s Sess address with you, your agent can inspect it
-  > without starting a run. It can start the run with your permission. Available tools depend on
-  > your connection.
-
-- the sixth (`copy.receiptsParagraph`), signed 26 December 2026:
-
-  > Your agent can check a Sess receipt you give it. With your permission, it can also read and
-  > export the signed receipts in your workspace, with the questions and answers Sess still keeps.
+Claude's three texts also carry the free-plan line (`copy.claudeFreePlan`), approved 31 December 2026:
+once each, after the opening product paragraph, in the connector form's description, the plugin
+manifest's description and the plugin `README.md`. The generator adds it. `check:listing` fails if it
+is missing, repeated or in any other generated file, the adapter's README or the package description.
+Any other pricing text still fails.
 
 The plugin `README.md` also carries:
 
@@ -195,9 +157,8 @@ permission.
 From 0.11.0 on, the bundle answers as well as asks; since `sess-mcp-tools/13` a link is read with
 sess_read_link and answered with sess_answer. Every tool, those two included, comes from
 one catalog (`src/tools.ts` TOOL_CATALOG), so OpenAI's capabilities, the plugin README's Tools and
-Claude's connector form list it under its signed title. OpenAI's review cases send twice and receive
-three times (a link sent to you, read before it is answered; a link shared with a group; an
-inbox's address), and stay out of Sess three times (the negative cases above). OpenAI's documented
+Claude's connector form list it under its signed title. OpenAI's review cases ask a person
+twice and a group once, check a receipt and read a shared agent's address, and stay out of Sess three times (the negative cases above). OpenAI's documented
 rule of exactly five and three stands.
 
 OpenAI's public submission format asks each remote server entry for `extensions["com.openai"].auth`
@@ -234,7 +195,9 @@ not write.
 - `npm run check:listing` (also part of `npm run check`) fails when an artifact is missing, stale or
   hand-edited, fails its pinned schema or the documented provider rules, or uses a forbidden word
   ("marketplace", "directory", "app store", "catalog"), an overclaim (guarantees, identity or
-  proof claims) or pricing, plan, trial, discount, promotion or upgrade text. It also checks the
+  proof claims; the one exempt phrase is a review case's denial, "makes no claim about the identity
+  of the respondent", `NO_IDENTITY_CLAIM`) or pricing, plan, trial, discount, promotion or upgrade
+  text. It also checks the
   plugin's signed skills, which are committed rather than generated: each file has its pinned
   SHA-256, its header holds `name` and `description` only (the name its folder's, the description
   1-1,024 characters), every `sess_*` tool it names is the server's, its prose passes the same word
@@ -308,7 +271,7 @@ provider's manifest: Claude's directory validation restricts another provider's 
 so its server is declared inline in `.claude-plugin/plugin.json`. OpenAI's bundle,
 `listings/openai-plugin/` (`providers.agentPlugin.output`, one constant in `scripts/listing.mjs`),
 holds `.codex-plugin/plugin.json` and `.mcp.json`. Cursor's plugin, `listings/cursor-plugin/`, holds
-`.cursor-plugin/plugin.json` (see [Cursor](#cursor)) and the same generated `README.md`, plus two
+`.cursor-plugin/plugin.json` (see [Cursor](#cursor)) and the same generated `README.md`, naming Cursor, plus two
 sentences about the label its manifest declares. Both sit beside byte copies of the five signed
 skills and the two icons their manifests name, written by `npm run listing` and compared byte for byte by `check:listing`; none is edited by hand.
 
@@ -318,8 +281,8 @@ privacy policy URL and its own inline server, the
 remote endpoint with the type `http` that Anthropic's pre-submission checklist asks of a remote
 server; it passes `claude plugin validate --strict --profile directory`; generated, and
 published in Anthropic's directory at 0.13.1),
-a `README.md` (its third paragraph, `copy.inboxParagraph`, says the agent can keep
-an inbox; its paragraph just before Connect, `copy.runsLine`, says the plugin runs nothing on your
+a `README.md` (the long description, naming Claude; its paragraph just before Connect,
+`copy.runsLine`, says the plugin runs nothing on your
 computer; its "Try it" section after Connect gives `copy.tryIt`), five skills,
 `skills/ask-a-person/SKILL.md`, `skills/ask-a-group/SKILL.md`, `skills/keep-an-inbox/SKILL.md`,
 `skills/answer-a-link/SKILL.md` and `skills/connect-and-run-an-agent/SKILL.md` (signed bytes, not
@@ -540,7 +503,7 @@ organization and the Apps Management Write role.
    sign in to it without MFA, email or SMS codes or magic links. The negative cases need no setup.
    The values the portal reads from `interface` in
    `listings/openai-plugin/.codex-plugin/plugin.json`: display name
-   `Sess`, subtitle `Agents ask and answer by link`, developer `Sess`, category `Productivity`,
+   `Sess`, subtitle `Ask people or agents by link`, developer `Sess Labs Inc.`, category `Productivity`,
    website `https://sess.si`, support `https://docs.sess.si/support/`, privacy
    `https://sess.si/privacy/`, terms `https://sess.si/terms/`, three starter prompts
    (`defaultPrompt`, from `copy.defaultPrompts`: ask on the phone, read a link, make an inbox), brand
@@ -608,8 +571,7 @@ categories, documentation and privacy policy URLs, support contact `ask@sess.si`
 HTTPS image address instead: `iconUrl`, the same file as served. A published listing is changed by
 an edit of the same listing, from the same values: the file also gives each tool's title,
 description, permission, hints and parameters, as a hosted connection with every permission lists
-them. The one-liner is the exception: until the two are brought together, enter the live one, recorded
-in `providers.claudeConnector.liveListing.oneLiner`, not the shared one in the generated file. Add
+them. Add
 the permanent slug (the owner's choice), a test account with every step, the data-handling answers and
 the acknowledgements in the portal.
 
@@ -650,8 +612,10 @@ the operator reported that no notice had been sent.
 
 The edit that brings the listing to the hosted server's sixteen tools was submitted on 29 December
 2026 and is live on the public directory, as read signed out that day. The live listing's one-liner is
-still the one in the table; it differs from the shared one-liner used elsewhere, which
-`listings/claude-connector.json` also carries.
+the one in the table, which `listings/claude-connector.json` also carries. The file's description
+differs from the live one: it opens with the one-liner, sets the six uses as a list and says
+"Review the requested permissions, then allow or cancel the connection."; it goes in with the next
+edit.
 
 ### Claude (plugin directory)
 
@@ -659,7 +623,8 @@ The bundle in `listings/plugin/` matches the published `@sess.si/mcp` 0.13.1. It
 manifest and five skills, with no hooks, commands or agents. It keeps the sixteen tools and
 `sess-mcp-tools/14` of 0.13.0. Production has run 0.13.1 since 2026-12-28 UTC.
 The plugin was submitted on 29 December 2026 at version 0.13.1 and is published in Anthropic's
-directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
+directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags. The bundle's manifest
+description and `README.md` differ from the published ones until that tag next moves.
 
 Before the tag moves:
 
@@ -764,14 +729,14 @@ connector page.
   connection test passed 2026-11-09 22:12Z. No
   `/.well-known/glama.json` was needed for the claim.
 - Listing values: name `Sess`; description
-  `Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.`;
+  `Ask people or AI agents by link. Get structured answers and signed receipts.`;
   server URL `https://mcp.sess.si/mcp`; support `ask@sess.si`.
 - **The server listing's description** (`w1991e/sess-sdk`, runs from source): the one-liner, then
   its own line, `providers.glama.serverLine`:
   `Runs as a stdio MCP server from npm (@sess.si/mcp); the hosted connector is listed separately.`
-  Both Glama entries were reported live with these words on 2026-11-10 at 20:28Z: the server
-  listing with the one-liner and that line, and the connector `si.sess/sess` with the one-liner
-  ("Use Glama listing details as the source of truth" on).
+  Both Glama entries were reported live on 2026-11-10 at 20:28Z with the one-liner of that date: the
+  server listing with it and that line, and the connector `si.sess/sess` with it alone ("Use Glama
+  listing details as the source of truth" on). Both take the new one-liner at their next update.
 - **Dockerfile for Glama's safety scan, prepared, not submitted; the owner submits.** The server
   was submitted on Glama as "Runs from source" (`w1991e/sess-sdk`), next to the
   claimed connector (2026-11-10; status "submitted" until Glama's own
@@ -798,13 +763,12 @@ takes a GitHub repository URL (required) and an optional name. Neither asks for 
 or a category. The page shows one publishing option, with a one-time fee, and its summary says a
 review without the fee is also offered. mcp.so's GitHub repository, `chatmcp/mcpso`, has no
 issue template; some projects open free-form issues there instead, which this draft does not use.
-The route: the review, with no fee; the description opens with the signed
-one-liner, then the long text as drafted.
+The route: the review, with no fee; the description is the long description, which opens with the
+one-liner.
 
 The exact values are `listings/mcpso-submission.md`; resolve its `OWNER:` lines (the tab and
 signing in). It names the endpoint `https://mcp.sess.si/mcp` and the name `Sess`, and takes the
-review route. If mcp.so asks for more after submitting, it gives the one-liner and `copy.long`
-(the one-liner first, then `copy.long`), the tags `human-in-the-loop`, `forms`, `approvals`,
+review route. If mcp.so asks for more after submitting, it gives `copy.long`, the tags `human-in-the-loop`, `forms`, `approvals`,
 `receipts`, `mcp`, `feedback`, `surveys`, `agents`, `answer`, `links` and the category `Productivity`, and
 the repository `https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp`.
 
@@ -814,7 +778,7 @@ Drafted, not posted. The three largest lists on GitHub that are not
 archived, by star count from GitHub's public search API on 2026-11-09 (`providers.awesomeLists`;
 `appcypher/awesome-mcp-servers`, 5,827 stars, is archived). Each draft quotes the rules it follows
 and where they were read, the entry in that list's own format with the one-liner
-`Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.` as its only description, the target
+`Ask people or AI agents by link. Get structured answers and signed receipts.` as its only description, the target
 section and placement, and the pull request or form. Resolve each draft's `OWNER:` lines; nothing is
 forked, opened or posted. The punkpeye entry claims 🎖️, in the order
 🎖️ 📇 ☁️; the remote list goes in as drafted, and a 401 sign-in challenge is the correct answer
@@ -844,7 +808,7 @@ text is `listings/cline-issue.md`; resolve its `OWNER:` lines.
 4. Open the issue from the owner's account:
    - GitHub Repository URL: `https://github.com/w1991e/sess-sdk/tree/master/adapters/mcp`
    - Additional Information opens with
-     `Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.`
+     `Ask people or AI agents by link. Get structured answers and signed receipts.`
 
 `llms-install.md` is optional. A draft, not committed (Cline's remote setting names and its OAuth
 sign-in are unverified):
@@ -852,7 +816,7 @@ sign-in are unverified):
 ```md
 # Install Sess for Cline
 
-Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+Ask people or AI agents by link. Get structured answers and signed receipts.
 
 1. Add this server to `cline_mcp_settings.json`:
    `{ "mcpServers": { "sess": { "type": "streamableHttp", "url": "https://mcp.sess.si/mcp" } } }`

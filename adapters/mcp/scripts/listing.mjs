@@ -70,7 +70,8 @@ export const OVERCLAIMS = [
   /\bon-chain\b/i,
 ];
 // Pricing, plans and promotions. OpenAI's guidelines forbid advertising "pricing, subscriptions,
-// free trials, discounts, or promotions" and promoting upgrades; no listing carries them.
+// free trials, discounts, or promotions" and promoting upgrades; no listing carries them, except the
+// one approved line in Claude's three texts (copy.claudeFreePlan).
 export const PRICING_WORDS = [
   /\bpric(e|es|ed|ing)\b/i,
   /\bsubscri(be|bes|bed|ption|ptions)\b/i,
@@ -90,6 +91,9 @@ export const PRICING_WORDS = [
  * aside before the pricing scan; any other "free" fails.
  */
 export const NAME_IS_FREE = /\ba free name\b|\bname is not free\b/gi;
+
+/** A review case's denial, set aside before the overclaim scan; any other "identity" fails. */
+const NO_IDENTITY_CLAIM = /\bmakes no claim about the identity of the respondent\b/gi;
 
 // Documented submission limits (https://developers.openai.com/apps-sdk/deploy/submission.md and
 // app-submission-guidelines.md, read 2026-10-23; the five-and-three case rule re-read 2026-12-15).
@@ -355,8 +359,8 @@ function codexPluginJson({ listing, manifest, tools }) {
     interface: defined({
       displayName: listing.displayName,
       shortDescription: listing.copy.short,
-      longDescription: bundleParagraphs(listing.copy).join('\n\n'),
-      developerName: listing.publisher.name,
+      longDescription: longFor(listing.copy, 'ChatGPT'),
+      developerName: openai.developerName,
       category: openai.category,
       capabilities: tools.map((t) => t.title),
       websiteURL: url(listing.urls.website),
@@ -475,7 +479,8 @@ function claudePluginJson({ listing, manifest }) {
     name: listing.name,
     displayName: listing.displayName,
     version: manifest.version,
-    description: listing.providers.claudePlugin.description,
+    // The opening product paragraph on one line, then the free-plan line.
+    description: `${listing.providers.claudePlugin.description} ${listing.copy.claudeFreePlan}`,
     author: { name: listing.publisher.name, url: listing.publisher.url },
     homepage: listing.homepage,
     repository: listing.repository.url,
@@ -542,22 +547,27 @@ const hintLine = (t) => {
   return `- \`${t.name}\`: ${t.title} (${notes.join(', ')}${listed})`;
 };
 
-/** The paragraphs between the long's second and third, in order: ordinal and listing.json field. */
-const BUNDLE_PARAGRAPHS = [
-  ['third', 'inboxParagraph'],
-  ['fourth', 'answerParagraph'],
-  ['fifth', 'agentsParagraph'],
-  ['sixth', 'receiptsParagraph'],
-];
-
+/** The shared long description with a host's own name wherever it says "your agent". */
+const longFor = (copy, host) => copy.long.replace(/\byour agent\b/gi, host);
+/** The host each plugin README names. */
+const README_HOST = { claudePlugin: 'Claude', cursorPlugin: 'Cursor' };
 /**
- * What opens the plugin README and is OpenAI's whole longDescription: the long's paragraphs, with
- * BUNDLE_PARAGRAPHS after its second. The long stays three paragraphs everywhere else.
+ * A Claude long description with the free-plan line (copy.claudeFreePlan) as its own paragraph, after
+ * the one-liner and the opening product paragraph.
  */
-const bundleParagraphs = (copy) => {
-  const long = copy.long.split('\n\n');
-  return [...long.slice(0, 2), ...BUNDLE_PARAGRAPHS.map(([, field]) => copy[field]), ...long.slice(2)];
+const withFreePlan = (listing, text) =>
+  text.split('\n\n').toSpliced(2, 0, listing.copy.claudeFreePlan).join('\n\n');
+/** What each plugin README opens with: the long description, Claude's with its free-plan line. */
+const readmeOpening = (listing, provider) => {
+  const long = longFor(listing.copy, README_HOST[provider]);
+  return provider === 'claudePlugin' ? withFreePlan(listing, long) : long;
 };
+/** The only generated files that carry the free-plan line. */
+const freePlanFiles = (listing) => [
+  listing.providers.claudeConnector.output,
+  listing.providers.claudePlugin.output,
+  `${PLUGIN_DIR}/README.md`,
+];
 
 function pluginReadme({ listing, tools }, provider) {
   const docs = url(listing.urls.docs);
@@ -565,8 +575,9 @@ function pluginReadme({ listing, tools }, provider) {
   return [
     `# ${listing.displayName}`,
     '',
-    // The opening paragraphs, then what the plugin runs as its own paragraph just before Connect.
-    ...bundleParagraphs(listing.copy).flatMap((p) => [p, '']),
+    // The long description, then what the plugin runs as its own paragraph just before Connect.
+    readmeOpening(listing, provider),
+    '',
     bundleRunsLine(listing, provider),
     '',
     '## Connect',
@@ -713,7 +724,7 @@ function claudeConnector(inputs) {
     name: listing.displayName,
     oneLiner: listing.copy.oneLiner,
     // This form's own words and categories: no other host's file carries them (checkOneSource).
-    description: provider.description,
+    description: withFreePlan(listing, provider.description),
     categories: provider.categories,
     serverUrl: listing.remote.url,
     transport: listing.remote.type,
@@ -1113,8 +1124,11 @@ function textOf(value, path = '', out = []) {
   return out;
 }
 
-/** Strings a person or a host reads; encoded install links and URLs are not prose. */
-export function scanText(file, content) {
+/**
+ * Strings a person or a host reads; encoded install links and URLs are not prose. `freePlan` is the
+ * approved free-plan line, for Claude's files only: one copy is set aside before the pricing scan.
+ */
+export function scanText(file, content, freePlan = '') {
   const strings = file.endsWith('.json')
     ? textOf(JSON.parse(content)).filter(([, s]) => !/^(https?|cursor):\/\//.test(s))
     : [['', content.replace(/https?:\/\/\S+/g, '')]];
@@ -1122,8 +1136,10 @@ export function scanText(file, content) {
   for (const [path, s] of strings) {
     for (const re of FORBIDDEN_WORDS)
       if (re.test(s)) problems.push(`${file}${path}: forbidden word ${re.exec(s)[0]}`);
-    for (const re of OVERCLAIMS) if (re.test(s)) problems.push(`${file}${path}: overclaim ${re.exec(s)[0]}`);
-    const priced = s.replace(NAME_IS_FREE, '');
+    const claimed = s.replace(NO_IDENTITY_CLAIM, '');
+    for (const re of OVERCLAIMS)
+      if (re.test(claimed)) problems.push(`${file}${path}: overclaim ${re.exec(claimed)[0]}`);
+    const priced = s.replace(freePlan, '').replace(NAME_IS_FREE, '');
     for (const re of PRICING_WORDS)
       if (re.test(priced)) problems.push(`${file}${path}: pricing or upgrade text ${re.exec(priced)[0]}`);
   }
@@ -1292,7 +1308,7 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   if (typeof claude.description !== 'string' || !claude.description)
     errors.push('listing.json providers.claudePlugin.description must be the signed description');
   else {
-    if (claudeManifest.description !== claude.description)
+    if (claudeManifest.description !== `${claude.description} ${listing.copy.claudeFreePlan}`)
       errors.push(`${claude.output} description differs from providers.claudePlugin.description`);
     for (const [path, text] of [
       ['README.md', readme],
@@ -1308,12 +1324,27 @@ export function checkOneSource({ listing, manifest, receiptCheck }, files, readm
   if (typeof connector.description !== 'string' || !connector.description)
     errors.push('listing.json providers.claudeConnector.description must be the form’s description');
   else {
-    if (json(connector.output).description !== connector.description)
+    if (json(connector.output).description !== withFreePlan(listing, connector.description))
       errors.push(`${connector.output} description differs from providers.claudeConnector.description`);
     for (const [path, text] of files)
       if (path !== connector.output && text.includes(JSON.stringify(connector.description).slice(1, -1)))
         errors.push(`${path} carries the connector's description, which is for ${connector.output} only`);
   }
+  // The free-plan line: once in each of Claude's three texts, and in no other file.
+  const freePlan = listing.copy.claudeFreePlan;
+  if (typeof freePlan !== 'string' || !freePlan)
+    errors.push('listing.json copy.claudeFreePlan must be the approved free-plan line');
+  else
+    for (const [path, text] of [
+      ['README.md', readme],
+      ['package.json description', manifest.description ?? ''],
+      ...files,
+    ]) {
+      const expected = freePlanFiles(listing).includes(path) ? 1 : 0;
+      const found = text.split(freePlan).length - 1;
+      if (found !== expected)
+        errors.push(`${path} carries listing.json's copy.claudeFreePlan ${found} times, not ${expected}`);
+    }
   const dockerYaml = files.get(`${p.docker.output}/server.yaml`) ?? '';
   same(`${p.docker.output}/server.yaml description`, /^ {2}description: (.*)$/m.exec(dockerYaml)?.[1]);
   for (const path of [p.cline.output, p.mcpso.output, ...p.awesomeLists.lists.map((l) => l.output)])
@@ -1610,6 +1641,7 @@ export function validate(inputs, files, schemaTexts) {
               key === 'tools' ? value.map(({ name, title }) => ({ name, title })) : value,
             )
           : content,
+        freePlanFiles(listing).includes(file) ? listing.copy.claudeFreePlan : undefined,
       ),
     );
 
@@ -1790,44 +1822,25 @@ export function validate(inputs, files, schemaTexts) {
     );
   if (claudePlugin.bundleValue !== undefined)
     errors.push('providers.claudePlugin must declare no bundleValue: its server carries no header');
-  // Each plugin README says what the plugin runs, as its own paragraph after the long and just before
+  // Each plugin README carries the long, naming its host, then what the plugin runs, just before
   // Connect: Cursor's with the label's sentences, Claude's without them.
   const pluginReadmeText = files.get(`${PLUGIN_DIR}/README.md`) ?? '';
-  const opening = BUNDLE_PARAGRAPHS.every(
-    ([, field]) => typeof listing.copy[field] === 'string' && listing.copy[field],
-  )
-    ? bundleParagraphs(listing.copy).join('\n\n')
-    : undefined;
   for (const [dir, provider, form] of [
     [PLUGIN_DIR, 'claudePlugin', 'runsLine without its markerSentences'],
     [CURSOR_DIR, 'cursorPlugin', 'whole runsLine'],
   ]) {
     const line = bundleRunsLine(listing, provider);
+    const opening = readmeOpening(listing, provider);
     if (
       !line ||
-      opening === undefined ||
       !(files.get(`${dir}/README.md`) ?? '').startsWith(
         `# ${listing.displayName}\n\n${opening}\n\n${line}\n\n## Connect\n`,
       )
     )
       errors.push(`${dir}/README.md must carry listing.json's ${form} after the long, just before Connect`);
   }
-  // What the bundle also does: an inbox, answering, agents and receipts, each at its place in the
-  // README (after its heading) and in OpenAI's long description alike.
-  const readmeOpening = pluginReadmeText.split('\n## ')[0].split('\n\n').slice(1);
-  const openaiOpening = plugin.interface?.longDescription?.split('\n\n') ?? [];
-  for (const [index, [ordinal, field]] of BUNDLE_PARAGRAPHS.entries()) {
-    const paragraph = listing.copy[field];
-    if (
-      typeof paragraph !== 'string' ||
-      !paragraph ||
-      readmeOpening[index + 2] !== paragraph ||
-      openaiOpening[index + 2] !== paragraph
-    )
-      errors.push(
-        `the ${ordinal} paragraph of ${PLUGIN_DIR}/README.md and of OpenAI's longDescription must be listing.json's ${field}`,
-      );
-  }
+  if (plugin.interface?.longDescription !== longFor(listing.copy, 'ChatGPT'))
+    errors.push("plugin.json interface.longDescription must be listing.json's long, naming ChatGPT");
   // How to use it: listing.json's signed prompts, after Connect and before Tools. Each names Sess (a
   // plain "Ask me…" is answered by the host's own question panel).
   const tryIt = listing.copy.tryIt;

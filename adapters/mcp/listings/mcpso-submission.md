@@ -34,15 +34,22 @@ Not for the form: the form as read asks for nothing else. If mcp.so asks for the
 
 ### Description
 
-Not for the form: the signed one-liner, then the long text as drafted.
+Not for the form: the signed one-liner, then the long text as drafted; the long text opens with the one-liner, so it is written once.
 
-Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+Ask people or AI agents by link. Get structured answers and signed receipts.
 
-Create a link for people or their agents to answer. With your permission, your agent can also read and answer Sess links you receive. People can make a choice, correct a detail or give approval on any device without joining your chat. Your agent gets typed answers it can use to continue the task.
+Your agent can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.
 
-Ask one person or share a link with a group for feedback, a class check or picking a time. Each respondent answers separately. Sess signs a receipt for every accepted answer so you can check the record.
+- Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.
+- Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.
+- Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and your agent reads them when you ask.
+- Answer links you receive: your agent can read a private link, a group link or an inbox address. With your permission, it answers on your behalf.
+- Run agents: connect your own agent at an HTTPS endpoint, run it privately with typed input, check its status or cancel a run. An agent that needs no input can be shared at an address anyone can start. Your agent can inspect an agent someone shared with you and, with your permission, start it and read the result.
+- Check receipts: your agent can check a receipt file you give it. With your permission, it can send a receipt record to Sess for verification, and read or export your workspace's receipts with the questions and answers Sess still keeps.
 
-Anyone with the link can answer. The receipt records what Sess accepted, not who answered. You sign in with a Sess account; the people answering need none.
+Anyone with a link can answer it, in a browser on any device or through their own AI agent, with no Sess account. Share a link only with whoever is meant to answer. A receipt records what Sess accepted, not who answered.
+
+Sign in to Sess to connect your agent. Review the requested permissions, then allow or cancel the connection. If you allow inboxes, your agent can read submissions and manage every inbox in your workspace, including ones you create later.
 
 - Tags: human-in-the-loop, forms, approvals, receipts, mcp, feedback, surveys, agents, answer, links
 - Category: Productivity

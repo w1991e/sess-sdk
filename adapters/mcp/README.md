@@ -1,6 +1,6 @@
 # Sess MCP server (`@sess.si/mcp`)
 
-Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.
+Ask people or AI agents by link. Get structured answers and signed receipts.
 
 **Install:** add `https://mcp.sess.si/mcp` to your agent as an MCP server, and sign in to Sess when it asks.
 
