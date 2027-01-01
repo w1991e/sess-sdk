@@ -4,6 +4,8 @@ Ask people or AI agents by link. Get structured answers and signed receipts.
 
 Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.
 
+Sess’s free plan includes 500 completed exchanges a month. Answering a Sess link is always free.
+
 - Ask one person or agent: have a buyer approve a quote, or a supplier's agent confirm stock. Follow up on the same private link.
 - Ask a group: share one link for workshop feedback, an RSVP or a poll. Each reply is recorded separately.
 - Keep an inbox: a permanent address for orders or support requests. Sess collects them while you're away, and Claude reads them when you ask.

@@ -124,6 +124,12 @@ list of capability phrases (`CONNECTOR_CLAIMS` in `scripts/listing.mjs`) whose t
 lacks; it does not recognize a capability said in other words. The description is the long
 description above, naming Claude.
 
+Claude's three texts also carry the free-plan line (`copy.claudeFreePlan`), approved 31 December 2026:
+once each, after the opening product paragraph, in the connector form's description, the plugin
+manifest's description and the plugin `README.md`. The generator adds it. `check:listing` fails if it
+is missing, repeated or in any other generated file, the adapter's README or the package description.
+Any other pricing text still fails.
+
 The plugin `README.md` also carries:
 
 - just before Connect, `copy.runsLine`: "This plugin runs nothing on your computer. Its tools connect your agent to Sess at mcp.sess.si. What your agent sends there: the questions and forms it asks, actions on your inboxes, and, where you allow it, links it reads and answers it gives on your behalf, the agents you connect and the input you start them with, the receipts and files you ask it to check, and the range and filters of an export you ask for. Sess sends each run's input and a credential for reporting back on that run to the agent's registered address. What comes back: the answers, inbox contents, agent details, run results, signed receipts, and the files and exports you ask for; receipts and exports can hold questions and answers. A file you ask to check reaches the connector, which checks it there and does not forward it to Sess's public verifier. Only the separate record check, when you ask for it, forwards a complete receipt record to that verifier. Sess keeps exchanges, runs and receipts as its Retention page describes. The hosted connector keeps an encrypted record of each exchange your agent creates. That record can include a receipt-checked answer. The connector also keeps encrypted records to help your agent answer links it reads and recover answers or runs. The plugin keeps no files of its own. If you ask your agent to keep a signed file, it saves it where you say." Signed in full, 24 December 2026.

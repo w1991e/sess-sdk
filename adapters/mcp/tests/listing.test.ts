@@ -60,6 +60,14 @@ import {
 const base = join(import.meta.dirname, '..');
 const read = (path: string) => readFileSync(join(base, path), 'utf8');
 
+/** The approved free-plan line, in Claude's three texts only, and the paragraph it follows. */
+const FREE_PLAN =
+  'Sess’s free plan includes 500 completed exchanges a month. Answering a Sess link is always free.';
+const CLAUDE_OPENING =
+  'Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.';
+const withFreePlan = (text: string) =>
+  text.replace(`${CLAUDE_OPENING}\n\n`, `${CLAUDE_OPENING}\n\n${FREE_PLAN}\n\n`);
+
 function inputs(): ListingInputs {
   const tools = catalogTools(TOOL_CATALOG);
   return {
@@ -232,9 +240,11 @@ describe('two plugin bundles from one source: Claude’s directory and OpenAI’
     // the same bytes); only Cursor's bundle sends the label.
     const cursorReadme = read(`${CURSOR_DIR}/README.md`);
     expect(cursorReadme.split(`${i.listing.copy.markerSentences} `)).toHaveLength(2);
-    // Each README names its own host in the long description.
+    // Each README names its own host in the long description. Changed expectation: Claude's alone
+    // also carries the free-plan line.
     expect(cursorReadme.replace(`${i.listing.copy.markerSentences} `, '')).toBe(
       read(`${PLUGIN_DIR}/README.md`)
+        .replace(`${FREE_PLAN}\n\n`, '')
         .replace(/\bClaude can\b/g, 'Cursor can')
         .replace('and Claude reads', 'and Cursor reads')
         .replace('to connect Claude.', 'to connect Cursor.'),
@@ -742,7 +752,8 @@ describe('listing.json artifacts', () => {
     const { listing } = inputs();
     expect(listing.copy.long).toBe(signed);
     const connector = JSON.parse(read('listings/claude-connector.json'));
-    expect(connector.description).toBe(named('Claude'));
+    // Changed expectation: Claude's texts carry the free-plan line after the opening product paragraph.
+    expect(connector.description).toBe(withFreePlan(named('Claude')));
     expect(connector.description.length).toBeLessThanOrEqual(2000);
     expect(connector.oneLiner).toBe(oneLiner);
     const openai = JSON.parse(read('listings/openai-plugin/.codex-plugin/plugin.json'));
@@ -755,13 +766,11 @@ describe('listing.json artifacts', () => {
     // The plugin READMEs carry it too, then the signed runsLine just before Connect: Claude's without
     // the label's sentences, Cursor's whole.
     const claudeLine = listing.copy.runsLine.replace(`${listing.copy.markerSentences} `, '');
-    for (const [dir, host, line] of [
-      ['listings/plugin', 'Claude', claudeLine],
-      ['listings/cursor-plugin', 'Cursor', listing.copy.runsLine],
+    for (const [dir, long, line] of [
+      ['listings/plugin', withFreePlan(named('Claude')), claudeLine],
+      ['listings/cursor-plugin', named('Cursor'), listing.copy.runsLine],
     ] as const)
-      expect(read(`${dir}/README.md`).startsWith(`# Sess\n\n${named(host)}\n\n${line}\n\n## Connect\n`)).toBe(
-        true,
-      );
+      expect(read(`${dir}/README.md`).startsWith(`# Sess\n\n${long}\n\n${line}\n\n## Connect\n`)).toBe(true);
     // This adapter also runs locally with an API key and no permissions screen, so its own README does
     // not carry the hosted description.
     expect(read('README.md')).not.toContain('Review the requested permissions');
@@ -941,11 +950,13 @@ describe('listing.json artifacts', () => {
     const path = 'listings/plugin/README.md';
     const readme = generate(i).get(path)!;
     expect(read(path)).toBe(readme);
-    const long = i.listing.copy.long.replace(/\byour agent\b/gi, 'Claude');
+    const shared = i.listing.copy.long.replace(/\byour agent\b/gi, 'Claude');
+    const long = withFreePlan(shared);
     expect(readme.startsWith(`# Sess\n\n${long}\n\n${claudeSentence}\n\n## Connect\n`)).toBe(true);
     expect(readme).not.toMatch(/Sess-Bundle|fixed label|count requests/);
     expect(readme.indexOf(claudeSentence)).toBeLessThan(readme.indexOf('\n## Tools\n'));
-    expect(scanText(path, readme)).toEqual([]);
+    // Changed expectation: the free-plan line is the README's only pricing text.
+    expect(scanText(path, readme, FREE_PLAN)).toEqual([]);
     const message = `${path} must carry listing.json's runsLine without its markerSentences after the long, just before Connect`;
     expect(check(i).errors).toEqual([]);
     const dropped = new Map(generate(i)).set(path, readme.replace(`${claudeSentence}\n\n`, ''));
@@ -959,7 +970,7 @@ describe('listing.json artifacts', () => {
     const cursorReadme = generate(i).get(cursorPath)!;
     expect(read(cursorPath)).toBe(cursorReadme);
     expect(cursorReadme).toBe(
-      readme.replace(claudeSentence, sentence).replace(long, long.replace(/Claude/g, 'Cursor')),
+      readme.replace(claudeSentence, sentence).replace(long, shared.replace(/Claude/g, 'Cursor')),
     );
     const unlabelled = cursorReadme.replace(sentence, claudeSentence);
     expect(check(i, new Map(generate(i)).set(cursorPath, unlabelled)).errors).toEqual([
@@ -1299,9 +1310,9 @@ describe('listing.json artifacts', () => {
       '  "name": "sess",',
       '  "displayName": "Sess",',
       `  "version": "${version}",`,
-      // This manifest only: the long description's first two paragraphs on one line, naming Claude, and
-      // Claude's own keywords.
-      '  "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt.",',
+      // This manifest only: the long description's first two paragraphs on one line, naming Claude, then
+      // the free-plan line (changed expectation), and Claude's own keywords.
+      '  "description": "Ask people or AI agents by link. Get structured answers and signed receipts. Claude can ask people or other AI agents for input by link, then continue your task with their structured answers. Each accepted answer comes with a signed receipt. Sess’s free plan includes 500 completed exchanges a month. Answering a Sess link is always free.",',
       '  "author": { "name": "Sess", "url": "https://sess.si" },',
       '  "homepage": "https://sess.si",',
       '  "repository": "https://github.com/w1991e/sess-sdk",',
@@ -1339,9 +1350,9 @@ describe('listing.json artifacts', () => {
     expect(read(path)).toBe(expected);
     const { listing } = inputs();
     const manifest = JSON.parse(expected);
-    expect(manifest.description).toBe(listing.providers.claudePlugin.description);
-    // Changed expectation: the long description's first two paragraphs on one line, naming Claude.
-    expect(manifest.description).toBe(
+    expect(manifest.description).toBe(`${listing.providers.claudePlugin.description} ${FREE_PLAN}`);
+    // The long description's first two paragraphs on one line, naming Claude.
+    expect(listing.providers.claudePlugin.description).toBe(
       listing.copy.long
         .split('\n\n')
         .slice(0, 2)
@@ -2962,6 +2973,8 @@ describe('one source for the one-liner and shared keywords', () => {
       // its own signed description, not to the one-liner.
       'listings/plugin/.claude-plugin/plugin.json description differs from providers.claudePlugin.description',
       "listings/claude-connector.json oneLiner differs from listing.json's one-liner",
+      // Changed expectation: the replaced description lost the free-plan line too.
+      "listings/plugin/.claude-plugin/plugin.json carries listing.json's copy.claudeFreePlan 0 times, not 1",
       "listings/docker/server.yaml description differs from listing.json's one-liner",
       "listings/cline-issue.md differs from listing.json's one-liner (it does not carry it)",
       "listings/awesome-wong2-awesome-mcp-servers.md differs from listing.json's one-liner (it does not carry it)",
@@ -3033,6 +3046,8 @@ describe('one source for the one-liner and shared keywords', () => {
     });
     expect(oneSource(i, files)).toEqual([
       `${claudePath} description differs from providers.claudePlugin.description`,
+      // Changed expectation: the replaced description lost the free-plan line too.
+      `${claudePath} carries listing.json's copy.claudeFreePlan 0 times, not 1`,
       `${claudePath} keywords differ from providers.claudePlugin.keywords`,
     ]);
     // A and B used elsewhere: the description in another generated file or the README, the keywords
@@ -3054,5 +3069,53 @@ describe('one source for the one-liner and shared keywords', () => {
       `listings/openai-plugin/.codex-plugin/plugin.json keywords carries Claude's keywords polls, rsvp, which are for ${claudePath} only`,
       `listings/cursor-plugin/.cursor-plugin/plugin.json keywords carries Claude's keywords sign-off, which are for ${claudePath} only`,
     ]);
+  });
+
+  it('the free-plan line is once in each of Claude’s three texts, after the opening product paragraph, and nowhere else', () => {
+    const connector = 'listings/claude-connector.json';
+    const manifest = 'listings/plugin/.claude-plugin/plugin.json';
+    const pluginReadme = 'listings/plugin/README.md';
+    const i = inputs();
+    expect(i.listing.copy.claudeFreePlan).toBe(FREE_PLAN);
+    for (const text of [JSON.parse(read(connector)).description, read(pluginReadme)])
+      expect(text).toContain(`\n\n${CLAUDE_OPENING}\n\n${FREE_PLAN}\n\n- Ask one person or agent: `);
+    expect(JSON.parse(read(manifest)).description.endsWith(` ${CLAUDE_OPENING} ${FREE_PLAN}`)).toBe(true);
+    // Every file the plan could reach, as committed: the plan's words are in those three only.
+    const carriers = [
+      ...generate(i).keys(),
+      'README.md',
+      'package.json',
+      '../../README.md',
+      '../../package.json',
+    ]
+      .filter((path) => /500 completed|always free/.test(read(path)))
+      .sort();
+    expect(carriers).toEqual([connector, manifest, pluginReadme].sort());
+    // Removed from the source.
+    const removed = inputs();
+    delete removed.listing.copy.claudeFreePlan;
+    expect(oneSource(removed)).toContain(
+      'listing.json copy.claudeFreePlan must be the approved free-plan line',
+    );
+    // Said twice in a Claude text, or once in another host's or the adapter's README.
+    const twice = edit(generate(i), connector, (v) => {
+      v.description += ` ${FREE_PLAN}`;
+    });
+    expect(oneSource(i, twice)).toContain(
+      `${connector} carries listing.json's copy.claudeFreePlan 2 times, not 1`,
+    );
+    expect(check(i, twice).errors).toContain(`${connector}/description: pricing or upgrade text free`);
+    const cursor = 'listings/cursor-plugin/README.md';
+    const elsewhere = new Map(generate(i)).set(cursor, `${read(cursor)}${FREE_PLAN}\n`);
+    expect(oneSource(i, elsewhere)).toEqual([
+      `${cursor} carries listing.json's copy.claudeFreePlan 1 times, not 0`,
+    ]);
+    expect(check(i, elsewhere).errors).toContain(`${cursor}: pricing or upgrade text free`);
+    expect(oneSource(i, undefined, `${readme}${FREE_PLAN}\n`)).toEqual([
+      "README.md carries listing.json's copy.claudeFreePlan 1 times, not 0",
+    ]);
+    // Any other price in a Claude text still fails.
+    const priced = new Map(generate(i)).set(pluginReadme, `${read(pluginReadme)}Start free.\n`);
+    expect(check(i, priced).errors).toEqual([`${pluginReadme}: pricing or upgrade text free`]);
   });
 });
