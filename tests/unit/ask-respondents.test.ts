@@ -240,6 +240,37 @@ describe('the Ask handle: read and close', () => {
     expect(fields).toEqual(['name', 'understood', 'note']);
   });
 
+  it('binds a named Ask to its own page: the name field at 40, and no other', async () => {
+    const named = { ...classroom, respondents: { max: 5, name: true } } as const;
+    const nameField = (r: Record<string, any>) => r.interaction.source.components[0];
+    const both = async (nameLimit: number, name: string, change?: (r: Record<string, any>) => void) => {
+      const runtime = createFakeRuntime({ nameLimit });
+      const handle = await client(runtime).ask(named);
+      const id = runtime.start()!;
+      if (change) runtime.tamper(id, change);
+      runtime.answerRespondent(id, { name, understood: 'Yes' });
+      const code = (work: Promise<unknown>) => work.catch((e: SessError) => `${e.kind} ${e.code}`);
+      return [
+        await code(handle.read().then((r) => r.respondents[0]!.answer)),
+        await code(handle.readRevision(id, 1).then((r) => r.answer!.data)),
+      ];
+    };
+    // A short name, and one of 40 characters outside the Basic Multilingual Plane (80 UTF-16 units).
+    for (const name of ['Ada', '🦉'.repeat(40)]) {
+      const answer = { name, understood: 'Yes' };
+      expect(await both(40, name)).toEqual([answer, answer]);
+    }
+    const refused = Array(2).fill('receipt_verification RECORD_BINDING_MISMATCH');
+    // A page at any other limit is not this Ask's, 80 (a Sess from before the change) included.
+    for (const limit of [39, 41, 79, 80]) expect(await both(limit, 'Ada'), String(limit)).toEqual(refused);
+    for (const change of [
+      (r: Record<string, any>) => void (nameField(r).label = 'Your full name'),
+      (r: Record<string, any>) => void (nameField(r).required = false),
+      (r: Record<string, any>) => void r.interaction.source.components.reverse(),
+    ])
+      expect(await both(40, 'Ada', change)).toEqual(refused);
+  });
+
   it('pages with limit and cursor', async () => {
     const runtime = createFakeRuntime();
     const handle = await client(runtime).ask({ ...classroom, respondents: { max: 5 } });

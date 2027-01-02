@@ -232,3 +232,7 @@ jobs:
           if (!verified) throw new Error('Registry verification did not complete.');
           console.log(`Verified ${manifest.name}@${manifest.version}, ${process.env.RELEASE_DIST_TAG}, tested integrity and provenance metadata.`);
           JS
+      # Read-only: the tag names the package and its channel (latest, or next for a candidate).
+      - name: Verify latest, next and our install instructions
+        working-directory: .
+        run: node scripts/check-latest-release.mjs "$GITHUB_REF_NAME"

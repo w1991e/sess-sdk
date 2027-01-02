@@ -80,7 +80,9 @@ const SIGNED = {
   // are gone; what a close does, and never opening or answering the link, stay (was 20f0782bec3792d9…).
   // Changed again (proposed): its description says what it suits, and as a fact that it drafts no form
   // for another service; a later read holds while Sess keeps the answers (was df7886f9d2593690…).
-  'ask-a-group': '8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65',
+  // Changed expectation (signed wording, 2 January 2027): a respondent's name is at most 40 characters
+  // (was 8bb91b922e0dd12e…).
+  'ask-a-group': '32935b14b58bde5f6d9879334e97500377332742ca6cb15f1e0761520ee0337f',
   // New for the 0.10.0 bundle.
   // Changed expectation: its retire line corrected (it said retiring frees the address, and a
   // retired name stays taken), signed 2026-12-15.
@@ -156,6 +158,7 @@ const SIGNED = {
  * again: all five, whose words no longer say what an agent does outside Sess. Changed again (signed
  * 26 and 27 December 2026): none. All five revised 0.13.1 skills were signed at 20:51 UTC
  * on 27 December 2026; keep-an-inbox's two passages on pausing were signed on 28 December 2026.
+ * ask-a-group's sentence on the length of a respondent's name was signed on 2 January 2027.
  */
 const PROPOSED: readonly string[] = [];
 
@@ -246,6 +249,7 @@ describe('the plugin skills', () => {
         name,
       ).toBe(true);
     // All 24 remaining entries were signed as written on 27 December 2026 at 20:51 UTC.
+    // Changed expectation: the lines of a progress check waited here until 2 January 2027; none does now.
     expect(items).toEqual([]);
     for (const [name, sha256] of Object.entries(SIGNED))
       expect(
@@ -495,8 +499,9 @@ describe('the plugin skills', () => {
       'listings/openai-plugin/.codex-plugin/plugin.json',
     ])
       expect(JSON.parse(read(manifest)).version, manifest).toBe(version);
-    // The 0.13.1 bundle keeps all three manifests on the connector version checked here.
-    expect(version).toBe('0.13.1');
+    // Changed expectation (the 0.14.0 prep): the manifests take package.json's version, now 0.14.0,
+    // the connector whose validators these are (was 0.13.1).
+    expect(version).toBe('0.14.0');
     const found = Object.keys(SIGNED).flatMap((name) =>
       examples(read(`${SKILLS_DIR}/${name}/SKILL.md`)).map((e) => ({ name, ...e })),
     );

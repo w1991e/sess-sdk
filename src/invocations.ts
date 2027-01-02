@@ -16,13 +16,15 @@ import { Transport, pathSegment } from './transport.js';
 import { ORIGIN } from './targets.js';
 import {
   decodeInvocation,
+  decodeInvocationStatus,
   invocationPattern,
   object,
   participantCredentialPattern,
   startGrantSecretPattern,
   string,
 } from './internal/decode.js';
-import type { ApiResult, Invocation, RequestOptions } from './types.js';
+import { statusCheck } from './status.js';
+import type { ApiResult, Invocation, InvocationStatus, RequestOptions } from './types.js';
 
 /** One start: the grant that allows it, where it is sent from, its identity and its input. */
 export interface InvocationStartInput {
@@ -184,6 +186,40 @@ export class Invocations {
         parse: (value) => decodeInvocation(value, invocation),
       },
       requestOptions(options),
+    );
+  }
+
+  /**
+   * Checks a run without its result, with its participant credential: its status, and whether
+   * `retrieve` would return a result now. A run that is `dispatched` was sent to the agent; it does
+   * not say whether a participant has answered. A run started at an agent's address also has
+   * `exchange`, without its link: give this its `run.invocationId` and `run.credential`. It calls the
+   * status route alone: on a Sess server that does not offer it the error's code is
+   * `STATUS_NOT_SERVED`, and the run is not read instead.
+   */
+  async retrieveStatus(
+    invocation: string,
+    participantCredential: string,
+    options?: RequestOptions,
+  ): Promise<ApiResult<InvocationStatus>> {
+    const segment = invocationId(invocation);
+    const bearer = participant(participantCredential);
+    return statusCheck(
+      this.#transport.request(
+        {
+          name: 'invocations.retrieveStatus',
+          method: 'GET',
+          path: `/v1/invocations/${segment}/status`,
+          status: 200,
+          retry: 'safe',
+          bearer,
+          parse: (value) => decodeInvocationStatus(value, invocation),
+        },
+        requestOptions(options),
+      ),
+      // With the route, an unknown run or credential is 404 NOT_FOUND. Without it, Sess takes the
+      // credential for an API key and refuses it.
+      '401 UNAUTHORIZED',
     );
   }
 

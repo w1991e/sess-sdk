@@ -1,11 +1,78 @@
 # Changelog
 
-## Unreleased
+## Next
 
+Not part of 0.14.0. It needs an `@sess.si/sdk` with status checks. On one without them (0.12.1, or
+0.13.0 as prepared) nothing here but the first entry applies, and every tool is otherwise as in 0.14.0.
+
+- The name a respondent gives on a group link is now at most 40 characters, down from 80. Update before
+  you create a group that collects names (`respondents.name: true` on `sess_ask`). If the connector and
+  the server disagree on the limit (an earlier connector with the new server, or this one with an
+  earlier server), the group is created but `sess_response` refuses its answers with
+  `VERIFICATION_FAILED`. Updating afterwards does not change that for a group already created: ask again.
+  Sess keeps the first group's answers. Groups created before this change, and groups without names, read
+  as before.
+
+- `sess_response` takes `status: true` with a handle: how far a private exchange or a group is, without
+  an answer. The result is `progress`: for an exchange its status, current revision and latest revision
+  answered; for a group its counts and where each respondent stands. It needs no inbox permission, marks
+  nothing as read and saves nothing.
+- With `inbox` instead of a handle, `status: true` says whether an answer not yet marked read waits at
+  that inbox (`answersWaiting`) and whether the inbox is active, paused or retired. It needs the inbox
+  permission, reads no answer and marks none read.
+- `sess_response` takes `session_id` with a group's handle and a `revision`: that respondent's answer to
+  that revision, checked against its own question and receipt. The result is `respondent`: its `state`,
+  the current and the latest answered revision, and, when that revision is answered, `response` and
+  `question`. Unlike `status`, it can mark the respondent's answers as received, a later one included.
+  Where it is listed, the description of `sess_response` tells a group's status `closed` (no one new can
+  start) from `interaction.state` `closed` (no more answers will come). Without
+  `session_id` a group's read is as before: each respondent's answer to revision 1.
+- `sess_read_run` takes `status: true` with `run`: the run's status and whether reading it now returns
+  a result (`hasResult`), without the result.
+- Where a Sess server does not offer progress checks, both are refused. The message says so, or gives
+  it as one of two possible reasons. Neither reads the answer or the run instead.
+- `sess_read_run` no longer says that an agent was not found when Sess does not find the run it reads.
+  It says that this connection cannot find or read that run. The code is `NOT_FOUND` as before.
+
+## 0.14.0
+
+Prepared, not yet published.
+
+- This release ships on `@sess.si/sdk` 0.13.0, up from 0.12.1. The sixteen tools keep their names
+  and order. `sess_response` and `sess_read_run` take new optional arguments.
 - The descriptions of `sess_request`, `sess_ask`, `sess_publish` and `sess_inbox` now say what a Sess
   form is not for: collecting payment card details, government ID numbers, medical information,
   passwords, API keys, sign-in codes or other authentication secrets. Sess does not check a form
-  for these: what the tools accept is unchanged, and so are the tool schemas (`sess-mcp-tools/14`).
+  for these: what the tools accept is unchanged.
+- `sess_read_link` returns what an active link's read now says before an answer is given.
+  `link.answering` says whether the page is `accepting` an answer now, the `reason` when it is not, and
+  who else Sess may show the answer to (`shown_to`). `link.shown_answers`, on a page that shows
+  accepted answers, has each card's answers, their values and whether they still stand.
+  `link.served_at` is the time of the read. All three need `@sess.si/sdk` 0.13.0,
+  which reads version 3 of the link's JSON. With it, a finished link whose read has no result gives
+  `agent_result` as `not_available`, not `none`: the read does not say that the agent gave none.
+- The result schemas of `sess_read_link` and `sess_answer` declare those three, each member with a
+  sentence on what it and its values mean, and say what each `state` means. They stay open, so a
+  client that holds an earlier list still takes every result, and one that holds this list takes
+  what a later release adds. The input schemas of both are unchanged. Tool schemas are `sess-mcp-tools/15`
+  (was `sess-mcp-tools/14`).
+- Both descriptions now say to answer only when `link.answering.accepting` is true, what to do when it
+  is not, who else may be shown the answer, and whether the answers a page shows still stand.
+- `link.note` says more where nothing can be answered now: on a page that is not accepting an answer,
+  why and what comes next; on a `waiting` link, that the sender has not asked again or finished.
+- `sess_answer` refuses an answer (`NOT_ANSWERABLE`) before anything is sent when the read said the
+  page accepts none, or said something about answering that this version does not understand. The
+  message says that `link.answering.reason` has the reason, and to read the link again later.
+- After a read of a link that could not be used (`SESS_PROTOCOL_ERROR`), `sess_answer` no longer sends
+  a new answer on an earlier read of it: read the link again first. A read already under way when
+  another one said that the page takes no answer, or could not be used, does not undo that either,
+  whichever began first. An answer already sent can still be repeated exactly.
+- `@sess.si/mcp/http`, for a hosted answer store: `readSaveRecord` takes a fourth argument, the read
+  the store holds at `spellingToCheck` (new), loaded in the step that saves the read. Without it, the
+  first read of an inbox address by a new spelling admits no answer. `ReadObservation` is
+  `{ first }` where it was `'first'`.
+- `sess_complete` confirms a completion that Sess accepted when the SDK could not read the whole
+  Session in the reply.
 
 ## 0.13.1
 

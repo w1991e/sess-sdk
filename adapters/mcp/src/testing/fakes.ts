@@ -12,6 +12,7 @@ import {
   type AnswerRequest,
   type AnswerSaveContext,
   type AnswerStore,
+  type LinkReadRecord,
   type PublicLinkIdentity,
 } from '../answer-store.js';
 import type { ExchangeView, ExpectedDecision, LinkOperations, LinkReadView } from '../answer.js';
@@ -639,6 +640,17 @@ export function publicLinkOf(href: string): PublicLinkIdentity {
   return door === 'a'
     ? { kind: 'address', name: rest! }
     : { kind: 'ask', tokenSha256: createHash('sha256').update(rest!, 'utf8').digest('hex') };
+}
+
+/**
+ * Whether `read` is only the mark that a link was read and could not be used: no earlier read, and
+ * nothing of what that one said.
+ */
+export function onlyRefused(read: LinkReadRecord | undefined, address: boolean): boolean {
+  if (read === undefined) return false;
+  const { schema, type, linkDigest, binding, readAt, ...rest } = read;
+  const mark = { state: 'waiting', revision: 1, actions: [], unusable: true };
+  return canonicalJson(rest) === canonicalJson(address ? { ...mark, door: 'public' } : mark);
 }
 
 export { AnswerLockBusy };

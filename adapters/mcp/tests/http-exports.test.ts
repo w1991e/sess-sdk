@@ -83,6 +83,8 @@ const HTTP_EXPORTS = [
   'readKey',
   'readSaveAllowed',
   'readSaveRecord',
+  // Changed expectation: the spelling a store looks at in the step that finds an address's home.
+  'spellingToCheck',
   'submissionOccurrence',
   'unresolved',
   'updateAllowed',
@@ -107,6 +109,7 @@ const STORE_RULES_0_11 = [
   'isStoreError',
   'mergeOwnMark',
   'readSaveRecord',
+  'spellingToCheck',
 ] as const;
 
 /** What ./http gains for named inbox submissions (sess_answer's submission_id). */

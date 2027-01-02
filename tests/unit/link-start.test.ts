@@ -21,19 +21,20 @@ import {
   newLinkGrant,
   readLink,
   readLinkRun,
+  repeatLinkAnswer,
   SessError,
   startLink,
   type LinkRunRead,
   type LinkRunState,
 } from '../../src/index.js';
-import { json } from '../fixtures/api.js';
+import { ANSWERING, json, LINK_HELP, LINK_READ } from '../fixtures/api.js';
 
 const ORIGIN = 'https://sess.example';
 const API = 'https://api.sess.example';
 const NAME = 'plan-weekend';
 const ADDRESS = `${ORIGIN}/a/${NAME}`;
 const CARD = {
-  version: 1,
+  ...LINK_READ,
   state: 'active',
   surface_revision: 3,
   interaction: {
@@ -41,17 +42,11 @@ const CARD = {
     title: 'Weekend planner',
     source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Plans a weekend. Synthetic.' }] },
     actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+    response_policy: 'first',
   },
   response_schema: { type: 'object', properties: {}, additionalProperties: false },
-  help: {
-    what: 'w',
-    answer: 'a',
-    wait: 'x',
-    keep: 'k',
-    tools: 't',
-    guide: 'https://docs.sess.example/g/',
-    start: 'Here there is no question yet.',
-  },
+  answering: ANSWERING,
+  help: { ...LINK_HELP, start: 'Here there is no question yet.' },
   address_kind: 'agent',
 };
 /** CARD less Sess's statement of an agent's address: an inbox's read, or a Sess that does not say. */
@@ -61,7 +56,7 @@ const { address_kind: _kind, ...UNSAID } = CARD;
  * fields, read at its address with `help.start` (every public link has it) and no `address_kind`.
  */
 const LOOKALIKE = {
-  version: 1,
+  ...LINK_READ,
   state: 'active',
   surface_revision: 1,
   interaction: {
@@ -69,8 +64,10 @@ const LOOKALIKE = {
     title: 'Begin',
     source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Ready?' }] },
     actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+    response_policy: 'first',
   },
   response_schema: { type: 'object', properties: {}, additionalProperties: false },
+  answering: ANSWERING,
   help: { ...CARD.help, start: 'This answer also starts your own exchange.' },
 };
 const ULID = '0123456789ABCDEFGHJKMNPQRS';
@@ -227,7 +224,7 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     const s = connectedSess({ card: LOOKALIKE });
     const { data } = await readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 });
     expect(data.address_kind).toBeUndefined();
-    expect(data.help?.start).toBeDefined();
+    expect(data.help.start).toBeDefined();
     expect(isStartCard(data)).toBe(false);
     await expect(
       startLink(ADDRESS, { surface_revision: 1 }, { fetch: s.fetch, dir, maxRetries: 0 }),
@@ -242,7 +239,9 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
   });
 
   it('startLink at an address that takes no answer now is refused, and starts nothing', async () => {
-    const s = connectedSess({ card: { version: 1, state: 'waiting', surface_revision: 1 } });
+    const s = connectedSess({
+      card: { ...LINK_READ, state: 'waiting', surface_revision: 1, help: LINK_HELP },
+    });
     await expect(
       startLink(ADDRESS, { surface_revision: 1 }, { fetch: s.fetch, dir, maxRetries: 0 }),
     ).rejects.toMatchObject({
@@ -289,28 +288,51 @@ describe('AL-21 a connected agent’s address: the Start card', () => {
     expect(await grantFiles()).toEqual([]);
   });
 
-  it('refuses an address_kind it does not know, and one on a link that is no address, as a protocol error', async () => {
-    for (const kind of ['inbox', 'Agent', '', 1, null, true]) {
+  it('a kind of address it does not know is read, never guessed at, and neither started nor answered', async () => {
+    const options = { dir, maxRetries: 0 };
+    for (const kind of ['inbox', 'Agent', 1, null, true]) {
       const s = connectedSess({ card: { ...CARD, address_kind: kind } });
-      await expect(readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 })).rejects.toMatchObject({
-        kind: 'protocol',
+      const { data } = await readLink(ADDRESS, { fetch: s.fetch, maxRetries: 0 });
+      expect(data).not.toHaveProperty('address_kind');
+      expect(data.answering).toMatchObject({
+        accepting: false,
+        reason: 'sdk_out_of_date',
+        unclear: ['address_kind'],
       });
+      const refused = { code: 'SDK_OUT_OF_DATE', outcome: 'not_sent' };
       await expect(
-        startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, dir, maxRetries: 0 }),
-      ).rejects.toMatchObject({ kind: 'protocol' });
+        startLink(ADDRESS, { surface_revision: 3 }, { fetch: s.fetch, ...options }),
+      ).rejects.toMatchObject(refused);
       await expect(
         answer(
           ADDRESS,
           { surface_revision: 3, action_id: 'start', data: {} },
-          { fetch: s.fetch, dir, maxRetries: 0 },
+          { fetch: s.fetch, ...options },
         ),
-      ).rejects.toMatchObject({ kind: 'protocol' });
+      ).rejects.toMatchObject(refused);
       expect(s.starts()).toBe(0);
     }
+    expect(await grantFiles()).toEqual([]);
+  });
+
+  it('an address_kind on a link that is no address disagrees with it: read, and not answered', async () => {
     const PRIVATE = `${ORIGIN}/n/${'P'.repeat(22)}`;
-    const fetch = (async () =>
-      json({ ...UNSAID, surface_revision: 1, address_kind: 'agent' })) as typeof globalThis.fetch;
-    await expect(readLink(PRIVATE, { fetch, maxRetries: 0 })).rejects.toMatchObject({ kind: 'protocol' });
+    let posts = 0;
+    const fetch = (async (_url: string, init: RequestInit) => {
+      if (init.method !== 'GET') posts++;
+      return json({ ...UNSAID, surface_revision: 1, address_kind: 'agent' });
+    }) as unknown as typeof globalThis.fetch;
+    const { data } = await readLink(PRIVATE, { fetch, maxRetries: 0 });
+    expect(data).not.toHaveProperty('address_kind');
+    expect(isStartCard(data)).toBe(false);
+    expect(data.answering).toMatchObject({ accepting: false, reason: 'read_inconsistent' });
+    const input = { surface_revision: 1, action_id: 'start', data: {} };
+    await expect(answer(PRIVATE, input, { fetch, dir, maxRetries: 0 })).rejects.toMatchObject({
+      kind: 'protocol',
+      code: 'READ_INCONSISTENT',
+      outcome: 'not_sent',
+    });
+    expect(posts).toBe(0);
     expect(await grantFiles()).toEqual([]);
   });
 
@@ -500,7 +522,7 @@ describe('AL-21 startLink', () => {
 describe('AL-21 the start’s acknowledgment', () => {
   const grant = () => newLinkGrant();
   const start = (reply: Record<string, unknown>, link = ADDRESS) =>
-    answerLink(
+    repeatLinkAnswer(
       link,
       { surface_revision: 3, action_id: 'start', data: {}, grant: grant() },
       {

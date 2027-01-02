@@ -585,6 +585,9 @@ for (const [url, host] of [
   ['http://build-mac.local/', 'build-mac.local'],
   ['https://user:pass@unlisted.example.net:8443/x', 'unlisted.example.net'],
   ['https://API.EXAMPLE.NET/', 'api.example.net'],
+  ['https://evil.json-schema.org/draft/2020-12/schema', 'evil.json-schema.org'],
+  ['https://json-schema.org.example.com/draft/2020-12/schema', 'json-schema.org.example.com'],
+  ['https://json-schema.com/draft/2020-12/schema', 'json-schema.com'],
 ]) {
   test(`URL host ${host} fails`, () => {
     const { findings } = checkTarball(write({ ...CLEAN, 'dist/hosts.js': `fetch('${url}');\n` }));
@@ -595,6 +598,12 @@ for (const [url, host] of [
     assert.equal(hosts[0].line, 1);
   });
 }
+
+test('the JSON Schema dialect identifier passes', () => {
+  const line = `const dialect = 'https://json-schema.org/draft/2020-12/schema';\n`;
+  const { findings } = checkTarball(write({ ...CLEAN, 'dist/schema.js': line }));
+  assert.deepEqual(findings, [], findings.map(formatFinding).join('\n'));
+});
 
 // URL userinfo is refused whatever the host, and never echoed.
 const USERINFO = [

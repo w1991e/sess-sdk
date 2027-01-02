@@ -74,6 +74,8 @@ export const PUBLIC_HOSTS = new Set([
   'www.weather.gov',
   'api.weather.gov',
   'example.com',
+  // The JSON Schema dialect identifier a response schema carries: compared as text, never fetched.
+  'json-schema.org',
 ]);
 /** Loopback literals: documented local test flags only ever point at the caller's own machine. */
 export const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);

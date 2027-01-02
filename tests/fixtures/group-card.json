@@ -1,0 +1,121 @@
+{
+  "owner": {
+    "type": "answers",
+    "source_kind": "ask",
+    "respondents": {
+      "max": 8,
+      "started": 7,
+      "answered": 1
+    },
+    "answers": [
+      {
+        "receipt_digest": "sha256:6b25d2d213b41d5827c68975d24c388d607c9207028739e642cf7cd5dea879ef"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      }
+    ]
+  },
+  "v3_interaction": {
+    "type": "answers",
+    "source_kind": "ask",
+    "respondents": {
+      "max": 8,
+      "started": 7,
+      "answered": 1
+    },
+    "answers": [
+      {
+        "receipt_digest": "sha256:6b25d2d213b41d5827c68975d24c388d607c9207028739e642cf7cd5dea879ef"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      }
+    ]
+  },
+  "v3_shown_answers": {
+    "component": 0,
+    "filled_by": "sess",
+    "source_kind": "ask",
+    "status": "stands",
+    "respondents": {
+      "max": 8,
+      "started": 7,
+      "answered": 1
+    },
+    "answers": [
+      {
+        "receipt_digest": "sha256:6b25d2d213b41d5827c68975d24c388d607c9207028739e642cf7cd5dea879ef",
+        "status": "shown",
+        "accepted_at": "2026-12-31T05:52:06.104Z",
+        "rows": [
+          {
+            "name": "time",
+            "label": "Ready at",
+            "value": "Friday at 15:00"
+          },
+          {
+            "name": "note",
+            "label": "Note",
+            "value": null
+          }
+        ],
+        "action": {
+          "id": "send",
+          "label": "Send it"
+        },
+        "data": {
+          "time": "Friday at 15:00"
+        }
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      },
+      {
+        "gap": "pending"
+      }
+    ]
+  }
+}

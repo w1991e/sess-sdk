@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { inspect } from 'node:util';
 import { SessError, lengthMessage } from './errors.js';
-import { canonicalJson } from './receipts/json.js';
-import type { ReceiptResource } from './receipts/resource.js';
+import { canonicalJson, type DeepReadonly } from './receipts/json.js';
+import type { ReceiptResource, VerifiedResponse } from './receipts/resource.js';
 import type { Sessions } from './sessions.js';
 import { ASK_RESPONDENTS_FLOOR, type AskReadOptions, type Asks } from './asks.js';
 import { isInteractiveSession } from './types.js';
+import { sessionPattern } from './internal/decode.js';
 import { snapshotJson } from './internal/json.js';
 import type {
   AcceptedResponse,
@@ -18,9 +19,10 @@ import type {
   FieldSchema,
   InteractiveInteraction,
   InteractiveSession,
+  InteractiveSurfaceRevision,
+  LinkState,
   RequestOptions,
   SurfaceComponent,
-  VersionedResult,
 } from './types.js';
 import { withSignal } from './internal/time.js';
 
@@ -142,7 +144,8 @@ export interface AskRespondents {
   readonly max: number;
   /**
    * Advanced: adds one required "Your name" text field, named `name`, before the first field; the
-   * answer then has `name`. Typed data to compare, never verified. Default false.
+   * answer then has `name`. A respondent's name is at most 40 characters. Typed data to compare,
+   * never verified. Default false.
    */
   readonly name?: boolean;
   /**
@@ -210,6 +213,70 @@ export interface AskRead<T> {
 /** The Ask after `close()`. */
 export type AskClosed = Omit<AskRead<never>, 'respondents' | 'nextCursor'>;
 
+/** Where one person's question stands, without their answer. */
+export interface AskProgress {
+  /** Their Session's status. */
+  readonly status: 'active' | 'responded' | 'completed';
+  /** Their Session's current revision. */
+  readonly revision: number;
+  /** The latest revision with an accepted answer, or null: an answer to that revision only. */
+  readonly answeredRevision: number | null;
+  /**
+   * Whether the current revision itself is answered. False with an `answeredRevision` means a newer
+   * request has no answer yet.
+   */
+  readonly currentAnswered: boolean;
+  readonly linkState: LinkState;
+}
+/** Where one respondent stands, without their answer. */
+export interface AskRespondentProgress extends Omit<AskProgress, 'status' | 'currentAnswered'> {
+  readonly sessionId: string;
+  readonly status: AskRespondentRecord['status'];
+  /** As for one person; null for a purged respondent, whose answers were deleted. */
+  readonly currentAnswered: boolean | null;
+}
+/**
+ * An Ask's progress: its state and counts, and every respondent in the order they started. `status`
+ * `closed` means no one new can start; respondents who already started may still answer.
+ */
+export interface AskRespondentsProgress extends AskClosed {
+  /** Everyone who started, not everyone you sent the link to: Sess does not know who holds it. */
+  readonly respondents: readonly AskRespondentProgress[];
+  /** Respondents counted but not listed, because a receipt of theirs is restricted. Usually 0. */
+  readonly notListed: number;
+}
+
+/** One accepted answer, verified by its receipt against the question of its own revision. */
+export interface AskRevisionAnswer {
+  /** The question that revision asked, as Sess stores it and the receipt binds it. */
+  readonly question: DeepReadonly<InteractiveSurfaceRevision['interaction']>;
+  /** The button pressed. */
+  readonly actionId: string;
+  readonly data: DeepReadonly<AcceptedResponse['data']>;
+  readonly eventId: string;
+  readonly acceptedAt: string;
+}
+/** One revision of one respondent's exchange (`readRevision`), and where the exchange stands. */
+export interface AskRespondentRevision {
+  readonly sessionId: string;
+  /** The revision you asked for. */
+  readonly revision: number;
+  /**
+   * `answered`: `answer` holds its verified answer. `waiting`: it is the current revision, with no
+   * answer yet. `unanswered`: it was never answered and no longer can be. `not_published`: the
+   * respondent has no such revision yet. `purged`: this respondent's content was deleted.
+   */
+  readonly state: 'answered' | 'waiting' | 'unanswered' | 'not_published' | 'purged';
+  /** Only with `answered`. Never another revision's answer. */
+  readonly answer: AskRevisionAnswer | null;
+  /** The respondent's current revision. */
+  readonly currentRevision: number;
+  /** The latest revision with an accepted answer, or null. */
+  readonly answeredRevision: number | null;
+  /** Whether the current revision is answered: false while a newer request waits. Null when purged. */
+  readonly currentAnswered: boolean | null;
+}
+
 /** A question for many people: its one link now, and their answers whenever you read them. */
 export interface AskRespondentsHandle<T> {
   /** The Ask's ID, to read or close it later with `sess.asks`. */
@@ -228,6 +295,25 @@ export interface AskRespondentsHandle<T> {
    * Up to 100 respondents a page; pass `nextCursor` as `cursor` for the next.
    */
   read(options?: AskReadOptions): Promise<AskRead<T>>;
+  /**
+   * Checks how far the Ask is without retrieving any answer: its state and counts, and where every
+   * respondent stands. `read()` gets the answers.
+   * `counts.answered` counts a respondent once, whichever of their revisions they answered: look at
+   * `currentAnswered` to see whether a follow-up is answered.
+   */
+  progress(options?: RequestOptions): Promise<AskRespondentsProgress>;
+  /**
+   * Reads the answer one respondent gave to one revision, verified against that revision's own
+   * question and receipt. `read()` returns the answer to the question you asked first; use this for
+   * a follow-up you published to a respondent. It finds the respondent with `progress()`'s check, and
+   * reads their answers only when that revision may have one. A respondent the Ask does not list is
+   * refused (`RESPONDENT_NOT_LISTED`), and nothing of theirs is read.
+   *
+   * Unlike `progress()`, this can retrieve answers: it reads the respondent's whole Session when the
+   * latest answered revision is this one or a later one. That marks what the Session holds as
+   * received, a later answer included, even when this revision was skipped and `answer` is null.
+   */
+  readRevision(sessionId: string, revision: number, options?: RequestOptions): Promise<AskRespondentRevision>;
   /**
    * Closes the Ask now: no one new can start. Respondents who have not answered have their links
    * ended; those who answered keep their pages and receipts. Closing a closed Ask changes nothing.
@@ -285,6 +371,11 @@ export interface AskHandle<T> {
    * carries the result it returns.
    */
   answer(options?: AskAnswerOptions<T>): Promise<T>;
+  /**
+   * Checks once where the question stands, without waiting and without retrieving the answer.
+   * `answer()` gets it.
+   */
+  progress(options?: RequestOptions): Promise<AskProgress>;
 }
 
 /** The runtime byte limit for one stored interaction. */
@@ -344,7 +435,7 @@ interface CompiledRespondents {
 }
 
 /** Sess's respondent name field (`respondents.name: true`), exactly as the runtime adds it. */
-const NAME_FIELD = Object.freeze({ name: 'name', label: 'Your name', maxLength: 80 });
+const NAME_FIELD = Object.freeze({ name: 'name', label: 'Your name', maxLength: 40 });
 
 /** The shortest link lifetime Sess accepts, in seconds (the ceiling is the plan's). */
 export const LINK_LIFETIME_FLOOR_SECONDS = 30;
@@ -772,11 +863,24 @@ class Handle<T> implements AskHandle<T> {
     // The runtime stores the interaction with its only response policy.
     this.#surface = canonicalJson({ ...context.compiled.interaction, response_policy: 'first' });
     this.answer = this.answer.bind(this);
+    // Bound like `answer`, and not enumerable: the handle lists the members it always has.
+    Object.defineProperty(this, 'progress', { value: this.progress.bind(this), enumerable: false });
     Object.freeze(this);
   }
 
   get link(): string {
     return this.#link;
+  }
+
+  async progress(options?: RequestOptions): Promise<AskProgress> {
+    const s = (await this.#sessions.retrieveStatus(this.sessionId, options)).data;
+    return Object.freeze({
+      status: s.status,
+      revision: s.revision,
+      answeredRevision: s.answered_revision,
+      currentAnswered: s.answered_revision === s.revision,
+      linkState: s.link_state,
+    });
   }
 
   async answer(options: AskAnswerOptions<T> = {}): Promise<T> {
@@ -904,7 +1008,7 @@ class Handle<T> implements AskHandle<T> {
       ...(given !== undefined ? { result: given } : {}),
     };
     const pending = this.#completion;
-    let result: VersionedResult<InteractiveSession>;
+    let result: Awaited<ReturnType<Sessions['complete']>>;
     try {
       result = await this.#sessions.complete(this.sessionId, {
         ifMatch: pending.ifMatch,
@@ -926,7 +1030,9 @@ class Handle<T> implements AskHandle<T> {
       else pending.uncertain = true;
       throw error;
     }
-    if (!this.#completedHere(result.data, eventId)) {
+    // Sess took this very completion, whatever of the Session it returned can be read here.
+    const { data } = result;
+    if ('unreadable' in data ? data.revision !== this.revision : !this.#completedHere(data, eventId)) {
       pending.uncertain = true;
       throw this.#notConfirmed('unknown');
     }
@@ -955,6 +1061,7 @@ class RespondentsHandle<T> implements AskRespondentsHandle<T> {
   readonly expiresAt: string;
   #link: string;
   #asks: Asks;
+  #sessions: Sessions;
   #receipts: ReceiptResource;
   #expectedWorkspaceId: string | undefined;
   #fields: readonly CompiledField[];
@@ -965,6 +1072,7 @@ class RespondentsHandle<T> implements AskRespondentsHandle<T> {
   constructor(context: {
     created: CreateAskResponse;
     asks: Asks;
+    sessions: Sessions;
     receipts: ReceiptResource;
     expectedWorkspaceId: string | undefined;
     compiled: CompiledAsk;
@@ -974,6 +1082,7 @@ class RespondentsHandle<T> implements AskRespondentsHandle<T> {
     this.expiresAt = context.created.action_expires_at;
     this.#link = context.created.human_url;
     this.#asks = context.asks;
+    this.#sessions = context.sessions;
     this.#receipts = context.receipts;
     this.#expectedWorkspaceId = context.expectedWorkspaceId;
     this.#fields = context.compiled.fields;
@@ -981,6 +1090,8 @@ class RespondentsHandle<T> implements AskRespondentsHandle<T> {
     this.#surface = canonicalJson({ ...context.compiled.respondents!.surface, response_policy: 'first' });
     this.read = this.read.bind(this);
     this.close = this.close.bind(this);
+    this.progress = this.progress.bind(this);
+    this.readRevision = this.readRevision.bind(this);
     Object.freeze(this);
   }
 
@@ -1017,8 +1128,141 @@ class RespondentsHandle<T> implements AskRespondentsHandle<T> {
     });
   }
 
+  async progress(options?: RequestOptions): Promise<AskRespondentsProgress> {
+    const ask = (await this.#asks.retrieveStatus(this.askId, options)).data;
+    return Object.freeze({
+      ...summary(ask),
+      respondents: Object.freeze(
+        ask.sessions.map((s) =>
+          Object.freeze({
+            sessionId: s.session_id,
+            status: s.status,
+            revision: s.revision,
+            answeredRevision: s.answered_revision,
+            currentAnswered: s.status === 'purged' ? null : s.answered_revision === s.revision,
+            linkState: s.link_state,
+          }),
+        ),
+      ),
+      notListed: ask.counts.started - ask.sessions.length,
+    });
+  }
+
   async close(options?: RequestOptions): Promise<AskClosed> {
     return summary((await this.#asks.close(this.askId, options)).data);
+  }
+
+  async readRevision(
+    sessionId: string,
+    revision: number,
+    options: RequestOptions = {},
+  ): Promise<AskRespondentRevision> {
+    if (typeof sessionId !== 'string' || !sessionPattern.test(sessionId))
+      throw new SessError('configuration', 'sessionId must be a respondent’s Session ID, as listed.', {
+        outcome: 'not_sent',
+      });
+    if (!Number.isSafeInteger(revision) || revision < 1)
+      throw new SessError('configuration', 'revision must be a whole number, at least 1.', {
+        outcome: 'not_sent',
+      });
+    const ask = (await this.#asks.retrieveStatus(this.askId, options)).data;
+    const listed = ask.sessions.find((s) => s.session_id === sessionId);
+    if (!listed)
+      throw new SessError(
+        'api',
+        ask.counts.started > ask.sessions.length
+          ? 'This Ask does not list that respondent: either they are not in it, or a receipt of theirs is restricted. Nothing of theirs was read.'
+          : 'This Ask has no respondent with that Session ID. Nothing of theirs was read.',
+        { code: 'RESPONDENT_NOT_LISTED', sessionId },
+      );
+    const result = (
+      state: AskRespondentRevision['state'],
+      stands: { revision: number; answered: number | null },
+      answer: AskRevisionAnswer | null = null,
+    ): AskRespondentRevision =>
+      Object.freeze({
+        sessionId,
+        revision,
+        state,
+        answer,
+        currentRevision: stands.revision,
+        answeredRevision: stands.answered,
+        currentAnswered: state === 'purged' ? null : stands.answered === stands.revision,
+      });
+    const stands = { revision: listed.revision, answered: listed.answered_revision };
+    if (listed.status === 'purged') return result('purged', stands);
+    if (revision > listed.revision) return result('not_published', stands);
+    // The answers are read only when this revision may have one.
+    if (listed.answered_revision === null || listed.answered_revision < revision)
+      return result(
+        revision === listed.revision && listed.status === 'active' && listed.link_state !== 'expired'
+          ? 'waiting'
+          : 'unanswered',
+        stands,
+      );
+    const session = (await this.#sessions.retrieve(sessionId, options)).data;
+    const responses = isInteractiveSession(session) ? session.responses : [];
+    // Revisions and answers only ever add up, so a Session without what the check already saw is an
+    // earlier one: it would hide the newer request or the latest answer. A later one is fine.
+    if (session.revision < listed.revision || !responses.some((r) => r.revision === listed.answered_revision))
+      throw new SessError(
+        'protocol',
+        'The Session read is older than the progress already seen for it. No answer is returned; read the revision again.',
+        { code: 'INVALID_RESPONSE', sessionId, revision },
+      );
+    const now = { revision: session.revision, answered: responses.at(-1)!.revision };
+    const accepted = responses.find((r) => r.revision === revision);
+    if (!accepted) return result('unanswered', now);
+    const { surface, response } = await this.#verify(sessionId, accepted, revision, options);
+    if (revision === 1) checkAnswer(this.#fields, response.data);
+    return result(
+      'answered',
+      now,
+      Object.freeze({
+        question: surface.interaction,
+        actionId: response.action_id,
+        data: response.data,
+        eventId: response.event_id,
+        acceptedAt: response.accepted_at,
+      }),
+    );
+  }
+
+  /** An accepted answer, verified by its receipt and bound to its revision; round one to this question. */
+  async #verify(
+    sessionId: string,
+    accepted: AcceptedResponse,
+    revision: number,
+    options: RequestOptions,
+  ): Promise<DeepReadonly<VerifiedResponse>> {
+    const verified = await this.#receipts.verifyResponse(
+      {
+        sessionId,
+        response: accepted,
+        ...(this.#expectedWorkspaceId !== undefined
+          ? { expectedWorkspaceId: this.#expectedWorkspaceId }
+          : {}),
+      },
+      options,
+    );
+    const { response, surface } = verified;
+    if (
+      response.event_id !== accepted.event_id ||
+      response.revision !== revision ||
+      surface.id !== sessionId ||
+      surface.revision !== revision ||
+      (revision === 1 &&
+        (response.action_id !== 'submit' || canonicalJson(surface.interaction) !== this.#surface))
+    )
+      throw new SessError(
+        'receipt_verification',
+        'A respondent’s verified answer is not bound to this question.',
+        {
+          code: 'RECORD_BINDING_MISMATCH',
+          sessionId,
+        },
+      );
+    return verified;
   }
 
   /** A respondent's answer to round one, verified by its receipt and bound to this question. */
@@ -1036,33 +1280,7 @@ class RespondentsHandle<T> implements AskRespondentsHandle<T> {
         });
       return known.value;
     }
-    const verified = await this.#receipts.verifyResponse(
-      {
-        sessionId: record.id,
-        response: accepted,
-        ...(this.#expectedWorkspaceId !== undefined
-          ? { expectedWorkspaceId: this.#expectedWorkspaceId }
-          : {}),
-      },
-      signal ? { signal } : {},
-    );
-    const response = verified.response;
-    if (
-      response.event_id !== accepted.event_id ||
-      response.revision !== 1 ||
-      response.action_id !== 'submit' ||
-      verified.surface.id !== record.id ||
-      verified.surface.revision !== 1 ||
-      canonicalJson(verified.surface.interaction) !== this.#surface
-    )
-      throw new SessError(
-        'receipt_verification',
-        'A respondent’s verified answer is not bound to this question.',
-        {
-          code: 'RECORD_BINDING_MISMATCH',
-          sessionId: record.id,
-        },
-      );
+    const { response } = await this.#verify(record.id, accepted, 1, signal ? { signal } : {});
     const value = checkAnswer(this.#fields, response.data) as T;
     this.#verified.set(key, { record: exact, value });
     return value;
@@ -1130,6 +1348,7 @@ export async function ask<T>(
     return new RespondentsHandle<T>({
       created: created.data,
       asks: context.asks,
+      sessions,
       receipts,
       expectedWorkspaceId,
       compiled,

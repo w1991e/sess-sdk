@@ -1,6 +1,41 @@
 # Changelog
 
-## 0.12.2 — unreleased
+## Next
+
+Not part of 0.13.0; the release that takes these gives them its version.
+
+- The name a respondent gives on a group link is now at most 40 characters, down from 80. Update before
+  you create an Ask that collects names (`respondents.name: true`). Answers are checked against the
+  exact page the Ask was created with, so if the SDK and the server disagree on the limit (an earlier
+  SDK with the new server, or this one with an earlier server), the Ask is created but its answers are
+  refused with `RECORD_BINDING_MISMATCH`. Updating afterwards does not repair that Ask: create it again,
+  or read its answers with `sess.asks.retrieve`. Asks created before this change, and Asks without
+  names, read as before.
+
+- Check progress without retrieving an answer: `asks.retrieveStatus`, `sessions.retrieveStatus` and
+  `invocations.retrieveStatus`, and `progress()` on both handles of `sess.ask`. They return no answer,
+  result, receipt or link and mark nothing as retrieved. They say which revision was last answered, so
+  a newer request without an answer is told apart from an answered one. Where a Sess server does not
+  offer them, the check fails as `STATUS_NOT_SERVED` (an Ask's as `NOT_FOUND`); the full read is
+  never sent instead.
+- `invocations.retrieveStatus` of a run started at an agent's address also says where its exchange
+  stands (`exchange.state`, and `surface_revision` while `ready`), without the link.
+- `sess.inbox.retrieveStatus(inbox)` says whether an answer waits at an inbox, without reading one. It
+  marks none read. A server without the check answers `NOT_FOUND`, as for an unknown inbox.
+- `sess.trials.retrieveSessionStatus(id, trialKey)` and `sess.trials.retrieveAskStatus(id, trialKey)`
+  make the same checks on a no-signup trial, with the trial's key. A server without them answers
+  `NOT_FOUND`.
+- The handle for many people reads one respondent's answer to a named revision:
+  `readRevision(sessionId, revision)`, verified against that revision's own question and receipt. It
+  says when the revision has no answer yet, was never answered, does not exist yet or was deleted,
+  and whether a newer request waits. A Session older than the progress it just checked is refused, not
+  returned. Unlike `progress()`, it can mark the respondent's answers as received, a later one
+  included. `read()` is unchanged: the answer to the question asked first.
+- The reference and the type comments say what `link_state` and an Ask's `closed` do not mean: a `live`
+  link is timing, never permission to answer, and respondents who already started may still answer a
+  closed Ask.
+
+## 0.13.0 — unreleased
 
 - The README and the SDK's own comments say what the link permits: anyone who holds it can answer,
   and a raw link in diagnostic logs lets whoever can read those logs answer too. They no longer say
@@ -19,11 +54,54 @@
   receipt names, if it is in Sess's published key set.
 - The package description and the README's introduction say that an agent can answer links, keep an
   inbox and start shared agents, as well as ask.
-- Contract snapshot from Sess runtime commit `cd6991a` (see `contract/contract-lock.json`). The
+- `readLink`, and with it `answer`, `startLink` and `sess answer`, reads one version of the link's
+  JSON, version 3, and asks for it. Versions 1 and 2 are no longer read, and no other version is
+  tried. A server that does not serve version 3 refuses the read with 406: it is not sent again, and
+  its code is `LINK_VERSION_NOT_SERVED`. A 406 that carries a code of Sess's own keeps that code. A
+  body of another version is refused as `INVALID_RESPONSE`.
+- An active link's read has `answering`: whether the page is `accepting` an answer now, the `reason`
+  when it is not, and who else Sess may show the answer to (`shown_to`). A page that shows accepted
+  answers has `shown_answers`: each card's answers, their values and whether they still stand. Every
+  read has `served_at`. The types `LinkAnswering`, `LinkShownAnswer` and `LinkShownAnswers` are
+  exported.
+- A card filled from a group link counts its people in `respondents` (`max`, `started`, `answered`), in
+  a link's read and in the page its owner reads back.
+- A new answer is sent only to a page this SDK has read and understood. A member of the read that it
+  does not know is left out, unless it bears on answering. Something it does not know in the question,
+  its actions, the response schema, `answering` or a card, or something missing or in disagreement
+  there, leaves the read to be shown: `answering.accepting` is false, `reason` is `sdk_out_of_date` or
+  `read_inconsistent`, and `unclear` names the parts. `answer`, `startLink` and `answerLink` then
+  refuse with `SDK_OUT_OF_DATE` or `READ_INCONSISTENT` before anything is sent.
+- `answerLink` takes the read it answers as `read`. Without one it reads the link first, one request
+  more than before. The read must be the object `readLink` returned for that same link: another link's,
+  a copy, or one stored and parsed again is refused with `INVALID_ANSWER` before anything is sent.
+  `repeatLinkAnswer` is new: it repeats an answer already sent, exactly, and reads
+  nothing. Repeat an answer whose outcome is unknown with it, not with `answerLink`; `answer` does so
+  itself. The message of that outcome names both.
+- A read whose `state` or `address_kind` this SDK does not know is returned, `state` as `unknown`, and
+  is never answered; before, it was refused as `INVALID_RESPONSE`.
+- Types: `LinkRead` has `version: 3` and always has `help`; its `state` can be `unknown`. A finished
+  private link's `agent_result` is `given` or `not_available`. It is no longer `none`: a read without
+  a result does not say that the agent gave none.
+- `sessions.create` and `publish` take an `answers` component and `answers_shown_to`. A page read back
+  may have a component of a type this SDK does not know: it is carried as sent, and
+  `isUnknownComponent` tells it. Types: a stored page's components include `UnknownComponent`.
+- A `publish` or `complete` that Sess accepted is a success whatever it returned; before, one whose
+  page had an `answers` component was reported as `INVALID_RESPONSE`. Where the Session in the reply
+  cannot be read whole, `data` is a `WrittenSession` (`id`, `revision`, `status` and
+  `unreadable: true`), never a Session that was not checked. Types: `publish` and `complete` return
+  either; `isInteractiveSession` tells them apart.
+- `verifyWebhook` accepts a `response.accepted` or `ask.closed` message with a member it does not know,
+  and returns only the members it knows; before, it refused the message. Nothing else is relaxed.
+- Contract snapshot from Sess runtime commit `62751cc` (see `contract/contract-lock.json`). The
   generated types gain the two trial reads of an accepted answer's receipt, its decision bundle and
   its PDF; more 409, 410 and 503 answers, for a receipt that is restricted, was deleted or cannot be
-  checked just now; and the `Sess-Pdf-Text` header on a receipt PDF. No method, code or behavior
-  changed.
+  checked just now; the `Sess-Pdf-Text` header on a receipt PDF; and version 3 of the link's JSON,
+  the `answers` component and `answers_shown_to`. The contract's types of the two webhook messages,
+  `WebhookDelivery` and `AskClosedDelivery`, now allow members they do not name. So on a
+  `response.accepted` event (`WebhookEvent`), a misspelt member compiles and has the type `unknown`,
+  where it was a compile error. What `verifyWebhook` returns does not change with the types: only the
+  members it knows.
 
 ## 0.12.1 — 2026-12-25
 

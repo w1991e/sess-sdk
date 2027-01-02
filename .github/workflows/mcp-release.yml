@@ -186,3 +186,6 @@ jobs:
       - name: Verify registry integrity, dist-tag, dependencies and provenance
         working-directory: adapters/mcp
         run: node scripts/release-guard.mjs readback
+      # Read-only: the tag names the package and its channel (latest, or next for a candidate).
+      - name: Verify latest, next and our install instructions
+        run: node scripts/check-latest-release.mjs "$GITHUB_REF_NAME"

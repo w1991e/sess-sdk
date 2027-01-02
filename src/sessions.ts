@@ -5,12 +5,15 @@ import {
   decodeDeliveries,
   decodeEvents,
   decodeSession,
+  decodeSessionStatus,
   decodeSurface,
+  decodeWritten,
   decodeRedelivery,
   decodeExportedBundle,
 } from './internal/decode.js';
 import { boundedNumber } from './internal/time.js';
 import { waitForResponse } from './polling.js';
+import { statusCheck } from './status.js';
 import type {
   ApiResult,
   CompleteOptions,
@@ -24,10 +27,12 @@ import type {
   RequestOptions,
   Session,
   SessionEvents,
+  SessionStatus,
   SurfaceRevision,
   VersionedResult,
   WaitOptions,
   WaitResult,
+  WrittenSession,
   RedeliverResponse,
   ExportedDecisionBundle,
 } from './types.js';
@@ -145,12 +150,40 @@ export class Sessions {
       options,
     ) as Promise<VersionedResult<Session>>;
   }
-  /** Full next interaction, with the original concurrency and replay identity. */
+  /**
+   * Checks where a Session stands without its answers: its status, its current revision, the latest
+   * revision answered and its link's state. No answer, result, receipt or link is returned and
+   * nothing is marked retrieved, so it can be repeated. It calls the status route alone: on a Sess
+   * server that does not offer it the error's code is `STATUS_NOT_SERVED`, and no Session is
+   * read instead.
+   */
+  retrieveStatus(id: string, options?: RequestOptions): Promise<ApiResult<SessionStatus>> {
+    return statusCheck(
+      this.#transport.request(
+        {
+          name: 'sessions.retrieveStatus',
+          method: 'GET',
+          path: `/v1/sessions/${pathSegment(id)}/status`,
+          status: 200,
+          retry: 'safe',
+          parse: (value) => decodeSessionStatus(value, id),
+        },
+        options,
+      ),
+      // With the route, an unknown Session is SESSION_NOT_FOUND; NOT_FOUND is the route itself.
+      '404 NOT_FOUND',
+    );
+  }
+  /**
+   * Full next interaction, with the original concurrency and replay identity. When it returns, the
+   * page is published: `data` is the Session or, where this SDK cannot read what Sess returned in
+   * full, a `WrittenSession` with its revision. Do not publish again.
+   */
   async publish(
     id: string,
     body: PublishSessionRequest,
     options: MutationOptions,
-  ): Promise<VersionedResult<InteractiveSession>> {
+  ): Promise<VersionedResult<InteractiveSession | (WrittenSession & { status: 'active' })>> {
     const { ifMatch, idempotencyKey, requestOptions } = mutationIdentity(options);
     return this.#transport.request(
       {
@@ -163,23 +196,20 @@ export class Sessions {
         status: 200,
         versioned: true,
         retry: 'mutation',
-        parse: (value) => {
-          const session = decodeSession(value, id);
-          if (!('status' in session) || session.status !== 'active')
-            throw new SessError('protocol', 'Publish did not return an active interactive Session.', {
-              code: 'INVALID_RESPONSE',
-            });
-          return session;
-        },
+        parse: (value) => decodeWritten(value, id, 'active'),
       },
       requestOptions,
-    ) as Promise<VersionedResult<InteractiveSession>>;
+    ) as Promise<VersionedResult<InteractiveSession | (WrittenSession & { status: 'active' })>>;
   }
   /**
    * Completes the Session: it takes no more answers or revisions. With `result`, the agent's one
-   * short result is the body and part of the replay identity; without it no body is sent.
+   * short result is the body and part of the replay identity; without it no body is sent. When it
+   * returns, the Session is completed, and `data` is as `publish` gives it.
    */
-  async complete(id: string, options: CompleteOptions): Promise<VersionedResult<InteractiveSession>> {
+  async complete(
+    id: string,
+    options: CompleteOptions,
+  ): Promise<VersionedResult<InteractiveSession | (WrittenSession & { status: 'completed' })>> {
     const { body, ifMatch, idempotencyKey, requestOptions } = completion(options);
     return this.#transport.request(
       {
@@ -192,17 +222,10 @@ export class Sessions {
         status: 200,
         versioned: true,
         retry: 'mutation',
-        parse: (value) => {
-          const session = decodeSession(value, id);
-          if (!('status' in session) || session.status !== 'completed')
-            throw new SessError('protocol', 'Complete did not return a completed interactive Session.', {
-              code: 'INVALID_RESPONSE',
-            });
-          return session;
-        },
+        parse: (value) => decodeWritten(value, id, 'completed'),
       },
       requestOptions,
-    ) as Promise<VersionedResult<InteractiveSession>>;
+    ) as Promise<VersionedResult<InteractiveSession | (WrittenSession & { status: 'completed' })>>;
   }
   listEvents(id: string, options?: RequestOptions): Promise<ApiResult<SessionEvents>> {
     return this.#transport.request(

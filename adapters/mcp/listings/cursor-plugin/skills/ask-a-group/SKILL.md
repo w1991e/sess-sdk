@@ -12,7 +12,7 @@ People can answer on their own pages and authorized agents can answer the group 
 1. A group question needs a question and a limit on how many exchanges may start. A deadline is optional.
 2. Call `sess_ask` with the `question`, its `fields` and `respondents`:
    - `max`: the maximum number of exchanges that can start, at least 2. The cap is exact, and the user's plan sets the most.
-   - `name: true`: adds a required "Your name" field. The name is what the respondent entered.
+   - `name: true`: adds a required "Your name" field. A respondent’s name is at most 40 characters. The name is what the respondent entered.
    - `expires_in`: the deadline, in seconds from now. After it no one new may start. Leave it out to use the plan's link lifetime.
 3. It returns one link for the whole group. Sess does not send it. If the outcome is unknown, never retry automatically. A second create can make a second group.
 4. Read the answers on the same connection with `sess_response`, using the `handle` and `revision` from step 2. For a group it reads once and does not wait: `interaction.ask.counts` says how many exchanges have started and how many have an answer, and `interaction.ask.respondents` holds each respondent's answer so far.

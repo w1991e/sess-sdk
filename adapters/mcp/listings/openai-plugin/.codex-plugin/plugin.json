@@ -1,6 +1,6 @@
 {
   "name": "sess",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Your agent can ask and answer by link with your permission. Accepted answers get signed receipts.",
   "author": {
     "name": "Sess",

@@ -21,7 +21,14 @@ The full catalog retains its signed receipt text. Three more lines were approved
 `sess_response`'s inbox argument. So were the README's two paragraphs on inboxes and shared agents
 and its line on answer data. The keep-an-inbox skill's two passages on pausing were approved on
 28 December 2026. The Claude connector form's own description is the published one (below).
-`copy.proposed.items` is empty. This approval covers wording only.
+This approval covers wording only.
+
+The lines of the progress checks (`status` and `session_id`), and what `sess_read_run` says of a run
+Sess does not find, were signed on 2 January 2027 at 04:42 UTC. So were the developer lines about them:
+the entries under "Next" in this package's changelog and in the SDK's, two lines of 0.14.0's entry,
+`docs/api.md`, and the SDK's comments and error messages. The lines an agent reads
+(`src/status-words.ts`, and three refusals of an argument in `src/validate.ts` and `src/agents.ts`) had
+their agent-facing review the same day, so both halves are signed.
 
 A single-line field (Registry, Docker, the plugin's description, Glama, Cline) carries the one-liner
 alone; the pinned Registry schema caps the description at 100 characters, so `server.json` carries
@@ -81,6 +88,16 @@ each of four tools' descriptions, `sess_request`, `sess_ask`, `sess_publish` and
 
 Signed 29 December 2026, as placed in the four descriptions. It is agent-facing text, so the other
 half is the review of the pull request that placed it.
+
+How long a respondent's name may be, one sentence, the same in `sess_ask`'s `respondents.name`
+(`src/tools.ts`) and the group skill with its copies for Claude, Cursor and OpenAI:
+
+> A respondent’s name is at most 40 characters.
+
+Signed 2 January 2027, both halves: the wording, and its agent-facing review. The public group skill
+takes it once production serves it. The developer lines that say the same limit, in `docs/api.md`,
+`src/ask.ts`, `src/types.ts` and this package's README, were signed the same day. So was the first entry
+under "Next" in this package's changelog and in the SDK's, at 02:37 UTC, as they read.
 
 For Claude's plugin directory, in `.claude-plugin/plugin.json` only:
 
@@ -395,7 +412,7 @@ in `listing.json`; the check refuses a modified copy. Retrieved 2026-10-15 and r
 No JSON schema for OpenAI's Codex format is vendored; `scripts/listing.mjs` encodes its shape and the
 limits above. Recheck them, and the schema version, before each submission.
 
-## Tool annotations (all sixteen, `sess-mcp-tools/14`, read from `src/tools.ts` on 2026-12-25)
+## Tool annotations (all sixteen, `sess-mcp-tools/15`, read from `src/tools.ts` on 2026-12-31)
 
 | Tool                   | read-only | destructive | idempotent | open world | Why                                                                                                                 |
 | ---------------------- | --------- | ----------- | ---------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -416,7 +433,7 @@ limits above. Recheck them, and the schema version, before each submission.
 | `sess_receipts`        | yes       | no          | yes        | no         | Reads the connected workspace's own receipts.                                                                       |
 | `sess_export_receipts` | yes       | no          | yes        | no         | Reads a range of the connected workspace's own receipts.                                                            |
 
-Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/14` schemas. Each tool's `annotations.title` equals its `title`, because Anthropic's connector submission reads it from there.
+Annotations are hints for hosts, not part of the versioned `sess-mcp-tools/15` schemas. Each tool's `annotations.title` equals its `title`, because Anthropic's connector submission reads it from there.
 
 `sess_complete` is marked destructive because it is terminal. Cursor's run approval isn't established to depend on this hint: its MCP and Run Modes pages (read 2026-11-05) say it asks for approval on MCP tools by default, and they name no annotation.
 
@@ -458,6 +475,11 @@ After any change to `listing.json`, run `npm run listing` and commit the result.
 
 `compatibility.json` records the published 0.13.1 archive and keeps 0.13.0 in its release history.
 Each published tarball keeps the snapshot from the time it was packed.
+
+`package.json` is at 0.14.0, prepared and not yet published, and the generated files take its version:
+`server.json`, the three plugin manifests, the Cursor stdio link and two drafts here name 0.14.0.
+Generating them submits nothing. The files at 0.13.1 are at the tag `mcp-v0.13.1`. Submit no file that
+names 0.14.0 until it is published.
 
 ## Owner submission steps
 
@@ -571,8 +593,9 @@ organization and the Apps Management Write role.
   (see [Requalification](#requalification-on-production)). This is not a submission to, or an
   acceptance by, Cursor's marketplace.
 - A reconnect defect (C-3) is being fixed server-side.
-- The stdio link names package.json's version, on npm `latest`, so its status is `published`, not
-  qualified: the round used the remote link.
+- The stdio link names package.json's version, prepared and not yet on npm, so its status is
+  `unpublished` and it does not install. Once published it is `published`, not qualified: the round
+  used the remote link.
 - These links belong on the setup page. Nothing here puts them there: that page is built by the
   Sess site from its own host matrix, whose Cursor entry has its own `qualified` field.
 - On Cursor, a plain "Ask me…" prompt is answered by Cursor's own question panel, so every Cursor
@@ -655,9 +678,10 @@ still the one in the table; it differs from the shared one-liner used elsewhere,
 
 ### Claude (plugin directory)
 
-The bundle in `listings/plugin/` matches the published `@sess.si/mcp` 0.13.1. It includes Claude's
-manifest and five skills, with no hooks, commands or agents. It keeps the sixteen tools and
-`sess-mcp-tools/14` of 0.13.0. Production has run 0.13.1 since 2026-12-28 UTC.
+The bundle in `listings/plugin/` takes `package.json`'s version, now 0.14.0, prepared and not yet
+published. It includes Claude's manifest and five skills, with no hooks, commands or agents. It keeps
+the sixteen tools of 0.13.0; its tool schemas are `sess-mcp-tools/15`. Production has run 0.13.1 since 2026-12-28 UTC.
+The tag below does not move for 0.14.0 before production runs it.
 The plugin was submitted on 29 December 2026 at version 0.13.1 and is published in Anthropic's
 directory. It follows the `claude-plugin` tag, not the `mcp-v*` release tags.
 

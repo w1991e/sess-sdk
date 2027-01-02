@@ -4,7 +4,10 @@
 // Sess (Ajv) does.
 type Schema = { [key: string]: unknown };
 
-const ANNOTATIONS = new Set(['description', 'examples', 'title']);
+const ANNOTATIONS = new Set(['description', 'examples', 'title', 'x-sess-feature']);
+const FORMATS: Record<string, RegExp> = {
+  'date-time': /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,
+};
 const KNOWN = new Set([
   'type',
   'properties',
@@ -24,6 +27,11 @@ const KNOWN = new Set([
   'const',
   'enum',
   'anyOf',
+  'format',
+  'if',
+  'then',
+  'else',
+  'not',
 ]);
 
 function typeOf(value: unknown): string {
@@ -41,6 +49,12 @@ export function validate(schema: Schema, value: unknown, at = ''): string | null
     const branches = schema.anyOf as Schema[];
     if (!branches.some((b) => validate(b, value, at) === null)) return `${at}: anyOf`;
   }
+  if (schema.if !== undefined) {
+    const branch = validate(schema.if as Schema, value, at) === null ? schema.then : schema.else;
+    const failed = branch === undefined ? null : validate(branch as Schema, value, at);
+    if (failed) return failed;
+  }
+  if (schema.not !== undefined && validate(schema.not as Schema, value, at) === null) return `${at}: not`;
   if (schema.const !== undefined && value !== schema.const) return `${at}: const`;
   if (schema.enum !== undefined && !(schema.enum as unknown[]).includes(value)) return `${at}: enum`;
   if (schema.type !== undefined) {
@@ -54,6 +68,12 @@ export function validate(schema: Schema, value: unknown, at = ''): string | null
     if (typeof schema.maxLength === 'number' && length > schema.maxLength) return `${at}: maxLength`;
     if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern, 'u').test(value))
       return `${at}: pattern`;
+    if (schema.format !== undefined) {
+      const format = FORMATS[String(schema.format)];
+      if (format === undefined)
+        throw new Error(`unsupported keyword format ${String(schema.format)} at ${at}`);
+      if (!format.test(value)) return `${at}: format`;
+    }
   }
   if (typeof value === 'number') {
     if (typeof schema.minimum === 'number' && value < schema.minimum) return `${at}: minimum`;

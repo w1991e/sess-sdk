@@ -62,6 +62,40 @@ const EVENT_ID = /^evt_[0-9A-HJKMNP-TV-Z]{26}$/;
 const SESSION_ID = /^ses_[0-9A-HJKMNP-TV-Z]{26}$/;
 const ASK_ID = /^ask_[0-9A-HJKMNP-TV-Z]{26}$/;
 
+const CHALLENGE = ['type', 'challenge'];
+const ASK_CLOSED = ['type', 'event_id', 'ask_id', 'closed_by', 'started', 'closed_at'];
+const ACCEPTED = [
+  'type',
+  'event_id',
+  'session_id',
+  'sequence',
+  'revision',
+  'action_id',
+  'data',
+  'accepted_at',
+  'receipt',
+  // Only where they apply: an Ask's respondent, a receipt v2, and an answer whose route was recorded.
+  'ask_id',
+  'revision_envelope',
+  'accepted_through',
+];
+/** Every member with a meaning in some message, and two that Sess gives only to the owner's own read. */
+const MEANT = new Set([...CHALLENGE, ...ASK_CLOSED, ...ACCEPTED, 'actor', 'closing']);
+
+/**
+ * An event's own members, in the order sent. Sess may add members that only inform: one this SDK does
+ * not know is left out. Undefined when one that belongs elsewhere is there. Whether each of its own is
+ * there, and as it must be, is the caller's to check.
+ */
+function ownMembers(
+  value: Record<string, unknown>,
+  names: readonly string[],
+): Record<string, unknown> | undefined {
+  const own = new Set(names);
+  if (Object.keys(value).some((key) => MEANT.has(key) && !own.has(key))) return undefined;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => own.has(key)));
+}
+
 function failure(code: string, message: string): SessError {
   return new SessError('protocol', message, { code, operation: 'webhooks.verify' });
 }
@@ -115,6 +149,7 @@ function headersOf(headers: WebhookHeaders): Record<string, string> {
 /**
  * Authenticates exact raw UTF-8 bytes before parsing JSON. This is transport authentication,
  * not decision-receipt verification or authorization to perform application business work.
+ * An event is returned with only the members this SDK knows and has checked.
  */
 export function verifyWebhook(
   rawBody: Uint8Array | string,
@@ -222,7 +257,7 @@ export function verifyWebhook(
   const id = verifiedHeaders['webhook-id'];
   if (value.type === 'sess.webhook.verification') {
     if (
-      !exactKeys(value, ['type', 'challenge']) ||
+      !exactKeys(value, CHALLENGE) ||
       typeof value.challenge !== 'string' ||
       Buffer.byteLength(value.challenge, 'utf8') > 1024
     ) {
@@ -234,8 +269,9 @@ export function verifyWebhook(
     return deepFreeze(value) as DeepReadonly<WebhookChallenge>;
   }
   if (value.type === 'ask.closed') {
+    const event = ownMembers(value, ASK_CLOSED);
     if (
-      !exactKeys(value, ['type', 'event_id', 'ask_id', 'closed_by', 'started', 'closed_at']) ||
+      event === undefined ||
       typeof value.event_id !== 'string' ||
       !EVENT_ID.test(value.event_id) ||
       value.event_id !== id ||
@@ -251,32 +287,17 @@ export function verifyWebhook(
         'The ask.closed webhook event is malformed or does not match its transport identity.',
       );
     }
-    return deepFreeze(value) as unknown as DeepReadonly<AskClosed>;
+    return deepFreeze(event) as unknown as DeepReadonly<AskClosed>;
   }
   // A respondent of an Ask carries its `ask_id`; every other Session's message has no such member.
   const withAsk = Object.hasOwn(value, 'ask_id');
   // A receipt v2's message carries its revision envelope beside the receipt; a receipt v1's has
-  // exactly the members it always had. The envelope itself is judged by receipt verification.
+  // none. The envelope itself is judged by receipt verification.
   const withEnvelope = Object.hasOwn(value, 'revision_envelope');
-  // The route an answer was accepted through (`form` or `json`), only where
-  // Sess recorded one; a route, never the actor. Every other message has no such member.
-  const withRoute = Object.hasOwn(value, 'accepted_through');
+  const event = ownMembers(value, ACCEPTED);
   if (
     value.type !== 'response.accepted' ||
-    !exactKeys(value, [
-      'type',
-      'event_id',
-      'session_id',
-      'sequence',
-      'revision',
-      'action_id',
-      'data',
-      'accepted_at',
-      'receipt',
-      ...(withAsk ? ['ask_id'] : []),
-      ...(withEnvelope ? ['revision_envelope'] : []),
-      ...(withRoute ? ['accepted_through'] : []),
-    ]) ||
+    event === undefined ||
     !validAcceptedThrough(value) ||
     (withAsk && (typeof value.ask_id !== 'string' || !ASK_ID.test(value.ask_id))) ||
     (withEnvelope && (!isRecord(value.revision_envelope) || typeof value.receipt !== 'string')) ||
@@ -303,5 +324,5 @@ export function verifyWebhook(
       'The accepted webhook event is malformed or does not match its transport identity.',
     );
   }
-  return deepFreeze(value) as unknown as DeepReadonly<WebhookEvent>;
+  return deepFreeze(event) as unknown as DeepReadonly<WebhookEvent>;
 }

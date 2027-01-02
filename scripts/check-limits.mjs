@@ -15,7 +15,31 @@ const recordBytes = /\bA receipt record is at most ([\d,]+) bytes\b/.exec(
   contract.components?.schemas?.ArchivalEnvelope?.description ?? '',
 );
 if (!recordBytes) throw new Error('contract: the receipt record (ArchivalEnvelope) names no size limit');
-const L = { ...deriveLimits(contract), receiptRecordBytes: Number(recordBytes[1].replace(/,/g, '')) };
+/**
+ * The most characters in a respondent's name on a new Ask: the field the SDK checks (src/ask.ts
+ * NAME_FIELD). The contract must say the same number for both creates, the workspace's and the
+ * trial's, so a snapshot from before the limit fails.
+ */
+const respondentName = Number(
+  /\bconst NAME_FIELD = .*\bmaxLength: (\d+)\b/.exec(await readFile('src/ask.ts', 'utf8'))?.[1],
+);
+if (!respondentName) throw new Error('src/ask.ts: NAME_FIELD names no maxLength');
+for (const path of ['/v1/asks', '/v1/trial/asks']) {
+  const { $ref } = contract.paths[path].post.requestBody.content['application/json'].schema;
+  const body = contract.components.schemas[$ref.slice('#/components/schemas/'.length)];
+  const said = /\bA respondent’s name is at most (\d+) characters\./.exec(
+    body.properties.respondents.properties.name.description,
+  )?.[1];
+  if (Number(said) !== respondentName)
+    throw new Error(
+      `contract: POST ${path} says ${said ?? 'no limit'} for a respondent’s name, src/ask.ts says ${respondentName}`,
+    );
+}
+const L = {
+  ...deriveLimits(contract),
+  receiptRecordBytes: Number(recordBytes[1].replace(/,/g, '')),
+  respondentName,
+};
 const n = (v) => v.toLocaleString('en-US');
 const S = String.raw;
 
@@ -85,6 +109,7 @@ const FILES = {
         S`row name (\d+), detail (\d+) \(with the reference\), totals label\s+(\d+), caption (\d+), quantity unit (\d+)`,
         ['itemName', 'itemDetail', 'totalLabel', 'itemsLabel', 'quantityUnit'],
       ],
+      [S`respondent's name is at most (\d+)`, ['respondentName']],
     ],
     other: [S`description stays at most 4,000`, S`at most \{limit\}`, S`Send at most 100`],
   },
@@ -119,6 +144,7 @@ const FILES = {
       // sess_verify_record's `content`: in the tool table, and in its own paragraph.
       [S`\(a receipt record's JSON text, at most ([\d,]+) bytes\)`, ['receiptRecordBytes']],
       [S`give its JSON text as \`content\` \(at most ([\d,]+) bytes;`, ['receiptRecordBytes']],
+      [S`respondent's name is at most (\d+)`, ['respondentName']],
     ],
     other: [S`at most 45 seconds`, S`at most once per`],
   },
@@ -192,6 +218,7 @@ const FILES = {
       [S`a question or a task, about (\d+) characters; at most (\d+)\.`, ['titleGuide', 'title']],
       [S`plain-text context shown above the fields, at most ([\d,]+) characters`, ['text']],
       [S`A button: a verb, 1–3 words; at most (\d+)\.`, ['actionLabel']],
+      [S`respondent's name is at most (\d+)`, ['respondentName']],
     ],
     other: [S`at most your plan's`],
   },
@@ -229,6 +256,7 @@ const FILES = {
       [S`a word or two; at most (\d+) each\.`, ['ratingLabel']],
       [S`A button: a verb, 1–3 words; at most (\d+)\.`, ['actionLabel']],
       [S`in one or two plain\s+\* sentences; at most (\d+)\.`, ['description']],
+      [S`respondent's name is at most (\d+)`, ['respondentName']],
     ],
     other: [S`at most 5 actions`, S`at most 256 characters`],
   },
@@ -343,6 +371,7 @@ const CONSTANTS = {
 /** Limit constants that stand alone: each file's `export const NAME = <number>;`. */
 const NUMBERS = {
   'adapters/mcp/src/verify-words.ts': { VERIFY_RECORD_MAX_BYTES: 'receiptRecordBytes' },
+  'adapters/mcp/src/validate.ts': { RESPONDENT_NAME_MAX: 'respondentName' },
 };
 
 const problems = [];
@@ -421,6 +450,7 @@ for (const [file, { rules, other }] of Object.entries(FILES)) {
 const SOURCES = {
   'adapters/mcp/src/tools.ts': [
     [S`so it is then held to (?:(\d[\d,]*)|\$\{([^}]*)\}) characters too`, 'L.optionLabel'],
+    [S`respondent’s name is at most (?:(\d[\d,]*)|\$\{([^}]*)\}) characters`, 'RESPONDENT_NAME_MAX'],
   ],
   'adapters/openclaw/src/schemas.ts': [
     [S`so it is then held to (?:(\d[\d,]*)|\$\{([^}]*)\}) characters too`, 'TEXT_LIMITS.optionLabel'],

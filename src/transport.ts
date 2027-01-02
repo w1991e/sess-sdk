@@ -40,11 +40,10 @@ export interface Operation<T> {
   /** The `Origin` request header: a start is sent from its grant's audience origin. */
   origin?: string;
   /**
-   * A Sess link's JSON read: the version of that JSON this SDK asks for (`Sess-Link-Version`). A
-   * server that does not know the header ignores it; one that does not serve the version answers
-   * 406, which is final and never retried.
+   * A Sess link's JSON read: the one version of that JSON this SDK reads (`Sess-Link-Version`). A
+   * server that does not serve it answers 406, which is final and never retried.
    */
-  linkVersion?: 2;
+  linkVersion?: 3;
   /**
    * The SDK's own message for a definite refusal of this route, by `"<status> <code>"`, in place
    * of the generic one (never Sess's text).
@@ -94,7 +93,13 @@ const INBOX_CREATE_UNKNOWN =
  * second answer.
  */
 export const LINK_ANSWER_UNKNOWN =
-  'The answer may have been accepted. Send it again with the same grant and the same answer: Sess returns the same acknowledgment, never a second answer.';
+  'The answer may have been accepted. Send it again with the same grant and the same answer, by `answer` or `repeatLinkAnswer`: Sess returns the same acknowledgment, never a second answer.';
+/**
+ * An empty 406 to a link's read: the server does not serve the one version of that JSON this SDK
+ * reads. A 406 that carries Sess's own code says something else, and is given as any refusal is.
+ */
+const LINK_VERSION_NOT_SERVED =
+  'This Sess server does not serve the version of the link’s JSON that this version of @sess.si/sdk reads. Update @sess.si/sdk, then read the link again.';
 const TARGET_REGISTER_UNKNOWN =
   'Agent registration may have succeeded. Send it again with the same idempotencyKey and body: you get the agent it registered, not a second one.';
 /** A grant is never sent twice: each request issues another live grant, its secret shown once. */
@@ -568,6 +573,12 @@ export class Transport {
               }
             }
             const code = safeText(remote.code, /^[A-Z][A-Z0-9_]{0,95}$/, key);
+            if (op.linkVersion !== undefined && response.status === 406 && code === undefined)
+              throw new SessError('api', LINK_VERSION_NOT_SERVED, {
+                code: 'LINK_VERSION_NOT_SERVED',
+                status: response.status,
+                requestId,
+              });
             const reason = safeText(remote.reason, /^[a-z_]{1,40}$/, key);
             const remoteId = safeText(remote.request_id, /^[A-Za-z0-9._:-]{1,128}$/, key, true) ?? requestId;
             const rejected =

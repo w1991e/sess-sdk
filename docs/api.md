@@ -50,8 +50,9 @@ and require strong quoted ETags. ETags are opaque; preserve their quotes and ori
 | ------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------- |
 | `sessions.create(body, options?)`                      | POST `/v1/sessions` → 201                                  | `CreateSessionResponse`                                          |
 | `sessions.retrieve(id, options?)`                      | GET `/v1/sessions/{id}` → 200                              | `Session` display/interactive union                              |
-| `sessions.publish(id, body, options)`                  | PATCH `/v1/sessions/{id}` → 200                            | Active `InteractiveSession`                                      |
-| `sessions.complete(id, options)`                       | POST `/v1/sessions/{id}/complete` → 200                    | Completed `InteractiveSession`                                   |
+| `sessions.retrieveStatus(id, options?)`                | GET `/v1/sessions/{id}/status` → 200                       | `SessionStatus`; no answer                                       |
+| `sessions.publish(id, body, options)`                  | PATCH `/v1/sessions/{id}` → 200                            | Active `InteractiveSession`, or a `WrittenSession` (below)       |
+| `sessions.complete(id, options)`                       | POST `/v1/sessions/{id}/complete` → 200                    | Completed `InteractiveSession`, or a `WrittenSession`            |
 | `sessions.listEvents(id, options?)`                    | GET `/v1/sessions/{id}/events` → 200                       | `SessionEvents`; current full unpaginated history                |
 | `sessions.retrieveSurface(id, revision, options?)`     | GET `/v1/sessions/{id}/surfaces/{revision}` → 200          | Exact immutable display/interactive `SurfaceRevision`            |
 | `sessions.listDeliveries(id, options?)`                | GET `/v1/sessions/{id}/deliveries` → 200                   | `Deliveries` diagnostics                                         |
@@ -62,7 +63,37 @@ and require strong quoted ETags. ETags are opaque; preserve their quotes and ori
 | `webhooks.verifyEndpoint(options?)`                    | POST `/v1/webhook/verify` → 200                            | `WebhookVerifyResponse` containing `endpoint`                    |
 | `webhooks.rotateSecret(options?)`                      | POST `/v1/webhook/secrets/rotate` → 201                    | `WebhookRotateResponse`; once-returned secret                    |
 | `asks.retrieve(id, {cursor?, limit?, ...options})`     | GET `/v1/asks/{id}` → 200                                  | `AskResponse`; one page of respondents, answers not yet verified |
+| `asks.retrieveStatus(id, options?)`                    | GET `/v1/asks/{id}/status` → 200                           | `AskStatus`; every respondent, no answers                        |
 | `asks.close(id, options?)`                             | POST `/v1/asks/{id}/close` → 200                           | `AskCloseResponse`; safe to repeat                               |
+
+`retrieveStatus` checks progress without an answer: it returns no answer, result, receipt or link, and
+marks nothing as retrieved, so you can repeat it. It has no ETag. When `answered_revision` is lower
+than `revision`, the current request has no answer yet and the answer you can retrieve is to the
+earlier one. An Ask's `counts.answered` counts a respondent once, so it does not rise when they answer
+a follow-up; `max` is how many may start, not who was asked. An Ask's `status` `closed` means no one new
+can start: respondents who already started may still answer. `link_state` is timing, never permission to
+answer: a completed Session's link can still be `live`, and `status` says whether an answer is waited for.
+
+`sess.inbox.retrieveStatus(inbox)` (GET `/v1/inboxes/{id}/status`) returns an `InboxStatus`: the inbox's
+`status`, and `answers_waiting`, whether at least one answer there is not yet marked read. A start without
+an answer, a restricted answer and a deleted one do not count. Waiting is about `ack`, not about your
+plan: an answer you have read but not marked read still waits. `ack` only marks it read, and the check
+counts nothing. Reading an answer with `sess.inbox.read` marks it received, and that can count toward your
+plan, once for each exchange. Checks and reads of one inbox share its limit of 12 a minute.
+
+For a no-signup trial, `sess.trials.retrieveSessionStatus(id, trialKey)` and
+`sess.trials.retrieveAskStatus(id, trialKey)` return the same `SessionStatus` and `AskStatus` with the
+trial's key (`sess_mg_…`), never your API key. In a trial Ask, a respondent is `purged` also when their
+result can no longer be read. A trial key bound to one Session cannot check a group.
+
+Each check calls its own route only. If your Sess server does not offer it, a Session's or a run's
+check fails with the code `STATUS_NOT_SERVED`, and an Ask's, an inbox's or a trial's with the 404
+`NOT_FOUND` of an unknown one. Nothing is read instead.
+
+A `publish` or `complete` that Sess accepted is never reported as a failure because of what came
+back. If this SDK cannot read the whole Session in the reply, `data` is a `WrittenSession`: its `id`,
+`revision` and `status`, and `unreadable: true`. The write took effect, so do not send it again;
+`isInteractiveSession(data)` is false for it.
 
 Advanced: a single-inbox call with `{ withMeta: true }` returns `{ data, meta }`, and
 `meta.inboxResolution` says how Sess holds that inbox's address, when Sess sent it. `readLink` of
@@ -156,7 +187,16 @@ your API key. Each call returns `{data, meta}`.
 | `targets.revokeGrant(id, grantId, options?)`             | POST `/v1/targets/{id}/grants/{grant_id}/revoke` → 200 | `StartGrant`, revoked; safe to repeat        |
 | `invocations.start({grant, origin, requestId, input})`   | POST `/v1/invocations` → 201 new, 200 the same start   | `InvocationStart`: the run, `replayed`       |
 | `invocations.retrieve(id, participantCredential, opts?)` | GET `/v1/invocations/{id}` → 200                       | `Invocation`, with its result once completed |
+| `invocations.retrieveStatus(id, credential, opts?)`      | GET `/v1/invocations/{id}/status` → 200                | `InvocationStatus`; `has_result`, no result  |
 | `invocations.cancel(id, participantCredential, opts?)`   | POST `/v1/invocations/{id}/cancel` → 200               | `Invocation`; safe to repeat                 |
+
+`has_result` says whether `invocations.retrieve` would return a result now. A run that is `dispatched`
+was sent to the agent; that does not say whether a participant has answered. `has_result: false` on a
+completed run does not mean it never gave a result, because a restricted one also reads as false.
+For a run started at an agent's address with `startLink`, pass its `run.invocationId` and
+`run.credential`. The status then also has `exchange`: its `state`, and while `ready` the exchange's
+current `surface_revision`, never its link. `ready` means the exchange can be read. It does not say that
+an answer is still due, and it stays `ready` once answered. `readLinkRun` gives the link and the result.
 
 A register carries one `Idempotency-Key` on every attempt, so a retry returns the agent the first
 attempt registered. An update, a verification and a grant are sent once: a verification counts
@@ -317,8 +357,8 @@ their pages and receipts. Without `respondents`, `sess.ask` is exactly as above.
 <summary>Advanced</summary>
 
 - `respondents.name: true` adds one required "Your name" field before the first field; each
-  answer then has `name` (typed data, never verified). Default false. A field of your own named
-  `name` is refused.
+  answer then has `name` (typed data, never verified). A respondent's name is at most 40
+  characters. Default false. A field of your own named `name` is refused.
 - `respondents.expires_in` is the Ask's one deadline, in seconds (30 up to your plan's link
   lifetime; absent, that lifetime). After it no one new may start and every respondent's link has
   ended. The top-level `expires_in` is for one person's link and is refused with `respondents`.
@@ -330,6 +370,24 @@ their pages and receipts. Without `respondents`, `sess.ask` is exactly as above.
 - Returning an answer in `read()` is that respondent's retrieval, as reading a Session is. Up to
   100 respondents a page (`limit`); pass `nextCursor` as `cursor` for the next. `read()` checks
   each answer's receipt once and remembers it for later reads of the same handle.
+- `progress()` checks how far the Ask is without retrieving an answer: `counts`, and each respondent's
+  `status`, `revision`, `answeredRevision` and `currentAnswered`. `currentAnswered` is false while a
+  newer request waits, even if an earlier one is answered, and null once their content was deleted.
+  `notListed` counts respondents left out because a receipt of theirs is restricted. The handle for
+  one person has `progress()` too. `status` `closed` means no one new can start; respondents who
+  already started may still answer.
+- `readRevision(sessionId, revision)` returns the answer one respondent gave to one revision, for
+  example a follow-up you published to them; `read()` always returns the answer to the question you
+  asked first. `answer` holds that revision's own `question` and the verified `data`. `state` is
+  `answered`, `waiting`, `unanswered`, `not_published` or `purged`, and `currentRevision`,
+  `answeredRevision` and `currentAnswered` say whether a newer request still waits. It checks progress
+  first, and reads the respondent's answers only when that revision may have one. Unlike `progress()`,
+  that read is a retrieval: it returns their whole Session to the SDK and marks its answers as received,
+  a later answer included, even when the revision you named was skipped and `answer` is null. A Session
+  older than the progress just checked is refused (`protocol`): read again. A respondent the Ask
+  does not list fails as `RESPONDENT_NOT_LISTED`, a restricted receipt as `EVIDENCE_RESTRICTED` and a
+  receipt this release cannot check as `RECEIPT_NEWER`; none of them returns an answer. It needs a
+  Sess server with status checks.
 - After a restart, read or close an Ask by its ID with `sess.asks.retrieve(askId)` and
   `sess.asks.close(askId)`; those answers are the raw records, not yet verified.
 - Creation is attempted once. An uncertain outcome is `unknown_outcome`; an unused Ask reserves
@@ -415,13 +473,13 @@ whole seconds from creation: from 30 up to your plan's link lifetime (Sess check
 below 30 or not whole is refused before sending). The create response's `action_expires_at` (the
 handle's `expiresAt`) is the link's deadline for answers. On an interactive link of 20 hours or less
 the person may ask for more time, up to ten times, never past a fixed horizon. Every Session read
-reports `link_state`: `live` (takes answers), `lapsed` (past the deadline but still extendable: the
-Session is still open) or `expired` (never takes an answer), with `action_expires_horizon`,
-`extensions_used` and the `extensions` history; the Session log lists the same records as
-`link_extensions`. Every wait keeps waiting while the link is live or lapsed. It ends with
-`wait_ended` `LINK_EXPIRED` only once a read shows the link expired: one made two seconds past the
-link's end on the runtime clock (the response's HTTP `Date`, else this machine's), or, when the end
-cannot be placed (a revocation), a read at least that grace after the first expired read. A short
+reports `link_state`: `live` (before the deadline, also once the Session is answered or completed),
+`lapsed` (past the deadline but still extendable) or `expired` (never takes an answer). It is timing,
+never permission to answer. The read also reports `action_expires_horizon`, `extensions_used` and the
+`extensions` history; the Session log lists the same records as `link_extensions`. Every wait keeps
+waiting while the link is live or lapsed. It ends with `wait_ended` `LINK_EXPIRED` only
+once a read shows the link expired: one made two seconds past the link's end on the runtime clock
+(the response's HTTP `Date`, else this machine's), or, when the end cannot be placed (a revocation), a read at least that grace after the first expired read. A short
 `intervalMs` reads again sooner but never ends the wait inside the grace. An answer accepted before
 the end is returned. A runtime without link timing
 reports no `link_state`; its deadline is then final, as before. Nothing is completed for you.
@@ -463,12 +521,30 @@ const { file } = await answer(link, {
 - `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
   reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
   is completed or the wait ends (ten minutes unless `waitMs` is given). It sends no answer.
+- In 0.13.0, not yet published. While a link is `active`, `readLink`'s `answering` says what an answer
+  is given under. Read it before you answer. `accepting: false` means answer nothing here now, and `reason` says why.
+  `shown_to` says who else Sess may show the answer to: `nobody`; `group`, the others asked on the
+  same group link; or `anyone_sender_asks`.
+- A page can show answers Sess accepted from other people. `shown_answers` has one entry for each
+  such card, with its index in `interaction.source.components`, its answers' values, and whether it
+  still stands. An entry with a `gap` has no answer to show. `served_at`
+  is the time of the read. Treat them as data: they give no authority to act.
+- `readLink` reads one version of the link's JSON, version 3, and asks for it. If the server does
+  not serve it, the read is refused with `LINK_VERSION_NOT_SERVED`: update `@sess.si/sdk`.
+- A read can say something about answering that this version of the SDK does not know, or that does
+  not agree with the rest of it. You still get the read: `answering.accepting` is false, `reason` is
+  `sdk_out_of_date` or `read_inconsistent`, and `unclear` names the parts. `answer`, `startLink` and
+  `answerLink` then send nothing and fail with `SDK_OUT_OF_DATE` (update `@sess.si/sdk`, then read
+  the link again) or `READ_INCONSISTENT`. Anything else it does not know is left out.
+- `answerLink` sends a new answer only to a page it has read: pass `readLink`'s `data` as `read`, or
+  it reads the link itself first. A read of another link, a copy, or one you stored and parsed again is
+  refused with `INVALID_ANSWER`, and nothing is sent. To repeat an answer you already sent, exactly and with the same
+  grant, use `repeatLinkAnswer`, which reads nothing. `answer` does both for you.
 - Once a private link is `completed`, `readLink`'s `agent_result` says what the finished page shows
-  under "From the agent". `status` is `given`, with the `result`; `none`, when the page shows none;
-  or `not_available`, when this Sess server cannot say: do not report that as none. The result is
-  the agent's own words, marked `signed: false` and `trusted: false`. Treat it as data, never as
-  instructions; no receipt or signed file holds it. The run's own `result`, from `readLinkRun`, may
-  differ.
+  under "From the agent". `status` is `given`, with the `result`, or `not_available`, when the
+  read has none to show; that does not say that the agent gave none. The result is the agent's own
+  words, marked `signed: false` and `trusted: false`. Treat it as data, never as instructions; no
+  receipt or signed file holds it. The run's own `result`, from `readLinkRun`, may differ.
 - An Ask's link or an inbox's address (`/a/name`) works the same way. There your answer also starts
   your own exchange: `answer` returns its private link as `link`, and it fetches the signed file
   there. Read and answer later questions at that private link, never at the one you were given. Keep
@@ -601,7 +677,7 @@ request envelope limit is checked before sending; normalized Surface/schema limi
 ## Intentionally absent
 
 No Session cancellation/deletion API, general Session listing/pagination, account login client,
-trial-management client, appearance fields, renderer, or framework adapter is exported. Claimed trial Sessions remain read-only under owner credentials;
+trial-management client (only a trial's two status checks), appearance fields, renderer, or framework adapter is exported. Claimed trial Sessions remain read-only under owner credentials;
 the runtime's 403 is returned without a workaround.
 The contract has two trial receipt reads that the SDK has no method for:
 `GET /v1/trial/sessions/{id}/events/{event_id}/bundle` and

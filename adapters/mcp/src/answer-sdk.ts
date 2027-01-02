@@ -54,6 +54,8 @@ export interface LinkSdk {
     answer: { surface_revision: number; action_id: string; data: JsonObject; grant: Grant },
     options?: Options,
   ): Promise<{ data: { surface_revision: number; link?: string; run?: Run } }>;
+  /** The send alone (an SDK whose `answerLink` reads the link first). */
+  repeatLinkAnswer?: LinkSdk['answerLink'];
   /** A connected agent's Start card, by the read's `address_kind` (an SDK with `RUN_EXPORTS`). */
   isStartCard?(read: Record<string, unknown>): boolean;
   /** A connected agent's run (an SDK with `RUN_EXPORTS`). */
@@ -161,6 +163,7 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
         state: data.state as LinkReadView['state'],
         revision: data.surface_revision as number,
       };
+      if (typeof data.served_at === 'string') view.servedAt = data.served_at;
       // The held address an inbox address was read by (sess_answer checks it again).
       if (typeof meta?.heldAddressPath === 'string') view.heldPath = meta.heldAddressPath;
       if (data.help && typeof data.help === 'object') {
@@ -179,26 +182,31 @@ export function sdkLinkOperations(config: AdapterConfig, ns: unknown = sdk): Lin
       if (data.state === 'active') {
         view.interaction = data.interaction as JsonObject;
         view.responseSchema = data.response_schema as JsonObject;
-        view.questionDigest = questionDigest(data.interaction);
+        if (data.interaction !== undefined) view.questionDigest = questionDigest(data.interaction);
+        // What an answer is given under and the answers the page shows, as the SDK checked them
+        // against the page. An SDK that reads them gives `answering` with every active read.
+        if (data.answering !== undefined) view.answering = data.answering as JsonObject;
+        if (data.shown_answers !== undefined) view.shownAnswers = data.shown_answers as JsonObject[];
       }
       return view;
     },
     async send(link, request, secret, signal) {
       const attempts: Attempt[] = [];
-      const { data } = await api
-        .answerLink(
-          link,
-          {
-            surface_revision: request.revision,
-            action_id: request.action_id,
-            data: request.data,
-            grant: api.linkGrant(secret),
-          },
-          { ...base(signal), onRequestEvent: (event: Attempt) => void attempts.push(event) },
-        )
-        .catch((error: unknown) => {
-          throw sendFailure(error, attempts);
-        });
+      // sess_answer held a new answer to its own saved read of this revision, and repeats a saved one
+      // exactly. An SDK that has the send alone gives it here, without a second read before it.
+      const send = api.repeatLinkAnswer ?? api.answerLink;
+      const { data } = await send(
+        link,
+        {
+          surface_revision: request.revision,
+          action_id: request.action_id,
+          data: request.data,
+          grant: api.linkGrant(secret),
+        },
+        { ...base(signal), onRequestEvent: (event: Attempt) => void attempts.push(event) },
+      ).catch((error: unknown) => {
+        throw sendFailure(error, attempts);
+      });
       return {
         revision: data.surface_revision,
         ...(typeof data.link === 'string' ? { link: data.link } : {}),

@@ -36,6 +36,12 @@ owner's: as read on 2026-12-22, the Registry's latest `si.sess/sess` is 0.11.1 (
 2026-12-19), with no 0.12.1 entry. Sess activated `@sess.si/mcp@0.13.1` on the hosted server on
 2026-12-28 UTC. The npm release, hosted deployment and MCP Registry submission are separate steps.
 
+`0.14.0` is prepared, not published (tag `mcp-v0.14.0`, on `@sess.si/sdk` 0.13.0, tool schemas
+`sess-mcp-tools/15`). It must not ship on an earlier SDK, and the release guard refuses it:
+`compatibility.json` names 0.13.0 as the SDK it ships on (`release.prepared.sessSdkVersion`), while
+the dependency, the lock and `sessSdk` stay on the published 0.12.1 until the SDK's registry
+transition. Until then the README's install lines name the published `0.13.1`.
+
 The last published candidate is `0.1.0-rc.4` (npm `next`, 2026-10-27; integrity and SHA-256 as
 recorded in its release record and `compatibility.json`). `0.1.0-rc.3`, `0.1.0-rc.2` and
 `0.1.0-rc.1` are published as well. Those four release records' maintainer steps are historical:

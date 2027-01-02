@@ -12,18 +12,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Sess, SessError, readLink, type Inbox, type RequestEvent } from '../../src/index.js';
 import { compileAsk } from '../../src/ask.js';
-import { API_KEY, INTERACTION, json } from '../fixtures/api.js';
+import { ANSWERING, API_KEY, INTERACTION, json, LINK_HELP, LINK_READ } from '../fixtures/api.js';
 
 const ADDRESS = 'https://sess.example/a/chem-4b';
 const CODE = 'SyntheticLinkCode00001';
 const PRIVATE = `https://sess.example/n/${CODE}`;
 const CARD = {
-  version: 1,
+  ...LINK_READ,
   state: 'active',
   surface_revision: 1,
   interaction: { ...INTERACTION, response_policy: 'first' },
   response_schema: { type: 'object', properties: { amount: { type: 'number' } } },
-  help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+  answering: ANSWERING,
+  help: { ...LINK_HELP, what: 'A question for you.', start: 'Answering starts your own exchange.' },
 };
 
 function once(response: Response) {

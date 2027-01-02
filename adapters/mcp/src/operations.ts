@@ -70,6 +70,16 @@ import {
 } from './store.js';
 import { RECENT_MESSAGES } from './recent-words.js';
 import {
+  sdkStatusOperations,
+  statusNotServed,
+  type AskStatusRecord,
+  type InboxStatusRecord,
+  type LinkStateView,
+  type SessionStatusRecord,
+  type StatusOperations,
+} from './status-sdk.js';
+import { STATUS_MESSAGES } from './status-words.js';
+import {
   buildQuestion,
   type Question,
   type QuestionPart,
@@ -85,11 +95,14 @@ import {
   type CompleteArgs,
   type InboxArgs,
   type InboxQueryArgs,
+  type InboxStatusArgs,
   type JsonObject,
   type PublishArgs,
   type RecentQueryArgs,
   type RequestArgs,
   type ResponseArgs,
+  type RespondentQueryArgs,
+  type StatusQueryArgs,
   HANDLE_PATTERN,
   encodeRecentCursor,
   isRecentPosition,
@@ -120,6 +133,11 @@ export interface SessClient {
   agents?: AgentOperations;
   /** sess_invoke: the run-only reads, this connection's start grants and its runs. */
   runs?: RunOperations;
+  /**
+   * sess_response's `status`: an Ask's and a Session's progress, never an answer. `sdkClient` wires
+   * them on an SDK that has the status checks; without them `status` is refused, and nothing is read.
+   */
+  status?: StatusOperations;
   /**
    * sess_receipts: the five evidence reads, with this client's credential (receipts.ts
    * evidenceReads). Only the hosted composition wires them; the local client never has them.
@@ -296,7 +314,9 @@ export function sdkClient(
 ): SessClient {
   const agents = sdkAgentOperations(sess);
   const runs = runnable ? sdkRunOperations(sess, runnable) : undefined;
+  const status = sdkStatusOperations(sess);
   return {
+    ...(status ? { status } : {}),
     ...(agents ? { agents } : {}),
     ...(runs ? { runs } : {}),
     ...(evidence ? { evidence } : {}),
@@ -423,6 +443,52 @@ export interface AdapterResult {
     /** Only for sess_ask with respondents. */
     ask?: AskResult;
   };
+}
+/** Where one Session stands in a progress check. */
+interface StandingView {
+  revision: number;
+  answeredRevision: number | null;
+  /** Null once the Session's content was deleted. */
+  currentAnswered: boolean | null;
+  linkState: LinkStateView;
+}
+/**
+ * sess_response with `status`: progress, and no answer. Its own result, never an `interaction`, whose
+ * states and answer-reading rules are for a read.
+ */
+export interface StatusResult {
+  progress:
+    | ({ handle: string; kind: 'exchange'; status: SessionStatusRecord['status'] } & StandingView)
+    | {
+        handle: string;
+        kind: 'group_ask';
+        status: AskStatusRecord['status'];
+        closedBy: AskStatusRecord['closed_by'];
+        max: number;
+        counts: AskStatusRecord['counts'];
+        respondents: ({
+          session_id: string;
+          status: AskStatusRecord['sessions'][number]['status'];
+        } & StandingView)[];
+        notListed: number;
+      }
+    | { kind: 'inbox'; id: string; status: InboxStatusRecord['status']; answersWaiting: boolean };
+}
+/**
+ * sess_response with `session_id`: one respondent's exchange at the revision named. `response` and
+ * `question` only when that revision is answered; never another revision's.
+ */
+export interface RespondentRevisionResult {
+  respondent: {
+    handle: string;
+    session_id: string;
+    revision: number;
+    state: 'answered' | 'waiting' | 'unanswered' | 'not_published' | 'purged';
+    currentRevision: number;
+    answeredRevision: number | null;
+    currentAnswered: boolean | null;
+    response?: VerifiedResponseResult;
+  } & Partial<QuestionPart>;
 }
 /** sess_complete with close_group: the Ask's state and counts after the close, and what it did. */
 export interface CloseGroupResult extends AdapterResult {
@@ -759,6 +825,28 @@ export const COMPLETION_NOT_READABLE_LINES: Readonly<Record<Actor, string>> = {
  */
 export const ANSWER_NOT_CHECKED_LINE =
   'One answer could not be read for checking. No answers were released. The same sess_response call can be repeated.';
+
+/** Where one Session stands, from Sess's status: an answer to an earlier revision is not one to this. */
+function standing(s: AskStatusRecord['sessions'][number] | SessionStatusRecord): StandingView {
+  return {
+    revision: s.revision,
+    answeredRevision: s.answered_revision,
+    currentAnswered: s.status === 'purged' ? null : s.answered_revision === s.revision,
+    linkState: s.link_state,
+  };
+}
+
+/** A respondent's verified answer, as a result gives it. */
+function respondentAnswer(sessionId: string, accepted: AcceptedResponse): VerifiedResponseResult {
+  return {
+    eventId: accepted.event_id,
+    session_id: sessionId,
+    actionId: accepted.action_id,
+    data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
+    verified: true,
+    actorAssurance: 'link_holder',
+  };
+}
 
 /** The SDK operations that read one exchange: its Session, and one of its revisions. */
 const EXCHANGE_READS: readonly string[] = ['sessions.retrieve', 'sessions.retrieveSurface'];
@@ -1206,7 +1294,15 @@ export class SessMcpAdapter {
       ...(agents
         ? { agents: { list: agents.list.bind(agents), retrieve: agents.retrieve.bind(agents) } }
         : {}),
-      ...(runs ? { runs: { runnable: runs.runnable.bind(runs), retrieve: runs.retrieve.bind(runs) } } : {}),
+      ...(runs
+        ? {
+            runs: {
+              runnable: runs.runnable.bind(runs),
+              retrieve: runs.retrieve.bind(runs),
+              ...(runs.status ? { status: runs.status.bind(runs) } : {}),
+            },
+          }
+        : {}),
       ...(ctx.startOrigin ? { startOrigin: ctx.startOrigin } : {}),
       now: () => this.#options.now?.() ?? new Date(),
       diagnostics: this.#options.diagnostics,
@@ -2130,70 +2226,246 @@ export class SessMcpAdapter {
       );
     }
     if (known === undefined) {
-      let verified;
-      try {
-        verified = await client.receipts.verifyResponse(
-          { sessionId, response: accepted },
-          signal ? { signal } : {},
-        );
-      } catch (error) {
-        const verification = classifyVerification(error);
-        if (verification === 'transient')
-          throw new AdapterError('SESS_UNAVAILABLE', RECEIPT_CHECK_DEFERRED_LINE, true);
-        if (verification === 'configuration')
-          throw new AdapterError(
-            'NOT_CONFIGURED',
-            'The answers cannot be verified because no trusted workspace is known. Set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.',
-          );
-        // Newer than this package can check: not a verification failure. No answer of this read
-        // is released, nothing is cached or recorded, and the same read succeeds once updated.
-        if (verification === 'newer') {
-          this.#options.diagnostics('receipt_newer', { code: sessCode(error) });
-          throw receiptNewer();
-        }
-        if (verification === 'genuine') {
-          this.#options.diagnostics('verification_failed', { code: sessCode(error) });
-          throw new AdapterError(
-            'VERIFICATION_FAILED',
-            'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released.',
-          );
-        }
-        const evidence = evidenceCode(error);
-        if (evidence) throw new AdapterError(evidence, evidenceAnswerRefusal(evidence));
-        // The group was just read; one respondent's Session or revision was not found. Nothing
-        // of this read is released.
-        if (exchangeNotFound(error, EXCHANGE_READS))
-          throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
-        throw unavailable(error);
-      }
-      const response = verified.response;
-      if (
-        response.event_id !== accepted.event_id ||
-        response.revision !== 1 ||
-        response.action_id !== 'submit' ||
-        verified.surface.revision !== 1 ||
-        verified.surface.id !== sessionId ||
-        // Bound to this Ask's round one, as the SDK's handle binds it: another Session of the same
-        // workspace listed in the read is never released as this question's answer.
-        digest(verified.surface.interaction as unknown as JsonObject) !== surfaceDigest ||
-        response.actor.assurance !== 'link_holder'
-      ) {
-        this.#options.diagnostics('verification_failed', { code: 'RECORD_BINDING_MISMATCH' });
-        throw new AdapterError(
-          'VERIFICATION_FAILED',
-          'An answer to this Ask did not match its question. No answers were released.',
-        );
-      }
+      await this.#verifyRevision(surfaceDigest, sessionId, accepted, 1, signal);
       this.#verifiedRespondents.set(key, { record: exact });
     }
-    return {
-      eventId: accepted.event_id,
-      session_id: sessionId,
-      actionId: accepted.action_id,
-      data: answerData(JSON.parse(JSON.stringify(accepted.data))) as JsonObject,
-      verified: true,
-      actorAssurance: 'link_holder',
-    };
+    return respondentAnswer(sessionId, accepted);
+  }
+
+  /**
+   * One respondent's accepted answer, fully verified by its receipt and bound to its own revision;
+   * round one also to the question this Ask was created with. Returns the question it answered.
+   */
+  async #verifyRevision(
+    surfaceDigest: string,
+    sessionId: string,
+    accepted: AcceptedResponse,
+    revision: number,
+    signal?: AbortSignal,
+  ) {
+    const { client } = await this.#ctx();
+    let verified;
+    try {
+      verified = await client.receipts.verifyResponse(
+        { sessionId, response: accepted },
+        signal ? { signal } : {},
+      );
+    } catch (error) {
+      const verification = classifyVerification(error);
+      if (verification === 'transient')
+        throw new AdapterError('SESS_UNAVAILABLE', RECEIPT_CHECK_DEFERRED_LINE, true);
+      if (verification === 'configuration')
+        throw new AdapterError(
+          'NOT_CONFIGURED',
+          'The answers cannot be verified because no trusted workspace is known. Set SESS_EXPECTED_WORKSPACE_ID in the MCP server environment and call sess_response again. Nothing was released or changed.',
+        );
+      // Newer than this package can check: not a verification failure. No answer of this read
+      // is released, nothing is cached or recorded, and the same read succeeds once updated.
+      if (verification === 'newer') {
+        this.#options.diagnostics('receipt_newer', { code: sessCode(error) });
+        throw receiptNewer();
+      }
+      if (verification === 'genuine') {
+        this.#options.diagnostics('verification_failed', { code: sessCode(error) });
+        throw new AdapterError(
+          'VERIFICATION_FAILED',
+          'An answer to this Ask arrived but its Sess receipt did not verify. No answers were released.',
+        );
+      }
+      const evidence = evidenceCode(error);
+      if (evidence) throw new AdapterError(evidence, evidenceAnswerRefusal(evidence));
+      // The group was just read; one respondent's Session or revision was not found. Nothing
+      // of this read is released.
+      if (exchangeNotFound(error, EXCHANGE_READS))
+        throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
+      throw unavailable(error);
+    }
+    const { response, surface } = verified;
+    if (
+      response.event_id !== accepted.event_id ||
+      response.revision !== revision ||
+      surface.revision !== revision ||
+      surface.id !== sessionId ||
+      // Bound to this Ask's round one, as the SDK's handle binds it: another Session of the same
+      // workspace listed in the read is never released as this question's answer.
+      (revision === 1 &&
+        (response.action_id !== 'submit' ||
+          digest(surface.interaction as unknown as JsonObject) !== surfaceDigest)) ||
+      response.actor.assurance !== 'link_holder'
+    ) {
+      this.#options.diagnostics('verification_failed', { code: 'RECORD_BINDING_MISMATCH' });
+      throw new AdapterError(
+        'VERIFICATION_FAILED',
+        'An answer to this Ask did not match its question. No answers were released.',
+      );
+    }
+    return surface;
+  }
+
+  /**
+   * sess_response with `status`: authorize by the handle, then one status check of its Ask or its
+   * Session. Nothing else is asked of Sess, whatever it answers, and nothing is saved.
+   */
+  async status(args: StatusQueryArgs, signal?: AbortSignal): Promise<StatusResult> {
+    const { store, client } = await this.#ctx();
+    const record = await this.#load(store, args.handle);
+    if (record.askId === undefined && record.sessionId === undefined) {
+      // Never confirmed as created: there is nothing to check.
+      this.#settled(record, record.revision);
+      throw new AdapterError('HANDLE_NOT_FOUND', 'Unknown exchange handle.');
+    }
+    const checks = client.status;
+    if (!checks) throw new AdapterError('NOT_CONFIGURED', STATUS_MESSAGES.notConfigured);
+    const options = signal ? { signal } : {};
+    try {
+      if (record.askId === undefined) {
+        const s = await checks.session(record.sessionId!, options);
+        return {
+          progress: { handle: record.handle, kind: 'exchange', status: s.status, ...standing(s) },
+        };
+      }
+      const ask = await checks.ask(record.askId, options);
+      return {
+        progress: {
+          handle: record.handle,
+          kind: 'group_ask',
+          status: ask.status,
+          closedBy: ask.closed_by,
+          max: ask.max,
+          counts: ask.counts,
+          respondents: ask.sessions.map((s) => ({
+            session_id: s.session_id,
+            status: s.status,
+            ...standing(s),
+          })),
+          notListed: ask.counts.started - ask.sessions.length,
+        },
+      };
+    } catch (error) {
+      throw this.#statusRefused(record, error);
+    }
+  }
+
+  /**
+   * sess_response with `status` and `inbox`: one check of that inbox, with this connection's own
+   * inbox permission. The inbox and its answers are not read, and none is marked read.
+   */
+  async inboxStatus(args: InboxStatusArgs, signal?: AbortSignal): Promise<StatusResult> {
+    const { client } = await this.#ctx();
+    if (!client.status) throw new AdapterError('NOT_CONFIGURED', STATUS_MESSAGES.notConfigured);
+    try {
+      const s = await client.status.inbox(args.inbox, signal ? { signal } : {});
+      return {
+        progress: { kind: 'inbox', id: s.id, status: s.status, answersWaiting: s.answers_waiting },
+      };
+    } catch (error) {
+      if (notFound(error)) throw new AdapterError('NOT_FOUND', STATUS_MESSAGES.inboxNotFound);
+      if (this.#actor() === 'connection' && error instanceof SessError && error.status === 401)
+        throw new AdapterError('NOT_ALLOWED', STATUS_MESSAGES.refused);
+      throw inboxRefusal(error, 'read') ?? unavailable(error);
+    }
+  }
+
+  /** What a refused status check says. The answer is never read instead. */
+  #statusRefused(record: HandleRecord, error: unknown): AdapterError {
+    if (statusNotServed(error)) return new AdapterError('NOT_CONFIGURED', STATUS_MESSAGES.notServed);
+    if (record.askId !== undefined && notFound(error))
+      return new AdapterError('NOT_FOUND', STATUS_MESSAGES.groupNotFound);
+    if (exchangeNotFound(error, ['sessions.retrieveStatus'])) return this.#exchangeNotReadable();
+    if (this.#actor() === 'connection' && error instanceof SessError && error.status === 401)
+      return new AdapterError('NOT_ALLOWED', STATUS_MESSAGES.refused);
+    return unavailable(error);
+  }
+
+  /**
+   * sess_response with `session_id`: one respondent's answer to the revision named, verified against
+   * that revision's own question and receipt, and where their exchange stands. The Ask's status says
+   * who its respondents are and which revision each answered: a Session it does not list is refused,
+   * and one with no answer to give at that revision is not read. Nothing is saved.
+   */
+  async respondentAt(args: RespondentQueryArgs, signal?: AbortSignal): Promise<RespondentRevisionResult> {
+    const { store, client } = await this.#ctx();
+    const record = await this.#load(store, args.handle);
+    if (record.askId === undefined)
+      throw new AdapterError('INVALID_ARGUMENTS', STATUS_MESSAGES.respondentNeedsGroup);
+    const checks = client.status;
+    if (!checks) throw new AdapterError('NOT_CONFIGURED', STATUS_MESSAGES.notConfigured);
+    const { sessionId, revision } = args;
+    const options = signal ? { signal } : {};
+    let ask;
+    try {
+      ask = await checks.ask(record.askId, options);
+    } catch (error) {
+      throw this.#statusRefused(record, error);
+    }
+    const listed = ask.sessions.find((s) => s.session_id === sessionId);
+    if (!listed)
+      throw new AdapterError(
+        'NOT_FOUND',
+        ask.counts.started > ask.sessions.length
+          ? STATUS_MESSAGES.respondentNotListed
+          : STATUS_MESSAGES.respondentUnknown,
+      );
+    const result = (
+      state: RespondentRevisionResult['respondent']['state'],
+      current: number,
+      answered: number | null,
+      answer: { response?: VerifiedResponseResult } & Partial<QuestionPart> = {},
+    ): RespondentRevisionResult => ({
+      respondent: {
+        handle: record.handle,
+        session_id: sessionId,
+        revision,
+        state,
+        currentRevision: current,
+        answeredRevision: answered,
+        currentAnswered: state === 'purged' ? null : answered === current,
+        ...answer,
+      },
+    });
+    const { revision: current, answered_revision: answered } = listed;
+    if (listed.status === 'purged') return result('purged', current, answered);
+    if (revision > current) return result('not_published', current, answered);
+    if (answered === null || answered < revision)
+      return result(
+        revision === current && listed.status === 'active' && listed.link_state !== 'expired'
+          ? 'waiting'
+          : 'unanswered',
+        current,
+        answered,
+      );
+    let session;
+    try {
+      session = (await client.sessions.retrieve(sessionId, options)).data;
+    } catch (error) {
+      const evidence = evidenceCode(error);
+      if (evidence) throw new AdapterError(evidence, evidenceAnswerRefusal(evidence));
+      if (exchangeNotFound(error, EXCHANGE_READS))
+        throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
+      throw unavailable(error);
+    }
+    const responses = 'responses' in session ? session.responses : [];
+    // Revisions and answers only ever add up, so a Session without what the check already saw is an
+    // earlier one: it would hide the newer request or the latest answer. A later one is fine.
+    if (session.revision < current || !responses.some((r) => r.revision === answered))
+      throw new AdapterError('SESS_UNAVAILABLE', ANSWER_NOT_CHECKED_LINE, true);
+    const accepted = responses.find((r) => r.revision === revision);
+    if (!accepted) return result('unanswered', session.revision, responses.at(-1)!.revision);
+    const surface = await this.#verifyRevision(
+      record.askSurfaceDigest!,
+      sessionId,
+      accepted,
+      revision,
+      signal,
+    );
+    const response = respondentAnswer(sessionId, accepted);
+    return result('answered', session.revision, responses.at(-1)!.revision, {
+      response,
+      ...this.#questionFrom(surface, sessionId, revision, {
+        actionId: response.actionId,
+        data: response.data,
+      }),
+    });
   }
 
   /** response: authorize, then read or perform one bounded wait for the exact revision; verify fully. */
@@ -2781,7 +3053,8 @@ export class SessMcpAdapter {
         result.data.id === pending.sessionId &&
         result.data.status === 'completed' &&
         result.data.revision === pending.expectedRevision &&
-        sameResult(result.data);
+        // Sess took this very request, and the SDK could not read the Session it returned.
+        ('unreadable' in result.data || sameResult(result.data));
     } catch (error) {
       if (error instanceof SessError && error.code === 'SESSION_COMPLETED') {
         try {

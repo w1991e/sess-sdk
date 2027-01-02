@@ -1,4 +1,4 @@
-// The complete sess-mcp-tools/14 catalog on a hosted connection: sixteen tools where the grant holds
+// The complete sess-mcp-tools/15 catalog on a hosted connection: sixteen tools where the grant holds
 // every scope and the deployment turns every option on, and exactly the subsets a missing scope or
 // a feature turned off leaves. No tool is listed that its connection is not allowed, and a call to
 // an unlisted tool is refused before anything is sent. Listing only: nothing here reaches Sess.

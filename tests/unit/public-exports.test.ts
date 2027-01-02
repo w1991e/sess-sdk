@@ -221,8 +221,34 @@ const ADDED = {
     'linkRun',
     'readLinkRun',
     'startLink',
+    // Unreleased: the exact repeat of an answer already sent, and the read a new one was decided on.
+    'AnswerLinkOptions',
+    'repeatLinkAnswer',
     // Unreleased: the agent's result on a finished private link's read, a type only.
     'LinkAgentResult',
+    // Unreleased: what an answer is given under, and the accepted answers a page shows, types only.
+    'LinkAnswering',
+    'LinkShownAnswer',
+    'LinkShownAnswers',
+    // Unreleased: a component of a stored page whose type this SDK does not know, and its guard.
+    'UnknownComponent',
+    'isUnknownComponent',
+    // Unreleased: status checks, their types and the code of a server that does not offer them.
+    'AskProgress',
+    'AskRespondentProgress',
+    'AskRespondentStatus',
+    'AskRespondentsProgress',
+    'AskStatus',
+    'InboxStatus',
+    'InvocationStatus',
+    'Trials',
+    'STATUS_NOT_SERVED',
+    'SessionStatus',
+    // Unreleased: one revision of one respondent, read with a group handle's readRevision().
+    'AskRespondentRevision',
+    'AskRevisionAnswer',
+    // Unreleased: a write that took effect whose returned Session this SDK cannot read, a type only.
+    'WrittenSession',
     // Unreleased: the independent check of a supplied receipt file (the connector's sess_verify).
     'CheckReceiptFileOptions',
     // Unreleased: whether a supplied receipt record may be checked, or is the only kind that
@@ -366,6 +392,8 @@ describe('public exports', () => {
       'COMMERCE_DEFAULTS',
       'ITEMS_DEFAULT_LABELS',
       'ITEMS_LIMITS',
+      // Unreleased: the code of a status check the server does not offer (one string).
+      'STATUS_NOT_SERVED',
       'Sess',
       'SessError',
       'answer',
@@ -379,6 +407,8 @@ describe('public exports', () => {
       'isInteractiveSession',
       'isInteractiveSurface',
       'isStartCard',
+      // Unreleased: whether a component read back is of a type this SDK does not know.
+      'isUnknownComponent',
       'items',
       'keepLink',
       'linkGrant',
@@ -393,6 +423,7 @@ describe('public exports', () => {
       'readLinkRun',
       'receipt',
       'refund',
+      'repeatLinkAnswer',
       'startLink',
       'waitLink',
     ]);
@@ -433,6 +464,13 @@ describe('public exports', () => {
       'inbox',
       'targets',
       'invocations',
+      'trials',
+    ]);
+    // Status checks with the trial's key, and nothing else of a trial.
+    expect(Object.getOwnPropertyNames(Object.getPrototypeOf(sess.trials)).sort()).toEqual([
+      'constructor',
+      'retrieveAskStatus',
+      'retrieveSessionStatus',
     ]);
     expect(Object.getOwnPropertyNames(Object.getPrototypeOf(sess.targets)).sort()).toEqual([
       'constructor',
@@ -451,6 +489,7 @@ describe('public exports', () => {
       'constructor',
       'newRequestId',
       'retrieve',
+      'retrieveStatus',
       'start',
     ]);
     expect(Object.isFrozen(sess.targets) && Object.isFrozen(sess.invocations)).toBe(true);
@@ -463,6 +502,7 @@ describe('public exports', () => {
       'read',
       'retire',
       'retrieve',
+      'retrieveStatus',
       'share',
     ]);
     expect(Object.isFrozen(sess.inbox)).toBe(true);
@@ -470,6 +510,7 @@ describe('public exports', () => {
       'close',
       'constructor',
       'retrieve',
+      'retrieveStatus',
     ]);
     expect(Object.getOwnPropertyNames(Sess.prototype).sort()).toEqual(['ask', 'constructor']);
     expect(Object.getOwnPropertyNames(Object.getPrototypeOf(sess.sessions)).sort()).toEqual([
@@ -483,6 +524,7 @@ describe('public exports', () => {
       'publish',
       'redeliverEvent',
       'retrieve',
+      'retrieveStatus',
       'retrieveSurface',
       'waitForResponse',
     ]);

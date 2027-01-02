@@ -190,7 +190,7 @@ async function askShort(question: string) {
 }
 ```
 
-**Release status:** `0.12.1` is the current release, served under the `latest` dist-tag; `0.12.2` is not yet published. An inbox is a permanent address that asks one question and collects answers. When
+**Release status:** `0.12.1` is the current release, served under the `latest` dist-tag; `0.13.0` is not yet published. An inbox is a permanent address that asks one question and collects answers. When
 you complete a Session, you can send one short result, which the person sees on their finished page.
 `checkReceiptAuthenticity` and `checkClosingAuthenticity` ask whether a record is genuine,
 before or after a receipt's expiry, and can check the signing key against Sess's key history.

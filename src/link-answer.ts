@@ -35,13 +35,14 @@ import { canonicalJson, isRecord, jsonDigest } from './receipts/json.js';
 import type { ReceiptKeySet } from './receipts/verify.js';
 import { LINK_ANSWER_UNKNOWN } from './transport.js';
 import {
-  answerLink,
+  answerRefusal,
   isStartCard,
   keepLink,
   linkGrant,
   newLinkGrant,
   parseLink,
   readLink,
+  repeatLinkAnswer as postAnswer,
   type LinkAnswerAcknowledgment,
   type LinkGrant,
   type LinkOptions,
@@ -640,7 +641,7 @@ async function check(run: Run, stored: StoredGrant, text: string): Promise<Check
 async function keepAt(run: Run, stored: StoredGrant): Promise<string> {
   if (run.public !== true) return run.link;
   if (run.started === undefined) {
-    const { data } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+    const { data } = await postAnswer(run.link, { ...run.input, grant: stored.grant }, run.options);
     if (data.link === undefined) throw new SessError('protocol', 'Sess did not return the exchange.', {});
     run.started = data.link;
   }
@@ -1008,23 +1009,9 @@ export async function answer(
   // this gate: its send may have been accepted, and only the same body or Keep can show it.
   if (stored === undefined) {
     const { data: read } = await readLink(run.link, run.options);
-    if (read.state !== 'active' || read.interaction === undefined)
-      throw new SessError('api', 'The link takes no answer now.', {
-        code: 'LINK_NOT_ACTIVE',
-        reason: read.state,
-        outcome: 'not_sent',
-      });
-    if (read.surface_revision !== revision)
-      throw new SessError(
-        'api',
-        'The question changed after it was read. Read the link again before answering.',
-        {
-          code: 'SESSION_REVISION_CONFLICT',
-          revision: read.surface_revision,
-          outcome: 'not_sent',
-        },
-      );
-    if (!read.interaction.actions.some((action) => action.id === actionId))
+    const refusal = answerRefusal(read, revision);
+    if (refusal !== undefined) throw refusal;
+    if (!read.interaction!.actions.some((action) => action.id === actionId))
       throw new SessError('api', 'The question has no such action. Choose one of its actions.', {
         code: 'ACTION_NOT_FOUND',
         outcome: 'not_sent',
@@ -1032,14 +1019,14 @@ export async function answer(
     // Only Sess's `address_kind` says an address starts an agent: such a read is never answered
     // here, and one that is no Start card is not acted on at all.
     if (read.address_kind === 'agent') throw isStartCard(read) ? startCard() : unclearAgentCard();
-    if (read.help?.start !== undefined) run.public = true;
+    if (read.help.start !== undefined) run.public = true;
     stored = await createGrant(run, jsonDigest(read.interaction));
   }
 
   if (stored.accepted === undefined) {
     let failure: unknown;
     try {
-      const { data: ack } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+      const { data: ack } = await postAnswer(run.link, { ...run.input, grant: stored.grant }, run.options);
       // At a public link the answer started an exchange: its private link is where Keep is asked.
       if (ack.link !== undefined) run.started = ack.link;
       else if (run.public === true) throw new SessError('protocol', 'Sess did not return the exchange.', {});
@@ -1203,12 +1190,9 @@ export async function startLink(
   if (stored === undefined) {
     // The read: only a Start card at the revision decided on is started, and only then is a grant made.
     const { data: read } = await readLink(run.link, run.options);
-    if (read.state !== 'active' || read.interaction === undefined)
-      throw new SessError('api', 'The link takes no answer now.', {
-        code: 'LINK_NOT_ACTIVE',
-        reason: read.state,
-        outcome: 'not_sent',
-      });
+    // At its own revision: one that has changed is said in a start's words below.
+    const refusal = answerRefusal(read, read.surface_revision);
+    if (refusal !== undefined) throw refusal;
     // Only Sess's `address_kind` makes a read a Start card: without it (an inbox, or a Sess that
     // does not say) nothing is started, whatever the read looks like.
     if (read.address_kind === 'agent' && !isStartCard(read)) throw unclearAgentCard();
@@ -1237,7 +1221,7 @@ export async function startLink(
     // Accepted by an earlier call: the run is found again by the exact resend of the same start with
     // the same grant (the grant file never holds it), never by a second start.
     try {
-      const { data } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+      const { data } = await postAnswer(run.link, { ...run.input, grant: stored.grant }, run.options);
       return started(data);
     } catch (e) {
       const cause = e instanceof SessError ? e : undefined;
@@ -1251,7 +1235,7 @@ export async function startLink(
 
   let failure: unknown;
   try {
-    const { data } = await answerLink(run.link, { ...run.input, grant: stored.grant }, run.options);
+    const { data } = await postAnswer(run.link, { ...run.input, grant: stored.grant }, run.options);
     const result = started(data);
     await recordAccepted(run, stored, 'acknowledgment');
     return result;

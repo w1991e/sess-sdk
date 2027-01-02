@@ -38,6 +38,8 @@ export interface FakeRuntime {
     askRead: number;
     askClose: number;
     respondentRetrieve: number;
+    askStatus: number;
+    sessionStatus: number;
   };
   requests: FakeRequest[];
   /** Submits an accepted, signed answer to the current revision; returns its event ID. */
@@ -53,6 +55,12 @@ export interface FakeRuntime {
   start(): string | undefined;
   /** That respondent answers with a signed receipt; returns its event ID. */
   answerRespondent(id: string, data: Record<string, unknown>): string;
+  /** The owner publishes that respondent's next revision (an Ask with auto_complete false). */
+  publishRespondent(id: string, interaction: Record<string, unknown>): void;
+  /** Restricts a respondent's receipt: left out of the Ask's status, refused on their Session. */
+  restrict(id: string): void;
+  /** False: a server from before the status routes. */
+  setServesStatus(serves: boolean): void;
   setAutoRespondents(list: (Record<string, unknown> | null)[] | undefined): void;
   purge(id: string): void;
   tamper(id: string, change: (respondent: Record<string, any>) => void): void;
@@ -64,4 +72,6 @@ export interface FakeRuntime {
 export declare function createFakeRuntime(options?: {
   autoAnswer?: FakeAnswer;
   autoRespondents?: (Record<string, unknown> | null)[];
+  /** The `maxLength` of Sess's "Your name" field on an Ask created here. Default 40. */
+  nameLimit?: number;
 }): FakeRuntime;

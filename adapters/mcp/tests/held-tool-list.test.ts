@@ -25,7 +25,7 @@ import type { SessClient } from '../src/operations.js';
 import { createSessMcpServer } from '../src/server.js';
 import { EXACT_RESULT_SCHEMAS, TOOL_CATALOG } from '../src/tools.js';
 import { VERSION } from '../src/version.js';
-import { expectExactResult, officialCallTool } from './exact-results.js';
+import { DECLARED_IN_0_14, expectExactResult, officialCallTool } from './exact-results.js';
 import {
   ANSWER_1,
   API_KEY,
@@ -370,15 +370,29 @@ const eachObject = (value: unknown, change: (o: Json) => Json): unknown =>
         )
       : value;
 
-/** A full result by the exact schema: every field present, one item in every list. */
-const STRINGS = ['text', id('ask', 1), id('tgt', 1), `sh_${'a'.repeat(22)}`];
-function full(schema: Schema): any {
+/** The kinds an object comes in, each with its own members: an `anyOf` that says more than `required`. */
+const kindsOf = (schema: Schema): Schema[] =>
+  ((schema.anyOf ?? []) as Schema[]).some((k) => k.properties || k.not) ? schema.anyOf : [];
+/** Whether a kind never has a member. */
+const bars = (kind: Schema | undefined, member: string): boolean =>
+  ((kind?.not?.anyOf ?? []) as Schema[]).some((n) => !n.properties && n.required?.join() === member);
+
+/**
+ * A full result by the exact schema: every field present, one item in every list. Of an object that
+ * comes in kinds, its first kind that has `member`, with that kind's members and words.
+ */
+const STRINGS = ['text', id('ask', 1), id('tgt', 1), `sh_${'a'.repeat(22)}`, `sha256:${'a'.repeat(64)}`];
+function full(schema: Schema, member = ''): any {
   if ('const' in schema) return schema.const;
   if (schema.enum) return schema.enum[0];
+  if (schema.anyOf && !schema.type) return full(schema.anyOf[0]);
   const type = [schema.type].flat()[0] ?? 'object';
+  const kind = kindsOf(schema).find((k) => !bars(k, member));
   if (type === 'object')
     return Object.fromEntries(
-      Object.entries((schema.properties ?? {}) as Record<string, Schema>).map(([k, s]) => [k, full(s)]),
+      Object.entries((schema.properties ?? {}) as Record<string, Schema>)
+        .filter(([k]) => !bars(kind, k))
+        .map(([k, s]) => [k, 'const' in (kind?.properties?.[k] ?? {}) ? kind!.properties[k].const : full(s)]),
     );
   if (type === 'array') return [full(schema.items)];
   if (type === 'string') return STRINGS.find((s) => new RegExp(schema.pattern ?? '').test(s));
@@ -393,6 +407,19 @@ const typesOf = (s: Schema): string[] | null => {
 };
 
 /**
+ * Whether a kind that a list has admits all of a kind of this release: that kind as it is there, or, by
+ * the list's own kind for a later one, any that is told by a word the list does not know.
+ */
+const admitsKind = (held: Schema, now: Schema): boolean =>
+  held.required.every((k: string) => now.required.includes(k)) &&
+  (!held.not || JSON.stringify(held.not) === JSON.stringify(now.not)) &&
+  Object.entries((held.properties ?? {}) as Record<string, Schema>).every(([k, h]) => {
+    const n = now.properties?.[k] as Schema | undefined;
+    return h.not?.enum ? n && 'const' in n && !h.not.enum.includes(n.const) : same(h, n);
+  });
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
  * Every place where a result that `now` admits may be refused by `held`, named: schema against
  * schema, so also where no result above comes. Without a finding, `held` admits all of them.
  */
@@ -400,11 +427,12 @@ function refusals(held: Schema, now: Schema, path: string): string[] {
   const found: string[] = [];
   const missing = (required: string[] = []) => required.filter((k) => !(now.required ?? []).includes(k));
   for (const key of missing(held.required)) found.push(`${path}.${key} may be missing`);
-  for (const { required } of (now.anyOf ?? (held.anyOf ? [{ required: [] }] : [])) as {
-    required: string[];
-  }[])
-    if (held.anyOf && !held.anyOf.some((h: Schema) => h.required.every((k: string) => required.includes(k))))
-      found.push(`${path} may have only ${required.join(', ')}`);
+  for (const kind of (now.anyOf ?? (held.anyOf ? [{ required: [] }] : [])) as Schema[])
+    if (held.anyOf && !held.anyOf.some((h: Schema) => admitsKind(h, kind)))
+      found.push(`${path} may have only ${kind.required.join(', ')}`);
+  // What a list refuses of the members together, this release refuses too, in the same words.
+  if (held.not && JSON.stringify(held.not) !== JSON.stringify(now.not))
+    found.push(`${path} may be what it refuses`);
   for (const [key, field] of Object.entries((now.properties ?? {}) as Record<string, Schema>)) {
     const known = held.properties?.[key] as Schema | undefined;
     if (known) found.push(...refusals(known, field, `${path}.${key}`));
@@ -614,6 +642,42 @@ describe('every tool list the promise binds', () => {
       'sess_response may have only later',
     ]);
   });
+
+  it('would refuse a later kind on a read’s card with no word of its own, and a known kind that changed', () => {
+    const link = (change: (card: Schema, entry: Schema, link: Schema) => void) => {
+      const now = structuredClone(EXACT_RESULT_SCHEMAS) as unknown as Record<string, Schema>;
+      const at = now.sess_read_link!.properties.link as Schema;
+      const card = at.properties.shown_answers.items as Schema;
+      change(card, card.properties.answers.items, at);
+      return refusalsOf(
+        ownList.filter(({ name }) => name === 'sess_read_link'),
+        now,
+      );
+    };
+    const card = 'sess_read_link.link.shown_answers[]';
+    // Growth is not a finding: a kind under a word of its own, with members of any kind.
+    expect(
+      link((c, e) => {
+        e.properties.status.enum.push('later');
+        e.properties.later = { type: 'string' };
+        e.anyOf.push({ required: ['status', 'later', 'data'], properties: { status: { const: 'later' } } });
+        c.properties.source_kind.enum.push('inbox');
+        c.anyOf.push({ required: ['source_kind'], properties: { source_kind: { const: 'inbox' } } });
+      }),
+    ).toEqual([]);
+    expect(link((_c, e) => e.anyOf.push({ required: ['later'] }))).toEqual([
+      `${card}.answers[] may have only later`,
+    ]);
+    expect(link((_c, e) => e.anyOf[0].required.pop())).toEqual([
+      `${card}.answers[] may have only status, receipt_digest, accepted_at, rows, action`,
+    ]);
+    expect(link((_c, e) => delete e.anyOf[1].not)).toEqual([
+      `${card}.answers[] may have only status, receipt_digest`,
+    ]);
+    expect(link((c) => c.anyOf[1].required.pop())).toEqual([`${card} may have only source_kind`]);
+    expect(link((c) => delete c.not)).toEqual([`${card} may be what it refuses`]);
+    expect(link((_c, _e, l) => delete l.not)).toEqual(['sess_read_link.link may be what it refuses']);
+  });
 });
 
 // ---- 0.12.1's list, from before the promise --------------------------------------------------------
@@ -677,6 +741,8 @@ describe(`a client that holds the tool list of ${LAST}, from before the promise`
       // The two start notes, which name sess_read_link: they come with a read, which was
       // sess_answer's own in 0.12.1 and is sess_read_link's here.
       ...startNotes.map((note) => `sess_answer.link.start = ${note}`),
+      // What an answer is given under and the answers a page shows: with a read too, so the same.
+      ...DECLARED_IN_0_14.map((name) => `sess_answer.link.${name}`),
       // One agent's settings.
       ...['description', 'attribution', 'ask_again', 'default_expires_in'].map(
         (k) => `sess_agent.agent.${k}`,
@@ -705,7 +771,7 @@ function places(schema: Schema, name: string): Place[] {
         grown: put(Array.from({ length: s.maxItems + 1 }, () => whole[0])),
       });
     for (const [key, field] of Object.entries((s.properties ?? {}) as Record<string, Schema>))
-      walk(field, `${path}.${key}`, (value) => put({ ...whole, [key]: value }));
+      walk(field, `${path}.${key}`, (value) => put({ ...full(s, key), [key]: value }));
     if (s.items) walk(s.items, `${path}[]`, (value) => put([value]));
   };
   walk(schema, name, (value) => value as Json);
@@ -726,7 +792,153 @@ describe('a client that holds this release’s own tool list, whatever a later r
       if (exact.items) walk(exact.items, open.items, `${path}[]`);
     };
     for (const { name, outputSchema } of ownList) walk(EXACT_RESULT_SCHEMAS[name]!, outputSchema, name);
-    expect(lists).toBe(80);
+    // Changed expectation (was 80): the five lists of what a link's read says of answering, in two tools.
+    expect(lists).toBe(90);
+  });
+
+  it('names every member a result can have, at any depth, and says what each new one of a read is', () => {
+    /** Every member of `exact` that `listed` does not name, a kind of entry's own included. */
+    const unnamed = (exact: Schema, listed: Schema | undefined, path: string): string[] => [
+      ...[exact, ...((exact.anyOf ?? []) as Schema[])].flatMap((s) =>
+        Object.entries((s.properties ?? {}) as Record<string, Schema>).flatMap(([key, field]) =>
+          listed?.properties?.[key]
+            ? unnamed(field, listed.properties[key], `${path}.${key}`)
+            : [`${path}.${key}`],
+        ),
+      ),
+      ...(exact.items ? unnamed(exact.items, listed?.items, `${path}[]`) : []),
+    ];
+    for (const { name, outputSchema } of ownList)
+      expect(unnamed(EXACT_RESULT_SCHEMAS[name]!, outputSchema, name)).toEqual([]);
+    // The control: a list that leaves one out, or a result that gains one, is found.
+    const read = ownList.find(({ name }) => name === 'sess_read_link')!.outputSchema;
+    const less = structuredClone(read);
+    delete less.properties.link.properties.answering.properties.reason;
+    delete less.properties.link.properties.shown_answers.items.properties.answers.items.properties.gap;
+    expect(unnamed(EXACT_RESULT_SCHEMAS.sess_read_link!, less, 'read')).toEqual([
+      'read.link.answering.reason',
+      'read.link.shown_answers[].answers[].gap',
+    ]);
+    const more = structuredClone(EXACT_RESULT_SCHEMAS.sess_read_link) as unknown as Schema;
+    more.properties.link.properties.answering.properties.later = { type: 'string' };
+    expect(unnamed(more, read, 'read')).toEqual(['read.link.answering.later']);
+    // Each member that 0.14.0 declared has its line; a row's and a button's own three and two are
+    // told by the line of the member that holds them.
+    const silent = (s: Schema, path: string): string[] => [
+      ...(s.description || path.endsWith('[]') ? [] : [path]),
+      ...Object.entries((s.properties ?? {}) as Record<string, Schema>).flatMap(([key, field]) =>
+        silent(field, `${path}.${key}`),
+      ),
+      ...(s.items ? silent(s.items, `${path}[]`) : []),
+    ];
+    const entry = 'shown_answers[].answers[]';
+    expect(DECLARED_IN_0_14.flatMap((key) => silent(read.properties.link.properties[key], key))).toEqual([
+      ...['name', 'label', 'value'].map((key) => `${entry}.rows[].${key}`),
+      ...['id', 'label'].map((key) => `${entry}.action.${key}`),
+    ]);
+  });
+
+  // Changed expectation: a known kind is held exactly in the list too. A malformed one was admitted there,
+  // and so was a kind with no word of its own (`{ a_later_kind: 1 }`), which nothing tells from one.
+  it('takes a later kind of entry on a read’s card by a word of its own, and every known kind exactly', async () => {
+    const accepts = await holding(ownList);
+    const before = await holding(promisedList(recordOf('0.13.1')));
+    const whole = full(EXACT_RESULT_SCHEMAS.sess_read_link!) as Json;
+    const [one] = whole.link.shown_answers as Json[];
+    const [shown] = one!.answers as Json[];
+    const card = { ...one, source_kind: 'ask', respondents: { max: 9, started: 9, answered: 9 } };
+    const readOf = (more: Json, answering: Json = { accepting: false, reason: 'later' }) => ({
+      ...whole,
+      link: { ...whole.link, answering, shown_answers: [{ ...card, ...more }] },
+    });
+    const holds = (...answers: Json[]) => readOf({ answers });
+    const unavailable = { status: 'unavailable', receipt_digest: shown!.receipt_digest };
+    const lost = { status: 'unavailable', answers: [shown, unavailable] };
+    const event = { source_kind: 'event', respondents: undefined, answers: [shown] };
+    const known = [
+      holds(shown!, { gap: 'pending' }, { gap: 'a_later_word' }),
+      holds(),
+      readOf(lost),
+      readOf({ status: 'unavailable' }),
+      readOf({ status: 'moved_on' }),
+      readOf(event),
+      readOf({ ...event, status: 'unavailable', answers: [unavailable] }),
+      readOf({}, { accepting: true, shown_to: 'nobody' }),
+      readOf({}, { accepting: false, reason: 'sdk_out_of_date', unclear: ['a'] }),
+    ].map((result) => JSON.parse(JSON.stringify(result)) as Json);
+    for (const result of known) {
+      expectExactResult('sess_read_link', result);
+      expect(await accepts('sess_read_link', result)).toBeNull();
+      expect(await before('sess_read_link', result)).toBeNull();
+    }
+    // Later: a kind by its word, with any members, or a member more on a known one. A client with the
+    // list of 0.13.1 takes each of them too: that list does not declare these members, and ignores them.
+    for (const later of [
+      holds({ status: 'a_later_status' }),
+      holds({ status: 'a_later_status', gap: 'pending', data: {}, a_later_field: 1 }),
+      holds({ gap: 'pending', a_later_field: 1 }),
+      holds({ ...shown, a_later_field: 1 }),
+      readOf({ ...lost, answers: [{ ...unavailable, a_later_field: 1 }] }),
+      readOf({ source_kind: 'a_later_kind', respondents: { max: 1, started: 0, answered: 0 }, answers: [] }),
+      readOf({ status: 'a_later_status', answers: [unavailable] }),
+      readOf({ a_later_field: 1 }, { accepting: true, shown_to: 'a_later_word', a_later_field: 1 }),
+    ]) {
+      expect(await accepts('sess_read_link', later), JSON.stringify(later)).toBeNull();
+      expect(await before('sess_read_link', later)).toBeNull();
+      expect(() => expectExactResult('sess_read_link', later)).toThrow();
+    }
+    // A known kind that mixes in another's members, leaves out one of its own, or says what it never does.
+    const { data: _data, ...noData } = shown!;
+    const { respondents: _respondents, ...noCount } = card;
+    const wrong: Json[] = [
+      ...Object.keys(shown!).map((k) =>
+        holds(Object.fromEntries(Object.entries(shown!).filter(([n]) => n !== k))),
+      ),
+      holds({ ...noData, a_later_field: 1 }),
+      holds({ ...shown, gap: 'pending' }),
+      holds({ status: 'shown', gap: 'pending' }),
+      holds({ status: 7 }),
+      holds({ a_later_kind: 1 }),
+      holds({}),
+      ...['accepted_at', 'rows', 'action', 'data', 'gap'].map((k) =>
+        readOf({ ...lost, answers: [{ ...unavailable, [k]: { ...shown, gap: 'pending' }[k as 'gap'] }] }),
+      ),
+      readOf({ ...lost, answers: [{ status: 'unavailable' }] }),
+      ...['status', 'receipt_digest', 'accepted_at', 'rows', 'action', 'data'].map((k) =>
+        holds({ gap: 'pending', [k]: shown![k] }),
+      ),
+      readOf({ ...lost, status: 'stands' }),
+      readOf({ ...lost, status: 'moved_on' }),
+      { ...whole, link: { ...whole.link, shown_answers: [noCount] } },
+      readOf({ ...event, respondents: card.respondents }),
+      ...['moved_on', 'unavailable'].map((status) => readOf({ ...event, status })),
+      ...[[], [shown, shown], [{ gap: 'pending' }]].map((answers) => readOf({ ...event, answers })),
+      readOf({}, { accepting: true }),
+      readOf({}, { accepting: true, shown_to: 'nobody', reason: 'later' }),
+      readOf({}, { accepting: true, shown_to: 'nobody', unclear: ['a'] }),
+      readOf({}, { accepting: false, shown_to: 'nobody' }),
+      ...['moved_on', 'unavailable'].map((status) =>
+        readOf({ status }, { accepting: true, shown_to: 'nobody' }),
+      ),
+    ].map((result) => JSON.parse(JSON.stringify(result)) as Json);
+    for (const result of wrong) {
+      expect(await accepts('sess_read_link', result), JSON.stringify(result)).toContain(REFUSAL);
+      expect(() => expectExactResult('sess_read_link', result)).toThrow();
+    }
+    // The control: a list without what ties the members to their kinds takes every one but a wrong type.
+    const loose = structuredClone(ownList);
+    const link = loose.find(({ name }) => name === 'sess_read_link')!.outputSchema.properties.link;
+    const { answering, shown_answers } = link.properties;
+    for (const s of [link, answering, shown_answers.items, shown_answers.items.properties.answers.items]) {
+      delete s.anyOf;
+      delete s.not;
+    }
+    const takes = await holding(loose);
+    const refused = [];
+    for (const result of wrong)
+      if ((await takes('sess_read_link', result)) !== null)
+        refused.push(result.link.shown_answers[0].answers);
+    expect(refused).toEqual([[{ status: 7 }]]);
   });
 
   it('accepts every result of today, and each with a field it does not know in every object', async () => {

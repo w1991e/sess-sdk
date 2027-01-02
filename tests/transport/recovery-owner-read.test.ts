@@ -13,7 +13,7 @@
 // inbox create, inbox update, link answer) sleeps one real backoff (200 to 300 ms) before each
 // resend; the other-Session read makes two calls, so two.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Sess, SessError, answerLink, newLinkGrant, type RequestEvent } from '../../src/index.js';
+import { Sess, SessError, repeatLinkAnswer, newLinkGrant, type RequestEvent } from '../../src/index.js';
 import { compileAsk } from '../../src/ask.js';
 import { createFakeRuntime, FAKE_SESSION_ID, type FakeRuntime } from '../fixtures/fake-runtime.mjs';
 import { API_KEY, INTERACTION, SESSION_ID, json, session } from '../fixtures/api.js';
@@ -422,7 +422,7 @@ describe('observation 13: what a 504 does to each write, as it is today', () => 
     const grant = newLinkGrant();
     // A synthetic short link, built from its code as tests/unit/links.test.ts does.
     const code = 'SyntheticLinkCode00001';
-    const result = await answerLink(
+    const result = await repeatLinkAnswer(
       `https://sess.example/n/${code}`,
       { surface_revision: 1, action_id: 'submit', data: { amount: 120 }, grant },
       { fetch },

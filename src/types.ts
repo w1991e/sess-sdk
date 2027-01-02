@@ -1,5 +1,6 @@
 import type { components, operations } from './generated/openapi.js';
 import type { RevisionEnvelope } from './receipts/envelope.js';
+import type { LinkRunState } from './links.js';
 
 /** Unmodified types generated from the reviewed public HTTP contract. */
 export type { components, paths, operations } from './generated/openapi.js';
@@ -38,12 +39,40 @@ type GeneratedSessionEvents = Schemas['SessionEventsResponse'];
 export type AcceptedResponse = GeneratedInteractiveSession['responses'][number] &
   RevisionEnvelopeMember &
   AcceptedThroughMember;
-export type InteractiveSession = Omit<GeneratedInteractiveSession, 'responses'> & {
+/**
+ * A component of a stored page whose type this SDK does not know, exactly as Sess sent it. Tell it
+ * from the others with `isUnknownComponent`; update `@sess.si/sdk` to read it.
+ */
+export interface UnknownComponent {
+  type: string & { readonly notKnownToThisSdk: true };
+}
+/** A stored page as it is read back: a component of a type this SDK does not know is carried as sent. */
+type StoredPage<I extends { source: { components: readonly unknown[] } }> = Omit<I, 'source'> & {
+  source: Omit<I['source'], 'components'> & {
+    components: (I['source']['components'][number] | UnknownComponent)[];
+  };
+};
+export type InteractiveSession = Omit<GeneratedInteractiveSession, 'responses' | 'interaction'> & {
+  interaction: StoredPage<GeneratedInteractiveSession['interaction']>;
   responses: AcceptedResponse[];
 };
 export type Session = DisplaySession | InteractiveSession;
+/**
+ * A publish or completion that took effect, whose returned Session this SDK could not read in full:
+ * what the write left, and nothing it did not understand. Do not write again. Tell it from a whole
+ * Session with `isInteractiveSession`; update `@sess.si/sdk`, then read the Session.
+ */
+export interface WrittenSession {
+  id: string;
+  revision: number;
+  status: 'active' | 'completed';
+  unreadable: true;
+}
 export type DisplaySurfaceRevision = Schemas['SessionResponse'];
-export type InteractiveSurfaceRevision = Schemas['InteractiveSurfaceResponse'];
+type GeneratedInteractiveSurface = Schemas['InteractiveSurfaceResponse'];
+export type InteractiveSurfaceRevision = Omit<GeneratedInteractiveSurface, 'interaction'> & {
+  interaction: StoredPage<GeneratedInteractiveSurface['interaction']>;
+};
 export type SurfaceRevision = DisplaySurfaceRevision | InteractiveSurfaceRevision;
 /**
  * One Event of `GET /v1/sessions/{id}/events`; `revision_envelope` and `accepted_through` on
@@ -64,9 +93,10 @@ export type SessionEvents = Omit<GeneratedSessionEvents, 'events' | 'closing'> &
   closing?: SessionClosing;
 };
 /**
- * The Sess link's state at the time of a Session read: `live` takes
- * answers; `lapsed` is past its deadline but the person can still ask for more time, so the
- * Session is still open; `expired` will never take an answer.
+ * The Sess link's timing when it was read, never permission to answer: `live` is before its
+ * deadline; `lapsed` is past it but the person can still ask for more time; `expired` will never
+ * take an answer. A completed Session's link, or one whose current revision is already answered, can
+ * still be `live`: `status` says whether an answer is waited for.
  */
 export type LinkState = InteractiveSession['link_state'];
 /**
@@ -214,7 +244,12 @@ export type SurfaceComponent =
       rating?: { low?: string; high?: string };
       schema: FieldSchema;
     })
-  | ItemsComponent;
+  | ItemsComponent
+  /**
+   * A card Sess fills from answers it accepted: one, by its `event_id`, or every respondent of a
+   * group link, by its `ask_id`. Read back, it names their receipts instead (`InteractiveSession`).
+   */
+  | Component<'answers'>;
 type DocumentedAction = RawPublishSessionRequest['interaction']['actions'][number] & {
   /** A button: a verb, 1–3 words; at most 16. Examples: `Approve`, `Send refund` */
   label: string;
@@ -271,7 +306,10 @@ export interface CreateAskRequest {
      * limit (Free 25, Starter 50, Pro 100; a trial Ask 2). Exact: it is checked at each start.
      */
     max: number;
-    /** Advanced: one required "Your name" text field, named `name`, before the first field. Default false. */
+    /**
+     * Advanced: one required "Your name" text field, named `name`, before the first field. A
+     * respondent's name is at most 40 characters. Default false.
+     */
     name?: boolean;
   };
   /** Advanced: the one deadline, whole seconds from creation, 30 up to the plan's link lifetime. Absent: that lifetime. */
@@ -337,6 +375,69 @@ export interface AskResponse extends AskCloseResponse {
   next_cursor: string | null;
 }
 
+// Status checks: how far the work is, with no answer, receipt or link in them. Hand-written from the
+// Sess contract (AskStatusResponse, SessionStatusResponse, InvocationStatusResponse) until the
+// reviewed contract snapshot carries the three status routes.
+
+/** One respondent in an Ask's status. A respondent is one start, not one person. */
+export interface AskRespondentStatus {
+  session_id: string;
+  /** `purged` once their content was deleted after its retention. */
+  status: 'active' | 'responded' | 'completed' | 'purged';
+  /** Their Session's current revision. */
+  revision: number;
+  /**
+   * The latest revision with an accepted answer; null when none has one, and for a purged
+   * respondent. Below `revision`, a newer request has no answer yet: this answer is not to it.
+   */
+  answered_revision: number | null;
+  link_state: LinkState;
+}
+/**
+ * `GET /v1/asks/{id}/status`: an Ask and all its respondents (no pages), without any answer. Its
+ * `status` `closed` means no one new can start; respondents who already started may still answer.
+ */
+export interface AskStatus extends AskCloseResponse {
+  /**
+   * In the order they started. A respondent with a restricted receipt is left out here and still
+   * counted, so `counts.started` can be more than this list.
+   */
+  sessions: AskRespondentStatus[];
+}
+/** `GET /v1/sessions/{id}/status`: a Session's progress, without any answer. */
+export interface SessionStatus {
+  id: string;
+  status: 'active' | 'responded' | 'completed';
+  revision: number;
+  /** The latest revision with an accepted answer. Below `revision`: the current one has none yet. */
+  answered_revision: number | null;
+  link_state: LinkState;
+}
+/** `GET /v1/invocations/{id}/status`: a run's progress, without its result. */
+export interface InvocationStatus {
+  id: string;
+  /**
+   * Until it is `completed`, `failed`, `cancelled` or `expired`, the run has not ended. `dispatched`
+   * is about the agent: it does not say whether a participant has answered.
+   */
+  status: Invocation['status'];
+  /**
+   * Whether `retrieve` would return a result now. False on a completed run does not mean it never
+   * gave one: a restricted result reads as false.
+   */
+  has_result: boolean;
+  /**
+   * Only for a run started at an agent's address (`startLink`): where its exchange stands, as
+   * `readLinkRun` says it, without the link. `ready` means that the exchange can be read, never that
+   * an answer is still due: it stays `ready` once answered.
+   */
+  exchange?: {
+    state: LinkRunState;
+    /** Exactly while `ready`: that exchange's current revision. */
+    surface_revision?: number;
+  };
+}
+
 // The inbox: a permanent address that asks one question and collects
 // answers. Aliases of the reviewed contract's schemas.
 
@@ -352,6 +453,17 @@ export type InboxAnswers = Schemas['InboxSubmissionsResponse'];
 export type InboxAnswer = InboxAnswers['submissions'][number];
 /** `POST /v1/inboxes/{id}/acknowledgments`: the answers marked read, and the IDs not held. */
 export type InboxAckResponse = Schemas['InboxAckResponse'];
+/** `GET /v1/inboxes/{id}/status`: whether an answer waits. */
+export interface InboxStatus {
+  id: string;
+  /** A `paused` or `retired` inbox admits no one, and may still have an answer waiting. */
+  status: 'active' | 'paused' | 'retired';
+  /**
+   * Whether at least one answer Sess can give you now is not yet marked read (`ack`). Someone who
+   * started without answering, a restricted answer and a deleted one do not count.
+   */
+  answers_waiting: boolean;
+}
 /** `GET /v1/address-names`: for each name asked, in order, free or not free with Sess's reason. */
 export type AddressNames = Schemas['AddressNamesResponse'];
 
@@ -495,10 +607,14 @@ export interface SessOptions {
 }
 
 /** Narrow a retrieved display/interactive Session without asserting business data. */
-export function isInteractiveSession(session: Session): session is InteractiveSession {
-  return 'status' in session && session.interaction.mode === 'interactive';
+export function isInteractiveSession(session: Session | WrittenSession): session is InteractiveSession {
+  return 'status' in session && 'interaction' in session && session.interaction.mode === 'interactive';
 }
 
+/** Whether a component of a page read back is of a type this SDK does not know. */
+export function isUnknownComponent(component: { type: string }): component is UnknownComponent {
+  return !['heading', 'text', 'record', 'field', 'items', 'answers'].includes(component.type);
+}
 /** Narrow immutable content before accessing interactive-only schema or actions. */
 export function isInteractiveSurface(surface: SurfaceRevision): surface is InteractiveSurfaceRevision {
   return 'response_schema' in surface && surface.interaction.mode === 'interactive';

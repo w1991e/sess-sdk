@@ -1,6 +1,7 @@
 // The 0.12.0 release's versions (starting connected agents): the SDK 0.12.0 and @sess.si/mcp
 // 0.12.0, released on it (sess_agent and sess_invoke), followed by the patch 0.12.1 and now the
-// minor 0.13.0 and patch 0.13.1 on SDK 0.12.1; before them, the SDK 0.11.0 with
+// minor 0.13.0 and patch 0.13.1 on SDK 0.12.1. The SDK 0.13.0 and @sess.si/mcp 0.14.0, to be
+// released on it, are prepared. Before the 0.12.0 release, the SDK 0.11.0 with
 // @sess.si/mcp 0.11.0 and its patch 0.11.1. @sess.si/create-agent (0.3.4) and the
 // openclaw adapter (0.5.0) are prepared beside mcp 0.13.0; each consumer, mcp included, depends
 // exactly on the published pin until the registry transition. Consumers install only
@@ -185,11 +186,12 @@ function readmeSinceProblems(readme: string, version: string): string[] {
 // successor and every consumer, mcp included, stays on the published pin (0.11.0).
 // Changed expectation (the 0.12.1 prep): the SDK is the patch 0.12.1 (was 0.12.0), prepared as the
 // successor; every consumer moved to it at its registry transition.
-// Changed expectation (the 0.12.2 prep): the SDK is the patch 0.12.2 (was 0.12.1), prepared as the
-// successor; every consumer stays on the published pin (0.12.1) until its registry transition.
+// Changed expectation (the 0.13.0 prep): the SDK is the minor 0.13.0 (was the patch 0.12.2, which was
+// never published), because it reads version 3 of the link's JSON, a new capability. It is prepared
+// as the successor; every consumer stays on the published pin (0.12.1) until its registry transition.
 describe('the 0.12.0 release versions', () => {
-  it('the SDK is 0.12.2, and the root packs it as the prepared successor or as the pin', () => {
-    expect(sdk).toBe('0.12.2');
+  it('the SDK is 0.13.0, and the root packs it as the prepared successor or as the pin', () => {
+    expect(sdk).toBe('0.13.0');
     expect(SDK_VERSION).toBe(sdk);
     expect((next ?? pin).version).toBe(sdk);
   });
@@ -212,19 +214,29 @@ describe('the 0.12.0 release versions', () => {
     );
   });
 
-  // Changed expectation: the patch 0.13.1 keeps the published SDK pin and tool schema of 0.13.0.
-  it('@sess.si/mcp is 0.13.1, published on the SDK 0.12.1, and depends exactly on the published pin', () => {
+  // Changed expectation (the 0.14.0 prep): mcp is the minor 0.14.0 (was 0.13.1), prepared to ship on
+  // the SDK 0.13.0 (its release entry's sessSdkVersion). Its dependency stays on the published pin
+  // until that SDK's registry transition, so the release guard holds it. The published release is
+  // still 0.13.1, on the SDK 0.12.1.
+  it('@sess.si/mcp is 0.14.0, prepared for the SDK 0.13.0, and depends exactly on the published pin', () => {
     const mcp = json('adapters/mcp/package.json');
-    expect(mcp.version).toBe('0.13.1');
+    expect(mcp.version).toBe('0.14.0');
     expect(text('adapters/mcp/src/version.ts')).toContain(`export const VERSION = '${mcp.version}';`);
     const server = json('adapters/mcp/server.json');
     expect([server.version, server.packages[0].version]).toEqual([mcp.version, mcp.version]);
     const compatibility = json('adapters/mcp/compatibility.json');
     expect(compatibility.package.version).toBe(mcp.version);
-    const entry = compatibility.release.published;
+    const entry = compatibility.release.prepared;
     expect(entry.version).toBe(mcp.version);
-    expect(entry.toolSchema).toBe('sess-mcp-tools/14');
-    expect(entry.sessSdkVersion).toBe('0.12.1');
+    // Changed expectation: its two link tools' results declare more, so the schemas' version moves.
+    expect(entry.toolSchema).toBe('sess-mcp-tools/15');
+    expect(entry.sessSdkVersion).toBe(sdk);
+    const published = compatibility.release.published;
+    expect([published.version, published.toolSchema, published.sessSdkVersion]).toEqual([
+      '0.13.1',
+      'sess-mcp-tools/14',
+      '0.12.1',
+    ]);
     expect(json('adapters/mcp/package.json').dependencies['@sess.si/sdk']).toBe(pin.version);
     expect(text('adapters/mcp/CHANGELOG.md')).toMatch(
       new RegExp(`^## ${mcp.version.replace(/\./g, '\\.')}`, 'm'),

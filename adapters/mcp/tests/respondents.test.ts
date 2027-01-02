@@ -62,7 +62,7 @@ const ROUND_ONE_NAMED = {
         name: 'name',
         label: 'Your name',
         required: true,
-        schema: { type: 'string', minLength: 1, maxLength: 80 },
+        schema: { type: 'string', minLength: 1, maxLength: 40 },
       },
       ...ROUND_ONE.source.components,
     ],

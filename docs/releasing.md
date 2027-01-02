@@ -56,7 +56,7 @@ at that tag and publishes only those bytes.
 
 A prepared, unpublished version is recorded in `release/sdk-next-candidate.json` while one
 exists; consumers stay on the
-published pin until the registry transition. `0.12.2`, a patch, is prepared now; consumers stay on
+published pin until the registry transition. `0.13.0`, a minor, is prepared now; consumers stay on
 0.12.1 until its registry transition. The last published
 version is `0.12.1`, a patch of 0.12.0: its release record is kept by the maintainers; its published facts are on
 npm, and its tag is in this repository. Consumers moved to it from 0.12.0. Before 0.11.0,
@@ -106,6 +106,16 @@ permanent automation token as a workaround.
    links an artifact to source/build identity; it is not a correctness or security certification.
 6. Install that exact registry version in a clean consumer and run its full checks.
 7. Record the SDK source, runtime SHA, contract digest, registry integrity and observed outcome.
+8. Run `node scripts/check-latest-release.mjs <release tag>`, and with no tag for all four packages. It
+   only reads. It fails when `latest` is not the newest stable release tag's version, is a prerelease or
+   is deprecated, when a published candidate is not on `next`, and when our own install instructions, or
+   what `latest` installs, resolve to an unpublished, prerelease or deprecated version. It names a stale
+   `next` without failing.
+
+Before publication, each release records its decision on earlier versions: which remain supported, and
+which are affected and will be warned, with the exact versions and message. If no warning is intended, it
+records that and why. Only the owner deprecates a version, after the replacement works with production and
+no current release or install instruction of ours still installs the affected one.
 
 The workflow verifies the registry integrity against the tested tarball and checks provenance metadata;
 the registry install remains part of release completion.

@@ -40,7 +40,14 @@ import {
   type AnswerStore,
 } from '../answer-store.js';
 import { AdapterError, type DiagnosticEvent } from '../errors.js';
-import { API_ORIGIN, FakeAgentAddress, FakePublicLink, faultyStore, TEST_ORIGIN } from './fakes.js';
+import {
+  API_ORIGIN,
+  FakeAgentAddress,
+  FakePublicLink,
+  faultyStore,
+  onlyRefused,
+  TEST_ORIGIN,
+} from './fakes.js';
 import type { TestApi } from './contract.js';
 import type { AnswerHarness } from './scenarios.js';
 import type { JsonObject } from '../validate.js';
@@ -792,7 +799,7 @@ export function connectedScenarios(
     );
 
     it(
-      'version skew: an agent’s address read without address_kind is never a Start card: refused, nothing kept, nothing started',
+      'version skew: an agent’s address read without address_kind is never a Start card: refused, only that kept, nothing started',
       withHarness(async (h) => {
         const address = new FakeAgentAddress();
         address.unsaid = true;
@@ -800,7 +807,7 @@ export function connectedScenarios(
         const read = await failure(engine(store, address).read(address.href));
         expect([read.code, read.message]).toEqual(['SESS_PROTOCOL_ERROR', PROPOSED_MESSAGES.readProtocol]);
         const home = linkDigest(TEST_ORIGIN, new URL(address.href).pathname);
-        expect(await store.loadRead(home)).toBeUndefined();
+        expect(onlyRefused(await store.loadRead(home), true)).toBe(true);
         // An answer finds no read to make a start on: nothing is sent.
         await failure(engine(store, address).answer(startArgs(address)));
         expect([address.starts, address.runs.size]).toEqual([0, 0]);
@@ -841,7 +848,7 @@ export function connectedScenarios(
     );
 
     it(
-      'a read whose kind and classification disagree is not acted on: nothing kept, nothing started',
+      'a read whose kind and classification disagree is not acted on: only its refusal kept, nothing started',
       withHarness(async (h) => {
         const address = new FakeAgentAddress();
         const store = await h.open(h.bindings.a);
@@ -867,7 +874,7 @@ export function connectedScenarios(
           const plain = await failure(engine(store, address, [], ops).read(address.href));
           expect(plain.code).toBe('SESS_PROTOCOL_ERROR');
         }
-        expect(await store.loadRead(home)).toBeUndefined();
+        expect(onlyRefused(await store.loadRead(home), true)).toBe(true);
         expect([address.starts, address.runs.size]).toEqual([0, 0]);
       }),
     );

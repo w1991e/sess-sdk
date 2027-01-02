@@ -105,12 +105,11 @@ describe('transport correction regressions', () => {
             { interaction: INTERACTION },
             { ifMatch: '"original"', idempotencyKey: 'fixed' },
           )
-        ).data.interaction.title,
-      ).toBe(character.repeat(200));
+        ).data,
+      ).toHaveProperty('interaction.title', character.repeat(200));
       expect(
-        (await sdk.sessions.complete(SESSION_ID, { ifMatch: '"original"', idempotencyKey: 'fixed' })).data
-          .interaction.title,
-      ).toBe(character.repeat(200));
+        (await sdk.sessions.complete(SESSION_ID, { ifMatch: '"original"', idempotencyKey: 'fixed' })).data,
+      ).toHaveProperty('interaction.title', character.repeat(200));
       const invalid = new Sess({
         apiKey: API_KEY,
         fetch: async () =>

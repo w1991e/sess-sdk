@@ -238,25 +238,55 @@ export interface LinkReadRecord {
    * longer than any read (the retention, from `readAt`) and holds nothing of the answer.
    */
   consumed?: true;
+  /**
+   * An active read that said the page accepts no answer from here (`answering`): no answer is made on
+   * it. A read saved without it, by an earlier version, is held to Sess's own refusal alone.
+   */
+  acceptsNoAnswer?: true;
+  /**
+   * The link was read and what it said could not be used, so no new answer is made here. The other
+   * members are those of the read it was saved over, or, where there was none, a `waiting` read's at
+   * revision 1, which says nothing of the link. Also set by the store on a read that a refusal it did
+   * not observe stands against (`readSaveRecord`).
+   */
+  unusable?: true;
   /** A named submission's card read only: as on its start (`AnswerIntentRecord.inbox`). Both or neither. */
   inbox?: string;
   occurrence?: string;
 }
 
 /**
- * What a read observed of the stored read before it asked Sess: its `readAt` and whether
- * it was consumed, or null for none. `saveRead` takes it so that a read that began before an
- * answer was admitted cannot put the consumed read back (see `readSaveAllowed`).
+ * What a read saw of a stored read before it asked Sess: its `readAt` and whether it was consumed,
+ * or null for none. Equal to the stored read's, it shows that the read began after that one was
+ * saved, with no clock compared: a store never saves two reads of one key with one `readAt`.
  */
-export type ReadObservation = { readonly readAt: string; readonly consumed: boolean } | null | 'first';
-// `'first'`: the read's key was not known before it asked Sess (an inbox address read by a
-// spelling this authority has no association for yet, whose held address only the read names), so
-// nothing of it was observed. Such a read is saved, but never over a consumption: it keeps a
-// consumed read consumed (`readSaveRecord`). It is never an observation made after the request.
+export type SeenRead = { readonly readAt: string; readonly consumed: boolean } | null;
+
+/**
+ * What `saveRead` takes of a read, so that one that began before an answer was admitted cannot put
+ * the consumed read back, nor one that began before a refusal undo it (`readSaveAllowed`).
+ * `{ first }`: the read's key was not known before it asked Sess (an inbox address read by a
+ * spelling this authority has no association for yet, whose held address only the read names), so
+ * nothing at that key was seen; `first` is what was seen at the spelling's own (`spellingToCheck`).
+ */
+export type ReadObservation = SeenRead | { readonly first: SeenRead };
+
+const isFirst = (observed: ReadObservation): observed is { readonly first: SeenRead } =>
+  observed !== null && 'first' in observed;
 
 /** The observation of a stored read (or of none). */
-export function observeRead(read: LinkReadRecord | undefined): Exclude<ReadObservation, 'first'> {
+export function observeRead(read: LinkReadRecord | undefined): SeenRead {
   return read === undefined ? null : { readAt: read.readAt, consumed: read.consumed === true };
+}
+
+/** Whether `seen` is `stored` as it is now: the read began after `stored` was saved. */
+function beganOn(seen: SeenRead, stored: LinkReadRecord): boolean {
+  return seen !== null && seen.readAt === stored.readAt && seen.consumed === (stored.consumed === true);
+}
+
+/** Whether a read refuses: it said that no answer is taken, or could not be used. */
+export function refusesAnswer(read: LinkReadRecord): boolean {
+  return read.state !== 'active' || read.acceptsNoAnswer === true || read.unusable === true;
 }
 
 /**
@@ -264,32 +294,74 @@ export function observeRead(read: LinkReadRecord | undefined): Exclude<ReadObser
  * saved over `stored` (this authority's live read of the link, or undefined) when it is later than
  * it, and, if `stored` is consumed, only when the read observed that same consumed read before it
  * asked Sess (a deliberate read made after the answer, not one that began before it). A read that
- * began before an admission and returns after it, even after the intent was purged, is refused.
+ * began before an admission and returns after it, even after the intent was purged, is refused. In the
+ * same way a read that refuses is replaced by one that does not only when that one observed it. A
+ * read that could not be used is always saved, over whatever is there (`readSaveRecord`).
  */
 export function readSaveAllowed(
   stored: LinkReadRecord | undefined,
   record: LinkReadRecord,
   observed: ReadObservation,
 ): boolean {
-  if (record.consumed !== undefined) return false; // only claimIntent consumes a read
-  if (stored === undefined) return true;
+  // Only claimIntent consumes a read.
+  if (record.consumed !== undefined) return false;
+  if (stored === undefined || record.unusable === true) return true;
   if (!(Date.parse(record.readAt) > Date.parse(stored.readAt))) return false;
-  if (stored.consumed !== true) return true;
-  if (observed === 'first') return true; // saved as consumed (readSaveRecord): it admits nothing
-  return observed !== null && observed.consumed && observed.readAt === stored.readAt;
+  if (stored.consumed !== true && (!refusesAnswer(stored) || refusesAnswer(record))) return true;
+  // One whose key was not known is saved so that it admits nothing (readSaveRecord).
+  return isFirst(observed) || beganOn(observed, stored);
 }
 
 /**
- * The record a store writes once `readSaveAllowed` holds: `record`, except that a `'first'` read over
- * a consumed read keeps it consumed: a read whose key was unknown before it was made cannot
- * show that it began after the admission, so it admits nothing the consumed read did not.
+ * The digest whose read a store loads, in the same step, for `readSaveRecord`'s `spelled`, or none.
+ * A read of a spelling that could not be used is kept at the spelling's own digest while its home is
+ * not known, so the step that makes the home answerable looks there: for a `{ first }` read always,
+ * and for another when it writes the association (`associated`, `aliasDecision`'s).
+ */
+export function spellingToCheck(
+  record: Pick<LinkReadRecord, 'linkDigest' | 'inbox' | 'occurrence'>,
+  observed: ReadObservation,
+  alias: string | undefined,
+  associated: 'write' | 'keep',
+): string | undefined {
+  if (alias === undefined || alias === aliasHome(record)) return undefined;
+  if (associated !== 'write' && !isFirst(observed)) return undefined;
+  return record.occurrence === undefined ? alias : occurrenceDigest(alias, record.occurrence);
+}
+
+/**
+ * The record a store writes once `readSaveAllowed` holds.
+ * - A read that could not be used is a mark on `stored`: the stored read, its consumption included,
+ *   now unusable and later than it was, so that no read that saw it unmarked replaces it.
+ * - A `{ first }` read over a consumed read stays consumed: a read whose key was unknown before it was
+ *   made cannot show that it began after the admission, so it admits nothing the consumed read did not.
+ * - A read that takes an answer is saved unusable when a refusal it did not observe stands: at its
+ *   key (a `{ first }` read) or at its spelling, `spelled`: the read at `spellingToCheck`, or null when
+ *   there is none or nothing to check. A `{ first }` read given no `spelled` was not checked, and is
+ *   saved unusable too.
  */
 export function readSaveRecord(
   stored: LinkReadRecord | undefined,
   record: LinkReadRecord,
   observed: ReadObservation,
+  spelled?: LinkReadRecord | null,
 ): LinkReadRecord {
-  return observed === 'first' && stored?.consumed === true ? { ...record, consumed: true } : record;
+  if (record.unusable === true) {
+    if (stored === undefined) return record;
+    const readAt = new Date(Math.max(Date.parse(record.readAt), Date.parse(stored.readAt) + 1));
+    return { ...stored, readAt: readAt.toISOString(), unusable: true };
+  }
+  const first = isFirst(observed);
+  const refused =
+    !refusesAnswer(record) &&
+    ((first && stored !== undefined && refusesAnswer(stored)) ||
+      (first && spelled === undefined) ||
+      (!!spelled && refusesAnswer(spelled) && !(first && beganOn(observed.first, spelled))));
+  return {
+    ...record,
+    ...(first && stored?.consumed === true ? { consumed: true as const } : {}),
+    ...(refused ? { unusable: true as const } : {}),
+  };
 }
 
 /**
@@ -769,6 +841,8 @@ export function decodeLinkRead(raw: unknown, expectedDigest: string): LinkReadRe
   )
     corrupt();
   if (r.consumed !== undefined && r.consumed !== true) corrupt();
+  if (r.acceptsNoAnswer !== undefined && (r.acceptsNoAnswer !== true || r.state !== 'active')) corrupt();
+  if (r.unusable !== undefined && r.unusable !== true) corrupt();
   checkOccurrence(r);
   return JSON.parse(JSON.stringify(r)) as LinkReadRecord;
 }
@@ -997,7 +1071,9 @@ export function isStoreError(
  *   later than the stored read, and over a consumed read only when `observed` (what the read saw
  *   before it asked Sess) is that consumed read; otherwise it throws `AnswerIntentStale` and writes
  *   nothing. So a read that began before an admission never re-arms it, also after the intent was
- *   purged while the read was kept. A consumed read is kept no longer than any read.
+ *   purged while the read was kept. A consumed read is kept no longer than any read. A read that
+ *   refuses is held to the same: only a read that observed it replaces it with one that takes an
+ *   answer. One that could not be used (`unusable`) is always written, as a mark on what is there.
  * - One public start: the claim that inserts a public start (`door`
  *   `public`) writes its `AnswerAdmissionRecord` in that same step, at the parent (a hosted store
  *   ends it with the Ask or inbox of `context.publicLink`, never with the child Session, and keeps
@@ -1012,8 +1088,11 @@ export function isStoreError(
  *   the association first, by `aliasDecision` checked inside that step (a digest holding an intent
  *   of its own, or associated elsewhere, throws `AnswerAliasConflict` and writes nothing).
  *   `loadAlias` finds it from then on, across restarts; it is never moved, replaced or removed
- *   while the store keeps the address's admission fact. A read saved `'first'` over a consumed read
- *   stays consumed (`readSaveRecord`). The association's home, and the digest that must not itself
+ *   while the store keeps the address's admission fact. A `{ first }` read over a consumed read
+ *   stays consumed (`readSaveRecord`). That same step loads the read at `spellingToCheck` and gives
+ *   it to `readSaveRecord` (null when there is none or nothing to check), so that a home is never
+ *   answerable while a refusal kept at the spelling, and not observed, stands. The association's
+ *   home, and the digest that must not itself
  *   be associated, is `aliasHome(record)`: a named submission's read associates spellings with its
  *   inbox's home, never with its own occurrence.
  * - Named submissions: a named submission's records are ordinary records under its occurrence's
@@ -1063,8 +1142,9 @@ export function isStoreError(
  * - The save context (`AnswerSaveContext`) is never part of a record: a load returns exactly the
  *   record saved, with nothing of the context in it. The connector gives exactly one identity with
  *   every save: `tokenSha256` for a private link's read or intent (a continuation's included), and
- *   `publicLink` for a public link's card read and its start's own intent. A store may use it to end
- *   the record with that Session, Ask or inbox, and need not keep it.
+ *   `publicLink` for a public link's card read and its start's own intent. (An Ask's link whose first
+ *   read could not be used is not known to be public: that mark carries `tokenSha256`.) A store may
+ *   use it to end the record with that Session, Ask or inbox, and need not keep it.
  * - `saveFile` (local only) saves a verified file whole, owner-only, never replacing another file,
  *   and returns its path. A hosted store has none: the file is returned to the host.
  */
@@ -1710,6 +1790,8 @@ export class ProfileAnswerStore implements AnswerStore {
               await this.loadIntent(answerKey(this.binding, alias, snapshot.revision)),
             )
           : 'keep';
+      const spelling = spellingToCheck(snapshot, observed, alias, associate);
+      const spelled = spelling === undefined ? undefined : await this.loadRead(spelling);
       // A new read or association is a new record: room first (a public card's read is new work).
       const grows = (stored === undefined ? 1 : 0) + (associate === 'write' ? 1 : 0);
       if (grows > 0) await this.#recordRoom(grows, snapshot.door === 'public');
@@ -1720,7 +1802,7 @@ export class ProfileAnswerStore implements AnswerStore {
       await this.#write(
         this.#reads,
         this.#readPath(snapshot.linkDigest),
-        readSaveRecord(stored, snapshot, observed),
+        readSaveRecord(stored, snapshot, observed, spelled ?? null),
       );
     });
   }

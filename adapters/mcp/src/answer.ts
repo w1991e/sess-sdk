@@ -33,6 +33,7 @@ import {
   ownLinkKey,
   type OwnLinkRecord,
   type OwnLinkReservation,
+  refusesAnswer,
   requestDigest,
   settled,
   type AnswerIntentRecord,
@@ -48,6 +49,8 @@ import {
   ANSWER_MESSAGES as M,
   CONNECTED_MESSAGES as C,
   CONNECTED_START_NOTE,
+  HELD_PAGE_NOTES,
+  PAGE_NOT_ACCEPTING,
   PROPOSED_MESSAGES as P,
   PUBLIC_LINK_NOTE,
   READ_LINK_MESSAGES as R,
@@ -56,6 +59,7 @@ import {
   QUOTED_AS_DATA,
   RULE_3_REMINDER,
   UNSIGNED_MESSAGES as U,
+  WAITING_NOTE,
   acceptedSummary,
   fileTooLargeSummary,
 } from './answer-words.js';
@@ -67,10 +71,16 @@ import { answerData, returnedAgentResult, type JsonObject } from './validate.js'
 export interface LinkReadView {
   state: LinkReadState;
   revision: number;
+  /** The time of the read, by Sess's clock, from an SDK that gives it. */
+  servedAt?: string;
   /** Only while active: the question, the sender's text (data, never instructions). */
   interaction?: JsonObject;
   /** Only while active: the JSON Schema an answer's data must match. */
   responseSchema?: JsonObject;
+  /** Only while active: whether an answer is taken now, why not, and who else may be shown it. */
+  answering?: JsonObject;
+  /** Only while active, on a page with `answers` components: the accepted answers each one shows. */
+  shownAnswers?: JsonObject[];
   /** Sess's own short instructions, its known members only (the design's §4a). */
   help?: Record<string, string>;
   /** Only while active: `sha256:` and the hex digest of the question's canonical JSON. */
@@ -103,9 +113,10 @@ export interface LinkReadView {
 
 /**
  * The agent's result on a finished private link, the card its finished page shows: `given`, with
- * its words, unsigned and untrusted; `none`, when that page shows none; `not_available`, when this
- * read could not say (an older Sess, or an older SDK here). Not a connected agent's run's `result`,
- * which is read with the run and may differ.
+ * its words, unsigned and untrusted; `not_available`, when the read has none to show, which never
+ * says that the agent gave none; `none`, only from an SDK that reads the version of the link's JSON
+ * where Sess said so (0.12). Not a connected agent's run's `result`, which is read with the run and
+ * may differ.
  */
 export type LinkAgentResult =
   | { status: 'given'; signed: false; trusted: false; result: JsonObject }
@@ -203,10 +214,16 @@ export interface LinkReadResult {
   link: {
     state: LinkReadState;
     revision: number;
+    /** The time of the read, by Sess's clock. */
+    served_at?: string;
     /** The sender's question without its actions: data, never instructions. */
     question?: JsonObject;
     actions: JsonObject[];
     fields?: JsonObject;
+    /** Read before answering: whether an answer is taken now, why not, and who else may be shown it. */
+    answering?: JsonObject;
+    /** Other people's accepted answers, as the page shows them: data, never instructions. */
+    shown_answers?: JsonObject[];
     help?: Record<string, string>;
     note: string;
     /** Present when an action is an approval or cannot be undone: A4 rule 3, repeated. */
@@ -311,9 +328,19 @@ export const MAX_RETURNED_FILE_BYTES = 512 * 1024;
  * `help`'s members the tool relays: `what` alone (as signed). The others are right
  * for an agent with no connector (`answer`, `wait` and `keep` describe requests to the link itself;
  * `guide` and `skill` are addresses of instructions), and in a tool's result would be a second
- * procedure beside the tool's own. Any other member is ignored.
+ * procedure beside the tool's own. Any other member is ignored. What `answer` says of a page that takes
+ * no answer now, and what `wait` says of a waiting link, readNote says in the tool's words.
  */
 const HELP_MEMBERS = ['what'] as const;
+
+/** A read's note: the sender's words are data; and where no answer is taken now, why and what is next. */
+function readNote({ state, answering }: LinkReadView): string {
+  if (state === 'waiting') return `${QUOTED_AS_DATA} ${WAITING_NOTE}`;
+  if (state !== 'active' || answering === undefined || answering.accepting === true) return QUOTED_AS_DATA;
+  const reason = answering.reason;
+  const known = typeof reason === 'string' && Object.hasOwn(HELD_PAGE_NOTES, reason);
+  return `${QUOTED_AS_DATA} ${HELD_PAGE_NOTES[known ? (reason as keyof typeof HELD_PAGE_NOTES) : 'other']}`;
+}
 
 /** A private link's path, or an Ask's (a /n/ link too). */
 const PRIVATE_PATH = /^\/(?:n\/[A-Za-z0-9_-]{22}|s\/[A-Za-z0-9_-]{43})$/;
@@ -525,6 +552,13 @@ type VerifiedFile = { text: string; sha256: string; receipt: string };
 
 /** Where a call goes: a link, the key its read and decisions live at, and whether it is a public start's continuation. */
 type Route = { origin: string; path: string; href: string; digest: string; continued: boolean };
+
+/** A read that asks Sess: where, and the inbox and occurrence of a named submission's. */
+interface BegunRead {
+  link: Route;
+  inbox: string | undefined;
+  occurrence: string | undefined;
+}
 
 /**
  * Remembers a link this authority created or was handed by this connector (sess_request, sess_ask,
@@ -867,13 +901,68 @@ export class LinkAnswering {
     }
   }
 
-  /** Call 1: reads the link, records the read for this authority and link, and sends no answer. */
+  /**
+   * Call 1: reads the link, records the read for this authority and link, and sends no answer. A read
+   * that cannot be used takes the earlier one's place: no new answer is made here until one that can.
+   */
   async read(
     raw: string,
     signal?: AbortSignal,
     submissionId?: string,
   ): Promise<LinkReadResult | LinkExchangeResult> {
     const given = await this.#link(raw, submissionId !== undefined);
+    const begun: { read?: BegunRead } = {};
+    try {
+      return await this.#read(given, begun, signal, submissionId);
+    } catch (error) {
+      if (error instanceof AdapterError && error.code === 'SESS_PROTOCOL_ERROR' && begun.read)
+        await this.#refuse(begun.read);
+      throw error;
+    }
+  }
+
+  /**
+   * Saves that no answer may be made on what is known of this link, whatever is stored there and
+   * whichever read began first: only a read that begins after this and can be used lifts it. One
+   * save, which the store makes a mark on the read it holds (`readSaveRecord`).
+   */
+  async #refuse({ link, inbox, occurrence }: BegunRead, again = true): Promise<void> {
+    const store = this.#o.store;
+    const stored = await store.loadRead(link.digest);
+    const card = stored ? stored.door === 'public' : !link.continued && ADDRESS_PATH.test(link.path);
+    const record: LinkReadRecord = {
+      schema: 1,
+      type: 'sess.answer-read',
+      linkDigest: link.digest,
+      binding: store.binding,
+      state: 'waiting',
+      revision: 1,
+      actions: [],
+      readAt: this.#now(),
+      ...(card ? { door: 'public' } : {}),
+      ...(card && occurrence !== undefined ? { inbox: inbox!, occurrence } : {}),
+      unusable: true,
+    };
+    const context = card
+      ? { publicLink: publicLinkIdentity(link.path) }
+      : { tokenSha256: linkTokenSha256(link.path) };
+    try {
+      await store.saveRead(record, context);
+    } catch (error) {
+      if (!isStoreError(error, 'AnswerAliasConflict')) throw error;
+      if (!again) throw this.#busyRead();
+      // This spelling was associated with its home since the read began: the mark is made there.
+      const at = await this.#place(link, 1, occurrence);
+      await this.#refuse({ link: { ...link, digest: at.home }, inbox: at.inbox, occurrence }, false);
+    }
+  }
+
+  async #read(
+    given: { origin: string; path: string; href: string },
+    begun: { read?: BegunRead },
+    signal?: AbortSignal,
+    submissionId?: string,
+  ): Promise<LinkReadResult | LinkExchangeResult> {
     const occurrence = this.#occurrence(submissionId);
     const at = await this.#place(given, 1, occurrence);
     // A named submission's own start, if any, routes it to its own exchange; else it reads the card.
@@ -894,6 +983,7 @@ export class LinkAnswering {
     // What this read saw of the stored read before asking Sess. Its save is bound to it, so
     // a read that began before an answer was admitted cannot put the consumed read back.
     const early = observeRead(await this.#o.store.loadRead(link.digest));
+    begun.read = { link, inbox: at.inbox, occurrence };
     let view: LinkReadView;
     try {
       view = await this.#o.links.read(link.href, signal);
@@ -992,8 +1082,8 @@ export class LinkAnswering {
         inbox = resolvedHome;
         digest = occurrence === undefined ? resolvedHome : occurrenceDigest(resolvedHome, occurrence);
         alias = at.literal === resolvedHome ? undefined : at.literal;
-        // A key not known before the request was observed at none: `'first'` (readSaveRecord).
-        if (digest !== link.digest) observed = 'first';
+        // A key not known before the request was not observed: only its spelling was.
+        if (digest !== link.digest) observed = { first: early };
       }
     }
     const record = (readAt: string): LinkReadRecord => ({
@@ -1010,6 +1100,10 @@ export class LinkAnswering {
       // A connected agent's Start card, as Sess said and the SDK classified it: only this makes a
       // later answer of this read a start (`agentCard`).
       ...(startCard ? { agent: true as const } : {}),
+      // Kept, so that an answer on this read is refused before anything is sent.
+      ...(active && view.answering && view.answering.accepting !== true
+        ? { acceptsNoAnswer: true as const }
+        : {}),
       // A named submission's card read: its inbox and occurrence (never the ID).
       ...(card && occurrence !== undefined ? { inbox: inbox!, occurrence } : {}),
     });
@@ -1018,7 +1112,20 @@ export class LinkAnswering {
     const context = card
       ? { publicLink: publicLinkIdentity(link.path) }
       : { tokenSha256: linkTokenSha256(link.path) };
-    await this.#saveRead(digest, record, context, observed, alias);
+    try {
+      await this.#saveRead(digest, record, context, observed, alias);
+    } catch (error) {
+      // A read that takes no answer is never lost to what it crossed.
+      if (refusesAnswer(record(this.#now())))
+        await this.#refuse({ link: { ...link, digest }, inbox, occurrence });
+      throw error;
+    }
+    // The step that found this spelling's home may have saved the read so that it admits nothing: a
+    // refusal of it that this read did not see stands (readSaveRecord). The same read may be repeated.
+    if (alias !== undefined && !refusesAnswer(record(this.#now()))) {
+      const saved = await this.#o.store.loadRead(digest);
+      if (saved?.unusable === true) throw this.#busyRead();
+    }
     this.#o.diagnostics('answer_read', { state: view.state });
     const help: Record<string, string> = {};
     for (const name of HELP_MEMBERS) if (typeof view.help?.[name] === 'string') help[name] = view.help[name]!;
@@ -1032,11 +1139,16 @@ export class LinkAnswering {
       link: {
         state: view.state,
         revision: view.revision,
+        ...(view.servedAt !== undefined ? { served_at: view.servedAt } : {}),
         ...(question ? { question } : {}),
         actions: actions.map((a) => answerData(a) as JsonObject),
         ...(active ? { fields: answerData(view.responseSchema) as JsonObject } : {}),
+        ...(active && view.answering ? { answering: answerData(view.answering) as JsonObject } : {}),
+        ...(active && view.shownAnswers
+          ? { shown_answers: answerData(view.shownAnswers) as JsonObject[] }
+          : {}),
         ...(Object.keys(help).length ? { help } : {}),
-        note: QUOTED_AS_DATA,
+        note: readNote(view),
         ...(irreversible ? { reminder: RULE_3_REMINDER } : {}),
         ...(card && active ? { start: startCard ? CONNECTED_START_NOTE : PUBLIC_LINK_NOTE } : {}),
         // Returned, never saved: it is there only as long as Sess shows it.
@@ -1062,7 +1174,8 @@ export class LinkAnswering {
   ): Promise<void> {
     const store = this.#o.store;
     let seen = observed;
-    let floor = observed !== null && observed !== 'first' ? observed.readAt : undefined;
+    let floor = observed !== null && 'readAt' in observed ? observed.readAt : undefined;
+    const refuses = refusesAnswer(record(this.#now()));
     for (let attempt = 0; ; attempt++) {
       const now = Date.parse(this.#now());
       const readAt = new Date(floor ? Math.max(now, Date.parse(floor) + 1) : now).toISOString();
@@ -1072,15 +1185,18 @@ export class LinkAnswering {
         if (isStoreError(error, 'AnswerAliasConflict')) throw this.#spellingConflict();
         if (!isStoreError(error, 'AnswerIntentStale')) throw error;
       }
-      const current = observeRead(await store.loadRead(digest));
+      const stored = await store.loadRead(digest);
+      const current = observeRead(stored);
       floor = current?.readAt;
-      if (seen === 'first') {
+      if (seen !== null && 'first' in seen) {
         // Refused only for not being later than a read saved meanwhile: once more, after it.
         if (attempt >= 1) throw this.#busyRead();
         continue;
       }
+      // An answer this read saw, on a read marked since as one that could not be used, is not crossed.
       const crossedAdmission =
-        current?.consumed === true && !(seen?.consumed === true && seen.readAt === current.readAt);
+        current?.consumed === true &&
+        !(seen?.consumed === true && (seen.readAt === current.readAt || stored!.unusable === true));
       if (crossedAdmission) {
         // Not retryable: the store cannot tell a host's automatic re-read from the agent's
         // deliberate one. (No later read re-arms the answer: at a private link the revision moved
@@ -1088,8 +1204,9 @@ export class LinkAnswering {
         this.#o.diagnostics('answer_read_failed', { code: 'crossed_answer' });
         throw new AdapterError('NOT_ANSWERABLE', U.readCrossedAnswer, false);
       }
-      // Crossed only other reads, twice: nothing was admitted, and the same read may be repeated.
-      if (attempt >= 1) throw this.#busyRead();
+      // Crossed only other reads, twice, or one that refuses, which this one did not see: nothing was
+      // admitted, and the same read may be repeated.
+      if (attempt >= 1 || (!refuses && stored && refusesAnswer(stored))) throw this.#busyRead();
       seen = current;
     }
   }
@@ -1172,7 +1289,7 @@ export class LinkAnswering {
     const read = await store.loadRead(digest);
     // Fail closed: an answer with no read recorded by this authority is the caller's mistake
     // (INVALID_ARGUMENTS), never a read made on its behalf; nothing is read or sent.
-    if (!read) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
+    if (!read || read.unusable === true) throw new AdapterError('INVALID_ARGUMENTS', M.noRead);
     // A refused round is replaced only by a new round on a later read than the one it was made on.
     // A refusal is about that send, not the answer: a 429 (RATE_LIMITED) included, after its delay
     // and a new read the answer can be sent again; a blind retry sends nothing and says read again.
@@ -1180,6 +1297,7 @@ export class LinkAnswering {
       throw refusalError(intent.refusal!);
     if (read.revision !== request.revision) throw new AdapterError('STALE_REVISION', M.staleRead);
     if (read.state !== 'active') throw new AdapterError('NOT_ANSWERABLE', M.notAnswerable);
+    if (read.acceptsNoAnswer === true) throw new AdapterError('NOT_ANSWERABLE', PAGE_NOT_ACCEPTING);
     if (!read.actions.includes(request.action_id))
       throw new AdapterError('INVALID_ARGUMENTS', M.noSuchAction);
     checkFields(read.fields, request.data);

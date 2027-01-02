@@ -1,10 +1,11 @@
 import { SessError } from './errors.js';
 import { Transport, pathSegment } from './transport.js';
-import { decodeAsk, decodeAskClose, decodeAskCreate } from './internal/decode.js';
+import { decodeAsk, decodeAskClose, decodeAskCreate, decodeAskStatus } from './internal/decode.js';
 import type {
   ApiResult,
   AskCloseResponse,
   AskResponse,
+  AskStatus,
   CreateAskRequest,
   CreateAskResponse,
   RequestOptions,
@@ -115,6 +116,31 @@ export class Asks {
         parse: (value) => decodeAsk(value, id),
       },
       requestOptions,
+    );
+  }
+
+  /**
+   * Checks an Ask's progress without its answers: open or closed, its counts, and where every
+   * respondent stands, all at once. No answer, receipt or link is returned and nothing is marked
+   * retrieved, so it can be repeated. It calls the status route alone. A 404 `NOT_FOUND` is an Ask
+   * your workspace does not have, or a Sess server that does not offer this check (it answers
+   * both alike). The handle's `progress()` is the same check.
+   */
+  retrieveStatus(id: string, options?: RequestOptions): Promise<ApiResult<AskStatus>> {
+    return this.#transport.request(
+      {
+        name: 'asks.retrieveStatus',
+        method: 'GET',
+        path: `/v1/asks/${pathSegment(id)}/status`,
+        status: 200,
+        retry: 'safe',
+        refusals: {
+          '404 NOT_FOUND':
+            'Either your workspace has no Ask with this ID, or this Sess server does not offer status checks. Nothing else was read.',
+        },
+        parse: (value) => decodeAskStatus(value, id),
+      },
+      options,
     );
   }
 

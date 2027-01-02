@@ -33,7 +33,7 @@ import {
   type AnswerOptions,
 } from '../../src/index.js';
 import { ANSWER_EXIT, ANSWER_USAGE, ANSWER_WORDS, runAnswer } from '../../src/cli/answer.js';
-import { json } from '../fixtures/api.js';
+import { ANSWERING, json, LINK_HELP, LINK_READ } from '../fixtures/api.js';
 import {
   canonicalJson,
   claimsOf,
@@ -85,7 +85,7 @@ const QUESTION = {
         name: 'lines',
         currency: 'USD',
         select: 'many',
-        editable: 'quantity',
+        editable: ['quantity'],
         rows: [
           { name: 'Desk', amount: 200, quantity: { value: 2 } },
           { name: 'Delivery', amount: 10 },
@@ -100,11 +100,13 @@ const QUESTION = {
   response_policy: 'first',
 };
 const ACTIVE = {
-  version: 1,
+  ...LINK_READ,
   state: 'active',
   surface_revision: 1,
   interaction: QUESTION,
   response_schema: { type: 'object' },
+  answering: ANSWERING,
+  help: LINK_HELP,
 };
 const INPUT = {
   surface_revision: 1,
@@ -444,7 +446,7 @@ describe('answer', () => {
   it('a question changed since the read, a link that takes no answer, and an undeclared action are refused with no grant and nothing sent', async () => {
     for (const [read, input, code] of [
       [{ ...ACTIVE, surface_revision: 2 }, INPUT, 'SESSION_REVISION_CONFLICT'],
-      [{ version: 1, state: 'waiting', surface_revision: 1 }, INPUT, 'LINK_NOT_ACTIVE'],
+      [{ ...LINK_READ, state: 'waiting', surface_revision: 1, help: LINK_HELP }, INPUT, 'LINK_NOT_ACTIVE'],
       [ACTIVE, { ...INPUT, action_id: 'approve' }, 'ACTION_NOT_FOUND'],
     ] as const) {
       const s = sess({ read: () => json(read) });
@@ -996,7 +998,7 @@ describe('a public link: the answer starts a private exchange', () => {
       read: (call) =>
         call.url.startsWith(ASK) || call.url.startsWith(ADDRESS)
           ? json(
-              { ...ACTIVE, help: { what: 'w', start: 'This answer also starts your own exchange.' } },
+              { ...ACTIVE, help: { ...LINK_HELP, start: 'This answer also starts your own exchange.' } },
               200,
               call.url.startsWith(ADDRESS) ? { 'content-location': '/a/chem-4b' } : {},
             )
@@ -1028,7 +1030,7 @@ describe('a public link: the answer starts a private exchange', () => {
     for (const link of [ASK, ADDRESS]) {
       const s = publicSess();
       const { data } = await readLink(link, { fetch: s.fetch, maxRetries: 0 });
-      expect(data.help?.start).toBe('This answer also starts your own exchange.');
+      expect(data.help.start).toBe('This answer also starts your own exchange.');
       expect(s.asked()).toEqual(['read']);
       expect(s.children.size).toBe(0);
     }

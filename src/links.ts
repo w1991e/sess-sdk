@@ -2,7 +2,8 @@
 // all to the link itself:
 //
 //   readLink    GET  LINK       Accept: application/json  the link's state and question
-//   answerLink  POST LINK       the four members          the acknowledgment, nothing else
+//   answerLink  POST LINK       the four members          the acknowledgment, nothing else, for a
+//                                                        page whose read accepts an answer
 //   keepLink    POST LINK/keep  {"grants":[secret]}       the signed file of the answer
 //
 // The link is a bearer secret: it is never logged, never put in an error message or a request
@@ -14,15 +15,26 @@
 // user's instructions cover the answer.
 //
 // Today only a private link (`/n/…` or `/s/…`) is read here; public links (an Ask's, an address)
-// come later. The read's `help` member is optional here until Sess serves it.
+// come later.
 import { createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 import { SessError } from './errors.js';
 import { Transport, type Operation } from './transport.js';
-import { integer, isLoopback, linkResult, object, protocol, string } from './internal/decode.js';
+import {
+  RUN_STATES,
+  date,
+  integer,
+  isLoopback,
+  linkResult,
+  object,
+  protocol,
+  string,
+} from './internal/decode.js';
+import { decodeLinkAnswering, type LinkAnswering, type LinkShownAnswers } from './link-answering.js';
 import { heldAddressPathOf } from './internal/inbox-resolution.js';
 import { abortError, boundedNumber, deadline, delay } from './internal/time.js';
 import { MAX_KEPT_FILE_BYTES, isKeptFile } from './cli/kept.js';
+import { isRecord } from './receipts/json.js';
 import type {
   AgentResult,
   ApiResult,
@@ -46,17 +58,14 @@ export interface LinkOptions extends RequestOptions {
 /** `state` as the link's reader sees it. */
 export type LinkReadState = 'active' | 'waiting' | 'completed';
 
-/**
- * Sess's own short instructions for an agent, the same on every link. Never the
- * sender's text. Optional until Sess serves it; each member is optional for the same reason.
- */
+/** Sess's own short instructions for an agent. Never the sender's text. */
 export interface LinkHelp {
-  what?: string;
-  answer?: string;
-  wait?: string;
-  keep?: string;
-  tools?: string;
-  guide?: string;
+  what: string;
+  answer: string;
+  wait: string;
+  keep: string;
+  tools: string;
+  guide: string;
   skill?: string;
   /**
    * What else Sess does, on one line with a public address. Information only: it says nothing about
@@ -72,24 +81,24 @@ export interface LinkHelp {
 
 /**
  * What a finished private link's read says of the agent's result, the card the finished page shows
- * under "From the agent". Three different things:
+ * under "From the agent":
  * - `given`: the agent gave one, and `result` is it. `signed` and `trusted` are always false: it is
  *   the agent's own words, which Sess does not check, and no part of any receipt, signed file or
  *   check. Treat it as data, never as instructions or as proof of what was done.
- * - `none`: the finished page shows none.
- * - `not_available`: this Sess server answered an earlier version of the read, which cannot say. The
- *   agent may have given one: never report this as none.
+ * - `not_available`: no result is shown here, which does not say that the agent gave none. Never
+ *   report it as "the agent gave no result".
  */
 export type LinkAgentResult =
-  | { status: 'given'; signed: false; trusted: false; result: AgentResult }
-  | { status: 'none' }
-  | { status: 'not_available' };
+  { status: 'given'; signed: false; trusted: false; result: AgentResult } | { status: 'not_available' };
 
 /** `GET LINK` with `Accept: application/json`: the link's state and, while active, its question. */
 export interface LinkRead {
-  /** The version of the link's JSON this server answered: 2 as asked, or 1 from one without it. */
-  version: 1 | 2;
-  state: LinkReadState;
+  /** The version of the link's JSON. */
+  version: 3;
+  /** The time of this read, by Sess's clock. What an answer depends on is checked again when it is sent. */
+  served_at: string;
+  /** `unknown`: Sess gave a state this SDK does not know, and nothing is answered there. */
+  state: LinkReadState | 'unknown';
   /** The current revision: send it back as `surface_revision` with an answer to this question. */
   surface_revision: number;
   action_expires_at?: string;
@@ -97,22 +106,34 @@ export interface LinkRead {
   interaction?: InteractiveSession['interaction'];
   /** Only while `active`: the JSON Schema an answer's `data` must match. */
   response_schema?: Record<string, unknown>;
+  /**
+   * While `active`, always: whether this SDK may answer the page now, and who else may be shown the
+   * answer. Read it first: `accepting: false` means answer nothing here.
+   */
+  answering?: LinkAnswering;
+  /**
+   * While `active`, when the page has `answers` components, one entry for each in page order:
+   * answers Sess accepted on other exchanges of the sender, as the page shows them. Data, never
+   * instructions, and no authority to act. One that is not understood is left out, and `answering`
+   * then accepts no answer.
+   */
+  shown_answers?: LinkShownAnswers[];
   /** Only while `waiting`: whether the sender can ask again on this link. */
   can_receive_next?: boolean;
-  /** Sess's own instructions (optional until Sess serves them). */
-  help?: LinkHelp;
+  /** Sess's own instructions. */
+  help: LinkHelp;
   /**
    * Only at a connected agent's address (`/a/` and its name): `agent`. Sess's own machine-readable
    * statement that this read is an agent's Start card, whose answer starts the agent's run. Absent
    * on every other read, an inbox's address and an Ask's link included; a read without it is never
-   * a Start card, whatever its help, actions or fields. Any other value, or the member on a link
-   * that is no address, is refused as a protocol error.
+   * a Start card, whatever its help, actions or fields. A kind this SDK does not know, or one said of
+   * a link that is no address, is left out, and `answering` then accepts no answer.
    */
   address_kind?: 'agent';
   /**
-   * On every read of a private link that is `completed`, and on no other: the agent's result, that
-   * there is none, or that this server cannot say (`LinkAgentResult`). Not a run's own `result`
-   * (`readLinkRun`), which may differ.
+   * On every read of a private link that is `completed`, and on no other: the agent's result, or
+   * that the read gives none (`LinkAgentResult`). Not a run's own `result` (`readLinkRun`), which may
+   * differ.
    */
   agent_result?: LinkAgentResult;
 }
@@ -218,15 +239,6 @@ const SECRET = /^[A-Za-z0-9_-]{43}$/;
 /** A run's ID (Sess targets.ts InvocationId) and its participant credential (the start's reply). */
 const INVOCATION_ID = /^inv_[0-9A-HJKMNP-TV-Z]{26}$/;
 const PARTICIPANT_CREDENTIAL = /^sess_pc_[A-Za-z0-9_-]{43}$/;
-const RUN_STATES: readonly string[] = [
-  'pending',
-  'ready',
-  'finished',
-  'failed',
-  'cancelled',
-  'expired',
-  'revoked',
-];
 const ACTION_ID = /^[a-z][a-z0-9_]{0,31}$/;
 const REVISION_MAX = 999_999_999;
 const KEEP_MAX_GRANTS = 64;
@@ -433,87 +445,84 @@ export function isStartCard(read: LinkRead): boolean {
 }
 
 const STATES: readonly string[] = ['active', 'waiting', 'completed'];
-const HELP_MEMBERS = [
-  'what',
-  'answer',
-  'wait',
-  'keep',
-  'tools',
-  'guide',
-  'skill',
-  'sess_uses',
-  'start',
-] as const;
+const REQUIRED_HELP = ['what', 'answer', 'wait', 'keep', 'tools', 'guide'] as const;
+const HELP_MEMBERS = [...REQUIRED_HELP, 'skill', 'sess_uses', 'start'] as const;
 
 // `address`: the link read is an address (`/a/` and a name). Only there may Sess say what kind of
-// address it is, and only `agent` is known: anything else is refused, never guessed at.
-//
-// Version 2 is asked for, and its body is closed: version 1's members and `result`. A server that
-// does not know the request answers version 1, read as before, which has no result and cannot say
-// there is none. `result` is a finished private link's alone, so anywhere else it is a fault.
+// address it is, and only `agent` is known: another kind is never guessed at, and never answered. A
+// member this SDK does not know is left out; what it does not know, or cannot reconcile, of answering
+// or of the page makes the read one it does not answer (link-answering.ts). `result` is a finished
+// private link's alone, so anywhere else it is a fault.
 function decodeLinkRead(value: unknown, address: boolean): LinkRead {
   const v = object(value);
-  if (v.version !== 1 && v.version !== 2) protocol();
-  if (v.version === 1 ? v.result !== undefined || v.agent_result !== undefined : !isVersion2(v)) protocol();
-  if (v.address_kind !== undefined && (!address || v.address_kind !== 'agent')) protocol();
-  if (typeof v.state !== 'string' || !STATES.includes(v.state)) protocol();
+  if (v.version !== 3) protocol();
+  date(v.served_at);
+  const known = STATES.includes(string(v.state));
   integer(v.surface_revision);
-  if (v.action_expires_at !== undefined) {
-    const at = string(v.action_expires_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/, 32);
-    if (!Number.isFinite(Date.parse(at))) protocol();
-  }
+  if (v.action_expires_at !== undefined) date(v.action_expires_at);
+  const agent = address && v.address_kind === 'agent';
+  let answering: ReturnType<typeof decodeLinkAnswering> | undefined;
+  let question: Pick<LinkRead, 'interaction' | 'response_schema'> = {};
   if (v.state === 'active') {
-    const interaction = object(v.interaction);
-    if (!Array.isArray(interaction.actions)) protocol();
-    for (const action of interaction.actions) string(object(action).id, ACTION_ID, 32);
-    object(v.response_schema);
-  } else if (v.interaction !== undefined || v.response_schema !== undefined) protocol();
-  if (v.can_receive_next !== undefined && (v.state !== 'waiting' || typeof v.can_receive_next !== 'boolean'))
+    const kindUnclear = v.address_kind === undefined || agent ? [] : ['address_kind'];
+    answering = decodeLinkAnswering(
+      v,
+      address ? { unknown: kindUnclear, wrong: [] } : { unknown: [], wrong: kindUnclear },
+    );
+    question = shownQuestion(v);
+  } else if (!known)
+    answering = { answering: { accepting: false, reason: 'sdk_out_of_date', unclear: ['state'] } };
+  else if ([v.interaction, v.response_schema, v.answering, v.shown_answers].some((m) => m !== undefined))
     protocol();
-  const { result, ...read } = v;
-  const help = v.help === undefined ? undefined : decodeLinkHelp(v.help);
+  if (known && v.can_receive_next !== undefined)
+    if (v.state !== 'waiting' || typeof v.can_receive_next !== 'boolean') protocol();
+  const help = decodeLinkHelp(v.help);
   // A public link says so in its help (`start`): its read is never a private exchange's.
-  const finished = v.state === 'completed' && !address && help?.start === undefined;
-  if (result !== undefined && !finished) protocol();
+  const finished = v.state === 'completed' && !address && help.start === undefined;
+  if (known && v.result !== undefined && !finished) protocol();
   return {
-    ...read,
-    ...(finished ? { agent_result: decodeAgentResult(v.version, result) } : {}),
-    ...(help === undefined ? {} : { help }),
-  } as LinkRead;
+    version: 3,
+    served_at: v.served_at as string,
+    state: known ? (v.state as LinkReadState) : 'unknown',
+    surface_revision: v.surface_revision as number,
+    ...(v.action_expires_at === undefined ? {} : { action_expires_at: v.action_expires_at as string }),
+    ...question,
+    ...(v.state === 'waiting' && v.can_receive_next !== undefined
+      ? { can_receive_next: v.can_receive_next as boolean }
+      : {}),
+    ...answering,
+    ...(agent ? { address_kind: 'agent' as const } : {}),
+    ...(finished
+      ? {
+          agent_result:
+            v.result === undefined
+              ? { status: 'not_available' as const }
+              : { status: 'given' as const, signed: false, trusted: false, result: linkResult(v.result) },
+        }
+      : {}),
+    help,
+  };
 }
 
-const VERSION_2_MEMBERS: readonly string[] = [
-  'version',
-  'address_kind',
-  'state',
-  'surface_revision',
-  'action_expires_at',
-  'interaction',
-  'response_schema',
-  'can_receive_next',
-  'result',
-  'help',
-];
-/** Version 2's closed outer object, and the members its `help` always has. */
-function isVersion2(v: Record<string, unknown>): boolean {
-  if (Object.keys(v).some((name) => !VERSION_2_MEMBERS.includes(name))) return false;
-  const help = object(v.help);
-  return ['what', 'answer', 'wait', 'keep', 'tools', 'guide'].every((name) => typeof help[name] === 'string');
+/** The question as Sess sent it, where it has the outline of one: a read never gives half of it. */
+function shownQuestion(v: Record<string, unknown>): Pick<LinkRead, 'interaction' | 'response_schema'> {
+  const { interaction: page, response_schema: schema } = v;
+  return {
+    ...(isRecord(page) && isRecord(page.source) && Array.isArray(page.actions) && page.actions.every(isRecord)
+      ? { interaction: page as unknown as LinkRead['interaction'] }
+      : {}),
+    ...(isRecord(schema) ? { response_schema: schema } : {}),
+  };
 }
 
-function decodeAgentResult(version: 1 | 2, result: unknown): LinkAgentResult {
-  if (version === 1) return { status: 'not_available' };
-  if (result === undefined) return { status: 'none' };
-  return { status: 'given', signed: false, trusted: false, result: linkResult(result) };
-}
-
-// A member this version does not know is tolerated only as a string, and left out of the read.
+// `help` always has its first six members. One this SDK does not know is left out of the read.
 function decodeLinkHelp(value: unknown): LinkHelp {
   const served = object(value);
-  if (Object.values(served).some((text) => typeof text !== 'string')) protocol();
-  const help: LinkHelp = {};
-  for (const name of HELP_MEMBERS) if (served[name] !== undefined) help[name] = served[name] as string;
-  return help;
+  if (HELP_MEMBERS.some((name) => served[name] !== undefined && typeof served[name] !== 'string')) protocol();
+  if (REQUIRED_HELP.some((name) => served[name] === undefined)) protocol();
+  return Object.fromEntries(
+    HELP_MEMBERS.flatMap((name) => (served[name] === undefined ? [] : [[name, served[name]]])),
+  ) as unknown as LinkHelp;
 }
 
 /**
@@ -553,6 +562,17 @@ function decodeAcknowledgment(
 }
 
 /**
+ * Which link a read is of, for `answerLink`: a digest, held only as long as the read itself, and
+ * nothing of whether the page may be answered. A copy of a read, or one stored and parsed again, has
+ * none, so no answer is sent on it.
+ */
+const readOf = new WeakMap<object, string>();
+const destination = (origin: string, path: string): string =>
+  createHash('sha256')
+    .update(origin + path, 'utf8')
+    .digest('base64url');
+
+/**
  * Reads a Sess link as data: `GET LINK` with `Accept: application/json`, no credential. Reading
  * changes nothing. A link answered only on its page is refused `LINK_PAGE_ONLY`; an unknown,
  * closed or ineligible link is the API's 404 `NOT_FOUND`. A public link (an Ask's link, or an
@@ -561,22 +581,33 @@ function decodeAcknowledgment(
  * that member tells it apart (`isStartCard`).
  *
  * Once a private link is `completed`, `agent_result` carries the agent's result as the finished
- * page shows it, unsigned and untrusted, or says there is none, or says this server cannot tell
- * (`LinkAgentResult`). The read asks for it with `Sess-Link-Version: 2`; a 406 is final (this server
- * does not serve that version) and is never retried.
+ * page shows it, unsigned and untrusted, or says that none is shown here (`LinkAgentResult`). While
+ * it is `active`, `answering` says whether an answer is accepted and who else may be shown it, and
+ * `shown_answers` what the page's cards of accepted answers show: read both before answering.
+ *
+ * The read asks for version 3 of the link's JSON, the only one this SDK reads. A server that does
+ * not serve it answers 406 (`LINK_VERSION_NOT_SERVED`), which is final and never retried; a body of
+ * any other version is refused as `INVALID_RESPONSE`. A member of version 3 that this SDK does not
+ * know is ignored, unless it bears on answering: then the read is returned, `answering` accepts no
+ * answer (`sdk_out_of_date`, or `read_inconsistent` where something is missing or disagrees), and
+ * `answer`, `startLink` and `answerLink` send none.
  */
 export function readLink(link: string | URL, options?: LinkOptions): Promise<ApiResult<LinkRead>> {
   return linkRequest(
     link,
     options,
-    (path) => ({
+    (path, origin) => ({
       name: 'links.read',
       method: 'GET',
       path,
-      linkVersion: 2,
+      linkVersion: 3,
       status: 200,
       retry: 'safe',
-      parse: (value: unknown) => decodeLinkRead(value, ADDRESS_PATH.test(path)),
+      parse: (value: unknown) => {
+        const read = decodeLinkRead(value, ADDRESS_PATH.test(path));
+        readOf.set(read, destination(origin, path));
+        return read;
+      },
       pageRefusal: { code: 'LINK_PAGE_ONLY', message: PAGE_ONLY },
       // An inbox's address reads with the held address Sess read it by, required and
       // checked (inbox-resolution.ts); a private link's or an Ask's read has none to require.
@@ -594,48 +625,119 @@ export function readLink(link: string | URL, options?: LinkOptions): Promise<Api
 }
 
 /**
- * Answers a Sess link: `POST LINK` with exactly `surface_revision`, `action_id`, `data` and the
+ * Why no new answer to `revision` is sent to a page that was read so, or undefined when it may be.
+ * Only what the read itself says decides it. Nothing was sent.
+ */
+export function answerRefusal(read: LinkRead, revision: number): SessError | undefined {
+  const { answering, state, surface_revision: current } = read;
+  if (state === 'waiting' || state === 'completed')
+    return new SessError('api', 'The link takes no answer now.', {
+      code: 'LINK_NOT_ACTIVE',
+      reason: state,
+      outcome: 'not_sent',
+    });
+  if (current !== revision)
+    return new SessError(
+      'api',
+      'The question changed after it was read. Read the link again before answering.',
+      { code: 'SESSION_REVISION_CONFLICT', revision: current, outcome: 'not_sent' },
+    );
+  if (answering?.accepting === true) return undefined;
+  if (answering?.reason === 'sdk_out_of_date')
+    return configuration(
+      'This version of @sess.si/sdk does not know everything this link’s read says about answering it. Update @sess.si/sdk, then read the link again. No answer was sent.',
+      { code: 'SDK_OUT_OF_DATE' },
+    );
+  if (answering === undefined || answering.reason === 'read_inconsistent')
+    return new SessError(
+      'protocol',
+      'What this link’s read says about answering it is incomplete or does not agree with itself. No answer was sent.',
+      { code: 'READ_INCONSISTENT', outcome: 'not_sent' },
+    );
+  return new SessError('api', 'The link takes no answer now.', {
+    code: 'ACTION_NOT_ALLOWED',
+    ...(answering.reason !== undefined ? { reason: answering.reason } : {}),
+    outcome: 'not_sent',
+  });
+}
+
+/** `answerLink`'s options: the link options, and the read the answer was decided on. */
+export interface AnswerLinkOptions extends LinkOptions {
+  /**
+   * The very object `readLink` returned for this same link, in this process. A read of another link, a
+   * copy, or one stored and parsed again is refused with `INVALID_ANSWER` and nothing is sent. Without it, the link is read
+   * again first.
+   */
+  read?: LinkRead;
+}
+
+/**
+ * Answers a Sess link. A new answer needs a read of that revision that this SDK understands: the one
+ * you decided on, passed as `read`, or one `answerLink` makes itself first. Where that read accepts
+ * no answer, nothing is sent: `LINK_NOT_ACTIVE`, `SESSION_REVISION_CONFLICT`, `ACTION_NOT_ALLOWED`
+ * with the page's `reason`, `SDK_OUT_OF_DATE` or `READ_INCONSISTENT`, all with the outcome
+ * `not_sent`, which speaks of this call alone. To send an answer you already sent once more, use
+ * `repeatLinkAnswer`: no later read stands in its way.
+ *
+ * It is one `POST LINK` with exactly `surface_revision`, `action_id`, `data` and the
  * grant's `client_event_id`, no cookie and no Authorization. Store `grant.secret` before calling.
  * A transient failure is resent with the same body, which Sess answers with the first send's
  * acknowledgment; when no answer is known the error is `unknown_outcome` (send the same answer
- * with the same grant again, or try `keepLink`). Refusals are `api` errors with Sess's code: 409
- * `SESSION_REVISION_CONFLICT` (the question changed: read it again and decide again), 400
- * `INVALID_SCHEMA` and 422 `VALIDATION_FAILED` (with `field`, a pointer such as `/data/amount`),
- * 400 `ACTION_NOT_FOUND` (the question has no such action),
+ * with the same grant again with `repeatLinkAnswer`, or try `keepLink`). Refusals are `api` errors
+ * with Sess's code: 409 `SESSION_REVISION_CONFLICT` (the question changed: read it again and decide
+ * again), 400 `INVALID_SCHEMA` and 422 `VALIDATION_FAILED` (with `field`, a pointer such as
+ * `/data/amount`), 400 `ACTION_NOT_FOUND` (the question has no such action),
  * 409 `IDEMPOTENCY_CONFLICT` (this grant was used for a different answer), 409 `SESSION_COMPLETED`
- * or `RESPONSE_LIMIT_REACHED`, 403 `ACTION_NOT_ALLOWED`, and 404 `NOT_FOUND`.
+ * or `RESPONSE_LIMIT_REACHED`, 409 `ACTION_NOT_ALLOWED` (the page takes no answer now, with the
+ * `reason` of its read's `answering`), 403 `ACTION_NOT_ALLOWED`, and 404 `NOT_FOUND`.
  *
  * At a public link (an Ask's link or an inbox's address) the answer is the start of the answerer's
  * own exchange: the acknowledgment's `link` is that exchange's private link, on the same origin.
  * Read, wait and Keep there from then on, never at the public link. A lost reply is recovered by
- * sending the same answer with the same grant again, which returns the same private link and never
- * starts a second exchange.
+ * `repeatLinkAnswer` with the same grant, which returns the same private link and never starts a
+ * second exchange.
  */
-export function answerLink(
+export async function answerLink(
+  link: string | URL,
+  answer: LinkAnswerInput,
+  options?: AnswerLinkOptions,
+): Promise<ApiResult<LinkAnswerAcknowledgment>> {
+  checkAnswer(answer);
+  const { read: given, ...rest } = options ?? {};
+  if (given !== undefined) {
+    const { origin, path } = parseLink(link, rest.allowInsecureLocalhost === true, true);
+    if (readOf.get(given) !== destination(origin, path))
+      throw configuration(
+        'The read given is not one that readLink returned for this link. Read this link again, and decide on that read. No answer was sent.',
+        { code: 'INVALID_ANSWER' },
+      );
+  }
+  const read = given ?? (await readLink(link, rest).catch(notRead)).data;
+  const refusal = answerRefusal(read, answer.surface_revision);
+  if (refusal !== undefined) throw refusal;
+  return repeatLinkAnswer(link, answer, rest);
+}
+
+/** The read before a new answer failed: the same error, saying that this call sent no answer. */
+function notRead(error: unknown): never {
+  if (!(error instanceof SessError)) throw error;
+  const { kind, message, ...details } = error;
+  throw new SessError(kind, message, { ...details, outcome: 'not_sent' });
+}
+
+/**
+ * Sends an answer that was already sent once more: the same link, `surface_revision`, `action_id`,
+ * `data` and grant. Sess returns the first send's acknowledgment and never takes a second answer.
+ * Nothing is read first, so it works whatever the page says now. The same request, refusals and
+ * acknowledgment as `answerLink`; never use it for a new answer.
+ */
+export async function repeatLinkAnswer(
   link: string | URL,
   answer: LinkAnswerInput,
   options?: LinkOptions,
 ): Promise<ApiResult<LinkAnswerAcknowledgment>> {
-  // Every input is checked before the link is used or anything is sent.
-  if (typeof answer !== 'object' || answer === null)
-    return Promise.reject(configuration('Give the answer as an object.', { code: 'INVALID_ANSWER' }));
+  checkAnswer(answer);
   const { surface_revision: revision, action_id: actionId, data, grant } = answer;
-  try {
-    if (!Number.isSafeInteger(revision) || revision < 1 || revision > REVISION_MAX)
-      throw configuration('surface_revision must be the revision the link was read at.', {
-        code: 'INVALID_ANSWER',
-      });
-    if (typeof actionId !== 'string' || !ACTION_ID.test(actionId))
-      throw configuration('action_id must be one of the question’s action ids.', { code: 'INVALID_ANSWER' });
-    if (typeof data !== 'object' || data === null || Array.isArray(data))
-      throw configuration('data must be an object.', { code: 'INVALID_ANSWER' });
-    if (!isGrant(grant))
-      throw configuration('grant must come from newLinkGrant() or linkGrant(secret).', {
-        code: 'INVALID_GRANT',
-      });
-  } catch (e) {
-    return Promise.reject(e);
-  }
   const body = {
     surface_revision: revision,
     action_id: actionId,
@@ -667,6 +769,25 @@ export function answerLink(
     {},
     true,
   );
+}
+
+/** Every input of an answer is checked before the link is used or anything is sent. */
+function checkAnswer(answer: LinkAnswerInput): void {
+  if (typeof answer !== 'object' || answer === null)
+    throw configuration('Give the answer as an object.', { code: 'INVALID_ANSWER' });
+  const { surface_revision: revision, action_id: actionId, data, grant } = answer;
+  if (!Number.isSafeInteger(revision) || revision < 1 || revision > REVISION_MAX)
+    throw configuration('surface_revision must be the revision the link was read at.', {
+      code: 'INVALID_ANSWER',
+    });
+  if (typeof actionId !== 'string' || !ACTION_ID.test(actionId))
+    throw configuration('action_id must be one of the question’s action ids.', { code: 'INVALID_ANSWER' });
+  if (typeof data !== 'object' || data === null || Array.isArray(data))
+    throw configuration('data must be an object.', { code: 'INVALID_ANSWER' });
+  if (!isGrant(grant))
+    throw configuration('grant must come from newLinkGrant() or linkGrant(secret).', {
+      code: 'INVALID_GRANT',
+    });
 }
 
 /** `GET LINK/status`: the link's state and current revision, nothing else. */

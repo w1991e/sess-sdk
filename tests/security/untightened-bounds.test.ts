@@ -68,7 +68,8 @@ describe('bounds the tighter text limits leave alone', () => {
     expect(isStoredSharedTitle('🦉'.repeat(61))).toBe(false);
   });
 
-  it('Sess’s "Your name" respondent field keeps maxLength 80 (its own bound, not the field label limit)', () => {
+  // Changed expectation (decided 2 January 2027): at most 40 characters, down from 80.
+  it('Sess’s "Your name" respondent field has maxLength 40 (its own bound, not the field label limit)', () => {
     const compiled = compileAsk({
       question: 'End of class check',
       fields: [{ name: 'understood', label: 'Did it make sense?', type: 'boolean' }],
@@ -79,7 +80,7 @@ describe('bounds the tighter text limits leave alone', () => {
       name: 'name',
       label: 'Your name',
       required: true,
-      schema: { type: 'string', minLength: 1, maxLength: 80 },
+      schema: { type: 'string', minLength: 1, maxLength: 40 },
     });
   });
 });

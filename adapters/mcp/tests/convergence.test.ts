@@ -482,6 +482,26 @@ describe('clarified mutation rules', () => {
     ).toBe('completed');
   });
 
+  it('a completion Sess took, whose Session the SDK could not read whole, is confirmed: not sent again', async () => {
+    const fake = new FakeSess();
+    const { adapter, log } = instrumented(fake, {
+      complete: async (id: string) => {
+        fake.session!.status = 'completed';
+        const data = { id, revision: 1, status: 'completed', unreadable: true };
+        return { data, meta: { etag: '"x"', attempts: 1 } };
+      },
+    });
+    const { handle, eventId } = await answered(adapter, fake);
+    const { interaction } = await adapter.complete({
+      handle,
+      expectedRevision: 1,
+      responseEventId: eventId,
+      result: { title: 'Order placed' },
+    });
+    expect(interaction.state).toBe('completed');
+    expect(log.filter((name) => name === 'complete')).toHaveLength(1);
+  });
+
   it('not_sent from an SDK configuration check blocks; not_sent from an abort stays pending', async () => {
     const fake = new FakeSess();
     const { adapter } = instrumented(fake, {

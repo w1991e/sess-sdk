@@ -320,7 +320,6 @@ describe('Ask webhook messages (0.3.1)', () => {
   });
 
   it.each([
-    ['an unknown member', { extra: 1 }],
     ['a session_id', { session_id: sessionId }],
     ['a malformed ask_id', { ask_id: 'ask_nope' }],
     ['a malformed event_id', { event_id: 'evt_nope' }],
@@ -354,15 +353,6 @@ describe('Ask webhook messages (0.3.1)', () => {
     },
   );
 
-  it('still refuses unknown members on response.accepted, with or without ask_id', () => {
-    for (const event of [acceptedEvent(), respondentEvent()]) {
-      const raw = JSON.stringify({ ...event, extra: true });
-      expect(() => verifyWebhook(raw, transportHeaders(raw), { secret: webhookSecret })).toThrow(
-        expect.objectContaining({ code: 'WEBHOOK_INVALID_PAYLOAD' }),
-      );
-    }
-  });
-
   it('applies the same signature and timestamp rules to Ask messages', () => {
     for (const [event, id] of [
       [respondentEvent(), eventId],
@@ -384,11 +374,129 @@ describe('Ask webhook messages (0.3.1)', () => {
         ).toThrow(expect.objectContaining({ code: 'WEBHOOK_TIMESTAMP_OUT_OF_RANGE' }));
       }
       // Authentication still precedes parsing: a wrong secret is a signature failure, not a payload one.
-      const malformed = JSON.stringify({ ...event, extra: 1 });
+      const malformed = JSON.stringify({ ...event, event_id: 1 });
       expect(() =>
         verifyWebhook(malformed, transportHeaders(malformed, id, [nextSecret]), { secret: webhookSecret }),
       ).toThrow(expect.objectContaining({ code: 'WEBHOOK_INVALID_SIGNATURE' }));
     }
+  });
+});
+
+describe('a member Sess adds that only informs', () => {
+  const verify = (event: unknown, id: string) => {
+    const raw = JSON.stringify(event);
+    return verifyWebhook(raw, transportHeaders(raw, id), { secret: webhookSecret });
+  };
+  const PAYLOAD = expect.objectContaining({ code: 'WEBHOOK_INVALID_PAYLOAD' });
+  const full = () => ({
+    ...respondentEvent(),
+    accepted_through: 'json' as const,
+    revision_envelope: { v: 1, inner: true },
+  });
+  const events: [string, () => Record<string, unknown>, string][] = [
+    ['response.accepted', acceptedEvent, eventId],
+    ['response.accepted with every member it can have', full, eventId],
+    ['ask.closed', askClosedEvent, askEventId],
+  ];
+
+  describe.each(events)('%s', (_name, event, id) => {
+    it('today’s body is returned as sent, member for member and in its order', () => {
+      expect(JSON.stringify(verify(event(), id))).toBe(JSON.stringify(event()));
+    });
+
+    it.each<[string, unknown]>([
+      ['later', 'x'],
+      ['later', null],
+      ['later', { type: 'ask.closed', nested: [1] }],
+      ['Ask_Id', 1],
+      ['__proto__', { closed_by: 'owner' }],
+      ['toString', 1],
+    ])('%s: %j is accepted and not returned, first or last', (name, value) => {
+      const entries = Object.entries(event());
+      const added: [string, unknown] = [name, value];
+      for (const members of [
+        [...entries, added],
+        [added, ...entries],
+      ]) {
+        const raw = `{${members.map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join()}}`;
+        const verified = verifyWebhook(raw, transportHeaders(raw, id), { secret: webhookSecret });
+        expect(JSON.stringify(verified)).toBe(JSON.stringify(event()));
+        expect(Object.hasOwn(verified, name)).toBe(false);
+        expect(Object.getPrototypeOf(verified)).toBe(Object.prototype);
+        expect(Object.isFrozen(verified)).toBe(true);
+      }
+    });
+
+    it('is signed with the rest: another secret, or a body changed only there, is refused', () => {
+      const INVALID = expect.objectContaining({ code: 'WEBHOOK_INVALID_SIGNATURE' });
+      const signed = transportHeaders(JSON.stringify({ ...event(), later: 1 }), id);
+      for (const sent of [{ ...event(), later: 2 }, event()])
+        expect(() => verifyWebhook(JSON.stringify(sent), signed, { secret: webhookSecret })).toThrow(INVALID);
+      const raw = JSON.stringify({ ...event(), later: 1 });
+      expect(() => verifyWebhook(raw, signed, { secret: nextSecret })).toThrow(INVALID);
+    });
+
+    it('an unknown type, or none, is refused with it and without it', () => {
+      for (const type of ['ask.reopened', 'response.accepted.v2', 'Ask.closed', '', null, undefined])
+        for (const more of [{}, { later: 1 }])
+          expect(() => verify({ ...event(), type, ...more }, id)).toThrow(PAYLOAD);
+    });
+
+    it('excuses no missing required member', () => {
+      const optional = ['ask_id', 'accepted_through', 'revision_envelope'];
+      for (const name of Object.keys(event())) {
+        if (event().type === 'response.accepted' && optional.includes(name)) continue;
+        const { [name]: _, ...rest } = event();
+        expect(() => verify({ ...rest, later: 1 }, id), name).toThrow(PAYLOAD);
+      }
+    });
+
+    it('excuses no known member that is not as it must be', () => {
+      const bad: Record<string, unknown> = {
+        event_id: 'evt_01JABCDEFGHJKMNPQRSTVWXYZ2',
+        session_id: 'ses_x',
+        ask_id: 'ask_x',
+        sequence: 0,
+        revision: 0,
+        action_id: 'No',
+        data: [],
+        accepted_at: '2026-10-12',
+        receipt: 'x',
+        accepted_through: 'email',
+        revision_envelope: null,
+        closed_by: 'deadline',
+        started: -1,
+        closed_at: '2026-10-12',
+      };
+      for (const name of Object.keys(event())) {
+        if (name === 'type') continue;
+        expect(() => verify({ ...event(), [name]: bad[name], later: 1 }, id), name).toThrow(PAYLOAD);
+      }
+    });
+  });
+
+  it.each<[string, () => Record<string, unknown>, string, string[]]>([
+    ['response.accepted', acceptedEvent, eventId, ['closed_by', 'started', 'closed_at']],
+    [
+      'ask.closed',
+      askClosedEvent,
+      askEventId,
+      Object.keys(full()).filter((name) => !Object.hasOwn(askClosedEvent(), name)),
+    ],
+  ])('%s with a member of another message is refused', (_name, event, id, foreign) => {
+    const values: Record<string, unknown> = { ...full(), ...askClosedEvent() };
+    for (const name of [...foreign, 'challenge', 'actor', 'closing'])
+      for (const value of [values[name] ?? 'x', null])
+        expect(() => verify({ ...event(), [name]: value }, id), name).toThrow(PAYLOAD);
+  });
+
+  it('a challenge with any other member is refused', () => {
+    const challenge = { type: 'sess.webhook.verification', challenge: 'c' };
+    expect(verify(challenge, 'vfy_x')).toEqual(challenge);
+    for (const more of [{ later: 1 }, { event_id: eventId }])
+      expect(() => verify({ ...challenge, ...more }, 'vfy_x')).toThrow(
+        expect.objectContaining({ code: 'WEBHOOK_INVALID_CHALLENGE' }),
+      );
   });
 });
 
@@ -441,7 +549,6 @@ describe('the route an answer was accepted through (A1)', () => {
     ['a boolean', { accepted_through: true }],
     ['an object', { accepted_through: { route: 'form' } }],
     ['an array', { accepted_through: ['form'] }],
-    ['an unrelated extra member beside a valid route', { accepted_through: 'form', extra: true }],
     ['an actor beside a valid route', { accepted_through: 'json', actor: { assurance: 'link_holder' } }],
   ])('refuses a correctly signed response.accepted with %s', (_name, change) => {
     for (const base of [acceptedEvent(), respondentEvent()]) {

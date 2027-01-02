@@ -74,13 +74,18 @@ runtime-frozen discriminated union:
   also carries `ask_id` (`ask_…`); any other Session's message has no `ask_id`. Where Sess
   recorded the route the answer was accepted through, the message also carries
   `accepted_through`: `form`, on the Sess link's page, or `json`, sent as JSON to the same
-  link. It is not who answered, and is absent where Sess recorded none. Any other value, an
-  explicit `null`, or any other member is refused with `WEBHOOK_INVALID_PAYLOAD`.
-- `type: 'ask.closed'` (type `AskClosed`): a Sess Ask closed. It carries exactly a stable
+  link. It is not who answered, and is absent where Sess recorded none. Any other value, or an
+  explicit `null`, is refused with `WEBHOOK_INVALID_PAYLOAD`.
+- `type: 'ask.closed'` (type `AskClosed`): a Sess Ask closed. It carries a stable
   `event_id`, `ask_id`, `closed_by` (`max`: the last place was started; `owner`: you
   closed it), `started` (how many exchanges had started) and `closed_at`. Its event ID must
   equal the transport's `webhook-id`. Deduplicate on `event_id`, as for responses.
-  Any other member is refused with `WEBHOOK_INVALID_PAYLOAD`.
+
+Sess may add informational members to `response.accepted` and `ask.closed`, beside the ones
+above. The verifier accepts them and returns only the members it knows; the signature still covers
+the whole body. A member that belongs to another message (such as `closed_by` on
+`response.accepted`), an `actor` or `closing` member, and an unknown `type` are refused with
+`WEBHOOK_INVALID_PAYLOAD`. A challenge has exactly `type` and `challenge`.
 
 A challenge is a management handshake, and `verifyWebhook()` is the incoming verifier.
 The similarly named `sess.webhooks.verifyEndpoint()` sends the outbound management
