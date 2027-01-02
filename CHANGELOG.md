@@ -87,7 +87,7 @@
   either; `isInteractiveSession` tells them apart.
 - `verifyWebhook` accepts a `response.accepted` or `ask.closed` message with a member it does not know,
   and returns only the members it knows; before, it refused the message. Nothing else is relaxed.
-- Contract snapshot from Sess runtime commit `62751cc` (see `contract/contract-lock.json`). The
+- Contract snapshot from Sess runtime commit `25bd2a5` (see `contract/contract-lock.json`). The
   generated types gain the two trial reads of an accepted answer's receipt, its decision bundle and
   its PDF; more 409, 410 and 503 answers, for a receipt that is restricted, was deleted or cannot be
   checked just now; the `Sess-Pdf-Text` header on a receipt PDF; and version 3 of the link's JSON,
