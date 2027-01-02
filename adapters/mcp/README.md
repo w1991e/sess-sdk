@@ -212,6 +212,9 @@ npx -y @sess.si/mcp@0.13.1
 Your agent asks before it starts the server. The server reads your Sess API key from the
 `SESS_API_KEY` environment variable; never paste it into a chat.
 
+Before you create a group that collects names, update to `@sess.si/mcp` 0.14.0 or later and restart your
+client. An earlier version creates the group and then refuses its answers; ask again after you update.
+
 No MCP? [Add Sess to your agent](https://docs.sess.si/add-to-your-agent/) shows a tool and handler
 on the Sess SDK for an agent you build on a model API.
 
@@ -268,7 +271,7 @@ A synthetic sample of what the agent sends (sample content, not from a real repo
 Text blocks are shown as plain paragraphs, so send a summary of the change rather than a raw diff;
 line breaks are kept in multiline fields.
 
-## Tools (`sess-mcp-tools/14`)
+## Tools (`sess-mcp-tools/15`)
 
 | Tool                   | Input                                                                                                                                                                                                                                                                                                                                                | Result `interaction.state`                                                                                                                                                                      |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -393,6 +396,13 @@ signed file was saved, returned, pending or too large to return. After an unknow
 a hosted connection only with the permission `sess:answer` beside `sess:interact`. It needs
 `@sess.si/sdk` 0.11.0 or later.
 
+In 0.14.0, not yet published: `sess_read_link` also returns what an active link's read says before an
+answer is given. `link.answering` says whether the page is `accepting` an answer now, the `reason` when
+it is not, and who else Sess may show the answer to (`shown_to`). `link.shown_answers` has the accepted
+answers that the page shows. Answer only when `accepting` is true: `state: "active"` alone does not
+permit it. When it is false, `link.note` says why and what comes next, and `sess_answer` sends nothing
+(`NOT_ANSWERABLE`).
+
 When a private link's exchange is finished, `sess_read_link`'s read also has `agent_result`: the result
 the sender's agent gave, as the finished page shows it. Its `status` is `given`, `none` (that page
 shows none) or `not_available` (this read cannot say, which is not the same as none). The result is
@@ -440,7 +450,7 @@ Advanced: `respondents: { max }` on `sess_ask` asks a group through one link (a 
 People or their agents can answer. On the web,
 each person who opens it gets their own page. A respondent is
 one start, not one person: one person can start more than once. The cap is exact: it is checked
-at each start, so it cannot be overshot. `respondents` also takes `name` (a required "Your name" field), `expires_in` (the one
+at each start, so it cannot be overshot. `respondents` also takes `name` (a required "Your name" field; a respondent's name is at most 40 characters), `expires_in` (the one
 deadline, instead of the top-level `expires_in`) and `respondent_expires_in`; each person's page
 completes when their answer is accepted. The result carries `interaction.ask.id`. `sess_response`
 on that handle reads once, without waiting, and returns `interaction.ask`: whether it is open, the

@@ -4,6 +4,19 @@ export const SESSION_ID = 'ses_00000000000000000000000001';
 export const EVENT_ID = 'evt_00000000000000000000000001';
 export const WORKSPACE = 'ws_00000000000000000000000001';
 export const API_KEY = 'test-owner-credential';
+/** The members `help` always has on a link's read. */
+export const LINK_HELP = {
+  what: 'w',
+  answer: 'a',
+  wait: 'x',
+  keep: 'k',
+  tools: 't',
+  guide: 'https://docs.example/g/',
+};
+/** What every read of a link starts with. */
+export const LINK_READ = { version: 3 as const, served_at: '2026-12-24T08:00:00.000Z' };
+/** What an active link's read says of an answer to an ordinary page. */
+export const ANSWERING = { accepting: true, shown_to: 'nobody' as const };
 export const INTERACTION: InteractiveInteraction = {
   mode: 'interactive',
   title: 'Review synthetic invoice',

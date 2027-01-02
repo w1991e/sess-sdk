@@ -282,6 +282,21 @@ describe('sess.ask: completion outcomes and replay identity', () => {
     expect(second!.idempotencyKey).toBe(first!.idempotencyKey);
   });
 
+  it('a completion whose reply cannot be read whole took effect: the answer is given, and nothing sent again', async () => {
+    const runtime = createFakeRuntime();
+    const handle = await client(runtime).ask(question);
+    runtime.answer(valid);
+    runtime.setHook(({ method, path }) =>
+      method === 'POST' && path.endsWith('/complete')
+        ? json({ ...runtime.session(), status: 'completed', interaction: { mode: 'later' } }, 200, {
+            etag: '"other"',
+          })
+        : undefined,
+    );
+    await expect(handle.answer()).resolves.toEqual(valid);
+    expect(completes(runtime)).toHaveLength(1);
+  });
+
   it('a rejected completion keeps the API error semantics', async () => {
     const runtime = createFakeRuntime();
     const handle = await client(runtime).ask(question);

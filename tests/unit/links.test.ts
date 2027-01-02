@@ -3,7 +3,7 @@
 // Authorization header, and no error, request event or printed value carries the link.
 import { createHash } from 'node:crypto';
 import { inspect } from 'node:util';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   answerLink,
   keepLink,
@@ -11,21 +11,25 @@ import {
   linkStatus,
   newLinkGrant,
   readLink,
+  repeatLinkAnswer,
   SessError,
   waitLink,
+  type LinkRead,
   type RequestEvent,
 } from '../../src/index.js';
-import { INTERACTION, json } from '../fixtures/api.js';
+import { ANSWERING, INTERACTION, json, LINK_HELP, LINK_READ } from '../fixtures/api.js';
 
 const CODE = 'SyntheticLinkCode00001';
 const LINK = `https://sess.example/n/${CODE}`;
 const ACTIVE = {
-  version: 1,
+  ...LINK_READ,
   state: 'active',
   surface_revision: 1,
   action_expires_at: '2026-12-14T09:00:00.000Z',
   interaction: { ...INTERACTION, response_policy: 'first' },
   response_schema: { type: 'object', properties: { amount: { type: 'number' } } },
+  answering: ANSWERING,
+  help: LINK_HELP,
 };
 const KEPT = `{"type":"sess.kept-conversation","version":4,"rounds":[]}`;
 
@@ -84,7 +88,6 @@ describe('readLink', () => {
     const { fetch, calls } = mockFetch(json(ACTIVE));
     const read = await readLink(LINK, { fetch });
     expect(read.data).toEqual(ACTIVE);
-    expect(read.data.help).toBeUndefined();
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe(LINK);
     expect(calls[0]!.init.method).toBe('GET');
@@ -92,48 +95,39 @@ describe('readLink', () => {
     noCredentials(calls[0]!);
   });
 
-  it('takes Sess’s own instructions in help when they are served, and the waiting view', async () => {
-    const help = {
-      what: 'w',
-      answer: 'a',
-      wait: 'x',
-      keep: 'k',
-      tools: 't',
-      guide: 'https://docs.example/g/',
-    };
-    const { fetch } = mockFetch(
-      json({ ...ACTIVE, help }),
-      json({ version: 1, state: 'waiting', surface_revision: 1, can_receive_next: true }),
-    );
-    expect((await readLink(LINK, { fetch })).data.help).toEqual(help);
-    expect((await readLink(LINK, { fetch })).data).toEqual({
-      version: 1,
+  it('takes the waiting view', async () => {
+    const waiting = {
+      ...LINK_READ,
       state: 'waiting',
       surface_revision: 1,
       can_receive_next: true,
-    });
-  });
-
-  it('refuses a read that does not match the contract', async () => {
-    const { fetch } = mockFetch(
-      json({ version: 1, state: 'waiting', surface_revision: 1, interaction: ACTIVE.interaction }),
-      json({ ...ACTIVE, help: { what: 3 } }),
-    );
-    expect((await refusedWith(readLink(LINK, { fetch }))).code).toBe('INVALID_RESPONSE');
-    expect((await refusedWith(readLink(LINK, { fetch }))).code).toBe('INVALID_RESPONSE');
-  });
-
-  // The help reader contract (signed 2026-12-14): six string members and an
-  // optional `skill`; an unknown member is tolerated only as a string, and ignored.
-  describe('help, as a version 1 reader takes it', () => {
-    const HELP = {
-      what: 'w',
-      answer: 'a',
-      wait: 'x',
-      keep: 'k',
-      tools: 't',
-      guide: 'https://docs.example/g/',
+      help: LINK_HELP,
     };
+    const { fetch } = mockFetch(json(waiting));
+    expect((await readLink(LINK, { fetch })).data).toEqual(waiting);
+  });
+
+  it.each([
+    [
+      'a question while waiting',
+      {
+        ...LINK_READ,
+        state: 'waiting',
+        surface_revision: 1,
+        interaction: ACTIVE.interaction,
+        help: LINK_HELP,
+      },
+    ],
+    ['no help', { ...ACTIVE, help: undefined }],
+    ['a help without its known members', { ...ACTIVE, help: { what: 'w' } }],
+  ])('refuses a read that does not match the contract: %s', async (_why, body) => {
+    const { fetch } = mockFetch(json(body));
+    expect((await refusedWith(readLink(LINK, { fetch }))).code).toBe('INVALID_RESPONSE');
+  });
+
+  // Six string members and an optional `skill`; an unknown member is ignored.
+  describe('help', () => {
+    const HELP = LINK_HELP;
 
     it('takes the six members, with or without skill', async () => {
       const { fetch } = mockFetch(
@@ -155,15 +149,18 @@ describe('readLink', () => {
       expect((await readLink(LINK, { fetch })).data.help).toEqual({ ...HELP, sess_uses });
     });
 
-    it('ignores an unknown string member: the read is the same as without it', async () => {
-      const { fetch } = mockFetch(json({ ...ACTIVE, help: { ...HELP, a_later_member: 'later words' } }));
-      expect((await readLink(LINK, { fetch })).data).toEqual({ ...ACTIVE, help: HELP });
+    it('ignores an unknown member, whatever it is: the read is the same as without it', async () => {
+      for (const a_later_member of ['later words', 1, null, { text: 'x' }]) {
+        const { fetch } = mockFetch(json({ ...ACTIVE, help: { ...HELP, a_later_member } }));
+        expect((await readLink(LINK, { fetch })).data).toEqual({
+          ...ACTIVE,
+          answering: ANSWERING,
+          help: HELP,
+        });
+      }
     });
 
     it.each([
-      ['an unknown number', { ...HELP, a_later_member: 1 }],
-      ['an unknown null', { ...HELP, a_later_member: null }],
-      ['an unknown object', { ...HELP, a_later_member: { text: 'x' } }],
       ['a skill that is not a string', { ...HELP, skill: 1 }],
       ['a sess_uses that is a list', { ...HELP, sess_uses: ['private questions'] }],
       ['a sess_uses that is null', { ...HELP, sess_uses: null }],
@@ -262,6 +259,11 @@ describe('newLinkGrant and linkGrant', () => {
 });
 
 describe('answerLink', () => {
+  // The read the answer was decided on: with it, one request is made.
+  let read: LinkRead;
+  beforeAll(async () => {
+    read = (await readLink(LINK, { fetch: mockFetch(json(ACTIVE)).fetch })).data;
+  });
   const answerOf = (grant = newLinkGrant()) => ({
     surface_revision: 1,
     action_id: 'submit',
@@ -272,7 +274,7 @@ describe('answerLink', () => {
   it('sends exactly the four members to the link, with no cookie or Authorization', async () => {
     const { fetch, calls } = mockFetch(ack());
     const input = answerOf();
-    const result = await answerLink(LINK, input, { fetch });
+    const result = await answerLink(LINK, input, { read, fetch });
     expect(result.data).toEqual({ status: 'accepted', surface_revision: 1 });
     expect(calls).toHaveLength(1);
     const call = calls[0]!;
@@ -294,7 +296,7 @@ describe('answerLink', () => {
   it('resends a transient failure with the same body and the same client event ID', async () => {
     const { fetch, calls } = mockFetch(refusal(503, 'SERVICE_UNAVAILABLE'), new TypeError('network'), ack());
     const input = answerOf();
-    const result = await answerLink(LINK, input, { fetch, maxRetries: 2 });
+    const result = await answerLink(LINK, input, { read, fetch, maxRetries: 2 });
     expect(result.meta.attempts).toBe(3);
     expect(calls).toHaveLength(3);
     expect(calls[1]!.body).toEqual(calls[0]!.body);
@@ -304,18 +306,18 @@ describe('answerLink', () => {
   it('a send whose outcome is not known is unknown_outcome, never success; a later call with the same grant resends the same body', async () => {
     const input = answerOf();
     const first = mockFetch(new TypeError('network'), new TypeError('network'));
-    const e = await refusedWith(answerLink(LINK, input, { fetch: first.fetch, maxRetries: 1 }));
+    const e = await refusedWith(answerLink(LINK, input, { read, fetch: first.fetch, maxRetries: 1 }));
     expect([e.kind, e.outcome, e.operation]).toEqual(['unknown_outcome', 'unknown', 'links.answer']);
     expect(e.message).toMatch(/same grant/);
     expectNoLink(e);
     const second = mockFetch(ack());
-    await answerLink(LINK, { ...input, grant: linkGrant(input.grant.secret) }, { fetch: second.fetch });
+    await repeatLinkAnswer(LINK, { ...input, grant: linkGrant(input.grant.secret) }, { fetch: second.fetch });
     expect(second.calls[0]!.body).toEqual(first.calls[0]!.body);
   });
 
   it('a definite refusal after an uncertain attempt stays uncertain', async () => {
     const { fetch } = mockFetch(new TypeError('network'), refusal(409, 'SESSION_REVISION_CONFLICT'));
-    const e = await refusedWith(answerLink(LINK, answerOf(), { fetch, maxRetries: 1 }));
+    const e = await refusedWith(answerLink(LINK, answerOf(), { read, fetch, maxRetries: 1 }));
     expect([e.kind, e.outcome]).toEqual(['unknown_outcome', 'unknown']);
   });
 
@@ -333,7 +335,7 @@ describe('answerLink', () => {
     [422, 'VALIDATION_FAILED', { field: '/data/amount' }],
   ])('a %i %s is a typed refusal: rejected, not retried', async (status, code, extra) => {
     const { fetch, calls } = mockFetch(refusal(status, code, extra));
-    const e = await refusedWith(answerLink(LINK, answerOf(), { fetch }));
+    const e = await refusedWith(answerLink(LINK, answerOf(), { read, fetch }));
     expect([e.kind, e.status, e.code, e.outcome, e.attempts]).toEqual(['api', status, code, 'rejected', 1]);
     if ('field' in extra) expect(e.field).toBe('/data/amount');
     else expect(e.field).toBeUndefined();
@@ -348,7 +350,7 @@ describe('answerLink', () => {
       ack(2),
     ]) {
       const { fetch, calls } = mockFetch(response);
-      const e = await refusedWith(answerLink(LINK, answerOf(), { fetch }));
+      const e = await refusedWith(answerLink(LINK, answerOf(), { read, fetch }));
       expect([e.kind, e.outcome]).toEqual(['unknown_outcome', 'unknown']);
       expect(calls).toHaveLength(1);
       expectNoLink(e);
@@ -364,12 +366,17 @@ describe('answerLink', () => {
       [`http://sess.example${path}`, { allowInsecureLocalhost: true }],
       [`http://localhost.sess.example${path}`, { allowInsecureLocalhost: true }],
     ] as const) {
-      const e = await refusedWith(answerLink(link, answerOf(), { fetch, ...options }));
+      const e = await refusedWith(answerLink(link, answerOf(), { read, fetch, ...options }));
       expect([e.kind, e.code, e.outcome]).toEqual(['configuration', 'INVALID_LINK', 'not_sent']);
       expectNoLink(e);
     }
     expect(calls).toHaveLength(0);
-    await answerLink(`http://localhost:3000${path}`, answerOf(), { fetch, allowInsecureLocalhost: true });
+    const local = { allowInsecureLocalhost: true };
+    const own = await readLink(`http://localhost:3000${path}`, {
+      fetch: mockFetch(json(ACTIVE)).fetch,
+      ...local,
+    });
+    await answerLink(`http://localhost:3000${path}`, answerOf(), { read: own.data, fetch, ...local });
     expect(calls).toHaveLength(1);
   });
 
@@ -382,7 +389,7 @@ describe('answerLink', () => {
       { ...good, data: [] as unknown as Record<string, unknown> },
       { ...good, grant: { secret: good.grant.secret, clientEventId: good.grant.clientEventId } },
     ]) {
-      const e = await refusedWith(answerLink(LINK, bad, { fetch }));
+      const e = await refusedWith(answerLink(LINK, bad, { read, fetch }));
       expect([e.kind, e.outcome]).toEqual(['configuration', 'not_sent']);
     }
     expect(calls).toHaveLength(0);

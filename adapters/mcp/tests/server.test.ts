@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { APPROVE_UNCHANGED, fallbackLabelMessage, lengthMessage, stderrDiagnostics } from '../src/errors.js';
 import { INSTRUCTIONS, createSessMcpServer, shareAskLinkLines, shareLinkLines } from '../src/server.js';
 import {
+  EXACT_RESULT_SCHEMAS,
   TOOLS,
   TOOL_CATALOG,
   TOOL_SCHEMA_VERSION,
-  EXACT_RESULT_SCHEMAS,
   openResult,
   resultSchema,
   verifyRecordTool,
@@ -21,10 +21,11 @@ import { ANSWER_MESSAGES, CONNECTED_START_NOTE } from '../src/answer-words.js';
 import { DEFAULT_MAX_BODY_BYTES } from '../src/http.js';
 import { hostedVerifyBounds } from '../src/verify.js';
 import { ASK_LIMITS, TEXT_LIMITS } from '../src/validate.js';
+import { exactBefore0_14 } from './exact-results.js';
 import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir } from './helpers.js';
 
 /**
- * sess-mcp-tools/14's contract pins (the contract test): every tool as listed at the current version.
+ * sess-mcp-tools/14's contract pins (the contract test): every tool as listed at that version.
  * A pin covers the hints as well as the schemas, though only the schemas are versioned. Renewed for
  * openWorldHint false, that mark alone: sess_read_agent (was befe89b1…), sess_read_run (9be769fd…),
  * sess_verify (22e3cfc2…, hosted 01645e41…), sess_receipts (e4e04fcf…), sess_export_receipts
@@ -42,8 +43,7 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * 0009b335…) and sess_complete (f9b11fb1…).
  *
  * These are taken with each tool's exact result schema (EXACT_RESULT_SCHEMAS) in place of the one it
- * declares, and did not change when the declared ones were opened: what a tool returns, and all else
- * of it, is as it was. The tools as listed, with their results open, are LISTED_14.
+ * declares, and did not change when the declared ones were opened: what a tool returns, and all else of it, is as it was. The tools as listed, with their results open, are LISTED_14.
  *
  * Renewed after that for one sentence, "These are the values in this release.", at the end of six result
  * descriptions that name their values themselves: sess_response (was 3c2ace4d…), sess_complete
@@ -51,6 +51,8 @@ import { ANSWER_1, FakeSess, ROUND_1, acceptingVerifier, clientFor, env, tempDir
  * sess_export_receipts (4a02549d…). Every pin of /13 and before holds without it. Renewed once more
  * for closedBy's clause alone, "; null while it is open", beside that sentence: sess_response (was
  * c62ecc5f…), sess_complete (974af0a0…) and sess_ask (0c38b3d5…). It is taken out the same way.
+ *
+ * These are 0.13.0's and 0.13.1's. They are kept, taken at /14 without what /15 declares (exactBefore0_14).
  */
 const PINS_14: Readonly<Record<string, string>> = {
   sess_request: '3edb255bacd409e1cdd391ad80a1c354ab01806c9d5391b9cd5229b4936ac2ce',
@@ -93,6 +95,51 @@ const LISTED_14: Readonly<Record<string, string>> = {
   hosted_verify: 'b2a11acd2613f77b147099798c6c357525b95e0b97e243e726c4ebf1ea8abb6a',
   hosted_verify_record: '9410794d6e9773879f2feab40ab872893eca5bcfc930b3a6a7623ffe222965aa',
 };
+/**
+ * sess-mcp-tools/15's, first shipped in 0.14.0: sess_read_link and sess_answer declare what a link's read
+ * says of answering, and describe `state`; every other tool changes only by the version its meta names.
+ */
+const PINS_15: Readonly<Record<string, string>> = {
+  sess_request: '7c33c95c269a9f2485165c87cd2cfa3023a98e371ba8194a2b05ae9476a8ea73',
+  sess_response: '98d7e9795fcf91bce88d7423cbb97c88453ae00934f5cc91ba69255fc4605b84',
+  sess_publish: 'ae689678c744568940925eb1b252638f6de31b51a0aa5a508aadda9f899e0b7e',
+  sess_complete: '3674306d9881a974b1dc11ae8c645f2bc3cb110517c8ad415d73e53c3eb68f21',
+  sess_ask: 'ee139bbb39260207d3e1019b304c8f30c1dbaf407bc570696a97c89842bde195',
+  sess_inbox: '7d0cb8f3dad86387a882075cb4cc65ede3a5ba4f58352cfde0705333c85ee503',
+  sess_read_link: '43764e0d53de6145f3cb2461c4ae3a4725315841843b693ca9abc6490b31fd9b',
+  sess_answer: 'e56b92b40488845f56000a32cfef83c33987e003629e23593a5ff0b1a9bc20a5',
+  sess_read_agent: '7b5bdb9b01d57e68bfd7e15adf2825b64c3f05b7a4a47040421adc5cc6f9d52c',
+  sess_agent: 'f86cb03538ac67ce0b1429b50993ccb7e06dd885e1abbe6cd99b3eaf113c6fd4',
+  sess_read_run: 'fd592b8eb14276bcd944f93d5ec8d600adbfac5e24dd07f0ac4ba6f903459cb9',
+  sess_invoke: 'c05ccc1b84268171b4d3a9ca4a46544cf628a000a2302c52db8e0431649c7cab',
+  sess_verify: '18e921d61524d9f6028e2df66bf7e87039379f76066e6fa93d1f915139e121ee',
+  sess_verify_record: '65b9b81a41d10ad3dc6775c82b6e47fbaaf48a7a65805408fbe47b9b428c5f14',
+  sess_receipts: 'd0e7f7b6e27d397fb2aea15e5887ba2cc042711aac1e79d69e28743c44918a58',
+  sess_export_receipts: '290b11d6b8fc13a22411ae2f4bae51726cfd15c90d4b53342e4667328ad823da',
+  hosted_verify: 'c2c349c237d7f1123372b9e885b5bcb50a85fdc8e56764910604e7dc9963c72a',
+  hosted_verify_record: '2986f6bea2ce27ba43d8d3fbc0bb93efcfac27f06c78c9f8161ea57b98b27321',
+};
+/** The same tools as a host lists them. */
+const LISTED_15: Readonly<Record<string, string>> = {
+  sess_request: 'c14392bf2f1cea0c8775dbad24c56b9f51c6fa31da078eb2d9b866d0fc6f8b7f',
+  sess_response: '79fdb8b9a98ef4c8f2e3c5d0d4aa5bc2ef9318c57394627c0365797027f9f76d',
+  sess_publish: '61ea00440c61a58ae4bf6974148f87c390b299ce2ac3fc5d43f53576bb451c7a',
+  sess_complete: 'e129215f2fb74e74f7d88f6dfe99ec288c2407b332f6ec667ea41d6b558e04d2',
+  sess_ask: '33451855dd7e2b52dce6907de57adbd4be69a97271622cd13872283469b53a1b',
+  sess_inbox: 'b968fad73f07cda56afe0c3831232b3997299e0c7a12377dc41f9d588384bc5e',
+  sess_read_link: '87d4bb4b539699d0658d1a899b035c8dce9898d22004f790638620270a50f47d',
+  sess_answer: 'e521fb55f51cc34a62bd272dfd3716dbdba577416dcf34891672c88bbcf154eb',
+  sess_read_agent: 'f739dca824780d4e77c3fdeb4ddbe06c9eaec23f95c804da32d318ed9db46a2f',
+  sess_agent: '85b046cc26579ec8075cbd030300c34f70c673e0277651e8529608033e0f6ca4',
+  sess_read_run: '72feeddfbc818ac0fd47c8aa96ed0afbda780e454c5363ad6915575267effd4c',
+  sess_invoke: 'b319034596c66d9f2e9f89e912887d66e558fa33ee637cda064affc28a6ca7ed',
+  sess_verify: '17bd81feead2e2adec00edc71df9b952babb47ec4a16b1bf579a054da4bcf540',
+  sess_verify_record: 'efa16a1b9e2b4a71b772e9c0db92d8e56983e441b05b1740a6e7e52bd9e015b2',
+  sess_receipts: '2ceae1d2eb0369ed2435ba30a712b5df3d37faba8dfbb900118f7ec9d4180784',
+  sess_export_receipts: '5a2f65a9fe9d56d2b965548fac0332aced087deaefa8a5515f80578ceca77a47',
+  hosted_verify: '0db09f6b62e6cba98231fef2c62b42d8857e8f983f85b2d2789a9e626d03fdd6',
+  hosted_verify_record: 'a943a539dd51eb4abd18e2f1d12ab5e1e42ff8266fb1016fa6f64cd6c965c056',
+};
 
 let dir: ReturnType<typeof tempDir>;
 beforeEach(() => {
@@ -133,8 +180,8 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      // Changed expectation: sess-mcp-tools/14.
-      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/14');
+      // Changed expectation: sess-mcp-tools/15.
+      expect(tool._meta?.['si.sess/toolSchema']).toBe('sess-mcp-tools/15');
       // The result is declared open, for a client that keeps this list past a later release.
       expect(tool.outputSchema).toBeDefined();
       expect(JSON.stringify(tool.outputSchema)).not.toMatch(/"additionalProperties":false|"enum":/);
@@ -736,6 +783,11 @@ describe('MCP server', () => {
       ],
       // And sess_response's inbox line, for the same reason (signed 27 December 2026).
       ['to read the answers sent to it.', 'to read what people sent to it.'],
+      // And sess_ask's line on a respondent's name, which now says its limit (proposed).
+      [
+        'each answer then has name. A respondent’s name is at most 40 characters. Default false.',
+        'each answer then has name. Default false.',
+      ],
     ];
     const listedNow = JSON.stringify(TOOL_CATALOG.map((e) => e.tool));
     for (const [line, pinned] of LINES_AS_PINNED) {
@@ -1164,7 +1216,9 @@ describe('MCP server', () => {
     const V11 = 'sess-mcp-tools/11';
     const V12 = 'sess-mcp-tools/12';
     const V13 = 'sess-mcp-tools/13';
-    const now = (version: string) => version === TOOL_SCHEMA_VERSION || version === V13;
+    const V14 = 'sess-mcp-tools/14';
+    const from14 = (version: string) => version === TOOL_SCHEMA_VERSION || version === V14;
+    const now = (version: string) => from14(version) || version === V13;
     const hashes = (
       version: string,
       {
@@ -1173,10 +1227,12 @@ describe('MCP server', () => {
         question = now(version) || version === V12 || version === V11,
         agentContract = now(version) || version === V12,
         split = now(version),
-        sixteen = version === TOOL_SCHEMA_VERSION,
+        sixteen = from14(version),
         // The declared result schemas were opened at /14. The exact ones are put back at every version,
         // so each earlier pin still shows that nothing else changed; `declared` hashes them as listed.
         declared = false,
+        // /15 (0.14.0) declares what a link's read says of answering: out of every earlier pin.
+        before0_14 = version !== TOOL_SCHEMA_VERSION,
       }: {
         closeGroup?: boolean;
         recent?: boolean;
@@ -1185,15 +1241,19 @@ describe('MCP server', () => {
         split?: boolean;
         sixteen?: boolean;
         declared?: boolean;
+        before0_14?: boolean;
       } = {},
       tools: readonly CatalogEntry['tool'][] = TOOLS,
     ) =>
       Object.fromEntries(
         tools.map(({ name, description: _, ...asListed }) => {
+          // Changed expectation: the whole exact schema, opened; no member is left out of the list.
           expect(asListed.outputSchema, name).toEqual(openResult(EXACT_RESULT_SCHEMAS[name]!));
-          const whole = (
-            declared ? asListed : { ...asListed, outputSchema: EXACT_RESULT_SCHEMAS[name] }
-          ) as typeof asListed;
+          const exact = before0_14 ? exactBefore0_14(name) : EXACT_RESULT_SCHEMAS[name]!;
+          const whole = {
+            ...asListed,
+            outputSchema: declared ? openResult(exact) : exact,
+          } as typeof asListed;
           const sixteenOff = sixteen ? whole : before14(name, whole);
           const unsplit = split ? sixteenOff : beforeSplit(name, sixteenOff);
           const listed = agentContract ? unsplit : beforeAgentContract(name, unsplit);
@@ -1246,7 +1306,9 @@ describe('MCP server', () => {
     // pins of /10, /11 and /12 are kept, taken with the writers as they were before it.
     // Changed expectation (sess-mcp-tools/14, sixteen tools): the version moves again; the pins of
     // /10 to /13 are kept, taken with sess_verify and sess_receipts as they were before it.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/14');
+    // Changed expectation (sess-mcp-tools/15): the version moves again; the pins of /10 to /14 are kept,
+    // taken without what a link's read says of answering.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/15');
     expect(hashes(V10, { recent: false })).toEqual({
       ...contract,
       sess_response: 'ee07c99497fe9c0387b516efd81b7232f578b928b6ffcfd53db8d1d5540cde54',
@@ -1380,18 +1442,21 @@ describe('MCP server', () => {
     // back on all four). Every other tool changes only by the version its meta names.
     // sess_verify_record is pinned in its hosted form too.
     // Also at /14, every result schema as declared is open: pinned as listed too, beside the exact.
-    const at14 = (declared: boolean) => ({
-      ...hashes(TOOL_SCHEMA_VERSION, { closeGroup: true, declared }),
-      ...hashes(TOOL_SCHEMA_VERSION, { declared }, later),
-      hosted_verify: hashes(TOOL_SCHEMA_VERSION, { declared }, [
-        verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
-      ]).sess_verify,
-      hosted_verify_record: hashes(TOOL_SCHEMA_VERSION, { declared }, [
+    const from = (version: string, declared: boolean) => ({
+      ...hashes(version, { closeGroup: true, declared }),
+      ...hashes(version, { declared }, later),
+      hosted_verify: hashes(version, { declared }, [verifyTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!)])
+        .sess_verify,
+      hosted_verify_record: hashes(version, { declared }, [
         verifyRecordTool(hostedVerifyBounds(DEFAULT_MAX_BODY_BYTES)!),
       ]).sess_verify_record,
     });
-    expect(at14(false)).toEqual(PINS_14);
-    expect(at14(true)).toEqual(LISTED_14);
+    expect(from(V14, false)).toEqual(PINS_14);
+    expect(from(V14, true)).toEqual(LISTED_14);
+    // sess-mcp-tools/15: without what the two link tools gained, each tool hashes to its /14 pin just
+    // above with /14 in its meta.
+    expect(from(TOOL_SCHEMA_VERSION, false)).toEqual(PINS_15);
+    expect(from(TOOL_SCHEMA_VERSION, true)).toEqual(LISTED_15);
     // Every tool the catalog has is pinned, and nothing else is: the six above and the five later
     // ones, against the full catalog (TOOL_CATALOG: what a hosted connection lists with every scope
     // and option on; any one connection lists a subset of it). A twelfth tool cannot be added
@@ -1548,10 +1613,12 @@ describe('MCP server', () => {
       // Renewed for its first paragraph, which names this server's own record (signed 25 December
       // 2026); was 7bbb099a0d064258…. Both renewed for rule 4's first sentence, what the signed file
       // records (proposed, 26 December 2026); were f3e040cc6a6c0ea7… and c2185b609070c0e4….
-      sess_read_link: 'bd76d660cd4a3ae77535a062b07fad588ffaf645aa5e08a248305ebc23e734d5',
+      // Both renewed (signed 31 December 2026 at 11:17 UTC) for ANSWERING_LINES, what a
+      // read says of answering; were bd76d660cd4a3ae7… and d4af318b0d09fa41….
+      sess_read_link: '0bdc72448fe55e68de23f91d196e081106b2e25b94a9ecc4125a13158c21e5de',
       // Renewed (proposed): an unknown outcome and a pending file told apart, and the fourth place a
       // signed file can be, too_large; was e4f9a6241f1f42f9….
-      sess_answer: 'd4af318b0d09fa419f44033d30504ddf969563bf11aa1ace67f94a0a322867ba',
+      sess_answer: '0823e3842730efa727cbcb47abf61e520e8b35a9531df8713d71682631014f30',
       sess_read_agent: '041f0de86a7088fc5c729650661df57fac89d06f3e9da6fe3b65a9d068999c5b',
       sess_agent: '4b9e207f381f80f6e3b13c6b90fdbb01205efb7e394a93eb07025bf75a1a371c',
       // Renewed for its first paragraph, which names this server's own record (signed 25 December

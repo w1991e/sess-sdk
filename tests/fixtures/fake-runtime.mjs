@@ -99,6 +99,8 @@ export function createFakeRuntime(options = {}) {
     askRead: 0,
     askClose: 0,
     respondentRetrieve: 0,
+    askStatus: 0,
+    sessionStatus: 0,
   };
   const requests = [];
   const surfaces = new Map();
@@ -222,6 +224,23 @@ export function createFakeRuntime(options = {}) {
     }
     return respondent.responses.at(-1).event_id;
   }
+  /** The owner publishes that respondent's next revision (auto_complete false). */
+  function publishRespondent(id, interaction) {
+    const r = respondents.find((x) => x.id === id);
+    if (!r || r.status === 'completed') throw new Error('No open respondent to publish to');
+    r.earlier = { ...r.earlier, [r.revision]: r.interaction };
+    r.revision++;
+    r.status = 'active';
+    r.interaction = { ...clone(interaction), response_policy: 'first' };
+  }
+  // Status checks: no answer, receipt or link, and nothing retrieved.
+  let servesStatus = true;
+  const standing = (s) => ({
+    status: s.purged ? 'purged' : s.status,
+    revision: s.revision,
+    answered_revision: s.purged ? null : (s.responses.at(-1)?.revision ?? null),
+    link_state: s.purged || s.revoked ? 'expired' : 'live',
+  });
   const pick = (r) => ({
     id: r.id,
     status: r.status,
@@ -300,7 +319,8 @@ export function createFakeRuntime(options = {}) {
             name: 'name',
             label: 'Your name',
             required: true,
-            schema: { type: 'string', minLength: 1, maxLength: 80 },
+            // 40, down from 80; `nameLimit: 80` is a runtime from before the change.
+            schema: { type: 'string', minLength: 1, maxLength: options.nameLimit ?? 40 },
           },
         );
       ask = {
@@ -329,6 +349,25 @@ export function createFakeRuntime(options = {}) {
         { location: askPath },
       );
     }
+    if (method === 'GET' && path.endsWith('/status')) {
+      // A server from before the status routes answers them as any unknown route.
+      if (!servesStatus) return failure(404, 'NOT_FOUND');
+      if (path === `${askPath}/status` && ask) {
+        counts.askStatus++;
+        return reply({
+          ...askSummary(),
+          sessions: respondents
+            .filter((r) => !r.restricted)
+            .map((r) => ({ session_id: r.id, ...standing(r) })),
+        });
+      }
+      if (path.startsWith('/v1/asks/')) return failure(404, 'NOT_FOUND');
+      const found = [session, ...respondents].find((s) => s && path === `/v1/sessions/${s.id}/status`);
+      if (!found) return failure(404, 'SESSION_NOT_FOUND');
+      if (found.restricted) return failure(409, 'EVIDENCE_RESTRICTED');
+      counts.sessionStatus++;
+      return reply({ id: found.id, ...standing(found) });
+    }
     if (path.startsWith('/v1/asks/')) {
       if (!ask || !(path === askPath || path === `${askPath}/close`)) return failure(404, 'NOT_FOUND');
       if (method === 'GET' && path === askPath) {
@@ -343,8 +382,10 @@ export function createFakeRuntime(options = {}) {
         const query = new URL(String(url)).searchParams;
         const from = query.has('cursor') ? Number(query.get('cursor').slice(1)) : 0;
         const limit = query.has('limit') ? Number(query.get('limit')) : 100;
+        // As Sess: a restricted respondent is left out of the page, still counted, and passed by the cursor.
         const page = respondents
           .slice(from, from + limit)
+          .filter((r) => !r.restricted)
           .map((r) =>
             r.purged
               ? { ...pick(r), status: 'purged', responses: [] }
@@ -368,6 +409,7 @@ export function createFakeRuntime(options = {}) {
     const respondent = respondents.find((r) => path.startsWith(`/v1/sessions/${r.id}`));
     if (respondent && method === 'GET') {
       const rest = path.slice(`/v1/sessions/${respondent.id}`.length);
+      if (respondent.restricted) return failure(409, 'EVIDENCE_RESTRICTED');
       if (rest === '') {
         counts.respondentRetrieve++;
         return reply(respondentView(respondent), 200, {
@@ -375,13 +417,15 @@ export function createFakeRuntime(options = {}) {
           'sess-workspace-id': FAKE_WORKSPACE,
         });
       }
-      if (rest === '/surfaces/1') {
+      const at = Number(/^\/surfaces\/(\d+)$/.exec(rest)?.[1] ?? 0);
+      const shown = at === respondent.revision ? respondent.interaction : respondent.earlier?.[at];
+      if (shown) {
         counts.surface++;
         return reply(
           {
             id: respondent.id,
-            revision: 1,
-            interaction: clone(respondent.interaction),
+            revision: at,
+            interaction: clone(shown),
             response_schema: clone(respondent.response_schema),
           },
           200,
@@ -468,6 +512,15 @@ export function createFakeRuntime(options = {}) {
     session: () => (session ? clone(session) : undefined),
     start,
     answerRespondent,
+    publishRespondent,
+    /** Restricts a respondent's receipt: left out of the Ask's read and status, refused on their Session. */
+    restrict(id) {
+      respondents.find((r) => r.id === id).restricted = true;
+    },
+    /** False: a server from before the status routes. */
+    setServesStatus(next) {
+      servesStatus = next;
+    },
     setAutoRespondents(next) {
       autoRespondents = next;
     },

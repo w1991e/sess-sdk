@@ -83,6 +83,7 @@ describe('configuration and boundaries', () => {
       'inbox',
       'targets',
       'invocations',
+      'trials',
     ]);
     expect(provider).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();

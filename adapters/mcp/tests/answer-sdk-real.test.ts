@@ -9,10 +9,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answeringAvailable, sdkLinkOperations, type LinkSdk } from '../src/answer-sdk.js';
 import type { AdapterConfig } from '../src/config.js';
 import { LinkAnswering, type LinkOperations } from '../src/answer.js';
-import { AGENT_RESULT_NOTES } from '../src/answer-words.js';
+import {
+  observeRead,
+  readSaveAllowed,
+  readSaveRecord,
+  type AnswerStore,
+  type LinkReadRecord,
+} from '../src/answer-store.js';
+import {
+  AGENT_RESULT_NOTES,
+  ANSWER_MESSAGES,
+  HELD_PAGE_NOTES,
+  PAGE_NOT_ACCEPTING,
+  QUOTED_AS_DATA,
+} from '../src/answer-words.js';
 import { inboxOperations } from '../src/operations.js';
 import { grantBinding } from '../src/store.js';
 import { API_ORIGIN, MemoryAnswerBackend, TEST_ORIGIN } from './answer-fakes.js';
+import { expectExactResult } from './exact-results.js';
 import type { InboxResource } from '@sess.si/sdk';
 import type { JsonObject } from '../src/validate.js';
 
@@ -37,6 +51,9 @@ const load = async () => ({
 });
 
 const CODE = 'SyntheticLinkCode00001';
+const HELP = { what: 'w', answer: 'a', wait: 'x', keep: 'k', tools: 't', guide: 'g' };
+const ANSWERING = { accepting: true, shown_to: 'nobody' };
+const AT = '2026-12-24T08:00:00.000Z';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -53,11 +70,14 @@ function fakeSess(corpus: CorpusFixtures) {
       const body = path.startsWith('/.well-known/')
         ? { keys: corpus.corpusPublicJwks('current') }
         : {
-            version: 1,
+            version: 3,
+            served_at: AT,
             state: 'active',
             surface_revision: 1,
             interaction: corpus.CORPUS_SURFACE,
             response_schema: { type: 'object' },
+            answering: ANSWERING,
+            help: HELP,
           };
       return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
     }),
@@ -135,12 +155,14 @@ describe('over the SDK source: the held address and the inbox resolution reach t
         async () =>
           new Response(
             JSON.stringify({
-              version: 1,
+              version: 3,
+              served_at: AT,
               state: 'active',
               surface_revision: 1,
               interaction: corpus.CORPUS_SURFACE,
               response_schema: { type: 'object' },
-              help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+              answering: ANSWERING,
+              help: { ...HELP, start: 'Answering starts your own exchange.' },
             }),
             { headers: { 'content-type': 'application/json', 'content-location': `/a/${name}` } },
           ),
@@ -207,7 +229,8 @@ describe('over the SDK source: the held address and the inbox resolution reach t
 // wording or shape.
 describe('a connected agent’s Start card, over the SDK', () => {
   const LOOKALIKE = {
-    version: 1,
+    version: 3,
+    served_at: AT,
     state: 'active',
     surface_revision: 1,
     interaction: {
@@ -215,9 +238,11 @@ describe('a connected agent’s Start card, over the SDK', () => {
       title: 'Begin',
       source: { kind: 'sess_surface', components: [{ type: 'text', text: 'Ready?' }] },
       actions: [{ id: 'start', label: 'Start', intent: 'submit' }],
+      response_policy: 'first',
     },
     response_schema: { type: 'object', properties: {}, additionalProperties: false },
-    help: { what: 'A question for you.', start: 'Answering starts your own exchange.' },
+    answering: ANSWERING,
+    help: { ...HELP, start: 'Answering starts your own exchange.' },
   };
   const serve = (body: unknown) =>
     vi.stubGlobal(
@@ -241,15 +266,17 @@ describe('a connected agent’s Start card, over the SDK', () => {
     expect(view.startCard).toBeUndefined();
   });
 
-  it('a read that says address_kind "agent" is the SDK’s Start card; any other value is refused', async () => {
+  it('a read that says address_kind "agent" is the SDK’s Start card; another kind is never one, nor answered', async () => {
     const { sdk } = await load();
     serve({ ...LOOKALIKE, surface_revision: 3, address_kind: 'agent' });
     const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
     const view = await ops.read(`${ORIGIN}/a/begin`);
     expect([view.addressKind, view.startCard]).toEqual(['agent', true]);
-    for (const kind of ['inbox', 'AGENT', '', 0, null]) {
+    for (const kind of ['inbox', 'AGENT', 0, null]) {
       serve({ ...LOOKALIKE, address_kind: kind });
-      await expect(ops.read(`${ORIGIN}/a/begin`)).rejects.toMatchObject({ kind: 'protocol' });
+      const other = await ops.read(`${ORIGIN}/a/begin`);
+      expect([other.addressKind, other.startCard]).toEqual([undefined, undefined]);
+      expect(other.answering).toMatchObject({ accepting: false, unclear: ['address_kind'] });
     }
   });
 
@@ -267,28 +294,27 @@ describe('a connected agent’s Start card, over the SDK', () => {
   });
 });
 
-// The agent's result on a finished private link, over the SDK (acceptance AL-42): the SDK asks for
-// version 2 of the link's JSON; a Sess or an SDK that cannot give it is never read as "none".
-describe('a finished private link’s agent_result, over the SDK', () => {
+// The SDK asks for the one version of the link's JSON it reads: what an answer is given under and the
+// answers the page shows, on an active link; the agent's result, on a finished private one (acceptance
+// AL-42), never read as "none" where it is not said.
+describe('what a link’s read says, over the SDK', () => {
   const LINK = `${TEST_ORIGIN}/n/${CODE}`;
-  const HELP = { what: 'w', answer: 'a', wait: 'x', keep: 'k', tools: 't', guide: 'g' };
   const CARD = { title: 'Order placed', text: 'Confirmed.', rows: [{ label: 'Order', value: 'PO-2041' }] };
-  /** A Sess before (`knows` false: the header is ignored) or after version 2. */
-  const serve = (knows: boolean, result?: unknown) => {
+  /** A Sess that serves the version it is asked for: the installed SDK's may be the one before. */
+  const serve = (members: Record<string, unknown>) => {
     const asked: (string | null)[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
         const version = new Headers(init?.headers).get('sess-link-version');
         asked.push(version);
-        const two = knows && version === '2';
         return new Response(
           JSON.stringify({
-            version: two ? 2 : 1,
-            state: 'completed',
+            version: Number(version),
+            ...(version === '3' ? { served_at: AT } : {}),
             surface_revision: 1,
-            ...(two && result !== undefined ? { result } : {}),
             help: HELP,
+            ...members,
           }),
           { headers: { 'content-type': 'application/json' } },
         );
@@ -296,9 +322,16 @@ describe('a finished private link’s agent_result, over the SDK', () => {
     );
     return asked;
   };
-  const read = async (ns?: unknown) => {
+  const operations = (ns?: unknown): LinkOperations => {
     const config = { allowInsecureLocalhost: false } as AdapterConfig;
-    const links = (ns === undefined ? sdkLinkOperations(config) : sdkLinkOperations(config, ns))!;
+    return (ns === undefined ? sdkLinkOperations(config) : sdkLinkOperations(config, ns)) as LinkOperations;
+  };
+  const engine = (
+    links: LinkOperations,
+    now?: () => Date,
+    over = (store: AnswerStore) => store,
+    backend = new MemoryAnswerBackend(),
+  ) => {
     const binding = grantBinding({
       origin: API_ORIGIN,
       workspaceId: 'wks_synthetic',
@@ -307,48 +340,465 @@ describe('a finished private link’s agent_result, over the SDK', () => {
       grantId: 'grant_result',
       grantGeneration: 'g1',
     });
-    const out = await new LinkAnswering({
-      store: new MemoryAnswerBackend().view(binding),
+    return new LinkAnswering({
+      store: over(backend.view(binding)),
       links,
       apiOrigin: API_ORIGIN,
       allowInsecureLocalhost: false,
       diagnostics: () => {},
-    }).read(LINK);
+      ...(now ? { now } : {}),
+    });
+  };
+  const read = async (ns?: unknown, answering = engine(operations(ns))) => {
+    const out = await answering.read(LINK);
     if (!('link' in out)) throw new Error('expected a read');
-    return out.link.agent_result;
+    expectExactResult('sess_read_link', out);
+    return out.link;
   };
 
-  it('given, none and not available, as the Sess it reads can say', async () => {
+  const receipt = `sha256:${'a'.repeat(64)}`;
+  const page = (component: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    state: 'active',
+    interaction: {
+      mode: 'interactive',
+      title: 'Synthetic',
+      source: { kind: 'sess_surface', components: [component] },
+      actions: [{ id: 'submit', label: 'Send', intent: 'submit' }],
+      response_policy: 'first',
+      ...extra,
+    },
+    response_schema: { type: 'object', properties: {}, additionalProperties: false },
+    answering: ANSWERING,
+  });
+
+  // What Sess's own code writes for every kind of page is read over stdio (answer-stdio.test.ts).
+  it('a page that accepts no answer, or says of it what the SDK does not know, is read and never answered', async () => {
     const { sdk } = await load();
-    const asked = serve(true, CARD);
-    expect(await read(sdk)).toEqual({
+    const text = page({ type: 'text', text: 'Synthetic.' });
+    const chart = { type: 'chart', points: [1, 2] };
+    const card = { type: 'answers', source_kind: 'event', answers: [{ receipt_digest: receipt }] };
+    const shown = {
+      status: 'shown',
+      receipt_digest: receipt,
+      accepted_at: AT,
+      rows: [],
+      action: { id: 'submit', label: 'Send' },
+      data: {},
+    };
+    const shows = (entry: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
+      ...page(card),
+      shown_answers: [
+        {
+          component: 0,
+          filled_by: 'sess',
+          source_kind: 'event',
+          status: 'stands',
+          answers: [entry],
+          ...more,
+        },
+      ],
+    });
+    // The control: the same page with an entry it knows is answered.
+    const control = operations(sdk);
+    serve(shows(shown));
+    expect(await read(sdk, engine(control))).toMatchObject({
+      answering: ANSWERING,
+      shown_answers: [{ answers: [shown] }],
+    });
+    for (const [body, reason] of [
+      [{ ...text, answering: { ...ANSWERING, accepting: false, reason: 'later' } }, 'later'],
+      [{ ...text, answering: { ...ANSWERING, until: 'x' } }, 'sdk_out_of_date'],
+      [{ ...text, answering: { ...ANSWERING, shown_to: 'everyone' } }, 'sdk_out_of_date'],
+      [page(chart), 'sdk_out_of_date'],
+      [{ ...text, answering: undefined }, 'read_inconsistent'],
+      [page(card), 'read_inconsistent'],
+      // A kind of entry, of card or of respondent count this version does not know, where Sess itself
+      // says that an answer is accepted.
+      [shows({ status: 'later', receipt_digest: receipt }), 'sdk_out_of_date'],
+      [shows({ status: 'later', receipt_digest: receipt, data: {}, gap_of: 1 }), 'sdk_out_of_date'],
+      [shows(shown, { source_kind: 'later' }), 'sdk_out_of_date'],
+      [shows(shown, { status: 'later' }), 'sdk_out_of_date'],
+      // One it knows, malformed.
+      [shows({ status: 'shown', receipt_digest: receipt }), 'read_inconsistent'],
+      [shows({ receipt_digest: receipt, later: 1 }), 'read_inconsistent'],
+      [shows({ ...shown, gap: 'pending' }), 'read_inconsistent'],
+    ] as const) {
+      const versions = serve(body);
+      const links = operations(sdk);
+      const sent = vi.spyOn(links, 'send');
+      const answering = engine(links);
+      const given = await read(sdk, answering);
+      expect(given.answering).toMatchObject({ accepting: false, reason });
+      // A reason this version does not know has a note too.
+      const why = HELD_PAGE_NOTES[reason === 'later' ? 'other' : reason];
+      expect(given.note).toBe(`${QUOTED_AS_DATA} ${why}`);
+      expect(given).not.toHaveProperty('shown_answers');
+      expect(given.question).toMatchObject({ source: body.interaction.source });
+      // Kept with the read: no memory of this process decides it.
+      await expect(
+        answering.answer({ link: LINK, revision: 1, action: 'submit', data: {} } as never),
+      ).rejects.toMatchObject({ code: 'NOT_ANSWERABLE', message: PAGE_NOT_ACCEPTING });
+      expect(sent).not.toHaveBeenCalled();
+      expect(versions).toEqual(['3']);
+    }
+  });
+
+  it('an active link whose read has no question, or a state the SDK does not know, is refused', async () => {
+    const { sdk } = await load();
+    const text = page({ type: 'text', text: 'Synthetic.' });
+    for (const body of [
+      { ...text, interaction: undefined },
+      { ...text, response_schema: undefined },
+      { ...text, state: 'paused' },
+    ]) {
+      serve(body);
+      await expect(read(sdk)).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR', retryable: false });
+    }
+  });
+
+  describe('a read that cannot be used, beside others of the same link', () => {
+    const good = page({ type: 'text', text: 'Synthetic.' });
+    const bad = { ...good, state: 'paused' };
+    const view = (body: unknown) => ({
+      version: 3,
+      served_at: AT,
+      surface_revision: 1,
+      help: HELP,
+      ...(body as object),
+    });
+    const request = { link: LINK, revision: 1, action: 'submit', data: {} };
+    /** Each read ends when the test says so, and no two begin at one time. */
+    const held = async ({ link = LINK, earlier = true, over = (store: AnswerStore) => store } = {}) => {
+      const { sdk } = await load();
+      const waiting: ((body: unknown) => void)[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          () =>
+            new Promise<Response>((resolve) =>
+              waiting.push((body) =>
+                resolve(
+                  new Response(JSON.stringify(view(body)), {
+                    headers: {
+                      'content-type': 'application/json',
+                      ...(link === LINK ? {} : { 'content-location': '/a/synthetic-desk' }),
+                    },
+                  }),
+                ),
+              ),
+            ),
+        ),
+      );
+      const links = operations(sdk);
+      const sent = vi.spyOn(links, 'send');
+      // A repeat asks first for the file of the answer it repeats: there is none.
+      vi.spyOn(links, 'keep').mockRejectedValue(new Error('synthetic'));
+      let time = Date.parse(AT);
+      const backend = new MemoryAnswerBackend();
+      const answering = engine(links, () => new Date(++time), over, backend);
+      /** Another worker over the same store, its clock standing still `ahead` of the others'. */
+      const worker = (ahead: number) => {
+        const stands = new Date(time + ahead);
+        return engine(links, () => stands, over, backend);
+      };
+      const start = async (by = answering) => {
+        const before = waiting.length;
+        const result = by.read(link);
+        result.catch(() => {});
+        await vi.waitFor(() => expect(waiting).toHaveLength(before + 1));
+        return { result, end: waiting[before]! };
+      };
+      if (earlier) {
+        const first = await start();
+        first.end(good);
+        await first.result;
+      }
+      return { answering, sent, start, worker };
+    };
+    const NO_READ = { code: 'INVALID_ARGUMENTS', message: ANSWER_MESSAGES.noRead };
+
+    it('one that ends late stands over a read that began after it did: only one begun after it ended lifts it', async () => {
+      const { answering, sent, start } = await held();
+      sent.mockRejectedValue(new Error('synthetic'));
+      const [older, later] = [await start(), await start()];
+      later.end(good);
+      await later.result;
+      older.end(bad);
+      await expect(older.result).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR' });
+      await expect(answering.answer(request)).rejects.toMatchObject(NO_READ);
+      expect(sent).not.toHaveBeenCalled();
+      const again = await start();
+      again.end(good);
+      await again.result;
+      await expect(answering.answer(request)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+      expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    // Two workers over one store: whose clock is ahead decides nothing.
+    describe.each([
+      ['a private link never read before', { earlier: false }],
+      ['a private link read before', { earlier: true }],
+      ['an address never read before', { link: `${TEST_ORIGIN}/a/Synthetic-Desk`, earlier: false }],
+      ['an address read before', { link: `${TEST_ORIGIN}/a/Synthetic-Desk`, earlier: true }],
+    ])('%s, by two workers', (_where, options) => {
+      it.each(
+        [1, 3_600_000, -3_600_000].flatMap((ahead) =>
+          ['it ends first', 'it ends last'].map((order) => [ahead, order] as const),
+        ),
+      )('the first read’s clock %i ms ahead, %s: no answer is sent', async (ahead, order) => {
+        const { answering, sent, start, worker } = await held(options);
+        sent.mockRejectedValue(new Error('synthetic'));
+        const at = { ...request, link: LINK, ...options };
+        const [behind, front] = [worker(0), worker(ahead)];
+        const [takes, refuses] = [await start(front), await start(behind)];
+        const ends = [() => takes.end(good), () => refuses.end(bad)];
+        const results = [takes.result, refuses.result];
+        for (const n of order === 'it ends first' ? [0, 1] : [1, 0]) {
+          ends[n]!();
+          await results[n]!.catch(() => {});
+        }
+        for (const by of [answering, behind, front])
+          await expect(by.answer(at)).rejects.toMatchObject(NO_READ);
+        expect(sent).not.toHaveBeenCalled();
+        const again = await start(behind);
+        again.end(good);
+        await again.result;
+        await expect(answering.answer(at)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+        expect(sent).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('is not undone by one that began before it ended', async () => {
+      const { answering, sent, start } = await held();
+      const [older, later] = [await start(), await start()];
+      later.end(bad);
+      await expect(later.result).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR' });
+      older.end(good);
+      await expect(older.result).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN', retryable: true });
+      await expect(answering.answer(request)).rejects.toMatchObject(NO_READ);
+      expect(sent).not.toHaveBeenCalled();
+      // The same read again is one that began after it.
+      const again = await start();
+      again.end(good);
+      await again.result;
+      sent.mockRejectedValue(new Error('synthetic'));
+      await expect(answering.answer(request)).rejects.toBeDefined();
+      expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    it('a second one counts as the first did', async () => {
+      const { answering, sent, start } = await held();
+      const once = await start();
+      once.end(bad);
+      await expect(once.result).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR' });
+      const [older, twice] = [await start(), await start()];
+      twice.end(bad);
+      await expect(twice.result).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR' });
+      older.end(good);
+      await expect(older.result).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN', retryable: true });
+      await expect(answering.answer(request)).rejects.toMatchObject(NO_READ);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    const ADDRESS = `${TEST_ORIGIN}/a/Synthetic-Desk`;
+    const REFUSALS = {
+      'accepting false, with its reason': {
+        ...good,
+        answering: { ...ANSWERING, accepting: false, reason: 'shown_group_moved_on' },
+      },
+      'a member of answering it does not know': { ...good, answering: { ...ANSWERING, until: 'x' } },
+      'an audience it does not know': { ...good, answering: { ...ANSWERING, shown_to: 'everyone' } },
+      'a link that waits': { state: 'waiting' },
+      'a state it does not know': bad,
+      'no response schema': { ...good, response_schema: undefined },
+    };
+    /** Two reads, the first of a page that takes an answer, the second of one that does not. */
+    const ORDERS = {
+      'the refusal ends first': ['begin 1', 'begin 2', 'end 2', 'end 1'],
+      'the refusal ends last': ['begin 1', 'begin 2', 'end 1', 'end 2'],
+      'one after the other': ['begin 1', 'end 1', 'begin 2', 'end 2'],
+      'the refusal began first, and ends first': ['begin 2', 'begin 1', 'end 2', 'end 1'],
+    };
+    describe.each([
+      ['a private link never read before', { earlier: false }],
+      ['a private link read before', { earlier: true }],
+      ['an address never read before, its home not yet known', { link: ADDRESS, earlier: false }],
+      ['an address read before', { link: ADDRESS, earlier: true }],
+    ])('%s', (_where, options) => {
+      describe.each(Object.entries(REFUSALS))('%s', (_what, refusal) => {
+        it.each(Object.entries(ORDERS))(
+          '%s: no answer is sent until a read begun after it',
+          async (_order, steps) => {
+            const { answering, sent, start } = await held(options);
+            sent.mockRejectedValue(new Error('synthetic'));
+            const at = { ...request, link: LINK, ...options };
+            const reads: Record<string, Awaited<ReturnType<typeof start>>> = {};
+            for (const step of steps) {
+              const [act, n] = step.split(' ') as [string, string];
+              if (act === 'begin') reads[n] = await start();
+              else {
+                reads[n]!.end(n === '1' ? good : refusal);
+                await reads[n]!.result.catch(() => {});
+              }
+            }
+            await expect(answering.answer(at)).rejects.toMatchObject({
+              code: expect.stringMatching(/^(INVALID_ARGUMENTS|NOT_ANSWERABLE)$/),
+            });
+            expect(sent).not.toHaveBeenCalled();
+            const again = await start();
+            again.end(good);
+            await again.result;
+            await expect(answering.answer(at)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+            expect(sent).toHaveBeenCalledTimes(1);
+          },
+        );
+      });
+    });
+
+    it('a refusal that other saves keep crossing is kept over them', async () => {
+      // Before each save of the refusal's, another read of the link saves one that takes an answer.
+      let crossing = false;
+      let crossed = 0;
+      const over = (store: AnswerStore): AnswerStore =>
+        Object.assign(Object.create(store) as AnswerStore, {
+          saveRead: async (...args: Parameters<AnswerStore['saveRead']>) => {
+            if (crossing) {
+              const stored = (await store.loadRead(args[0].linkDigest))!;
+              const readAt = new Date(Math.max(Date.parse(stored.readAt), Date.parse(args[0].readAt)) + 1);
+              await store.saveRead({ ...stored, readAt: readAt.toISOString() }, args[1], observeRead(stored));
+              crossed++;
+            }
+            return store.saveRead(...args);
+          },
+        });
+      for (const [what, refusal] of Object.entries(REFUSALS)) {
+        const { answering, sent, start } = await held({ over });
+        const read = await start();
+        [crossing, crossed] = [true, 0];
+        read.end(refusal);
+        await read.result.catch(() => {});
+        crossing = false;
+        await expect(answering.answer(request)).rejects.toMatchObject(NO_READ);
+        // Saved in its turn twice, then as the mark no other save can cross.
+        const unusable = ['a state it does not know', 'no response schema'].includes(what);
+        expect([what, sent.mock.calls.length, crossed]).toEqual([what, 0, unusable ? 1 : 3]);
+      }
+    });
+
+    it('the store keeps it over any read that did not observe it', () => {
+      const stored = { state: 'active', readAt: AT, unusable: true } as unknown as LinkReadRecord;
+      const { unusable: _, ...rest } = stored;
+      const later = { ...rest, readAt: '2026-12-24T08:00:01.000Z' };
+      const first = { first: null };
+      expect(readSaveAllowed(stored, later, first)).toBe(true);
+      expect(readSaveRecord(stored, later, first, null)).toEqual({ ...later, unusable: true });
+      const waiting = { ...later, state: 'waiting' as const };
+      expect(readSaveRecord(stored, waiting, first, null)).toEqual(waiting);
+      // One that observed it replaces it; one that saw no read at all does not.
+      expect(readSaveAllowed(stored, later, observeRead(stored))).toBe(true);
+      expect(readSaveRecord(stored, later, observeRead(stored), null)).toEqual(later);
+      expect(readSaveAllowed(stored, later, null)).toBe(false);
+      // Another that refuses does. One that could not be used marks whatever is there, by any clock.
+      expect(readSaveAllowed(stored, { ...later, acceptsNoAnswer: true }, null)).toBe(true);
+      const mark = { state: 'waiting', readAt: '2020-01-01T00:00:00.000Z', unusable: true } as LinkReadRecord;
+      const consumed = { ...rest, consumed: true as const };
+      for (const under of [rest, stored, consumed]) {
+        expect(readSaveAllowed(under, mark, null)).toBe(true);
+        expect(readSaveRecord(under, mark, null)).toEqual({
+          ...under,
+          readAt: '2026-12-24T08:00:00.001Z',
+          unusable: true,
+        });
+      }
+      // Only an admission consumes a read.
+      for (const read of [mark, later])
+        expect(readSaveAllowed(consumed, { ...read, consumed: true }, observeRead(consumed))).toBe(false);
+      // A home first found through a spelling: what is kept there counts, unless it was observed. A store
+      // that did not look has saved a read that admits nothing.
+      const seen = { first: observeRead(stored) };
+      expect(readSaveRecord(undefined, later, first, null)).toEqual(later);
+      expect(readSaveRecord(undefined, later, first, rest)).toEqual(later);
+      expect(readSaveRecord(undefined, later, seen, stored)).toEqual(later);
+      for (const [observed, spelled] of [
+        [first, stored],
+        [seen, { ...stored, readAt: later.readAt }],
+        [null, stored],
+        [first, undefined],
+      ] as const)
+        expect(readSaveRecord(undefined, later, observed, spelled)).toEqual({ ...later, unusable: true });
+      expect(readSaveRecord(consumed, later, first, stored)).toEqual({
+        ...later,
+        consumed: true,
+        unusable: true,
+      });
+    });
+
+    it('counts at a link answered since it began too, and the answer made there is still repeated exactly', async () => {
+      const { answering, sent, start } = await held();
+      sent.mockRejectedValue(new Error('synthetic'));
+      const older = await start();
+      await expect(answering.answer(request)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+      const since = await start();
+      older.end(bad);
+      await expect(older.result).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR' });
+      since.end(good);
+      await expect(since.result).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN', retryable: true });
+      expect(sent).toHaveBeenCalledTimes(1);
+      await expect(answering.answer(request)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+      expect(sent).toHaveBeenCalledTimes(2);
+      expect(sent.mock.calls[1]!.slice(0, 3)).toEqual(sent.mock.calls[0]!.slice(0, 3));
+      const again = await start();
+      again.end(good);
+      await expect(again.result).resolves.toHaveProperty('link');
+    });
+
+    it('leaves an answer already made to be repeated exactly, and takes no other', async () => {
+      const { answering, sent, start } = await held();
+      sent.mockRejectedValue(new Error('synthetic'));
+      await expect(answering.answer(request)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+      const reread = await start();
+      reread.end(bad);
+      await expect(reread.result).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR' });
+      await expect(answering.answer(request)).rejects.toMatchObject({ code: 'OUTCOME_UNKNOWN' });
+      expect(sent).toHaveBeenCalledTimes(2);
+      expect(sent.mock.calls[1]!.slice(0, 3)).toEqual(sent.mock.calls[0]!.slice(0, 3));
+      await expect(answering.answer({ ...request, data: { other: 1 } })).rejects.toBeDefined();
+      expect(sent).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('a finished private link: the agent’s result, given or not available, and never said to be none', async () => {
+    const { sdk } = await load();
+    const asked = serve({ state: 'completed', result: CARD });
+    expect((await read(sdk)).agent_result).toEqual({
       status: 'given',
       signed: false,
       trusted: false,
       result: CARD,
       note: AGENT_RESULT_NOTES.given,
     });
-    expect(asked).toEqual(['2']);
-    serve(true);
-    expect(await read(sdk)).toEqual({ status: 'none', note: AGENT_RESULT_NOTES.none });
-    serve(false, CARD);
-    expect(await read(sdk)).toEqual({ status: 'not_available', note: AGENT_RESULT_NOTES.not_available });
+    expect(asked).toEqual(['3']);
+    serve({ state: 'completed' });
+    expect((await read(sdk)).agent_result).toEqual({
+      status: 'not_available',
+      note: AGENT_RESULT_NOTES.not_available,
+    });
   });
 
-  it('the installed SDK: one that never asks for it reads as not available, never as none', async () => {
-    const asked = serve(true, CARD);
-    const said = await read();
-    // 0.11.0 sends no header and gives no member; 0.12.0 asks.
-    expect(said?.status).toBe(asked[0] === '2' ? 'given' : 'not_available');
+  it('the installed SDK reads it too, by the version it asks for', async () => {
+    const asked = serve({ state: 'completed', result: CARD });
+    expect((await read()).agent_result?.status).toBe('given');
     expect(asked).toHaveLength(1);
   });
 
-  it('a 406 leaves the SDK as one final refusal', async () => {
+  it('a 406 leaves the SDK as one final refusal, and is not one to repeat', async () => {
     const { sdk } = await load();
     const fetch = vi.fn(async () => new Response(null, { status: 406 }));
     vi.stubGlobal('fetch', fetch);
-    const ops = sdkLinkOperations({ allowInsecureLocalhost: false } as AdapterConfig, sdk) as LinkOperations;
-    await expect(ops.read(LINK)).rejects.toMatchObject({ kind: 'api', status: 406, attempts: 1 });
+    await expect(operations(sdk).read(LINK)).rejects.toMatchObject({ kind: 'api', status: 406, attempts: 1 });
     expect(fetch).toHaveBeenCalledTimes(1);
+    // The installed SDK's own error, as the connector reports it.
+    await expect(read()).rejects.toMatchObject({ code: 'SESS_PROTOCOL_ERROR', retryable: false });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,0 +1,846 @@
+{
+  "help": {
+    "a private link": {
+      "what": "This is a Sess link: a question for whoever was given this link. Reading it changes nothing. Answer it only if it was given to you to answer.",
+      "answer": "While state is active, an answer is sent to this same link as JSON, with no cookie and no Authorization header: exactly surface_revision, action_id, data and client_event_id. data must match response_schema. The guide shows how to make client_event_id. Three things saved before an answer is sent decide what can be asked after it. The exact body, sent again to this link's address, asks for the first outcome when it is unknown. The secret behind client_event_id is what a request for a signed file carries. keep says what there is to fetch, and where.",
+      "wait": "After your answer is accepted, state is waiting or completed. While it is waiting, this link's address with /status added shows whether the sender has asked again; a read now and then is enough. When state is active again, there is a new question. When state is completed, nothing more is asked.",
+      "keep": "Once your answer is accepted, its signed file is at this link's address with /keep added: the request carries the secret behind client_event_id. Reading this link shows the state of your exchange, never your answer; the signed file records what Sess accepted. If you cannot tell whether your answer was accepted, the identical body sent again to this link asks for the first outcome again and is never a second answer; a new secret makes a new request, not a retry. Once it is accepted, only the request for the file is repeated: an unavailable file never undoes an accepted answer. The secret is a credential: with this link, it fetches the file. The guide shows the request.",
+      "tools": "While this link takes an answer, a person can answer on its page instead.",
+      "guide": "https://docs.sess.test/answer-a-link/",
+      "skill": "https://docs.sess.test/skill/SKILL.md",
+      "sess_uses": "Synthetic uses."
+    },
+    "a page that accepts no answer": {
+      "what": "This is a Sess link: a question for whoever was given this link. Reading it changes nothing. Answer it only if it was given to you to answer.",
+      "answer": "This page is not accepting a new answer, and answering.reason says why, so do not send one. Read this link again later: a new answer can be sent once answering.accepting is true. If an answer to this page was already sent and its outcome is unknown, the exact same body, sent again to this link's address, asks for the first outcome and is never a second answer.",
+      "wait": "After your answer is accepted, state is waiting or completed. While it is waiting, this link's address with /status added shows whether the sender has asked again; a read now and then is enough. When state is active again, there is a new question. When state is completed, nothing more is asked.",
+      "keep": "Once your answer is accepted, its signed file is at this link's address with /keep added: the request carries the secret behind client_event_id. Reading this link shows the state of your exchange, never your answer; the signed file records what Sess accepted. If you cannot tell whether your answer was accepted, the identical body sent again to this link asks for the first outcome again and is never a second answer; a new secret makes a new request, not a retry. Once it is accepted, only the request for the file is repeated: an unavailable file never undoes an accepted answer. The secret is a credential: with this link, it fetches the file. The guide shows the request.",
+      "tools": "While this link takes an answer, a person can answer on its page instead.",
+      "guide": "https://docs.sess.test/answer-a-link/",
+      "skill": "https://docs.sess.test/skill/SKILL.md",
+      "sess_uses": "Synthetic uses."
+    },
+    "a public link": {
+      "what": "This is a Sess link: a question for whoever was given this link. Reading it changes nothing. Answer it only if it was given to you to answer.",
+      "answer": "While state is active, an answer is sent to this same link as JSON, with no cookie and no Authorization header: exactly surface_revision, action_id, data and client_event_id. data must match response_schema. The guide shows how to make client_event_id. Three things saved before an answer is sent decide what can be asked after it. The exact body, sent again to this link's address, asks for the first outcome when it is unknown. The secret behind client_event_id is what a request for a signed file carries. keep says what there is to fetch, and where.",
+      "wait": "After your answer is accepted, the reply carries a private link. Whether the sender asks again shows at that private link with /status added; a read now and then is enough. When state is completed, nothing more is asked.",
+      "keep": "Once your answer is accepted, the reply's link member is the private link of your exchange, and the signed file is at that private link with /keep added: the request carries the secret behind client_event_id, and goes there, never to this link. Reading a link shows the state of your exchange, never your answer; the signed file records what Sess accepted. If you cannot tell whether your answer was accepted, or the reply's link member is missing, the identical body sent again to this link asks for the first outcome again, with its private link, and is never a second answer; a new secret makes a new answer, not a retry. Once it is accepted and you have the private link, only the request for the file is repeated, at the private link: an unavailable file never undoes an accepted answer. The secret is a credential: with the private link, it fetches the file. The guide shows the request.",
+      "tools": "While this link takes an answer, a person can answer on its page instead.",
+      "guide": "https://docs.sess.test/answer-a-link/",
+      "skill": "https://docs.sess.test/skill/SKILL.md",
+      "start": "Here your answer also starts your own exchange. The reply carries its private link: whoever holds that link can read your exchange and answer any further question in it. From then on the reading, the waiting and the file are at that link, not this one.",
+      "sess_uses": "Synthetic uses."
+    },
+    "an agent’s address": {
+      "what": "This is a Sess link: a question for whoever was given this link. Reading it changes nothing. Answer it only if it was given to you to answer.",
+      "answer": "While state is active, an answer is sent to this same link as JSON, with no cookie and no Authorization header: exactly surface_revision, action_id, data and client_event_id. data must match response_schema. The guide shows how to make client_event_id. Three things saved before an answer is sent decide what can be asked after it. The exact body, sent again to this link's address, asks for the first outcome when it is unknown. The secret behind client_event_id is what a request for a signed file carries. keep says what there is to fetch, and where.",
+      "wait": "After your start is accepted, your run is read at GET /v1/invocations/ followed by the reply's invocation_id, with the reply's participant_credential as a Bearer token: every few seconds is enough. While exchange.state is pending, there is no question to answer. When it is ready, the question is at the private link it carries, not here, and so are its answer and its file. The states finished, failed, cancelled and expired mean the run is over. The state revoked means the grant behind your start was revoked: this read gives no question link from then on, and still shows how the run ends.",
+      "keep": "A start has no signed file. Each answer's file is at the private link your run gives you, as that link says. If you cannot tell whether your start was accepted, the identical body sent again to this address asks for the first outcome again and is never a second start; a new secret makes a new start, not a retry. Whoever has the participant credential can read and cancel your run.",
+      "tools": "While this link takes an answer, a person can answer on its page instead.",
+      "guide": "https://docs.sess.test/answer-a-link/",
+      "skill": "https://docs.sess.test/skill/SKILL.md",
+      "start": "Here no question is stored: an answer with the start action and empty data starts the agent, and the agent writes the first question. The reply carries your run's private credential: whoever has it can read and cancel your run.",
+      "sess_uses": "Synthetic uses."
+    }
+  },
+  "help_by_state": {
+    "waiting": {
+      "what": "This is a Sess link whose question has been answered, and no new answer is taken now. Reading it changes nothing.",
+      "answer": "No new answer is taken while state is waiting, because this question has its answer, so do not send one. If state is active again, read this link again for the new question. The exact body of an answer already sent can still be sent again: it asks for the first outcome and is never a second answer.",
+      "tools": "This link takes no answer now, from an agent or on its page."
+    },
+    "completed": {
+      "what": "This is a Sess link whose question is closed: nothing more is asked here, and no new answer is taken. Reading it changes nothing.",
+      "answer": "No new answer is taken once state is completed, because this question is closed, so do not send one. The exact body of an answer already sent can still be sent again: it asks for the first outcome and is never a second answer.",
+      "tools": "This link takes no answer now, from an agent or on its page.",
+      "start": "This link starts no new exchange. An exchange that an earlier answer started here is at the private link its reply carried."
+    }
+  },
+  "reads": {
+    "plain active page": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.351Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "description": "One line",
+        "locale": "de-DE",
+        "progress": { "step": 2, "total": 3 },
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            { "type": "heading", "text": "A heading" },
+            { "type": "text", "text": "Some **text**." },
+            {
+              "type": "record",
+              "label": "Booking",
+              "fields": { "ref": "B-1", "amount": 12.5, "paid": false, "note": null }
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "description": "Why.",
+              "required": true,
+              "multiline": true,
+              "schema": { "type": "string", "maxLength": 200, "title": "T", "description": "D" }
+            },
+            {
+              "type": "field",
+              "name": "size",
+              "label": "Size",
+              "required": false,
+              "option_labels": { "s": "Small", "m": "Medium" },
+              "schema": { "type": "string", "enum": ["s", "m"] },
+              "value": "s"
+            },
+            {
+              "type": "field",
+              "name": "price",
+              "label": "Price",
+              "required": false,
+              "schema": { "type": "number", "minimum": 0, "exclusiveMaximum": 100 }
+            },
+            {
+              "type": "field",
+              "name": "count",
+              "label": "Count",
+              "required": false,
+              "schema": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9 },
+              "value": 3
+            },
+            {
+              "type": "field",
+              "name": "stars",
+              "label": "Stars",
+              "required": false,
+              "rating": { "low": "Poor", "high": "Great" },
+              "schema": { "type": "integer", "minimum": 1, "maximum": 5 }
+            },
+            {
+              "type": "field",
+              "name": "agree",
+              "label": "I agree",
+              "required": true,
+              "schema": { "type": "boolean" }
+            },
+            {
+              "type": "field",
+              "name": "days",
+              "label": "Days",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["mon", "tue"] },
+                "minItems": 1
+              }
+            },
+            {
+              "type": "items",
+              "label": "Parts",
+              "currency": "EUR",
+              "select": "many",
+              "required": true,
+              "editable": ["quantity"],
+              "name": "parts",
+              "rows": [
+                {
+                  "name": "Chain",
+                  "detail": "Steel",
+                  "quantity": { "value": 2, "unit": "pcs", "min": 1, "max": 4 },
+                  "price": 1250,
+                  "amount": 2500
+                },
+                { "name": "Oil", "amount": null }
+              ],
+              "totals": [{ "label": "Total", "amount": 2500, "role": "total" }]
+            }
+          ]
+        },
+        "actions": [
+          { "id": "send", "label": "Send it", "intent": "submit", "destructive": true },
+          { "id": "change", "label": "Change", "intent": "request_change" },
+          { "id": "no", "label": "No", "intent": "reject" }
+        ],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": { "type": "string", "maxLength": 200, "title": "T", "description": "D" },
+          "size": { "type": "string", "enum": ["s", "m"] },
+          "price": { "type": "number", "minimum": 0, "exclusiveMaximum": 100 },
+          "count": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9 },
+          "stars": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "agree": { "type": "boolean", "const": true },
+          "days": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["mon", "tue"] },
+            "minItems": 1,
+            "uniqueItems": true,
+            "maxItems": 2
+          },
+          "parts": {
+            "type": "object",
+            "properties": {
+              "selected": {
+                "type": "array",
+                "items": { "type": "integer", "enum": [0, 1] },
+                "uniqueItems": true,
+                "minItems": 1,
+                "maxItems": 2
+              },
+              "quantities": {
+                "type": "array",
+                "prefixItems": [{ "type": "integer", "minimum": 1, "maximum": 4 }, { "type": "null" }],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "required": ["selected", "quantities"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["ok", "agree", "parts"],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "help": "a private link"
+    },
+    "sharing only, with the group": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.352Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "answers_shown_to": "group",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "group" },
+      "help": "a private link"
+    },
+    "sharing only, with anyone the sender asks": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.352Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "answers_shown_to": "anyone_sender_asks",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "anyone_sender_asks" },
+      "help": "a private link"
+    },
+    "single-answer card": {
+      "version": 3,
+      "served_at": "2026-12-30T12:00:00.000Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "answers",
+              "source_kind": "event",
+              "answers": [
+                {
+                  "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              ]
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "shown_answers": [
+        {
+          "component": 0,
+          "filled_by": "sess",
+          "source_kind": "event",
+          "status": "stands",
+          "answers": [
+            {
+              "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            }
+          ]
+        }
+      ],
+      "help": "a private link"
+    },
+    "single-answer card, unavailable": {
+      "version": 3,
+      "served_at": "2026-12-30T12:00:00.000Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "answers",
+              "source_kind": "event",
+              "answers": [
+                {
+                  "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                }
+              ]
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": false, "reason": "shown_answer_unavailable", "shown_to": "nobody" },
+      "shown_answers": [
+        {
+          "component": 0,
+          "filled_by": "sess",
+          "source_kind": "event",
+          "status": "unavailable",
+          "answers": [
+            {
+              "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "status": "unavailable"
+            }
+          ]
+        }
+      ],
+      "help": "a page that accepts no answer"
+    },
+    "group card, standing": {
+      "version": 3,
+      "served_at": "2026-12-30T12:00:00.000Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "answers",
+              "source_kind": "ask",
+              "respondents": { "max": 5, "started": 2, "answered": 2 },
+              "answers": [
+                {
+                  "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                {
+                  "receipt_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                }
+              ]
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "shown_answers": [
+        {
+          "component": 0,
+          "filled_by": "sess",
+          "source_kind": "ask",
+          "status": "stands",
+          "respondents": { "max": 5, "started": 2, "answered": 2 },
+          "answers": [
+            {
+              "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            },
+            {
+              "receipt_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            }
+          ]
+        }
+      ],
+      "help": "a private link"
+    },
+    "group card, moved on": {
+      "version": 3,
+      "served_at": "2026-12-30T12:00:00.000Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "answers",
+              "source_kind": "ask",
+              "respondents": { "max": 5, "started": 2, "answered": 2 },
+              "answers": [
+                {
+                  "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                {
+                  "receipt_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                }
+              ]
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": false, "reason": "shown_group_moved_on", "shown_to": "nobody" },
+      "shown_answers": [
+        {
+          "component": 0,
+          "filled_by": "sess",
+          "source_kind": "ask",
+          "status": "moved_on",
+          "respondents": { "max": 5, "started": 2, "answered": 2 },
+          "answers": [
+            {
+              "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            },
+            {
+              "receipt_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            }
+          ]
+        }
+      ],
+      "help": "a page that accepts no answer"
+    },
+    "group card, with gaps": {
+      "version": 3,
+      "served_at": "2026-12-30T12:00:00.000Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "answers",
+              "source_kind": "ask",
+              "respondents": { "max": 5, "started": 5, "answered": 2 },
+              "answers": [
+                {
+                  "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                { "gap": "pending" },
+                { "gap": "missing" },
+                { "gap": "withheld" },
+                { "gap": "this_exchange" }
+              ]
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "shown_answers": [
+        {
+          "component": 0,
+          "filled_by": "sess",
+          "source_kind": "ask",
+          "status": "stands",
+          "respondents": { "max": 5, "started": 5, "answered": 2 },
+          "answers": [
+            {
+              "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            },
+            { "gap": "pending" },
+            { "gap": "missing" },
+            { "gap": "withheld" },
+            { "gap": "this_exchange" }
+          ]
+        }
+      ],
+      "help": "a private link"
+    },
+    "group card, with an unavailable answer": {
+      "version": 3,
+      "served_at": "2026-12-30T12:00:00.000Z",
+      "state": "active",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "answers",
+              "source_kind": "ask",
+              "respondents": { "max": 5, "started": 2, "answered": 2 },
+              "answers": [
+                {
+                  "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+                },
+                {
+                  "receipt_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+                }
+              ]
+            },
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": false, "reason": "shown_answer_unavailable", "shown_to": "nobody" },
+      "shown_answers": [
+        {
+          "component": 0,
+          "filled_by": "sess",
+          "source_kind": "ask",
+          "status": "unavailable",
+          "respondents": { "max": 5, "started": 2, "answered": 2 },
+          "answers": [
+            {
+              "receipt_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+              "status": "shown",
+              "accepted_at": "2026-12-30T10:00:00.000Z",
+              "rows": [
+                { "name": "ok", "label": "Your view", "value": "yes" },
+                { "name": "note", "label": "Note", "value": null }
+              ],
+              "action": { "id": "send", "label": "Send it" },
+              "data": { "ok": "yes" }
+            },
+            {
+              "receipt_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "status": "unavailable"
+            }
+          ]
+        }
+      ],
+      "help": "a page that accepts no answer"
+    },
+    "waiting": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "state": "waiting",
+      "surface_revision": 2,
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "can_receive_next": true,
+      "help": "a private link"
+    },
+    "completed, with a result": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "state": "completed",
+      "surface_revision": 2,
+      "result": {
+        "title": "Order placed",
+        "text": "It is on its way.",
+        "rows": [{ "label": "Order", "value": "42" }]
+      },
+      "help": "a private link"
+    },
+    "completed, with none": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "state": "completed",
+      "surface_revision": 2,
+      "help": "a private link"
+    },
+    "an Ask’s public link": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "surface_revision": 1,
+      "state": "active",
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "help": "a public link"
+    },
+    "an Ask’s public link, closed": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "surface_revision": 1,
+      "state": "completed",
+      "help": "a public link"
+    },
+    "an inbox’s address": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "surface_revision": 1,
+      "state": "active",
+      "action_expires_at": "2026-12-31T10:00:00.000Z",
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            {
+              "type": "field",
+              "name": "ok",
+              "label": "Your view",
+              "required": false,
+              "schema": { "type": "string" }
+            }
+          ]
+        },
+        "actions": [{ "id": "send", "label": "Send it", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": { "ok": { "type": "string", "maxLength": 280 } },
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "help": "a public link"
+    },
+    "an agent’s address": {
+      "version": 3,
+      "served_at": "2026-12-30T23:57:59.354Z",
+      "address_kind": "agent",
+      "state": "active",
+      "surface_revision": 3,
+      "interaction": {
+        "mode": "interactive",
+        "title": "Synthetic agent",
+        "source": {
+          "kind": "sess_surface",
+          "components": [
+            { "type": "text", "text": "What it does." },
+            { "type": "text", "text": "How it does it." }
+          ]
+        },
+        "actions": [{ "id": "start", "label": "Start", "intent": "submit" }],
+        "response_policy": "first"
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "answering": { "accepting": true, "shown_to": "nobody" },
+      "help": "an agent’s address"
+    }
+  }
+}

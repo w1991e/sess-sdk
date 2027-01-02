@@ -94,15 +94,16 @@ const edit = (files: Map<string, string>, path: string, change: (value: any) => 
 };
 
 describe('tool annotation audit', () => {
-  it('matches each tool’s behaviour; schemas are sess-mcp-tools/14', () => {
+  it('matches each tool’s behaviour; schemas are sess-mcp-tools/15', () => {
     // Changed expectation: sess-mcp-tools/10 adds sess_agent and sess_invoke (their hints are
     // audited per action in agents.test.ts). sess-mcp-tools/11 changes only two results;
     // sess-mcp-tools/12 changes only sess_agent's bounds and its one-agent result; no hint changes.
     // sess-mcp-tools/13 splits the reads out: the three readers are read-only (catalog.test.ts and
     // agents.test.ts), and the writers' hints are unchanged. sess-mcp-tools/14 adds two read-only
     // tools, sess_verify_record and sess_export_receipts (annotations.test.ts), and marks five
-    // tools not open-world (catalog.test.ts names them); no other hint changes.
-    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/14');
+    // tools not open-world (catalog.test.ts names them); no other hint changes. sess-mcp-tools/15
+    // changes only the results of sess_read_link and sess_answer.
+    expect(TOOL_SCHEMA_VERSION).toBe('sess-mcp-tools/15');
     expect(READ_LINK_TOOL.annotations).toEqual({
       title: READ_LINK_TOOL.title,
       readOnlyHint: true,
@@ -558,6 +559,9 @@ describe('listing.json artifacts', () => {
     // The remaining 0.13.1 wording was signed on 27 December 2026 at 20:51 UTC. The connector form's
     // own description is the published one.
     // Exercise both kinds of blocker below with synthetic changes only.
+    // 0.14.0's words on what a read says of answering were signed on 31 December 2026 at 11:17 UTC.
+    // Changed expectation (progress checks): none waits (was 12). Their wording and its agent-facing
+    // review are both of 2 January 2027.
     expect(inputs().listing.copy.proposed.items).toEqual([]);
     expect(text).not.toMatch(/PROPOSED/);
     // Changed expectation: the connector's edit is live since 29 December 2026, so nothing holds it (it
@@ -614,10 +618,12 @@ describe('listing.json artifacts', () => {
     expect(text).toMatch(/Docker: OAuth through Docker's Toolkit is untested/);
     // Production serves the icon URLs, so that is no blocker. Cline's 400x400 is served at a
     // read-back URL, so it is no blocker either.
-    // npm confirmed 0.13.1, including mcpName. The directory has its own submission.
+    // Changed expectation (the 0.14.0 prep, as at the 0.13.0 prep): package.json's version is
+    // prepared and not on npm, and the npm readback is 0.13.1's, so both npm blockers stand until
+    // 0.14.0 is published and read back.
     expect(text).not.toMatch(/icon URLs/);
-    expect(text).not.toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
-    expect(text).not.toMatch(/MCP Registry: @sess\.si\/mcp@[0-9.]+ on npm declares mcpName/);
+    expect(text).toMatch(/MCP Registry and Cursor stdio: @sess\.si\/mcp is unpublished on npm/);
+    expect(text).toMatch(/MCP Registry: @sess\.si\/mcp@0\.13\.1 on npm declares mcpName si\.sess\/sess;/);
     const current = inputs().listing.providers.mcpRegistry.npmPackage;
     expect(current.publishedVersion).toBe(JSON.parse(read('compatibility.json')).release.published.version);
     expect(text).not.toMatch(/MCP Registry npm package:/);
@@ -1697,13 +1703,14 @@ describe('listing.json artifacts', () => {
     const pins = [...readme.matchAll(/@sess\.si\/mcp@([^\s"`')]+)/g)].map((m) => m[1]);
     expect(pins.length).toBeGreaterThanOrEqual(4);
     for (const pin of pins) expect(pin).toBe(version);
-    // Changed expectation (the 0.12.0 prep): the mark is on `sess_agent` and `sess_invoke`, which
-    // the published 0.11.1 lacks (was on `sess_answer`, which 0.11.0 published).
+    // Changed expectation (the 0.14.0 prep): the mark is on what `sess_read_link` returns before an
+    // answer, which the published 0.13.1 lacks (was on `sess_agent` and `sess_invoke`, which 0.12.0
+    // published).
     if (beforeTransition)
       expect(readme.replace(/\s+/g, ' ')).toContain(
-        `In ${manifest.version}, not yet published: \`sess_agent\` (Manage your connected agents) and \`sess_invoke\``,
+        `In ${manifest.version}, not yet published: \`sess_read_link\` also returns what an active link's read says before an answer is given.`,
       );
-    else expect(readme).not.toMatch(/, not yet published: `sess_(?:answer|agent)`/);
+    else expect(readme).not.toMatch(/, not yet published: `sess_/);
     // The adapter can be ahead of npm. The install command must use its published version.
     const openclaw = JSON.parse(read('../openclaw/compatibility.json')).publication.version;
     const openclawPins = [...readme.matchAll(/npm:@sess\.si\/openclaw@([^\s"`')]+)/g)].map((m) => m[1]);
@@ -1753,7 +1760,9 @@ describe('listing.json artifacts', () => {
     expect(cursor().entries.map((e: any) => [e.transport, e.status])).toEqual([
       ['streamable-http', 'qualified'],
       // The Cursor round covered the remote. npm publication makes stdio available separately.
-      ['stdio', 'published'],
+      // Changed expectation (the 0.14.0 prep): the stdio link names 0.14.0, prepared and not yet on
+      // npm (was published, for 0.13.1).
+      ['stdio', 'unpublished'],
     ]);
     // Cursor's evidence is the owner's production round, and it claims no outside user.
     const cursorProvider = inputs().listing.providers.cursorInstall;
@@ -1859,8 +1868,9 @@ describe('listing.json artifacts', () => {
     expect(issue).toContain('https://mcp.sess.si/mcp');
     expect(issue).toContain('https://sess.si');
     expect(issue).toContain('https://www.npmjs.com/package/@sess.si/mcp');
-    // package.json's version. The package is published, and the issue is still a draft.
-    expect(issue).toContain('/@sess.si/mcp, version 0.13.1 (stdio;');
+    // package.json's version. Changed expectation (the 0.14.0 prep): 0.14.0 is prepared, not yet on npm
+    // (was 0.13.1). The issue is a draft, opened only once that version is published.
+    expect(issue).toContain('/@sess.si/mcp, version 0.14.0 (stdio;');
   });
 
   it('the mcp.so draft fills the Remote Server form, quotes only signed copy and marks owner steps', () => {
@@ -1963,8 +1973,9 @@ describe('listing.json artifacts', () => {
     );
     expect(draft('punkpeye/awesome-mcp-servers')).not.toContain('badges/score.svg');
     expect(draft('punkpeye/awesome-mcp-servers')).not.toMatch(/^OWNER: .*(markers|🎖️)/m);
-    // The draft names the published connector version.
-    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.13.1 on npm');
+    // Changed expectation (the 0.14.0 prep): the draft names package.json's version (was 0.13.1). Its
+    // "on npm" holds only once 0.14.0 is published, before the draft is posted.
+    expect(draft('punkpeye/awesome-mcp-servers')).toContain('version 0.14.0 on npm');
     // The remote list: three lines, homepage link, endpoint, connector badge, OAuth marker.
     expect(draft('punkpeye/awesome-remote-mcp-servers')).toContain(
       [

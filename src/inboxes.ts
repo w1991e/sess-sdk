@@ -9,6 +9,7 @@ import {
   decodeInboxAck,
   decodeInboxAnswers,
   decodeInboxList,
+  decodeInboxStatus,
 } from './internal/decode.js';
 import { inboxResolutionOf } from './internal/inbox-resolution.js';
 import type {
@@ -19,6 +20,7 @@ import type {
   InboxAckResponse,
   InboxAnswers,
   InboxList,
+  InboxStatus,
   RequestOptions,
 } from './types.js';
 
@@ -104,6 +106,13 @@ export interface InboxResource {
    */
   retrieve(inbox: string, options: RequestOptions & WithMeta): Promise<ApiResult<Inbox>>;
   retrieve(inbox: string, options?: RequestOptions): Promise<Inbox>;
+  /**
+   * Checks whether an answer waits at an inbox, by its ID or its name, without reading one: its
+   * status, and whether an answer is not yet marked read. It returns no answer, marks none read or
+   * retrieved and calls the status route alone. A 404 `NOT_FOUND` is an inbox your workspace does not
+   * have, or a Sess server that does not offer this check (it answers both alike).
+   */
+  retrieveStatus(inbox: string, options?: RequestOptions): Promise<InboxStatus>;
   /**
    * Reads the answers sent to an inbox, a page at a time. Reading consumes nothing: an answer comes
    * back until you mark it read, and after that with `view: 'all'`.
@@ -293,6 +302,26 @@ export function createInboxResource(transport: Transport): InboxResource {
           requestOptions(options, ['withMeta']),
         );
         return single(result, wanted);
+      })(),
+    retrieveStatus: (id: string, options?: RequestOptions) =>
+      (async () => {
+        const segment = selector(id);
+        const result = await transport.request(
+          {
+            name: 'inboxes.retrieveStatus',
+            method: 'GET',
+            path: `/v1/inboxes/${segment}/status`,
+            status: 200,
+            retry: 'safe',
+            refusals: {
+              '404 NOT_FOUND':
+                'Either your workspace has no inbox with this ID or name, or this Sess server does not offer status checks. Nothing else was read.',
+            },
+            parse: (value) => decodeInboxStatus(value, id),
+          },
+          requestOptions(options, []),
+        );
+        return result.data;
       })(),
     read: (id: string, options?: InboxReadOptions) =>
       (async () => {

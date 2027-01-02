@@ -6,6 +6,7 @@ import { createInboxResource, type InboxResource } from './inboxes.js';
 import { WebhookResource } from './webhook-resource.js';
 import { Targets } from './targets.js';
 import { Invocations } from './invocations.js';
+import { Trials } from './trials.js';
 import { createReceiptResource } from './receipts/resource.js';
 import {
   ask,
@@ -44,6 +45,8 @@ export class Sess {
    * participant credential. None of them sends this client's API key.
    */
   readonly invocations: Invocations;
+  /** Status checks of a no-signup trial, with the trial's key. They never send this client's API key. */
+  readonly trials: Trials;
   #ask: AskContext;
 
   constructor(options: SessOptions) {
@@ -52,6 +55,7 @@ export class Sess {
     this.asks = new Asks(transport);
     this.targets = new Targets(transport);
     this.invocations = new Invocations(transport);
+    this.trials = new Trials(transport);
     this.inbox = createInboxResource(transport);
     this.webhooks = new WebhookResource(transport);
     this.receipts = createReceiptResource({

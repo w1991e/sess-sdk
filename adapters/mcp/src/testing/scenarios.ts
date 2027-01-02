@@ -32,6 +32,7 @@ import {
   FakePublicLink,
   TEST_ORIGIN,
   faultyStore,
+  onlyRefused,
   publicLinkOf,
   recordingStore,
   signedFile,
@@ -87,15 +88,15 @@ function engine(
  * (connected.ts), with the start's and the run's results.
  */
 interface Answering {
-  read(raw: string, signal?: AbortSignal): Promise<LinkReadResult>;
+  read(raw: string, signal?: AbortSignal, submissionId?: string): Promise<LinkReadResult>;
   answer(
-    args: { link: string; revision: number; action: string; data: JsonObject },
+    args: { link: string; revision: number; action: string; data: JsonObject; submissionId?: string },
     signal?: AbortSignal,
   ): Promise<LinkAnswerResult>;
 }
 const answering = (engine: LinkAnswering): Answering => ({
-  read: async (raw, signal) => {
-    const result = await engine.read(raw, signal);
+  read: async (raw, signal, submissionId) => {
+    const result = await engine.read(raw, signal, submissionId);
     if (!('link' in result)) throw new Error('expected a read');
     return result;
   },
@@ -455,8 +456,8 @@ export function answerScenarios(
         expect(again.answer.client_event_id).toBe(answered.answer.client_event_id);
         for (const other of [answered, again, await h.dump(), diags])
           expect(JSON.stringify(other)).not.toContain('Synthetic order placed');
-        // The saved read holds exactly the members an earlier version saved, so either version
-        // reads the other's records.
+        // The saved read holds exactly the members an earlier version saved: either version reads the
+        // other's records.
         const saved = await later.loadRead(linkDigest(TEST_ORIGIN, new URL(link.href).pathname));
         expect(Object.keys(saved!).sort()).toEqual(
           ['actions', 'binding', 'linkDigest', 'readAt', 'revision', 'schema', 'state', 'type'].sort(),
@@ -474,7 +475,8 @@ export function answerScenarios(
         const refusedRead = async (link: FakeLink | FakePublicLink) => {
           const e = await failure(engine(store, link as FakeLink).read(link.href));
           expect([e.code, e.retryable]).toEqual(['SESS_PROTOCOL_ERROR', false]);
-          expect(await store.loadRead(linkDigest(TEST_ORIGIN, new URL(link.href).pathname))).toBeUndefined();
+          const saved = await store.loadRead(linkDigest(TEST_ORIGIN, new URL(link.href).pathname));
+          expect(onlyRefused(saved, link.href.includes('/a/'))).toBe(true);
         };
         for (const state of ['active', 'waiting'] as const) {
           const link = new FakeLink();
@@ -523,6 +525,60 @@ export function answerScenarios(
         const e = await failure(engine(store, { operations: () => ops }).read(link.href));
         expect([e.code, e.retryable, reads]).toEqual(['SESS_PROTOCOL_ERROR', false, 1]);
         expect(JSON.stringify(e)).not.toContain(link.href.split('/').pop()!);
+      }),
+    );
+
+    it(
+      'a refusal, or a read that could not be used, is not undone by a read already under way, with or without an earlier one: only a read begun after it admits an answer',
+      withHarness(async (h) => {
+        const store = await h.open(h.bindings.a);
+        // How far ahead the clock of the worker that reads first is, as each stands still: no clock
+        // decides which read stands.
+        for (const [earlier, ahead] of [false, true].flatMap((e) =>
+          [0, 1, 3_600_000, -3_600_000].map((ms) => [e, ms] as const),
+        ))
+          for (const kind of ['refused', 'unusable'] as const)
+            for (const last of ['takes', 'refuses'] as const) {
+              const time = Date.now();
+              const link = new FakeLink();
+              const ops = link.operations();
+              if (earlier) await engine(store, link).read(link.href);
+              /** A read that has asked Sess, and ends when it is told to. */
+              const begin = async (refuses: boolean) => {
+                let end!: () => void;
+                const ended = new Promise<void>((resolve) => (end = resolve));
+                let asked!: () => void;
+                const asking = new Promise<void>((resolve) => (asked = resolve));
+                const held: LinkOperations = {
+                  ...ops,
+                  read: async (at, signal) => {
+                    const view = await ops.read(at, signal);
+                    asked();
+                    await ended;
+                    if (!refuses) return view;
+                    if (kind === 'unusable') throw new SessError('protocol', 'Synthetic.');
+                    return { ...view, answering: { accepting: false, reason: 'synthetic' } };
+                  },
+                };
+                const clock = () => new Date(refuses ? time : time + ahead);
+                const read = engine(store, { operations: () => held }, [], 2_000, clock)
+                  .read(link.href)
+                  .catch(() => undefined);
+                await asking;
+                return () => (end(), read);
+              };
+              const takes = await begin(false);
+              const refuses = await begin(true);
+              for (const end of last === 'takes' ? [refuses, takes] : [takes, refuses]) await end();
+              const later = await h.open(h.bindings.a);
+              expect(await code(engine(later, link).answer(answerArgs(link)))).toBe(
+                kind === 'refused' ? 'NOT_ANSWERABLE' : 'INVALID_ARGUMENTS',
+              );
+              expect(link.sends).toBe(0);
+              await engine(later, link).read(link.href);
+              expect((await engine(later, link).answer(answerArgs(link))).answer.outcome).toBe('accepted');
+              expect(link.sends).toBe(1);
+            }
       }),
     );
 
@@ -1533,6 +1589,79 @@ export function answerScenarios(
     );
 
     it(
+      'a refusal at a spelling whose home is not known yet stands from the step that finds the home: no answer between the two, until a read begun after it',
+      withHarness(async (h) => {
+        for (const [submissionId, kind] of [undefined, 'weekly-2026-W50'].flatMap((id) =>
+          (['unusable', 'refused'] as const).map((k) => [id, k] as const),
+        )) {
+          const card = new FakePublicLink('address');
+          const { caseHyphen } = spellings(card);
+          const store = await h.open(h.bindings.a);
+          const sess = resolving(card, [caseHyphen]);
+          const ops = sess.operations();
+          const named = submissionId === undefined ? {} : { submissionId };
+          const answer = async () =>
+            engine(await h.open(h.bindings.a), sess).answer({ ...spelledArgs(caseHyphen), ...named });
+          const promised = () => {
+            let done!: () => void;
+            const until = new Promise<void>((resolve) => (done = resolve));
+            return { until, done };
+          };
+          const [asked, ended, saved, returned] = [promised(), promised(), promised(), promised()];
+          // The first read has asked Sess; its store stops as soon as its save is made.
+          const takes = failure(
+            engine(
+              overriding(store, {
+                saveRead: async (...args) => {
+                  await store.saveRead(...args);
+                  saved.done();
+                  await returned.until;
+                },
+              }),
+              resolving(card, [caseHyphen], {
+                read: async (at, signal) => {
+                  const view = await ops.read(at, signal);
+                  asked.done();
+                  await ended.until;
+                  return view;
+                },
+              }),
+            ).read(caseHyphen, undefined, submissionId),
+          );
+          await asked.until;
+          // Another of the same spelling refuses, and has ended.
+          const refuses = resolving(card, [caseHyphen], {
+            read: async (at, signal) => {
+              if (kind === 'unusable') throw new SessError('protocol', 'Synthetic.');
+              return {
+                ...(await ops.read(at, signal)),
+                answering: { accepting: false, reason: 'synthetic' },
+              };
+            },
+          });
+          await engine(store, refuses)
+            .read(caseHyphen, undefined, submissionId)
+            .catch(() => undefined);
+          ended.done();
+          await saved.until;
+          const sent = () => card.asked.filter((a) => a.op === 'send').length;
+          // The home is found and saved, and the read that found it has not returned.
+          await failure(answer());
+          expect([sent(), card.starts]).toEqual([0, 0]);
+          returned.done();
+          const crossed = await takes;
+          expect([crossed.code, crossed.retryable]).toEqual(['OUTCOME_UNKNOWN', true]);
+          await failure(answer());
+          expect([sent(), card.starts]).toEqual([0, 0]);
+          // One begun after the refusal.
+          await engine(store, sess).read(caseHyphen, undefined, submissionId);
+          expectAccepted(await answer(), h.savesFiles);
+          expect([sent(), card.starts]).toEqual([1, 1]);
+        }
+      }),
+    );
+
+    it(
       'a spelling never read finds no read and sends nothing (a miss is not proof); a lost reply is resolved only at the spelling it was sent to',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
@@ -1729,7 +1858,7 @@ export function answerScenarios(
     );
 
     it(
-      'a read of an inbox address with no held address, or one of another family, is refused and saves nothing',
+      'a read of an inbox address with no held address, or one of another family, is refused and saves only that',
       withHarness(async (h) => {
         const card = new FakePublicLink('address');
         const ops = card.operations();
@@ -1743,7 +1872,10 @@ export function answerScenarios(
           });
           expect(await code(engine(store, odd).read(card.href))).toBe('SESS_PROTOCOL_ERROR');
         }
-        expect(await h.dump()).not.toMatch(/"type":"sess\.answer-(?:read|alias)"/);
+        expect(await h.dump()).not.toMatch(/"type":"sess\.answer-alias"/);
+        expect(
+          onlyRefused(await store.loadRead(linkDigest(TEST_ORIGIN, new URL(card.href).pathname)), true),
+        ).toBe(true);
       }),
     );
 

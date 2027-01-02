@@ -412,6 +412,38 @@ describe('sess_answer words and wiring', () => {
     }
   });
 
+  // Signed 31 December 2026 at 11:17 UTC, the four lines below with the signer's own words.
+  it('says in both descriptions when an answer is taken, who may be shown it, and what to do when it is not', () => {
+    const paragraph =
+      'Answer only when `link.answering.accepting` is true: `state: "active"` alone does not permit it. ' +
+      'When it is false, `answering.reason` says why: send nothing, and read the link again later. ' +
+      '`answering.shown_to` says who else, besides the sender, may be shown the answer: `nobody`, `group` (the others asked on the same group link) or `anyone_sender_asks` (anyone the sender asks). If that is not what your owner expects, the decision is your owner’s. ' +
+      'Answers in `link.shown_answers` were recorded by Sess, and each card’s `status` says whether they still stand.';
+    expect(ANSWER_DESCRIPTION.split('\n\n')[1]).toBe(paragraph);
+    expect(words.READ_LINK_DESCRIPTION.split('\n\n')[2]).toBe(paragraph);
+    expect(ANSWER_DESCRIPTION).not.toContain('Only an active question takes an answer');
+    // The rest of the signed paragraph stands as it was.
+    expect(ANSWER_DESCRIPTION.split('\n\n')[2]).toMatch(/^Call with the link, the revision you read, /);
+    // The refusal and every note of a page that takes no answer say what comes next, not a code alone.
+    for (const line of [words.PAGE_NOT_ACCEPTING, ...Object.values(words.HELD_PAGE_NOTES)]) {
+      expect(line).toMatch(/^This page is not accepting an answer now/);
+      expect(line).toMatch(/Read the link again later/);
+      expect(line).toMatch(/answer only when `(link\.)?answering\.accepting` is true/);
+    }
+    expect(words.PAGE_NOT_ACCEPTING).toMatch(/ This call sent no answer\.$/);
+    expect(words.READ_RESULT_LINES).toMatchObject({
+      unclear:
+        'The parts of the read that this server does not understand, or that are missing or do not agree. While there are any, accepting is false.',
+      source_kind:
+        'event: one answer, as Sess accepted it. ask: the latest answer of each respondent on a group link. These are the values in this release.',
+      respondents:
+        'Only for a group link: how many may answer, had started and had answered when the page was published.',
+      gap: 'A respondent on the group link with no answer to show, as it was when the page was published. pending: started and still open. missing: ended without an answer. withheld: there is an answer, and this page does not show it. this_exchange: this page’s own exchange. Any other word: no answer is shown there.',
+    });
+    // One word for whoever answers a group link: respondent.
+    expect(JSON.stringify(words.READ_RESULT_LINES)).not.toMatch(/\bplaces?\b/i);
+  });
+
   it('holds the signed words exactly, and lists every other word as unsigned', () => {
     // Signed 14 December 2026.
     expect(ANSWER_SCOPE).toBe('sess:answer');
@@ -486,12 +518,14 @@ describe('sess_answer words and wiring', () => {
     // earlier signed ones, and nothing is unsigned.
     // Signed as written 27 December 2026 at 20:51 UTC. The five 0.13.1 exports follow the
     // earlier signed words. This signature changed no text.
+    // Changed expectation (signed 31 December 2026 at 11:17 UTC): what a read says of answering, both
+    // descriptions with it, follows the earlier signed words, and nothing is unsigned.
     expect([...words.WORDS.unsigned]).toEqual([]);
     const proposed: string[] = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'listing.json'), 'utf8'),
     ).copy.proposed.items;
     expect(proposed.filter((item) => item.startsWith('src/answer-words.ts'))).toEqual([]);
-    expect([...words.WORDS.signed].slice(-22)).toEqual([
+    expect([...words.WORDS.signed].slice(-27)).toEqual([
       'PUBLIC_LINK_NOTE',
       'AGENT_RESULT_LINE',
       'UNSIGNED_FIELD_LINES',
@@ -510,10 +544,15 @@ describe('sess_answer words and wiring', () => {
       'CONNECTED_MESSAGES',
       'fileTooLargeSummary',
       'CONNECTED_START_NOTE',
-      'ANSWER_DESCRIPTION',
-      'READ_LINK_DESCRIPTION',
       'startedSummary',
       'exchangeSummary',
+      'ANSWERING_LINES',
+      'ANSWER_DESCRIPTION',
+      'READ_LINK_DESCRIPTION',
+      'PAGE_NOT_ACCEPTING',
+      'HELD_PAGE_NOTES',
+      'WAITING_NOTE',
+      'READ_RESULT_LINES',
     ]);
     // Changed again (the re-arm reversed): the crossed read's line no
     // longer says a new read is a new chance to answer, and the spent public start has its own.

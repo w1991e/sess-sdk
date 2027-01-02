@@ -26,6 +26,7 @@ import { SessMcpAdapter, sdkClient, type OperationContext, type SessClient } fro
 import { SERVER_NAME, buildToolServer, failure } from './server.js';
 import { INBOX_SCOPE, advertisedTools } from './tools.js';
 import { grantBinding, sameBinding, type GrantBinding, type HandleStore } from './store.js';
+import { statusAvailable } from './status-sdk.js';
 import { USER_AGENT } from './user-agent.js';
 import { ReceiptVerifier, hostedVerifyBounds, recordCheckingAvailable, type VerifyBounds } from './verify.js';
 import { VERSION } from './version.js';
@@ -90,8 +91,8 @@ export {
   type AnswerStore,
   type LinkReadRecord,
   type OwnLinkRecord,
-  // One public start (its admission fact), one home per inbox address (its associations, `'first'`
-  // reads, own addresses' resolutions) and the store's errors by name: the rules a hosted store
+  // One public start (its admission fact), one home per inbox address (its associations, the
+  // refusals kept at its spellings, own addresses' resolutions) and the store's errors by name: the rules a hosted store
   // applies inside its own admission step, at the version it runs.
   admissionExpired,
   admissionOf,
@@ -112,6 +113,7 @@ export {
   isStoreError,
   mergeOwnMark,
   readSaveRecord,
+  spellingToCheck,
   type AnswerAdmissionRecord,
   type AnswerAliasRecord,
   type AnswerSaveContext,
@@ -141,6 +143,8 @@ export interface HostedToolsDeployment {
    * installed SDK has it (recordCheckingAvailable).
    */
   checkingRecords?: boolean;
+  /** The SDK has the status checks (`status`). Default: as the installed SDK (statusAvailable). */
+  checkingStatus?: boolean;
   /** The handler's request body bound (its sess_verify sizes). Default DEFAULT_MAX_BODY_BYTES. */
   maxBodyBytes?: number;
 }
@@ -163,6 +167,7 @@ export function hostedTools(
     inboxes: scopes.includes(INBOX_SCOPE),
     verifying: deployment.verifying !== false && verifyBounds !== undefined,
     checkingRecords: deployment.checkingRecords ?? recordCheckingAvailable(),
+    checkingStatus: deployment.checkingStatus ?? statusAvailable(),
     ...(verifyBounds ? { verifyBounds } : {}),
   });
 }

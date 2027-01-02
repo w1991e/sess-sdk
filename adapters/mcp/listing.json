@@ -117,8 +117,8 @@
   },
   "categories": ["Productivity", "Developer Tools"],
   "stdio": {
-    "status": "published",
-    "note": "npm latest is @sess.si/mcp@0.13.1 on @sess.si/sdk 0.12.1, published on 2026-12-27 at 23:21:27Z from mcp-v0.13.1 (release run 52186516253, registry readback and provenance verified). It follows 0.13.0 (2026-12-27 at 19:28:08Z, release run 52159070687). 0.12.1 (latest from 2026-12-21T18:23:54Z, release run 50866226157), 0.12.0 (latest from 2026-12-20T20:21:25Z, release run 50674564775), 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. As read on 2026-12-22 from the Registry's public API, the MCP Registry entry si.sess/sess lists 0.11.1 as latest (published there on 2026-12-19), with no 0.12.1 entry (see providers.mcpRegistry.npmPackage.note); the entry takes 0.13.1 only when the owner submits server.json at that version, after the hosted server runs it and the listings are checked. Published is not host qualification.",
+    "status": "unpublished",
+    "note": "@sess.si/mcp@0.14.0 (package.json's version) is prepared to ship on @sess.si/sdk 0.13.0 and unpublished. npm latest is @sess.si/mcp@0.13.1 on @sess.si/sdk 0.12.1, published on 2026-12-27 at 23:21:27Z from mcp-v0.13.1 (release run 52186516253, registry readback and provenance verified). It follows 0.13.0 (2026-12-27 at 19:28:08Z, release run 52159070687). 0.12.1 (latest from 2026-12-21T18:23:54Z, release run 50866226157), 0.12.0 (latest from 2026-12-20T20:21:25Z, release run 50674564775), 0.11.1 (latest from 2026-12-18T19:09:52Z, release run 50366036724), 0.11.0 (latest from 2026-12-18T04:05:07Z, release run 50220830452) and 0.10.0 (latest from 2026-12-14T22:35:36Z, release run 49409126415) are not deprecated. As read on 2026-12-22 from the Registry's public API, the MCP Registry entry si.sess/sess lists 0.11.1 as latest (published there on 2026-12-19), with no 0.12.1 entry (see providers.mcpRegistry.npmPackage.note); the entry takes 0.13.1 only when the owner submits server.json at that version (the file at the tag mcp-v0.13.1), after the hosted server runs it and the listings are checked. Published is not host qualification.",
     "runtimeHint": "npx",
     "environmentVariables": [
       {
@@ -258,7 +258,7 @@
           {
             "name": "ask-a-group",
             "path": "listings/plugin/skills/ask-a-group/SKILL.md",
-            "sha256": "8bb91b922e0dd12eb999132e3ae1b4614ea06ac76a7f518308cb77b9affeaf65",
+            "sha256": "32935b14b58bde5f6d9879334e97500377332742ca6cb15f1e0761520ee0337f",
             "published": {
               "name": "ask-a-group-with-sess",
               "on": ["production", "preview"],

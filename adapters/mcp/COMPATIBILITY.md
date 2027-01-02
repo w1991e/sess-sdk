@@ -7,6 +7,12 @@ version.
 
 ## This release
 
+- `@sess.si/mcp@0.14.0` is prepared and not yet published. It ships only on `@sess.si/sdk@0.13.0`,
+  which is also prepared and not yet published. Until that SDK is on npm its dependency stays on
+  `@sess.si/sdk@0.12.1`, and the release guard holds it (`release.prepared` in
+  [compatibility.json](compatibility.json)). It keeps the sixteen tools and
+  their inputs. Its tool schemas are `sess-mcp-tools/15`: the result schemas of `sess_read_link` and
+  `sess_answer` declare three members more. The hosted server does not run it. Until it is published, npm `latest` is `0.13.1`.
 - `@sess.si/mcp@0.13.1` was published on npm `latest` on 2026-12-27 at 23:21:27 UTC
   (tag `mcp-v0.13.1`, [release run 52186516253](https://github.com/w1991e/sess-sdk/actions/runs/52186516253)).
   It retains the sixteen tools and

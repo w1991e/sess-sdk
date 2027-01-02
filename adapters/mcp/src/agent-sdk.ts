@@ -16,6 +16,7 @@ import {
   type RunnableApi,
   type TargetApi,
 } from './agents.js';
+import { sdkRunStatus } from './status-sdk.js';
 import type { JsonObject } from './validate.js';
 
 type Options = { signal?: AbortSignal };
@@ -87,8 +88,10 @@ export function sdkRunOperations(sess: Sess, runnable: RunOperations['runnable']
   if (!agentsAvailableOn(sess)) return undefined;
   const t = (sess as unknown as { targets: TargetsSdk }).targets;
   const i = (sess as unknown as { invocations: InvocationsSdk }).invocations;
+  const status = sdkRunStatus(i);
   return {
     runnable,
+    ...(status ? { status } : {}),
     async issueGrant(agent, audience) {
       const { data } = await t.issueGrant(agent, { audience });
       // The SDK keeps the secret out of JSON and inspection; it is read here, once, to be saved.

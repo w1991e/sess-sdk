@@ -481,13 +481,15 @@ export interface RequestArgs {
   ask?: { body: AskBody; input: JsonObject; surface: JsonObject };
 }
 
+/** The most characters a respondent's name may have in a new group. */
+export const RESPONDENT_NAME_MAX = 40;
 /** Sess's respondent name field (`respondents.name: true`), exactly as the runtime adds it. */
 const NAME_FIELD: JsonObject = {
   type: 'field',
   name: 'name',
   label: 'Your name',
   required: true,
-  schema: { type: 'string', minLength: 1, maxLength: 80 },
+  schema: { type: 'string', minLength: 1, maxLength: RESPONDENT_NAME_MAX },
 };
 /** Round one as a respondent's Session stores it: the name field before the first field, when asked. */
 function askSurface(interaction: JsonObject, named: boolean): JsonObject {
@@ -712,17 +714,72 @@ export interface RecentQueryArgs {
   before?: RecentPosition;
 }
 
+/** sess_response's `status`: progress of the exchange or group behind a handle, without its answers. */
+export interface StatusQueryArgs {
+  kind: 'status';
+  handle: string;
+}
+/** sess_response's `status` with `inbox`: whether an answer waits there, without reading one. */
+export interface InboxStatusArgs {
+  kind: 'inbox_status';
+  inbox: string;
+}
+
+/** sess_response's `session_id`: one respondent of the group behind a handle, at one revision. */
+export interface RespondentQueryArgs {
+  kind: 'respondent';
+  handle: string;
+  sessionId: string;
+  revision: number;
+}
+/** A respondent's session_id, as a group's results give it. */
+export const RESPONDENT_ID_PATTERN = /^ses_[0-9A-HJKMNP-TV-Z]{26}$/;
+
 /**
  * sess_response's arguments: a handle and revision (as before), or exactly one selector: `inbox`
  * (with `view` and `cursor`), `list_inboxes` (with `cursor`), `check_names` or `recent` (with
- * `cursor`). Never both.
+ * `cursor`). Never both. `status` goes with a handle alone, `session_id` with a handle and revision.
  */
-export function parseResponseQuery(raw: unknown): ResponseArgs | InboxQueryArgs | RecentQueryArgs {
+export function parseResponseQuery(
+  raw: unknown,
+): ResponseArgs | InboxQueryArgs | RecentQueryArgs | StatusQueryArgs | InboxStatusArgs | RespondentQueryArgs {
   const a = args(
     raw,
-    ['handle', 'revision', 'wait_ms', 'inbox', 'list_inboxes', 'view', 'cursor', 'check_names', 'recent'],
+    [
+      'handle',
+      'revision',
+      'wait_ms',
+      'inbox',
+      'list_inboxes',
+      'view',
+      'cursor',
+      'check_names',
+      'recent',
+      'status',
+      'session_id',
+    ],
     [],
   );
+  if (a.status !== undefined) {
+    if (a.status !== true) invalid('status', 'must be true');
+    const of = a.handle === undefined && a.inbox !== undefined ? 'inbox' : 'handle';
+    for (const key of Object.keys(a))
+      if (key !== 'status' && key !== of) invalid('arguments', `leave out ${key} with status`);
+    if (of === 'inbox')
+      return { kind: 'inbox_status', inbox: pattern(a.inbox, 'inbox', INBOX_SELECTOR_PATTERN) };
+    return { kind: 'status', handle: pattern(a.handle, 'handle', HANDLE_PATTERN) };
+  }
+  if (a.session_id !== undefined) {
+    for (const key of Object.keys(a))
+      if (!['session_id', 'handle', 'revision'].includes(key))
+        invalid('arguments', `leave out ${key} with session_id`);
+    return {
+      kind: 'respondent',
+      handle: pattern(a.handle, 'handle', HANDLE_PATTERN),
+      sessionId: pattern(a.session_id, 'session_id', RESPONDENT_ID_PATTERN),
+      revision: integer(a.revision, 'revision', 1, LIMITS.maxRevision),
+    };
+  }
   const selectors = ['inbox', 'list_inboxes', 'check_names', 'recent'].filter((k) => a[k] !== undefined);
   if (selectors.length === 0) {
     if (a.view !== undefined || a.cursor !== undefined)

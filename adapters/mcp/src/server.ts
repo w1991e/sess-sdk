@@ -57,6 +57,7 @@ import {
   parseRequestArgs,
   parseResponseQuery,
 } from './validate.js';
+import { statusAvailable } from './status-sdk.js';
 import { VERSION } from './version.js';
 
 export const SERVER_NAME = 'sess-mcp';
@@ -253,6 +254,8 @@ export function buildToolServer({
       inboxes,
       verifying: await verifying(),
       checkingRecords: await checkingRecords(),
+      // `status` on sess_response and sess_read_run: only on an SDK with the status checks.
+      checkingStatus: statusAvailable(),
       ...(verifier ? { verifyBounds: verifier.bounds } : {}),
     }) as never,
   }));
@@ -389,6 +392,15 @@ export function buildToolServer({
           const query = parseResponseQuery(raw);
           // recent: this connection's own records, metadata only; no Sess request.
           if ('kind' in query && query.kind === 'recent') return structured(await adapter.recent(query));
+          // status: progress alone, no answer read. Of an inbox only where the connection may use
+          // inboxes (`inbox` is one of INBOX_SELECTOR_FIELDS, checked above).
+          if ('kind' in query && query.kind === 'status')
+            return structured(await adapter.status(query, signal));
+          if ('kind' in query && query.kind === 'inbox_status')
+            return structured(await adapter.inboxStatus(query, signal));
+          // session_id: one respondent's answer to one named revision, verified.
+          if ('kind' in query && query.kind === 'respondent')
+            return structured(await adapter.respondentAt(query, signal));
           // The inbox selector: one read-only, bounded page, returned as it is.
           if ('kind' in query) return structured(await adapter.inboxQuery(query, signal));
           return read(await adapter.response(query, signal));

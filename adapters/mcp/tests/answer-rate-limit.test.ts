@@ -71,11 +71,17 @@ function serve(request: IncomingMessage, response: ServerResponse, body: string)
   if (door === undefined) return refuse(404, { code: 'NOT_FOUND', message: 'x' })(response); // Keep
   const { action, revision } = DOORS[door];
   if (request.method === 'GET' && nextRead) return nextRead(response);
+  // The version of the link's JSON the installed SDK asks for: 3, or 2 before it.
+  const three = request.headers['sess-link-version'] === '3';
+  const help = { what: 'w', answer: 'a', wait: 'x', keep: 'k', tools: 't', guide: 'g' };
   if (request.method === 'GET')
     return json(
       response,
       {
-        version: 1,
+        version: three ? 3 : 2,
+        ...(three
+          ? { served_at: '2026-12-24T08:00:00.000Z', answering: { accepting: true, shown_to: 'nobody' } }
+          : {}),
         state: 'active',
         surface_revision: revision,
         interaction: {
@@ -84,7 +90,7 @@ function serve(request: IncomingMessage, response: ServerResponse, body: string)
           actions: [{ id: action, label: 'Go', intent: 'submit' }],
         },
         response_schema: { type: 'object', properties: {}, additionalProperties: false },
-        ...(door === 'private' ? {} : { help: { what: 'w', start: 's' } }),
+        help: door === 'private' ? help : { ...help, start: 's' },
         ...(door === 'agent' ? { address_kind: 'agent' } : {}),
       },
       path.startsWith('/a/') ? { 'content-location': path } : {},

@@ -2,16 +2,23 @@ export { Sess } from './client.js';
 export { SessError } from './errors.js';
 export type { SessErrorKind, SessErrorDetails, WriteOutcome } from './errors.js';
 export type { AskAnswer, AskAnswerOptions, AskField, AskHandle, AskInput, AskOptions } from './ask.js';
+export { STATUS_NOT_SERVED } from './status.js';
 export type {
   AskClosed,
+  AskProgress,
   AskRead,
   AskRespondent,
   AskRespondents,
   AskRespondentsAnswer,
   AskRespondentsHandle,
   AskRespondentsInput,
+  AskRespondentsProgress,
+  AskRespondentProgress,
+  AskRespondentRevision,
+  AskRevisionAnswer,
 } from './ask.js';
 export type { AskReadOptions, Asks } from './asks.js';
+export type { Trials } from './trials.js';
 export type {
   InboxCreateOptions,
   InboxInput,
@@ -39,9 +46,11 @@ export {
   newLinkGrant,
   readLink,
   readLinkRun,
+  repeatLinkAnswer,
   waitLink,
 } from './links.js';
 export type {
+  AnswerLinkOptions,
   LinkAgentResult,
   LinkAnswerAcknowledgment,
   LinkAnswerInput,
@@ -58,6 +67,7 @@ export type {
   LinkStatus,
   WaitLinkOptions,
 } from './links.js';
+export type { LinkAnswering, LinkShownAnswer, LinkShownAnswers } from './link-answering.js';
 export { answer, checkKeptAnswer, startLink } from './link-answer.js';
 export { ARCHIVAL_RECORD_REFUSED, ARCHIVAL_RECORD_REQUIRED, checkReceiptFile } from './receipts/supplied.js';
 export type {

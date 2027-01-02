@@ -1039,7 +1039,7 @@ export function answerStoreContract(
         const literal = spelling('/a/CHEM4B');
         const api = spelling('/a/chem-4b', API_ORIGIN);
         expect(await a.loadAlias(literal)).toBeUndefined();
-        await a.saveRead(homeRead(h.bindings.a, home), undefined, 'first', literal);
+        await a.saveRead(homeRead(h.bindings.a, home), undefined, { first: null }, literal);
         const again = await h.open(h.bindings.a);
         expect(await again.loadAlias(literal)).toMatchObject({ digest: literal, home });
         expect(await again.loadRead(home)).toEqual(homeRead(h.bindings.a, home));
@@ -1073,7 +1073,7 @@ export function answerStoreContract(
           ...homeRead(h.bindings.a, home),
           readAt: later(intentFor(h.bindings.a, 1), 120_000),
         };
-        expect(await errorName(again.saveRead(laterRead, undefined, 'first', api))).toBe(
+        expect(await errorName(again.saveRead(laterRead, undefined, { first: null }, api))).toBe(
           'AnswerAliasConflict',
         );
         expect((await again.loadRead(home))?.readAt).not.toBe(laterRead.readAt);
@@ -1088,13 +1088,13 @@ export function answerStoreContract(
       withHarness(async (h, a) => {
         const home = spelling('/a/chem-4b');
         const literal = spelling('/a/CHEM4B');
-        await a.saveRead(homeRead(h.bindings.a, home), undefined, 'first', literal);
+        await a.saveRead(homeRead(h.bindings.a, home), undefined, { first: null }, literal);
         // `literal` is associated with `home`: a read saved at `literal`, with or without an
         // association of its own, would make a second home or a chain.
         const other = spelling('/a/Chem4b');
         for (const alias of [undefined, other]) {
           expect(
-            await errorName(a.saveRead(homeRead(h.bindings.a, literal), undefined, 'first', alias)),
+            await errorName(a.saveRead(homeRead(h.bindings.a, literal), undefined, { first: null }, alias)),
           ).toBe('AnswerAliasConflict');
         }
         expect(await a.loadRead(literal)).toBeUndefined();
@@ -1103,14 +1103,14 @@ export function answerStoreContract(
     );
 
     it(
-      'a read whose key was not known before it was made (`first`) is saved, and over a consumed read stays consumed',
+      'a read whose key was not known before it was made (`{ first }`) is saved, and over a consumed read stays consumed',
       withHarness(async (h, a) => {
         const intent = claimable(intentFor(h.bindings.a, 66));
         await a.saveRead(readOf(intent));
         await a.claimIntent(intent);
         expect((await a.loadRead(intent.linkDigest))?.consumed).toBe(true);
         const fresh = { ...readOf(intent), readAt: later(intent, 10_000) };
-        await a.saveRead(fresh, undefined, 'first');
+        await a.saveRead(fresh, undefined, { first: null });
         expect(await a.loadRead(intent.linkDigest)).toEqual({ ...fresh, consumed: true });
         // It admits nothing: with the intent purged, a new decision on it is refused.
         await h.purgeIntent(h.bindings.a, intent.key);
@@ -1120,9 +1120,78 @@ export function answerStoreContract(
         // Over none, or an unconsumed read: saved as it is; never a tie.
         const other = readFor(h.bindings.b);
         const b = await h.open(h.bindings.b);
-        await b.saveRead(other, undefined, 'first');
+        await b.saveRead(other, undefined, { first: null });
         expect(await b.loadRead(other.linkDigest)).toEqual(other);
-        expect(await errorName(b.saveRead(other, undefined, 'first'))).toBe('AnswerIntentStale');
+        expect(await errorName(b.saveRead(other, undefined, { first: null }))).toBe('AnswerIntentStale');
+      }),
+    );
+
+    it(
+      'a read that could not be used is a mark on whatever is stored, and stands until a read that observed it, at a home found through the spelling it was kept at too',
+      withHarness(async (h, a) => {
+        const home = spelling('/a/chem-4b');
+        const good = homeRead(h.bindings.a, home);
+        const at = (ms: number) => later(intentFor(h.bindings.a, 1), ms);
+        const markAt = (digest: string, readAt: string): LinkReadRecord => ({
+          schema: 1,
+          type: 'sess.answer-read',
+          linkDigest: digest,
+          binding: h.bindings.a,
+          state: 'waiting',
+          revision: 1,
+          actions: [],
+          readAt,
+          door: 'public',
+          unusable: true,
+        });
+        await a.saveRead(good);
+        const seen = observeRead(await a.loadRead(home));
+        // Observing nothing, and by a clock that is behind.
+        await a.saveRead(markAt(home, '2020-01-01T00:00:00.000Z'));
+        const marked = (await a.loadRead(home))!;
+        expect(marked).toEqual({ ...good, readAt: expect.any(String), unusable: true });
+        expect(Date.parse(marked.readAt)).toBeGreaterThan(Date.parse(good.readAt));
+        // By a clock that is ahead, a read that did not observe it is refused.
+        const ahead = { ...good, readAt: at(3_600_000) };
+        for (const observed of [seen, null])
+          expect(await errorName(a.saveRead(ahead, undefined, observed))).toBe('AnswerIntentStale');
+        await a.saveRead(ahead, undefined, observeRead(marked));
+        expect(await a.loadRead(home)).toEqual(ahead);
+        // Kept at a spelling whose home is not known: looked for in the step that finds it.
+        const b = spelling('/a/desk-4b');
+        const other = homeRead(h.bindings.a, b);
+        const [unseen, observed] = [spelling('/a/DESK4B'), spelling('/a/Desk4B')];
+        for (const literal of [unseen, observed]) await a.saveRead(markAt(literal, READ_AT));
+        await a.saveRead(other, undefined, { first: null }, unseen);
+        const held = (await a.loadRead(b))!;
+        expect(held).toEqual({ ...other, unusable: true });
+        expect((await a.loadAlias(unseen))?.home).toBe(b);
+        const next = { ...other, readAt: at(60_000) };
+        await a.saveRead(next, undefined, observeRead(held));
+        const last = { ...other, readAt: at(120_000) };
+        await a.saveRead(last, undefined, { first: observeRead(await a.loadRead(observed)) }, observed);
+        expect(await a.loadRead(b)).toEqual(last);
+        // Looked for although a named submission's read associated the spelling first: each has its own.
+        const c = spelling('/a/lab-4b');
+        const lab = homeRead(h.bindings.a, c);
+        const literal = spelling('/a/LAB4B');
+        const occurrence = submissionOccurrence(h.bindings.a, 'weekly-2026-W50');
+        const named = { ...lab, linkDigest: occurrenceDigest(c, occurrence), inbox: c, occurrence };
+        await a.saveRead(markAt(literal, READ_AT));
+        await a.saveRead(named, undefined, { first: null }, literal);
+        expect(await a.loadRead(named.linkDigest)).toEqual(named);
+        await a.saveRead(lab, undefined, { first: null }, literal);
+        expect(await a.loadRead(c)).toEqual({ ...lab, unusable: true });
+        // And by a read whose key was known, when it is the one that writes the association: once.
+        const d = spelling('/a/hall-4b');
+        const hall = homeRead(h.bindings.a, d);
+        const resolved = spelling('/a/HALL4B');
+        await a.saveRead(markAt(resolved, READ_AT));
+        await a.saveRead(hall, undefined, null, resolved);
+        expect(await a.loadRead(d)).toEqual({ ...hall, unusable: true });
+        const reread = { ...hall, readAt: at(60_000) };
+        await a.saveRead(reread, undefined, observeRead(await a.loadRead(d)), resolved);
+        expect(await a.loadRead(d)).toEqual(reread);
       }),
     );
 

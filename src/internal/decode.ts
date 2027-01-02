@@ -8,8 +8,11 @@ import type {
   InboxAckResponse,
   InboxAnswers,
   InboxList,
+  InboxStatus,
   AskCloseResponse,
+  AskRespondentStatus,
   AskResponse,
+  AskStatus,
   CreateAskResponse,
   CreateSessionResponse,
   Deliveries,
@@ -24,10 +27,14 @@ import type {
   RedeliverResponse,
   ExportedDecisionBundle,
   Invocation,
+  InvocationStatus,
+  SessionStatus,
   StartGrant,
   Target,
   TargetList,
+  WrittenSession,
 } from '../types.js';
+import type { LinkRunState } from '../links.js';
 
 export const ulid = '[0-9A-HJKMNP-TV-Z]{26}';
 export const sessionPattern = new RegExp(`^ses_${ulid}$`);
@@ -58,18 +65,18 @@ export function integer(value: unknown, minimum = 1): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) protocol();
   return value;
 }
-function date(value: unknown): void {
+export function date(value: unknown): void {
   const text = string(value, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/, 32);
   if (!Number.isFinite(Date.parse(text))) protocol();
 }
 function nullableDate(value: unknown): void {
   if (value !== null) date(value);
 }
-function array(value: unknown): unknown[] {
+export function array(value: unknown): unknown[] {
   if (!Array.isArray(value)) protocol();
   return value;
 }
-function oneOf(value: unknown, values: readonly string[]): void {
+export function oneOf(value: unknown, values: readonly string[]): void {
   if (typeof value !== 'string' || !values.includes(value)) protocol();
 }
 function receipt(value: unknown): void {
@@ -97,9 +104,24 @@ function interaction(value: unknown, mode: 'display' | 'interactive'): void {
     return;
   }
   if (source.kind !== 'sess_surface' || v.response_policy !== 'first') protocol();
+  if (v.answers_shown_to !== undefined) string(v.answers_shown_to);
   for (const item of array(source.components)) {
     const c = object(item);
-    oneOf(c.type, ['heading', 'text', 'record', 'field', 'items']);
+    // A type this SDK does not know is the owner's own page as Sess stored it: carried as sent
+    // (isUnknownComponent), never a reason to refuse the read. So is a word an `answers` component
+    // says that this SDK does not know.
+    if (typeof c.type !== 'string') protocol();
+    if (c.type === 'answers') {
+      string(c.source_kind);
+      // A group link's card always has its count.
+      if (c.source_kind === 'ask' || c.respondents !== undefined)
+        for (const n of ['max', 'started', 'answered']) integer(object(c.respondents)[n], 0);
+      for (const entry of array(c.answers)) {
+        const { receipt_digest: digest, gap } = object(entry);
+        if (gap === undefined) string(digest, /^sha256:[0-9a-f]{64}$/);
+        else string(gap);
+      }
+    }
     if (c.type === 'heading') string(c.text, undefined, 200);
     if (c.type === 'text') string(c.text, undefined, 4000);
     if (c.type === 'record') object(c.fields);
@@ -243,6 +265,96 @@ export function decodeAsk(value: unknown, expectedId: string): AskResponse {
   return value as AskResponse;
 }
 
+// Status checks. Each returns a new object of the contract's own members and nothing else, so no
+// other member of a body could reach the caller through a status check.
+const LINK_STATES = ['live', 'lapsed', 'expired'] as const;
+/** The four members an Ask's respondent and a Session share. */
+function progress(v: Record<string, unknown>): Omit<AskRespondentStatus, 'session_id'> {
+  const revision = integer(v.revision);
+  const answered = v.answered_revision === null ? null : integer(v.answered_revision);
+  if (answered !== null && answered > revision) protocol();
+  // `responded` is exactly "the current revision is answered"; `active` is exactly "it is not".
+  if (v.status === 'responded' && answered !== revision) protocol();
+  if (v.status === 'active' && answered === revision) protocol();
+  oneOf(v.link_state, LINK_STATES);
+  if (v.status === 'purged' && (answered !== null || v.link_state !== 'expired')) protocol();
+  return {
+    status: v.status as AskRespondentStatus['status'],
+    revision,
+    answered_revision: answered,
+    link_state: v.link_state as AskRespondentStatus['link_state'],
+  };
+}
+/** `GET /v1/asks/{id}/status`: every respondent at once, never a page of them. */
+export function decodeAskStatus(value: unknown, expectedId: string): AskStatus {
+  const v = object(value);
+  askSummary(v, expectedId);
+  const counts = object(v.counts);
+  const refused = object(counts.refused);
+  const seen = new Set<string>();
+  const sessions = array(v.sessions).map((item) => {
+    const s = object(item);
+    const id = string(s.session_id, sessionPattern);
+    if (seen.has(id)) protocol();
+    seen.add(id);
+    oneOf(s.status, ['active', 'responded', 'completed', 'purged']);
+    return { session_id: id, ...progress(s) };
+  });
+  if (sessions.length > (counts.started as number)) protocol();
+  return {
+    id: v.id,
+    status: v.status,
+    closed_by: v.closed_by,
+    closed_at: v.closed_at,
+    max: v.max,
+    action_expires_at: v.action_expires_at,
+    auto_complete: v.auto_complete,
+    counts: {
+      started: counts.started,
+      answered: counts.answered,
+      completed: counts.completed,
+      refused: Object.fromEntries(ASK_REFUSALS.map((key) => [key, refused[key]])),
+    },
+    sessions,
+  } as AskStatus;
+}
+/** `GET /v1/sessions/{id}/status`. */
+export function decodeSessionStatus(value: unknown, expectedId: string): SessionStatus {
+  const v = object(value);
+  if (string(v.id, sessionPattern) !== expectedId) protocol();
+  oneOf(v.status, ['active', 'responded', 'completed']);
+  return { id: expectedId, ...progress(v) } as SessionStatus;
+}
+/** `exchange.state` of a run started at an agent's address. */
+export const RUN_STATES: readonly string[] = [
+  'pending',
+  'ready',
+  'finished',
+  'failed',
+  'cancelled',
+  'expired',
+  'revoked',
+];
+/** `GET /v1/invocations/{id}/status`. `surface_revision` is there exactly while `ready`. */
+export function decodeInvocationStatus(value: unknown, expectedId: string): InvocationStatus {
+  const v = object(value);
+  if (string(v.id, invocationPattern) !== expectedId) protocol();
+  oneOf(v.status, INVOCATION_STATUSES);
+  if (typeof v.has_result !== 'boolean') protocol();
+  const base = { id: expectedId, status: v.status as InvocationStatus['status'], has_result: v.has_result };
+  if (v.exchange === undefined) return base;
+  const e = object(v.exchange);
+  oneOf(e.state, RUN_STATES);
+  if ((e.state === 'ready') !== (e.surface_revision !== undefined)) protocol();
+  return {
+    ...base,
+    exchange: {
+      state: e.state as LinkRunState,
+      ...(e.surface_revision !== undefined ? { surface_revision: integer(e.surface_revision) } : {}),
+    },
+  };
+}
+
 // The inbox: a permanent address that asks one question.
 export const inboxPattern = new RegExp(`^tgt_${ulid}$`);
 const inboxNamePattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -282,6 +394,16 @@ export function decodeInbox(value: unknown, selector?: string, allowInsecureLoca
   nullableDate(v.retired_at);
   selected(v, selector);
   return value as Inbox;
+}
+/** `GET /v1/inboxes/{id}/status`: a new object of its own members, as the other status checks. */
+export function decodeInboxStatus(value: unknown, selector: string): InboxStatus {
+  const v = object(value);
+  const id = string(v.id, inboxPattern);
+  // Named by its name, the reply gives only its ID.
+  if (inboxPattern.test(selector) && id !== selector) protocol();
+  oneOf(v.status, ['active', 'paused', 'retired']);
+  if (typeof v.answers_waiting !== 'boolean') protocol();
+  return { id, status: v.status as InboxStatus['status'], answers_waiting: v.answers_waiting };
 }
 /** `GET /v1/inboxes`: one page, each inbox once. */
 export function decodeInboxList(value: unknown, allowInsecureLocalhost = false): InboxList {
@@ -433,17 +555,13 @@ function agentResult(value: unknown): void {
   }
 }
 /**
- * The agent's result on a finished private link's read (version 2 of the link's JSON), as its closed
- * schema has it: no member but `title`, `text` and `rows` (`label` and `value`), every string within
- * its limit and with a character that is not white space. The strings are kept exactly as sent.
+ * The agent's result on a finished private link's read: `title`, `text` and `rows` (`label` and
+ * `value`), every string within its limit and with a character that is not white space. The strings
+ * are kept exactly as sent; a member this SDK does not know is left out.
  */
 export function linkResult(value: unknown): AgentResult {
   const L = AGENT_RESULT_LIMITS;
-  const closed = (v: Record<string, unknown>, names: readonly string[]) => {
-    if (Object.keys(v).some((name) => !names.includes(name))) protocol();
-  };
   const v = object(value);
-  closed(v, ['title', 'text', 'rows']);
   const result: AgentResult = { title: string(v.title, /\S/, L.title) };
   if (v.text !== undefined) result.text = string(v.text, /\S/, L.text);
   if (v.rows !== undefined) {
@@ -451,7 +569,6 @@ export function linkResult(value: unknown): AgentResult {
     if (!rows.length || rows.length > L.rows) protocol();
     result.rows = rows.map((item) => {
       const row = object(item);
-      closed(row, ['label', 'value']);
       return { label: string(row.label, /\S/, L.rowLabel), value: string(row.value, /\S/, L.rowValue) };
     });
   }
@@ -498,6 +615,26 @@ export function decodeSession(value: unknown, expectedId: string): Session {
     agentResult(v.result);
   }
   return value as InteractiveSession;
+}
+/**
+ * What a publish or a completion returned with its success. The write took effect once the body names
+ * this Session, its revision and the state the write leaves it in, so nothing else in the body makes
+ * it a failure: a body that does not decode in full is given as those three alone, never as a Session.
+ */
+export function decodeWritten<S extends WrittenSession['status']>(
+  value: unknown,
+  expectedId: string,
+  status: S,
+): InteractiveSession | (WrittenSession & { status: S }) {
+  const v = object(value);
+  if (string(v.id, sessionPattern) !== expectedId || v.status !== status) protocol();
+  const written = { id: expectedId, revision: integer(v.revision), status, unreadable: true as const };
+  try {
+    const session = decodeSession(value, expectedId);
+    return 'status' in session ? (session as InteractiveSession) : written;
+  } catch {
+    return written;
+  }
 }
 export function decodeSurface(value: unknown, expectedId: string, revision: number): SurfaceRevision {
   const v = object(value);

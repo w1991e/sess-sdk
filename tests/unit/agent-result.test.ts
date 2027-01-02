@@ -98,7 +98,7 @@ describe('sessions.complete(id, { result })', () => {
     expect(JSON.parse(calls[0]!.body!)).toEqual({ result: ORDER });
     expect(calls[0]!.headers.get('content-type')).toBe('application/json');
     expect(calls[0]!.headers.get('if-match')).toBe('"one"');
-    expect(done.data.result).toEqual(ORDER);
+    expect(done.data).toHaveProperty('result', ORDER);
     // A title alone is a result.
     await sess.sessions.complete(SESSION_ID, { ifMatch: '"one"', result: { title: 'Done' } });
     expect(JSON.parse(calls[1]!.body!)).toEqual({ result: { title: 'Done' } });

@@ -130,3 +130,46 @@ test("the receipt record's size: a wrong constant in the connector fails", async
     /adapters\/mcp\/src\/verify-words\.ts: VERIFY_RECORD_MAX_BYTES is 65_537, the contract says 65,536/,
   );
 });
+
+test("a respondent's name: one number in the field, the connector, the words and the contract", async () => {
+  for (const file of ['docs/api.md', 'src/ask.ts', 'src/types.ts', 'adapters/mcp/README.md']) {
+    const r = run(
+      await copy(file, (t) =>
+        t.replace("respondent's name is at most 40", "respondent's name is at most 80"),
+      ),
+    );
+    assert.equal(r.status, 1, file);
+    assert.match(r.stderr, /says 80 for respondentName, the contract says 40/, file);
+  }
+  const connector = run(
+    await copy('adapters/mcp/src/validate.ts', (t) =>
+      t.replace('RESPONDENT_NAME_MAX = 40;', 'RESPONDENT_NAME_MAX = 80;'),
+    ),
+  );
+  assert.equal(connector.status, 1);
+  assert.match(connector.stderr, /RESPONDENT_NAME_MAX is 80, the contract says 40/);
+  // The contract says it for each create: without the sentence, or with another number, either fails.
+  const SENTENCE = ' A respondent’s name is at most 40 characters.';
+  for (const path of ['/v1/asks', '/v1/trial/asks'])
+    for (const [instead, said] of [
+      ['', 'no limit'],
+      [SENTENCE.replace('40', '80'), '80'],
+    ]) {
+      const r = run(
+        await copy('contract/openapi.json', (t) => {
+          const document = JSON.parse(t);
+          const media = document.paths[path].post.requestBody.content['application/json'];
+          // A schema of its own, so that the other create keeps the sentence.
+          const own = structuredClone(document.components.schemas[media.schema.$ref.split('/').pop()]);
+          const { name } = own.properties.respondents.properties;
+          assert.ok(name.description.includes(SENTENCE), path);
+          name.description = name.description.replace(SENTENCE, instead);
+          document.components.schemas.OneCreate = own;
+          media.schema = { $ref: '#/components/schemas/OneCreate' };
+          return JSON.stringify(document);
+        }),
+      );
+      assert.equal(r.status, 1, path);
+      assert.ok(r.stderr.includes(`POST ${path} says ${said} for a respondent’s name`), r.stderr);
+    }
+});

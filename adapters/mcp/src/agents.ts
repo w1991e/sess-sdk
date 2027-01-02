@@ -36,6 +36,8 @@ import {
   type PendingStart,
   type StartedRun,
 } from './store.js';
+import { statusNotServed, type RunStatusRecord } from './status-sdk.js';
+import { RUN_NOT_READABLE, STATUS_MESSAGES } from './status-words.js';
 import { plainJson, type JsonObject, type JsonValue } from './validate.js';
 
 // ---- What the connector needs from the SDK ------------------------------------------------------
@@ -129,6 +131,8 @@ export interface RunOperations {
     input: JsonObject;
   }): Promise<{ invocation: InvocationApi; replayed: boolean; participantCredential: string }>;
   retrieve(run: string, participant: string, options?: { signal?: AbortSignal }): Promise<InvocationApi>;
+  /** The run's status check, never its result. Absent on an SDK without the status checks. */
+  status?(run: string, participant: string, options?: { signal?: AbortSignal }): Promise<RunStatusRecord>;
   cancel(run: string, participant: string): Promise<InvocationApi>;
 }
 
@@ -417,8 +421,8 @@ export function parseAgentArgs(raw: unknown): AgentWriteArgs {
   }
 }
 
-/** sess_read_run's reads. */
-export type RunReadArgs = { action: 'list' } | { action: 'run'; startId: string };
+/** sess_read_run's reads; with `status`, the run's progress without its result. */
+export type RunReadArgs = { action: 'list' } | { action: 'run'; startId: string; status?: true };
 /** sess_invoke's writes. */
 export type InvokeWriteArgs =
   | { action: 'allow_start' | 'revoke_start'; agent: string }
@@ -508,7 +512,7 @@ export function parseReadAgentArgs(raw: unknown): AgentReadArgs {
 export function parseReadRunArgs(raw: unknown): RunReadArgs {
   const a = readerTop(
     raw,
-    ['action', 'start_id'],
+    ['action', 'start_id', 'status'],
     ['agent', 'input'],
     INVOKE_WRITE_ACTIONS,
     READER_MESSAGES.runWritesElsewhere,
@@ -520,8 +524,13 @@ export function parseReadRunArgs(raw: unknown): RunReadArgs {
     only(a, action, []);
     return { action: 'list' };
   }
-  only(a, action, ['start_id']);
-  return { action: 'run', startId: startIdArg(need(a, 'start_id', action)) };
+  only(a, action, ['start_id', 'status']);
+  if (a.status !== undefined && a.status !== true) invalid('status', 'must be true');
+  return {
+    action: 'run',
+    startId: startIdArg(need(a, 'start_id', action)),
+    ...(a.status === true ? { status: true } : {}),
+  };
 }
 
 // ---- Results (never a secret) -----------------------------------------------------------------
@@ -590,7 +599,16 @@ export interface RunView {
   replayed: boolean;
   note?: string;
 }
+/** A run's progress: never its result, and never "none given" (hasResult says what a read returns). */
+export interface RunProgressView {
+  startId: string;
+  id: string;
+  status: string;
+  hasResult: boolean;
+  note?: string;
+}
 export type InvokeResult =
+  | { progress: RunProgressView }
   | { agents: RunnableView[] }
   | { allowed: { agent: string; until: string } }
   | { revoked: { agent: string } }
@@ -778,6 +796,11 @@ function unavailable(e: unknown): AdapterError {
     true,
   );
 }
+/** What a refused read or status check of one run says: its 404 is the run's, never the agent's. */
+function runRefusal(e: unknown): AdapterError {
+  if (definite(e) && statusOf(e) === 404) return new AdapterError('NOT_FOUND', RUN_NOT_READABLE);
+  return refusal(e, 'invoke') ?? unavailable(e);
+}
 
 // ---- The operations ---------------------------------------------------------------------------
 
@@ -939,7 +962,9 @@ export class AgentTools {
       case 'start':
         return this.#start(runs, args.agent, args.startId, args.input);
       case 'run':
-        return this.#read(runs, args.startId, signal);
+        return args.status
+          ? this.#status(runs, args.startId, signal)
+          : this.#read(runs, args.startId, signal);
       case 'cancel':
         return this.#cancel(runs, args.startId);
     }
@@ -1315,9 +1340,39 @@ export class AgentTools {
     try {
       seen = await runs.retrieve(start.invocationId!, start.participantCredential, signal ? { signal } : {});
     } catch (error) {
-      throw refusal(error, 'invoke') ?? unavailable(error);
+      throw runRefusal(error);
     }
     return this.#observe(handle, startId, seen);
+  }
+
+  /**
+   * A run's status check: the status route with the run's own credential, never the run. It keeps
+   * nothing: the record, and the credential that reads the result, stay as they were. A run this
+   * server already saw end is answered from its record, as a read of it is.
+   */
+  async #status(runs: RunOperations, startId: string, signal?: AbortSignal): Promise<InvokeResult> {
+    const { start } = await this.#admitted(startId);
+    const view = (status: string, hasResult: boolean): InvokeResult => ({
+      progress: {
+        startId,
+        id: start.invocationId!,
+        status,
+        hasResult,
+        ...(status === 'unknown' ? { note: RUN_UNKNOWN_NOTE } : {}),
+      },
+    });
+    // First: without the checks `progress` is in no tool list, so the record's answer is refused too.
+    if (!runs.status) throw new AdapterError('NOT_CONFIGURED', STATUS_MESSAGES.notConfigured);
+    if (start.participantCredential === undefined) return view(start.run!.status, start.run!.result !== null);
+    let seen: RunStatusRecord;
+    try {
+      seen = await runs.status(start.invocationId!, start.participantCredential, signal ? { signal } : {});
+    } catch (error) {
+      if (statusNotServed(error)) throw new AdapterError('NOT_CONFIGURED', STATUS_MESSAGES.notServed);
+      throw runRefusal(error);
+    }
+    if (seen.id !== start.invocationId) throw protocolFault();
+    return view(seen.status, seen.has_result);
   }
 
   async #cancel(runs: RunOperations, startId: string): Promise<InvokeResult> {
@@ -1346,8 +1401,8 @@ export class AgentTools {
 
 /** What sess_read_agent is given of the agents client: list and retrieve, nothing that changes one. */
 export type AgentReadOperations = Pick<AgentOperations, 'list' | 'retrieve'>;
-/** What sess_read_run is given of the runs client: runnable and retrieve; no grant, start or cancel. */
-export type RunReadOperations = Pick<RunOperations, 'runnable' | 'retrieve'>;
+/** What sess_read_run is given of the runs client: its reads; no grant, start or cancel. */
+export type RunReadOperations = Pick<RunOperations, 'runnable' | 'retrieve' | 'status'>;
 
 /** sess_read_agent's and sess_read_run's engine: their reads, and nothing else. */
 export interface AgentReading {
@@ -1389,6 +1444,9 @@ export function agentReader(
           runs: {
             runnable: (origin, options) => runs.runnable(origin, options),
             retrieve: (run, participant, options) => runs.retrieve(run, participant, options),
+            ...('status' in runs
+              ? { status: (run, participant, options) => runs.status!(run, participant, options) }
+              : {}),
             issueGrant: none('grant'),
             revokeGrant: none('revoke'),
             start: none('start'),

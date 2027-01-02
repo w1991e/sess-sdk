@@ -34,6 +34,7 @@ import {
   ownLinkKey,
   readSaveAllowed,
   readSaveRecord,
+  spellingToCheck,
   unresolved,
   updateAllowed,
   type AnswerAdmissionRecord,
@@ -182,15 +183,21 @@ export class MemoryAnswerBackend {
           const stored = loadReadNow(snapshot.linkDigest);
           await tick();
           if (!readSaveAllowed(stored, snapshot, observed)) throw new AnswerIntentStale();
+          let associated: 'write' | 'keep' = 'keep';
           if (alias !== undefined && alias !== home) {
             const at = loadIntentNow(answerKey(binding, alias, snapshot.revision));
             await tick();
-            if (aliasDecision(loadAliasNow(alias), home, at) === 'write') {
+            associated = aliasDecision(loadAliasNow(alias), home, at);
+            if (associated === 'write') {
               const association = aliasOf(snapshot, alias, new Date());
               aliases.set(association.key, JSON.stringify(association));
             }
           }
-          reads.set(readKey(snapshot.linkDigest), JSON.stringify(readSaveRecord(stored, snapshot, observed)));
+          const spelling = spellingToCheck(snapshot, observed, alias, associated);
+          const spelled = spelling === undefined ? undefined : loadReadNow(spelling);
+          await tick();
+          const written = readSaveRecord(stored, snapshot, observed, spelled ?? null);
+          reads.set(readKey(snapshot.linkDigest), JSON.stringify(written));
         });
       },
       async loadAlias(digest) {

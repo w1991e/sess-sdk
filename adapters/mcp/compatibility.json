@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "package": {
     "name": "@sess.si/mcp",
-    "version": "0.13.1",
-    "toolSchema": "sess-mcp-tools/14"
+    "version": "0.14.0",
+    "toolSchema": "sess-mcp-tools/15"
   },
-  "status": "The npm registry confirmed @sess.si/mcp 0.13.1 on latest on 2026-12-27, with @sess.si/sdk 0.12.1 and sess-mcp-tools/14. See release.published for the verified archive and release.earlier for prior releases.",
-  "recordedAt": "2026-12-27",
+  "status": "At this artifact's preparation (2026-12-31), 0.14.0 was prepared for npm latest on @sess.si/sdk 0.13.0, with tool schemas sess-mcp-tools/15. It was not yet published when this file was packed. Its SDK was also prepared and not yet on npm, so the dependency was still the published 0.12.1. The npm registry confirmed 0.13.1 on latest on 2026-12-27. See release.prepared, release.published and release.earlier for the respective records.",
+  "recordedAt": "2026-12-31",
   "node": {
     "engines": ">=22.14.0 <25",
     "qualified": ["22.14.0", "24.21.0"],
@@ -176,7 +176,17 @@
     "workflow": ".github/workflows/mcp-release.yml",
     "tag": "mcp-v<version>",
     "environment": "npm-mcp-release",
-    "status": "Published from mcp-v0.13.1 on 2026-12-27. The release run verified npm latest and provenance. The archived compatibility file preserves the snapshot from before publication.",
+    "status": "At this artifact's preparation (2026-12-31), 0.14.0 was prepared for the mcp-v0.14.0 tag. It was not yet published when this file was packed. The tag stages it only after @sess.si/sdk 0.13.0 is published and the registry transition moves the dependency, the lock and sessSdk to it. The latest published release was 0.13.1, from mcp-v0.13.1 on 2026-12-27, whose release run verified npm latest and provenance.",
+    "prepared": {
+      "version": "0.14.0",
+      "distTag": "latest",
+      "tag": "mcp-v0.14.0",
+      "toolSchema": "sess-mcp-tools/15",
+      "sessSdk": "0.13.0 (prepared, not yet published: release/sdk-next-candidate.json; the registry transition records the published tarball's integrity)",
+      "sessSdkVersion": "0.13.0",
+      "mcpName": "si.sess/sess",
+      "note": "Prepared on 2026-12-31. This version ships only on @sess.si/sdk 0.13.0, which reads version 3 of the link's JSON. At this preparation package.json, package-lock.json and sessSdk still resolve the published 0.12.1, so the release guard refuses the tag and records the packed artifact as not releasable until the registry transition. The release record moves to release.published only after npm approval and registry readback."
+    },
     "published": {
       "version": "0.13.1",
       "distTag": "latest",
