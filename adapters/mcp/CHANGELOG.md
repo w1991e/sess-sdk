@@ -1,10 +1,11 @@
 # Changelog
 
-## Next
+## 0.14.0
 
-Not part of 0.14.0. It needs an `@sess.si/sdk` with status checks. On one without them (0.12.1, or
-0.13.0 as prepared) nothing here but the first entry applies, and every tool is otherwise as in 0.14.0.
+Prepared, not yet published.
 
+- This release ships on `@sess.si/sdk` 0.13.0, up from 0.12.1. The sixteen tools keep their names
+  and order. `sess_response` and `sess_read_run` take new optional arguments.
 - The name a respondent gives on a group link is now at most 40 characters, down from 80. Update before
   you create a group that collects names (`respondents.name: true` on `sess_ask`). If the connector and
   the server disagree on the limit (an earlier connector with the new server, or this one with an
@@ -12,7 +13,6 @@ Not part of 0.14.0. It needs an `@sess.si/sdk` with status checks. On one withou
   `VERIFICATION_FAILED`. Updating afterwards does not change that for a group already created: ask again.
   Sess keeps the first group's answers. Groups created before this change, and groups without names, read
   as before.
-
 - `sess_response` takes `status: true` with a handle: how far a private exchange or a group is, without
   an answer. The result is `progress`: for an exchange its status, current revision and latest revision
   answered; for a group its counts and where each respondent stands. It needs no inbox permission, marks
@@ -33,13 +33,6 @@ Not part of 0.14.0. It needs an `@sess.si/sdk` with status checks. On one withou
   it as one of two possible reasons. Neither reads the answer or the run instead.
 - `sess_read_run` no longer says that an agent was not found when Sess does not find the run it reads.
   It says that this connection cannot find or read that run. The code is `NOT_FOUND` as before.
-
-## 0.14.0
-
-Prepared, not yet published.
-
-- This release ships on `@sess.si/sdk` 0.13.0, up from 0.12.1. The sixteen tools keep their names
-  and order. `sess_response` and `sess_read_run` take new optional arguments.
 - The descriptions of `sess_request`, `sess_ask`, `sess_publish` and `sess_inbox` now say what a Sess
   form is not for: collecting payment card details, government ID numbers, medical information,
   passwords, API keys, sign-in codes or other authentication secrets. Sess does not check a form

@@ -79,7 +79,7 @@ answer: a completed Session's link can still be `live`, and `status` says whethe
 an answer, a restricted answer and a deleted one do not count. Waiting is about `ack`, not about your
 plan: an answer you have read but not marked read still waits. `ack` only marks it read, and the check
 counts nothing. Reading an answer with `sess.inbox.read` marks it received, and that can count toward your
-plan, once for each exchange. Checks and reads of one inbox share its limit of 12 a minute.
+plan, once for each exchange. Checks and reads of one inbox share one limit.
 
 For a no-signup trial, `sess.trials.retrieveSessionStatus(id, trialKey)` and
 `sess.trials.retrieveAskStatus(id, trialKey)` return the same `SessionStatus` and `AskStatus` with the
@@ -521,7 +521,7 @@ const { file } = await answer(link, {
 - `answer` uses `readLink`, `answerLink` and `keepLink`, and each works on its own. `linkStatus`
   reads where the link stands. `waitLink` keeps reading it until the sender asks again, the exchange
   is completed or the wait ends (ten minutes unless `waitMs` is given). It sends no answer.
-- In 0.13.0, not yet published. While a link is `active`, `readLink`'s `answering` says what an answer
+- Since 0.13.0. While a link is `active`, `readLink`'s `answering` says what an answer
   is given under. Read it before you answer. `accepting: false` means answer nothing here now, and `reason` says why.
   `shown_to` says who else Sess may show the answer to: `nobody`; `group`, the others asked on the
   same group link; or `anyone_sender_asks`.

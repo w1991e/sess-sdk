@@ -25,8 +25,8 @@ This approval covers wording only.
 
 The lines of the progress checks (`status` and `session_id`), and what `sess_read_run` says of a run
 Sess does not find, were signed on 2 January 2027 at 04:42 UTC. So were the developer lines about them:
-the entries under "Next" in this package's changelog and in the SDK's, two lines of 0.14.0's entry,
-`docs/api.md`, and the SDK's comments and error messages. The lines an agent reads
+their entries, now under 0.14.0 in this package's changelog and under 0.13.0 in the SDK's, two more lines
+of 0.14.0's, `docs/api.md`, and the SDK's comments and error messages. The lines an agent reads
 (`src/status-words.ts`, and three refusals of an argument in `src/validate.ts` and `src/agents.ts`) had
 their agent-facing review the same day, so both halves are signed.
 
@@ -96,8 +96,9 @@ How long a respondent's name may be, one sentence, the same in `sess_ask`'s `res
 
 Signed 2 January 2027, both halves: the wording, and its agent-facing review. The public group skill
 takes it once production serves it. The developer lines that say the same limit, in `docs/api.md`,
-`src/ask.ts`, `src/types.ts` and this package's README, were signed the same day. So was the first entry
-under "Next" in this package's changelog and in the SDK's, at 02:37 UTC, as they read.
+`src/ask.ts`, `src/types.ts` and this package's README, were signed the same day. So were the entries on
+that limit, now under 0.14.0 in this package's changelog and under 0.13.0 in the SDK's, at 02:37 UTC, as
+they read.
 
 For Claude's plugin directory, in `.claude-plugin/plugin.json` only:
 

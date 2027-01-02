@@ -1,8 +1,6 @@
 # Changelog
 
-## Next
-
-Not part of 0.13.0; the release that takes these gives them its version.
+## 0.13.0 — 2027-01-02
 
 - The name a respondent gives on a group link is now at most 40 characters, down from 80. Update before
   you create an Ask that collects names (`respondents.name: true`). Answers are checked against the
@@ -11,7 +9,6 @@ Not part of 0.13.0; the release that takes these gives them its version.
   refused with `RECORD_BINDING_MISMATCH`. Updating afterwards does not repair that Ask: create it again,
   or read its answers with `sess.asks.retrieve`. Asks created before this change, and Asks without
   names, read as before.
-
 - Check progress without retrieving an answer: `asks.retrieveStatus`, `sessions.retrieveStatus` and
   `invocations.retrieveStatus`, and `progress()` on both handles of `sess.ask`. They return no answer,
   result, receipt or link and mark nothing as retrieved. They say which revision was last answered, so
@@ -34,9 +31,6 @@ Not part of 0.13.0; the release that takes these gives them its version.
 - The reference and the type comments say what `link_state` and an Ask's `closed` do not mean: a `live`
   link is timing, never permission to answer, and respondents who already started may still answer a
   closed Ask.
-
-## 0.13.0 — unreleased
-
 - The README and the SDK's own comments say what the link permits: anyone who holds it can answer,
   and a raw link in diagnostic logs lets whoever can read those logs answer too. They no longer say
   where to send it.
