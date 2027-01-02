@@ -739,7 +739,7 @@ export interface paths {
      *     - A respondent is one Start, not one person: one person can start more than once.
      *     - Creating an Ask reserves nothing and counts nothing; each Start is admitted against your plan then, like a new Session.
      *
-     *     Advanced: The body takes the same interactive `interaction` as POST /v1/sessions. `expires_in` is the one deadline; each respondent’s link ends by it. A Start is refused after the deadline, with less than a minute left, above 30 Starts a minute on one Ask, and while your plan admits nothing new (the person sees that it is paused; the Ask stays open). An Ask cannot be changed. To continue with one respondent, set `auto_complete` to false and use PATCH /v1/sessions/{id} on their Session. An `Idempotency-Key` header is refused, because the link cannot be sent again: if the outcome is uncertain, create again (an unused Ask costs nothing).
+     *     Advanced: The body takes the same interactive `interaction` as POST /v1/sessions. `expires_in` is the one deadline; each respondent’s link ends by it. A Start is refused after the deadline, with less than a minute left, above 30 Starts a minute on one Ask, and while your plan admits nothing new (the person sees that it is paused; the Ask stays open). An Ask cannot be changed. To continue with one respondent, set `auto_complete` to false and use PATCH /v1/sessions/{id} on their Session. An `Idempotency-Key` header is refused, because the link cannot be sent again. If the outcome is uncertain, do not create again automatically: a second create can make a second Ask.
      */
     post: operations['createAsk'];
     delete?: never;
@@ -763,11 +763,42 @@ export interface paths {
      *     - Counts include Starts refused, by reason.
      *     - An Ask is `closed` once its last place was started, you closed it, or its deadline passed; `closed_by` says which.
      *     - A respondent whose content is deleted or, in a trial, whose result can no longer be read is listed with its ID, revision and times only.
+     *     - The maximum, `max`, is how many can start, not who was asked. When every place is taken, a respondent can still be answering.
+     *     - The count in `counts.answered` has each respondent once, however many answers they give, so it does not show whether a follow-up is answered. A response in that respondent’s `responses` whose `revision` is the follow-up’s shows that.
+     *     - In `sessions`, `active` means a question is waiting for an answer: the first when `responses` is empty, a newer one otherwise. `responded` means the latest question is answered. A respondent’s Session holds at most 64 accepted answers; a follow-up after that is refused with `SESSION_ROUND_LIMIT`. The `link_state` of that Session’s own read is about its link alone.
+     *     - To check progress without retrieving answers, use `GET /v1/asks/{id}/status` with your API key: the same counts, and where each respondent stands.
      *     - A connection reads only the group Asks it created. Another connection’s Ask, even in the same workspace, and an Ask the owner key made both answer as an unknown ID. Authorizing the agent host again makes a new connection, which cannot read the Asks an earlier one made; the earlier connection reads them while it lasts, and the owner key reads them.
      *
      *     Advanced: Returning a respondent’s answer here is its retrieval, exactly as GET /v1/sessions/{id} is: it counts toward your plan once, when the response was sent in full. Up to 100 respondents a page; pass `next_cursor` as `cursor` for the next.
      */
     get: operations['getAsk'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/asks/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checks an Ask’s progress without retrieving answers: whether it is open, how many started, answered and completed, and where each respondent stands.
+     * @description Checks an Ask’s progress without retrieving answers: whether it is open, how many started, answered and completed, and where each respondent stands.
+     *
+     *     - It returns no answer, receipt or link, marks no answer received and counts nothing toward your plan.
+     *     - Its counts equal those of GET /v1/asks/{id} at the same moment.
+     *     - Respondents are in the order they started, all at once: there are no pages.
+     *     - When `answered_revision` is lower than `revision`, the newer question has no answer.
+     *     - A respondent whose content is deleted is listed as `purged`, with `answered_revision` null and `link_state` `expired`.
+     *     - A connection checks only the group Asks it created; any other answers as an unknown ID.
+     */
+    get: operations['getAskStatus'];
     put?: never;
     post?: never;
     delete?: never;
@@ -882,6 +913,30 @@ export interface paths {
      * @description Reads a trial Ask with the trial key, as GET /v1/asks/{id} reads an Ask. Another trial’s Ask, an unknown key and an owner key all get the same not-found answer.
      */
     get: operations['getTrialAsk'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/trial/asks/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checks a trial Ask’s progress with the trial key, without retrieving answers, as GET /v1/asks/{id}/status does for an Ask.
+     * @description Checks a trial Ask’s progress with the trial key, without retrieving answers, as GET /v1/asks/{id}/status does for an Ask.
+     *
+     *     - It returns no answer, receipt or link.
+     *     - A respondent whose result is no longer available is listed as `purged`.
+     *     - Another trial’s Ask, an unknown key and an owner key all get the same not-found answer.
+     */
+    get: operations['getTrialAskStatus'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1594,7 +1649,7 @@ export interface paths {
      * Starts a no-signup trial, or adds a Session to one, and returns the Sess link to share.
      * @description Starts a no-signup trial, or adds a Session to one, and returns the Sess link to share.
      *
-     *     - Without a key, it creates a trial and its first Session, and returns the trial key once, in the body.
+     *     - Without a key, it creates a trial, one of 3 trials per network per day, and its first Session, and returns the trial key once, in the body.
      *     - With the trial key, it creates another Session in that trial.
      *     - Trial Sessions ask for an answer; a trial has no webhook and sends nothing out.
      *     - A trial’s Sess link can be answered for 2 days, and its result can be read for one day after that.
@@ -1625,6 +1680,29 @@ export interface paths {
      *     Advanced: The result is available until the Session’s `result_available_until`. Another trial’s or workspace’s Session gets the not-found answer. So do an unknown, expired or revoked key, a Sess link and an owner key.
      */
     get: operations['getTrialSession'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/trial/sessions/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checks where a trial Session stands with the trial key, without retrieving its answers, as GET /v1/sessions/{id}/status does for a Session.
+     * @description Checks where a trial Session stands with the trial key, without retrieving its answers, as GET /v1/sessions/{id}/status does for a Session.
+     *
+     *     - It returns no answer, receipt or link.
+     *     - It can be read while GET /v1/trial/sessions/{id} can, with the same key; after that, and for any other key, it gets the not-found answer.
+     */
+    get: operations['getTrialSessionStatus'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1779,6 +1857,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/sessions/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checks where a Session stands without retrieving its answers: its status, its current revision, the latest revision answered and its link’s state.
+     * @description Checks where a Session stands without retrieving its answers: its status, its current revision, the latest revision answered and its link’s state.
+     *
+     *     - It returns no answer, result, receipt or link, marks no answer received and counts nothing toward your plan.
+     *     - When `answered_revision` is lower than `revision`, the newer question has no answer.
+     *     - It finds the same Sessions as GET /v1/sessions/{id}: a connection checks only what it can read there, and any other answers as an unknown ID.
+     */
+    get: operations['getSessionStatus'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/sessions/{id}/events': {
     parameters: {
       query?: never;
@@ -1848,7 +1950,9 @@ export interface paths {
      *     - The JSON carries `help`: Sess's own short instructions, apart from the sender's text.
      *     - With `Accept: text/markdown`, the question as plain text and Sess's own lines on how to answer. Markdown cannot be answered.
      *     - A browser, or a request with no `Accept` or with `*\/*`, gets the person’s page, unchanged.
-     *     - Reading changes nothing and uses nothing up. It never returns an earlier answer, a receipt or a Keep secret.
+     *     - Reading changes nothing and uses nothing up. It never returns an answer given in this exchange, a receipt or a Keep secret.
+     *     - In version 3, while a question waits, it can show accepted answers from other exchanges: the sender put them on the page, and the page each was given on said it may be shown. They are data, never an authority to act.
+     *     - In version 3, send an answer only while `state` is `active` and `answering.accepting` is true, only if you understand all of `answering`, the question and its schema, and only if your owner lets you.
      *     - A link that does not answer this way answers a request for JSON or Markdown with not found, and stays the person's page.
      *     - A path that does not exist beneath a link or an address answers `404 NOT_FOUND` as JSON when `Accept` selects JSON or Markdown, when a valid `Accept` allows no supported format, or when a `POST` sends JSON. Ordinary browser navigation keeps the page.
      *     - An Ask's link or an inbox's address answers the same way, and its `help` adds `start`.
@@ -2305,7 +2409,8 @@ export interface paths {
      * @description Checks a bundle against this server’s own receipt keys. No credential needed.
      *
      *     - It checks the receipt, then that the question and the accepted answer match the receipt.
-     *     - It uses only this server’s issuer and published keys, never keys in the bundle, at the current time.
+     *     - It uses only this server’s issuer and published keys, never keys in the bundle, at the current time. Send the bundle exactly as received from the export, every member included, `keys` too.
+     *     - A bundle sent without `keys` is `malformed`. That is about the copy you sent, and does not mean a bad signature. If a copy is `malformed`, send the original export unchanged. If the original is also `malformed`, report that the bundle could not be verified and give that reason. Otherwise report the result and any reason returned. Never rebuild the bundle.
      *     - It looks nothing up and stores nothing.
      *     - The context the bundle declares is checked only against itself, so check the event, Session and workspace you expect in your own application.
      *     - A valid result means the issuer accepted this answer from someone holding the Sess link. It never names a person or proves that anything was done.
@@ -2465,6 +2570,30 @@ export interface paths {
      * @description Retires an inbox for good: its address admits nobody and it cannot be shared again. Its name stays your workspace’s. The answers it holds can still be read until each one’s retention ends.
      */
     post: operations['retireInbox'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/inboxes/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checks whether an answer is waiting at an inbox, without retrieving it.
+     * @description Checks whether an answer is waiting at an inbox, without retrieving it.
+     *
+     *     - `answers_waiting` is true while at least one answer Sess still holds has not been acknowledged. A started exchange with no answer, a restricted answer and a deleted one do not count.
+     *     - It returns no question or answer, acknowledges nothing, marks no answer received and counts nothing toward your plan.
+     *     - A paused or retired inbox still says whether an answer is waiting.
+     */
+    get: operations['getInboxStatus'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2739,6 +2868,29 @@ export interface paths {
      *     The participant credential keeps working for its run when the start grant is revoked or the agent host that issued the grant is removed. When Sess cannot confirm that the agent received the start, the run ends 30 seconds later unless the agent has created a Session for it or reported its result: it then reads `failed`, with the reason `delivery_uncertain`. A start whose own expiry comes first reads `expired` instead.
      */
     get: operations['getInvocation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/invocations/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Checks a run without retrieving its result: its status, and whether GET /v1/invocations/{id} has a result to give.
+     * @description Checks a run without retrieving its result: its status, and whether GET /v1/invocations/{id} has a result to give.
+     *
+     *     - It returns no result, question, answer or link.
+     *     - A run that started has not answered: `has_result` is true only once the agent’s result is there to read.
+     */
+    get: operations['getInvocationStatus'];
     put?: never;
     post?: never;
     delete?: never;
@@ -3953,6 +4105,18 @@ export interface components {
       state: 'waiting' | 'active' | 'completed';
       /** @description The current Surface revision. */
       revision: number;
+    };
+    SessionStatusResponse: {
+      /** @description The Session’s ID. */
+      id: string;
+      /** @description The Session’s state: `active` (open), `responded` (answered, open for your agent) or `completed`. In an interactive Session, `active` means a question is waiting for an answer. A display Session asks nothing. */
+      status: 'active' | 'responded' | 'completed';
+      /** @description The Session’s current revision. */
+      revision: number;
+      /** @description The latest revision with an accepted answer; null when there is none. */
+      answered_revision: number | null;
+      /** @description The state of the Session’s link: `link_state` as GET /v1/sessions/{id} gives it. It is about the link alone: in an interactive Session, `status` says whether a question is waiting for an answer. */
+      link_state: 'live' | 'lapsed' | 'expired';
     };
     SessionEventsResponse: {
       /** @description The Session’s ID. */
@@ -7444,6 +7608,28 @@ export interface components {
         link?: string;
       };
     };
+    InvocationStatusResponse: {
+      /** @description The run’s ID. */
+      id: string;
+      /** @description The run's state. It moves from `admitted` to `dispatching` to `dispatched`, and ends `completed` or `failed`. `unknown` means Sess could not learn what happened at the agent: it is never counted as success and never sent again. A run can also be `cancelled` or `expired`. `completed`, `failed`, `cancelled` and `expired` are final. */
+      status:
+        | 'admitted'
+        | 'dispatching'
+        | 'dispatched'
+        | 'unknown'
+        | 'completed'
+        | 'failed'
+        | 'cancelled'
+        | 'expired';
+      /** @description Whether GET /v1/invocations/{id} has a `result` to give now. */
+      has_result: boolean;
+      /** @description Present only on a run started at an agent's address, for whoever started it: what GET /v1/invocations/{id} says of the exchange, without its link. `state` is `pending` while the agent has asked nothing; `ready` when its question can be read at that link, whether or not it is answered; `finished`, `failed`, `cancelled` or `expired` when the run is over; `revoked` when the grant behind the start was revoked. */
+      exchange?: {
+        state: 'pending' | 'ready' | 'finished' | 'failed' | 'cancelled' | 'expired' | 'revoked';
+        /** @description Only while `state` is `ready`: the revision of that question. */
+        surface_revision?: number;
+      };
+    };
     InvocationResultRequest: {
       /** @description The run’s ID. */
       invocation_id: string;
@@ -7950,7 +8136,7 @@ export interface components {
       respondents: {
         /** @description The maximum number of exchanges that can start. At least 2 and at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100); a trial Ask at most 2. Out of range → 400 INVALID_SCHEMA, whose message names both bounds. The cap is exact: it is checked at each Start, so it cannot be overshot. */
         max: number;
-        /** @description Advanced. Adds one required “Your name” text field, named `name`, before the page’s first field. Typed data for your agent to compare; never verified. Default false. */
+        /** @description Advanced. Adds one required “Your name” text field, named `name`, before the page’s first field. A respondent’s name is at most 40 characters. Typed data for your agent to compare; never verified. Default false. */
         name?: boolean;
       };
       /** @description Advanced. The one deadline, in seconds from creation: after it no one new may start, and every respondent’s link has ended. At least 30 and at most the plan’s live-link lifetime. Absent: the plan’s lifetime. */
@@ -8000,7 +8186,7 @@ export interface components {
       counts: {
         /** @description Starts admitted: each made one respondent Session. */
         started: number;
-        /** @description Respondents with at least one accepted answer. */
+        /** @description Respondents with at least one accepted answer. A respondent whose answer is restricted is still counted. The count falls when a respondent's content is deleted or, in a trial, when its result can no longer be read. */
         answered: number;
         /** @description Respondents whose Session is completed. */
         completed: number;
@@ -8148,7 +8334,7 @@ export interface components {
       counts: {
         /** @description Starts admitted: each made one respondent Session. */
         started: number;
-        /** @description Respondents with at least one accepted answer. */
+        /** @description Respondents with at least one accepted answer. A respondent whose answer is restricted is still counted. The count falls when a respondent's content is deleted or, in a trial, when its result can no longer be read. */
         answered: number;
         /** @description Respondents whose Session is completed. */
         completed: number;
@@ -8170,6 +8356,134 @@ export interface components {
           network: number;
         };
       };
+    };
+    AskStatusResponse: {
+      /** @description The Ask’s ID. */
+      id: string;
+      /** @description The Ask's state: `open` or `closed`. */
+      status: 'open' | 'closed';
+      /** @description Which closed it: `max` (the last place was started), `owner` (you closed it) or `deadline`. Null while open. */
+      closed_by: 'max' | 'owner' | 'deadline' | null;
+      /**
+       * Format: date-time
+       * @description When the Ask closed, in UTC; null while it is open.
+       */
+      closed_at: string | null;
+      /** @description The maximum number of exchanges that can start. */
+      max: number;
+      /**
+       * Format: date-time
+       * @description The Ask’s deadline: an RFC 3339 UTC instant with milliseconds. From it no one new may start.
+       */
+      action_expires_at: string;
+      /** @description Advanced. True (the default): a respondent’s Session completes when its answer is accepted. False: your agent continues each respondent by PATCH /v1/sessions/{id} and completes it. */
+      auto_complete: boolean;
+      /** @description How many respondents started, answered and completed, and how many starts were refused, by reason. */
+      counts: {
+        /** @description Starts admitted: each made one respondent Session. */
+        started: number;
+        /** @description Respondents with at least one accepted answer. A respondent whose answer is restricted is still counted. The count falls when a respondent's content is deleted or, in a trial, when its result can no longer be read. */
+        answered: number;
+        /** @description Respondents whose Session is completed. */
+        completed: number;
+        /** @description Starts refused, counted by reason. */
+        refused: {
+          /** @description Starts refused because every place was taken. */
+          full: number;
+          /** @description Starts refused after you closed the Ask. */
+          closed: number;
+          /** @description Starts refused after the deadline. */
+          deadline: number;
+          /** @description Starts refused because less than a minute was left. */
+          minimum_time: number;
+          /** @description Starts refused by the per-Ask limit of 30 Starts a minute. */
+          burst: number;
+          /** @description Starts refused by your plan (the person saw that it is paused). */
+          paused: number;
+          /** @description Trial Asks only: Starts refused by the network’s trial allowance. */
+          network: number;
+        };
+      };
+      /** @description Each respondent, in Start order, then by id: where each stands, and no answer. One whose receipt is restricted is left out, and still counted. */
+      sessions: {
+        /** @description The Session’s ID. */
+        session_id: string;
+        /** @description The respondent Session's status, as GET /v1/sessions/{id} reads it; `purged` once its content is deleted or, in a trial, once its result can no longer be read. */
+        status: 'active' | 'responded' | 'completed' | 'purged';
+        /** @description The Session’s current revision. */
+        revision: number;
+        /** @description The latest revision this respondent has an accepted answer to; null when there is none or `status` is `purged`. */
+        answered_revision: number | null;
+        /** @description The state of the respondent's link: `link_state` as GET /v1/sessions/{id} gives it. It is about the link alone: `status` says whether a question is waiting for an answer. */
+        link_state: 'live' | 'lapsed' | 'expired';
+      }[];
+    };
+    TrialCreateAskRequest: {
+      /** @description The page the person sees: its title, description, content and, on an interactive page, its buttons. */
+      interaction: {
+        /**
+         * @description The kind of page: `interactive` asks for an answer, `display` only shows.
+         * @constant
+         */
+        mode: 'interactive';
+        /** @description The page's heading: a question or a task, about 40 characters; at most 60. Longer fails with 400 INVALID_SCHEMA naming it; never truncated. */
+        title: string;
+        /** @description Optional context under the title: what the person decides and why, in one or two plain sentences; at most 200. Longer fails with 400 INVALID_SCHEMA naming it; never truncated. */
+        description?: string;
+        /** @description Advanced. Optional BCP 47 locale for formatting the amounts on this page, one per Surface (default: the page’s language, en). It does not translate the page. */
+        locale?: string;
+        /** @description Advanced. Optional position in a sequence of questions: integers with 1 ≤ step ≤ total ≤ 20. The person sees it as a small counter ("1/2"). Anything else fails with 400 INVALID_SCHEMA. */
+        progress?: {
+          /** @description This page’s place in the sequence, from 1. */
+          step: number;
+          /** @description How many pages the sequence has; at most 20. */
+          total: number;
+        };
+        /** @description The page's content: `kind` says which, components for an interactive page or data for a display page. */
+        source: {
+          /**
+           * @description What the page’s content is: `sess_surface` (an interactive page’s components) or `data` (a display page’s values).
+           * @constant
+           */
+          kind: 'sess_surface';
+          /** @description The page's content, in order. How the page lays it out: Fields keep the order you send them in. Consecutive fields share one group; a heading or a text starts a new one. Each label sits beside its answer, or above it when the two do not fit, so keep it to a word or two (about 20 characters). A field's help shows under that field; give it only when it is needed. Keep choice labels short, and put any detail the decision needs in a text or record on the page: a phone's picker may show a long label on one line and shorten it on screen. What was sent is never changed. Rows are never truncated: they grow to fit their text. On a phone, a page that fits the screen has its buttons at the bottom edge; a longer page, and any page on a wider screen, has them after the content. For a pick among more than three, use a choice field and one button. List the main button first and the one that backs out last. */
+          components: ({
+            /** @description Which component this is: `heading`, `text`, `record`, `field` or `items`. On a request, any other fails with `400 UNKNOWN_COMPONENT`. */
+            type: string;
+          } & {
+            [key: string]: unknown;
+          })[];
+        };
+        /** @description The page's buttons, one to five, shown in your order, full width, one under another. With more than one, Enter in a field sends nothing: the person presses a button. */
+        actions: {
+          /** @description The action's ID: a lower-case letter, then up to 31 lower-case letters, digits or underscores. The answer carries it as `action_id`. */
+          id: string;
+          /** @description A button: a verb, 1–3 words; at most 16. The person’s receipt prints the label as the action they chose, so make it say what the button does. Longer fails with 400 INVALID_SCHEMA naming it; never truncated. */
+          label: string;
+          /** @description Optional. What the button means: `submit`, `continue`, `approve`, `reject` or `request_change`. The page makes one button the main one: the first whose intent is `submit`, `continue` or `approve`, or a button alone with no intent. A button marked `destructive` is never the main one. With several buttons and none of those, no button is the main one. A changed quantity is accepted only with `request_change` or `reject`; once a quantity is changed, the `request_change` button is the main one. The receipt signs the intent. It never changes which fields the person must fill in. */
+          intent?: 'submit' | 'continue' | 'approve' | 'reject' | 'request_change';
+          /** @description Optional. `true` marks a button whose effect cannot be undone, such as deleting or cancelling. The page draws it in the danger colour and never as the main button. While the page's script runs, Enter in a field never sends it. The receipt signs the mark. */
+          destructive?: boolean;
+        }[];
+        /**
+         * @description One accepted answer per revision: `first`, the only policy and the default.
+         * @constant
+         */
+        response_policy?: 'first';
+      };
+      /** @description Who may answer: how many people, and whether each gives a name. */
+      respondents: {
+        /** @description The maximum number of exchanges that can start. At least 2 and at most the plan’s active-Session limit (Free 25, Starter 50, Pro 100); a trial Ask at most 2. Out of range → 400 INVALID_SCHEMA, whose message names both bounds. The cap is exact: it is checked at each Start, so it cannot be overshot. */
+        max: number;
+        /** @description Advanced. Adds one required “Your name” text field, named `name`, before the page’s first field. A respondent’s name is at most 40 characters. Typed data for your agent to compare; never verified. Default false. */
+        name?: boolean;
+      };
+      /** @description Advanced. The one deadline, in seconds from creation: after it no one new may start, and every respondent’s link has ended. At least 30 and at most the plan’s live-link lifetime. Absent: the plan’s lifetime. */
+      expires_in?: number;
+      /** @description Advanced. Each respondent’s link life from their Start, in seconds: at least 30, and clamped at Start to the plan’s limit and to what remains of the Ask. Absent: what remains of the Ask. */
+      respondent_expires_in?: number;
+      /** @description Advanced. True (the default): a respondent’s Session completes when its answer is accepted. False: your agent continues each respondent by PATCH /v1/sessions/{id} and completes it. */
+      auto_complete?: boolean;
     };
     TrialCreateAskResponse: {
       /** @description The Ask’s ID. */
@@ -8406,6 +8720,14 @@ export interface components {
     InboxAckRequest: {
       /** @description The event IDs of the answers to mark read, 1 to 100. Marking one again changes nothing. */
       event_ids: string[];
+    };
+    InboxStatusResponse: {
+      /** @description The inbox’s ID. */
+      id: string;
+      /** @description `active`: the address admits visitors. `paused`: it admits nobody and keeps what it has. `retired`: closed for good. */
+      status: 'active' | 'paused' | 'retired';
+      /** @description Whether at least one answer Sess can give you now is not acknowledged. A restricted or deleted answer does not count. */
+      answers_waiting: boolean;
     };
     InboxAckResponse: {
       /** @description Each answer marked, with the time it was first marked. */
@@ -8980,7 +9302,7 @@ export interface components {
           response_schema: {
             [key: string]: unknown;
           };
-          /** @description What an answer to this question is given under. Always beside the question. */
+          /** @description What an answer to this question is given under. Always beside the question, so a `waiting` or `completed` link has none. */
           answering:
             | {
                 /**
@@ -8997,7 +9319,7 @@ export interface components {
                  * @constant
                  */
                 accepting: false;
-                /** @description Why no answer is accepted. `shown_group_moved_on`: the group link has changed since the page was published. `shown_answer_unavailable`: an answer the page shows can no longer be read. An answer is refused `409 ACTION_NOT_ALLOWED` with this reason until the sender publishes a new page. Any other reason: no answer is accepted. */
+                /** @description Why no answer is accepted. `shown_group_moved_on`: the group link has changed since the page was published, so the sender must publish a new page. `shown_answer_unavailable`: an answer the page shows is restricted or deleted, and this same page takes an answer again only if a restriction ends. An answer sent now is refused `409 ACTION_NOT_ALLOWED` with this reason. Do not retry: read the link again later, and send an answer only once `accepting` is true. Any other reason: no answer is accepted. */
                 reason: 'shown_group_moved_on' | 'shown_answer_unavailable' | string;
                 /** @description Who else Sess may show the answer to: `nobody`; `group`, the others asked on the same group link; `anyone_sender_asks`, whoever the sender asks, on any page of the sender’s workspace. */
                 shown_to: 'nobody' | 'group' | 'anyone_sender_asks';
@@ -11351,6 +11673,76 @@ export interface operations {
       };
     };
   };
+  getAskStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Ask’s ID. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the Ask stands. A respondent whose receipt is restricted is left out of `sessions` until the restriction ends or, whether or not the receipt is then deleted, until that Session’s content is removed, when they read as `purged`. Until then the counts still include them. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AskStatusResponse'];
+        };
+      };
+      /** @description The API key is missing, wrong, revoked or expired (`UNAUTHORIZED`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Your workspace has no Ask with this ID (`NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `ask_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Something went wrong on our side (`INTERNAL`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so no respondent is returned. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
   closeAsk: {
     parameters: {
       query?: never;
@@ -11536,7 +11928,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['CreateAskRequest'];
+        'application/json': components['schemas']['TrialCreateAskRequest'];
       };
     };
     responses: {
@@ -11567,10 +11959,10 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description A trial limit is reached (`RATE_LIMITED`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_writes`, `address_requests` or `server_busy`). */
+      /** @description A trial limit is reached, or the trial’s 24 hours for creating Sessions are over; rely on the code, `reason` and `Retry-After`, not the message, which is written for people (`RATE_LIMITED`). `trial_client_limit`: this network has started its trials for the day. Wait for `Retry-After`, or use a trial you already have. `trial_global_limit`: every trial for the day is used. Wait for `Retry-After`, or use a trial you already have. `trial_active_limit`: the trial’s active Sessions are at their limit. With `Retry-After`, wait for it. Without it, no wait is known to help. The trial can create again if a Session is completed or its link ends before the trial stops creating. `trial_ask_open`: the trial already has an open Ask. With `Retry-After`, wait for it. Without it, no wait is known to help. The trial can create again if the Ask closes before the trial stops creating: when its last exchange starts, or its time ends. `trial_creation_limit`: the trial has created all its Sessions and cannot create again. There is no `Retry-After`: waiting does not help. `trial_expired`: the trial’s time to create is over, and it cannot create again. There is no `Retry-After`: waiting does not help. Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_writes`, `address_requests` or `server_busy`). */
       429: {
         headers: {
-          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          /** @description Seconds to wait before you try again. The retry can still be refused. Absent when no wait is known to help. For too many requests or a busy server: the seconds to wait, at least 1. */
           'Retry-After'?: number;
           [name: string]: unknown;
         };
@@ -11649,6 +12041,67 @@ export interface operations {
         };
       };
       /** @description Sess cannot check right now which receipts are restricted, so no answer is returned. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  getTrialAskStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Ask’s ID. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the Ask stands. A respondent whose receipt is restricted is left out of `sessions` until the restriction ends or, whether or not the receipt is then deleted, until that Session’s content is removed, when they read as `purged`. Until then the counts still include them. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AskStatusResponse'];
+        };
+      };
+      /** @description The key does not open this Ask (`NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `ask_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Something went wrong on our side (`INTERNAL`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The trial is not set up on this deployment (`TRIAL_UNAVAILABLE`). Sess cannot check right now which receipts are restricted, so no respondent is returned. Try again shortly (`SERVICE_UNAVAILABLE`). */
       503: {
         headers: {
           [name: string]: unknown;
@@ -12995,7 +13448,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Session created at revision 1. */
+      /** @description Session created at revision 1. Read the answer with `GET /v1/trial/sessions/{id}`, sent with `Authorization: Bearer <management_credential>`. The same address gives the status before an answer and `responses[0].data` after it. There is no separate result address. */
       201: {
         headers: {
           /** @description Strong: "1.0". */
@@ -13035,10 +13488,10 @@ export interface operations {
           'application/json': components['schemas']['Error'];
         };
       };
-      /** @description A trial limit is reached, or the trial’s 24 hours for creating Sessions are over; rely on the code and `Retry-After`, not the message, which is written for people (`RATE_LIMITED`). Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_writes`, `address_requests` or `server_busy`). */
+      /** @description A trial limit is reached, or the trial’s 24 hours for creating Sessions are over; rely on the code, `reason` and `Retry-After`, not the message, which is written for people (`RATE_LIMITED`). `trial_client_limit`: this network has started its trials for the day. Wait for `Retry-After`, or use a trial you already have. `trial_global_limit`: every trial for the day is used. Wait for `Retry-After`, or use a trial you already have. `trial_active_limit`: the trial’s active Sessions are at their limit. With `Retry-After`, wait for it. Without it, no wait is known to help. The trial can create again if a Session is completed or its link ends before the trial stops creating. `trial_ask_open`: the trial already has an open Ask. With `Retry-After`, wait for it. Without it, no wait is known to help. The trial can create again if the Ask closes before the trial stops creating: when its last exchange starts, or its time ends. `trial_creation_limit`: the trial has created all its Sessions and cannot create again. There is no `Retry-After`: waiting does not help. `trial_expired`: the trial’s time to create is over, and it cannot create again. There is no `Retry-After`: waiting does not help. Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_writes`, `address_requests` or `server_busy`). */
       429: {
         headers: {
-          /** @description Seconds until the limit frees up, when a retry can succeed. For too many requests or a busy server: the seconds to wait, at least 1. */
+          /** @description Seconds to wait before you try again. The retry can still be refused. Absent when no wait is known to help. For too many requests or a busy server: the seconds to wait, at least 1. */
           'Retry-After'?: number;
           [name: string]: unknown;
         };
@@ -13086,6 +13539,85 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TrialSessionResponse'];
+        };
+      };
+      /** @description The key does not open this Session, or the trial address is unknown or malformed; this is never a 401 or 400 (`NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Something went wrong on our side (`INTERNAL`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The trial is not set up on this deployment (`TRIAL_UNAVAILABLE`). Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  getTrialSessionStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Session’s ID. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the Session stands. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionStatusResponse'];
         };
       };
       /** @description The key does not open this Session, or the trial address is unknown or malformed; this is never a 401 or 400 (`NOT_FOUND`). */
@@ -13805,6 +14337,103 @@ export interface operations {
       };
     };
   };
+  getSessionStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The Session’s ID. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the Session stands. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionStatusResponse'];
+        };
+      };
+      /** @description The request is not valid (`INVALID_SCHEMA`). */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The API key is missing, wrong, revoked or expired (`UNAUTHORIZED`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Your workspace has no Session with this ID (`SESSION_NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session is restricted, so nothing of it is returned (`EVIDENCE_RESTRICTED`). It can be read again when the restriction ends. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description A receipt in this Session was deleted while it was restricted, so nothing of the Session is returned (`EVIDENCE_DELETED`). */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `session_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Something went wrong on our side (`INTERNAL`). */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
   listSessionEvents: {
     parameters: {
       query?: never;
@@ -14141,7 +14770,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description The question changed, the Session takes no more answers, is completed, or the request was sent before with other values; or, where link extensions are on, the link is past its deadline but can still be extended, so the form returns with the person’s values and Need more time? (`SESSION_REVISION_CONFLICT`, `RESPONSE_LIMIT_REACHED`, `SESSION_COMPLETED`, `IDEMPOTENCY_CONFLICT` or `LINK_LAPSED`). The page takes no answer for what it shows (`ACTION_NOT_ALLOWED`): `reason` is `shown_group_moved_on`, its group link has an answer that the page does not show, or `shown_answer_unavailable`, an answer it shows is restricted or deleted. Do not send the same answer again; read the link later for a new page. */
+      /** @description The question changed, the Session takes no more answers, is completed, or the request was sent before with other values; or, where link extensions are on, the link is past its deadline but can still be extended, so the form returns with the person’s values and Need more time? (`SESSION_REVISION_CONFLICT`, `RESPONSE_LIMIT_REACHED`, `SESSION_COMPLETED`, `IDEMPOTENCY_CONFLICT` or `LINK_LAPSED`). The page takes no answer for what it shows (`ACTION_NOT_ALLOWED`): `reason` is `shown_group_moved_on`, its group link has an answer that the page does not show, so the sender must publish a new page, or `shown_answer_unavailable`, an answer it shows is restricted or deleted, and the same page takes an answer again only if a restriction ends. Do not retry: read the link again later, and send an answer only once `answering.accepting` is true. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -15981,6 +16610,76 @@ export interface operations {
       };
     };
   };
+  getInboxStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description An inbox’s ID, or its name. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Whether an answer is waiting. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InboxStatusResponse'];
+        };
+      };
+      /** @description The API key is missing, wrong, revoked or expired (`UNAUTHORIZED`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description This connection was made without access to inboxes (`ACTION_NOT_ALLOWED`, reason `inbox_permission_required`). */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Your workspace has no inbox with this ID or name; another workspace’s inbox gets the same answer (`NOT_FOUND`). */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `workspace_reads`, `inbox_reads`, `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so it does not say whether an answer is waiting. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
   readInboxAnswers: {
     parameters: {
       query?: {
@@ -16813,6 +17512,58 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['InvocationResponse'];
+        };
+      };
+      /** @description This credential has no such run (`NOT_FOUND`). A run is also not found once its retention period has ended. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Too many requests, or the server is busy; try again after `Retry-After` (`RATE_LIMITED`, reason `address_requests` or `server_busy`). */
+      429: {
+        headers: {
+          /** @description For too many requests or a busy server: the seconds to wait, at least 1. */
+          'Retry-After'?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Sess cannot check right now which receipts are restricted, so nothing was returned or changed. Try again shortly (`SERVICE_UNAVAILABLE`). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  getInvocationStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The run’s ID. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Where the run stands. While a receipt in its Session is restricted, or once one was deleted while restricted, `has_result` is false on a completed run. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvocationStatusResponse'];
         };
       };
       /** @description This credential has no such run (`NOT_FOUND`). A run is also not found once its retention period has ended. */
